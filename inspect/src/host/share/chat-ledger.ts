@@ -5,7 +5,7 @@ type Wire = { kind?: unknown; chat?: unknown; chats?: unknown; active?: unknown;
 const CLAIM_WINDOW_MS = 30_000;
 const CLOCK_SLACK_MS = 1000;
 
-const STARTS: ReadonlySet<unknown> = new Set([ToHost.AiStart, ToHost.AiSend, ToHost.WelcomeStart]);
+const STARTS: ReadonlySet<unknown> = new Set([ToHost.AiStart, ToHost.AiAdopt, ToHost.AiSend, ToHost.WelcomeStart]);
 
 const OF_ONE_CHAT: ReadonlySet<unknown> = new Set([ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiChange, ToView.AiQueue, ToView.AiUpgrade]);
 

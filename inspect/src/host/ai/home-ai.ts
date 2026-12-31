@@ -69,7 +69,7 @@ const NO_IMAGES = {
   trim: async () => undefined
 };
 
-const REFUSABLE_KINDS = new Set<ToHost>([ToHost.AiStart, ToHost.AiSend]);
+const REFUSABLE_KINDS = new Set<ToHost>([ToHost.AiStart, ToHost.AiAdopt, ToHost.AiSend]);
 
 function listOnlyAi(env: () => AgentEnv, post: (message: ViewMessage) => unknown): HomeAi {
   let stopped = false;

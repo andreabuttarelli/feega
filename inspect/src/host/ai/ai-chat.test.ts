@@ -2003,6 +2003,66 @@ describe('importing a conversation', () => {
   });
 });
 
+describe('adopting a conversation from the phone', () => {
+  const ITEMS = [
+    { role: 'user' as const, text: 'Shrink the hero', mid: 'm1' },
+    { role: 'agent' as const, text: 'Done.' }
+  ];
+
+  it('makes one chat with the items and runs no prompt', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+
+    expect(t.rows()).toHaveLength(1);
+    expect(t.rows()[0]).toMatchObject({ id, title: 'Shrink the hero' });
+    expect(t.snapshot()?.items).toMatchObject([
+      { kind: ItemKind.User, text: 'Shrink the hero', mids: ['m1'] },
+      { kind: ItemKind.Agent, text: 'Done.' }
+    ]);
+    expect(existsSync(log)).toBe(false);
+    expect(t.events().some((e) => e.kind === AgentEventKind.Text)).toBe(false);
+    t.chat.close();
+  });
+
+  it('leaves the chat open on screen as it is', async () => {
+    const t = setup();
+    const open = await t.chat.start(AcpId.OpenCode);
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'req-1');
+
+    expect(id).not.toBe(open);
+    expect(t.chat.activeId()).toBe(open);
+    t.chat.close();
+  });
+
+  it('returns the same chat when adopted again with the same mid', async () => {
+    const t = setup();
+
+    const first = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+    const second = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-2');
+
+    expect(second).toBe(first);
+    expect(t.rows()).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('hands the earlier conversation to the agent on the next send', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+    await t.chat.send('keep going', null, [], id);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('Shrink the hero');
+    expect(last).toContain('keep going');
+    t.chat.close();
+  });
+});
+
 describe('loading models for held and switched providers', () => {
   it('installs and connects an adapted agent on wake so its models arrive', async () => {
     const t = setup();

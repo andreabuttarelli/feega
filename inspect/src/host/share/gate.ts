@@ -119,6 +119,7 @@ const RULES: Partial<Record<string, Rule>> = {
 const AGENT_MESSAGES: ReadonlySet<string> = new Set([
   ToHost.AiSend,
   ToHost.AiStart,
+  ToHost.AiAdopt,
   ToHost.AiWake,
   ToHost.AiSwitch,
   ToHost.AiOpen,

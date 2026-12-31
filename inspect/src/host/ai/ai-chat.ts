@@ -7,7 +7,7 @@ import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
@@ -1228,6 +1228,29 @@ export function aiChat(deps: AiChatDeps) {
     deps.created(chats.size, live().length);
     postChats();
     state(chat);
+  }
+
+  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string): string {
+    load();
+    const mids = items.flatMap((item) => (item.role === 'user' ? [item.mid] : []));
+    const existing = [...chats.values()].find((chat) => mids.some((mid) => holds(chat, mid)));
+    if (existing) {
+      snapshot(existing, request);
+
+      return existing.record.id;
+    }
+
+    const chat = created(agent, null, cwd);
+    chat.opening = false;
+    const said = items.map((item): Item => (item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text }));
+    Object.assign(chat.record, { title: titleOf(items[0].text), items: said, handoff: labelOf(agent) });
+    persist();
+    snapshot(chat, request);
+    deps.created(chats.size, live().length);
+    postChats();
+    state(chat);
+
+    return chat.record.id;
   }
 
   async function switchAgent(agent: AcpId, id?: string, role: RoleStart | null = null) {
@@ -2795,6 +2818,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     start,
     importChat,
+    adopt,
     switchAgent,
     send,
     editQueued,

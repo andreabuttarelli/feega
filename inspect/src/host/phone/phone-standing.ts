@@ -28,6 +28,8 @@ const PHONE_WRITES: Partial<Record<SettingKey, (value: unknown) => boolean>> = {
 };
 
 const MAX_TEXT = 100_000;
+const MAX_ADOPT_ITEMS = 40;
+const MAX_ADOPT_TEXT = 200_000;
 const MAX_CONTEXT = 20_000;
 const MAX_TITLE = 200;
 const MAX_FILES = 10;
@@ -190,6 +192,38 @@ const neverAdd: Said = (message) => (isShort(message.text, NEVER_AGAIN_MAX_CHARS
 
 const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
 
+const adoptItem = (item: unknown): Wire | null => {
+  if (typeof item !== 'object' || item === null) {
+    return null;
+  }
+  const row = item as Wire;
+  if (!isShort(row.text, MAX_TEXT)) {
+    return null;
+  }
+  if (row.role === 'user') {
+    return isId(row.mid) ? { role: row.role, text: row.text, mid: row.mid } : null;
+  }
+
+  return row.role === 'agent' ? { role: row.role, text: row.text } : null;
+};
+
+const aiAdopt: Said = (message) => {
+  const items = message.items;
+  if (!isOneOf(AcpId, message.agent) || !isShort(message.request, MAX_ID) || !Array.isArray(items) || items.length < 1 || items.length > MAX_ADOPT_ITEMS) {
+    return null;
+  }
+  const kept = items.map(adoptItem);
+  if (kept.some((item) => item === null)) {
+    return null;
+  }
+  const rows = kept as Wire[];
+  if (rows[0].role !== 'user' || rows.reduce((sum, item) => sum + String(item.text).length, 0) > MAX_ADOPT_TEXT) {
+    return null;
+  }
+
+  return { kind: message.kind, agent: message.agent, request: message.request, items: rows };
+};
+
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
 
 const LOOK_FIELDS = ['shape', 'color', 'face'];
@@ -203,6 +237,12 @@ const faceSet: Said = (message) => {
 };
 
 const routineSwitch: Said = (message) => (isId(message.id) && !String(message.id).includes(PARENT) && typeof message.enabled === 'boolean' ? pick(message, ['kind', 'id', 'enabled']) : null);
+
+const MAX_SIGN_IN_CODE = 4_000;
+
+const planAct: Said = (message) => (isOneOf(AcpId, message.agent) ? pick(message, ['kind', 'agent']) : null);
+
+const planCode: Said = (message) => (isOneOf(AcpId, message.agent) && isShort(message.code, MAX_SIGN_IN_CODE) ? pick(message, ['kind', 'agent', 'code']) : null);
 
 const MAX_RUN_FILES = 30;
 const MAX_DIFF_LINES = 200;
@@ -253,6 +293,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
     'ai-start': textFields(['agent'], ['slug', 'request', 'project']),
+    'ai-adopt': aiAdopt,
     'ai-open': openChat,
     'ai-send': named,
     'ai-switch': switchAgent,
@@ -291,6 +332,11 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-upgrade-switch': textFields([], ['chat']),
     'agent-defs-list': passing,
     'agent-state-set': agentState,
+    'plans-list': passing,
+    'plan-start': planAct,
+    'plan-code': planCode,
+    'plan-cancel': planAct,
+    'plan-leave': planAct,
     setting,
     'settings-ask': passing
   },
@@ -300,6 +346,10 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
 const ROUTINE_FIELDS = ['id', 'name', 'enabled', 'trigger', 'agent', 'prompt', 'model', 'next', 'runsToday', 'runsPerDay', 'needsHost', 'history', 'running'];
 
 const routines: Heard = (message) => ({ ...pick(message, ['kind', 'problems', 'note']), routines: asRows(message.routines).map((row) => pick(row, ROUTINE_FIELDS)) });
+
+const PLAN_FIELDS = ['agent', 'label', 'way', 'state', 'url', 'code', 'problem'];
+
+const plans: Heard = (message) => ({ kind: message.kind, plans: asRows(message.plans).map((row) => pick(row, PLAN_FIELDS)) });
 
 const whole: Heard = (message) => message;
 
@@ -344,6 +394,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'phone-file-data': whole,
     'agent-runs': runs,
     routines,
+    plans,
     settings: readable
   },
   [PhoneSet.Editor]: {}
