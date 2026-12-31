@@ -48,6 +48,7 @@ import { SandboxState, isLive, statesFrom } from './states';
 import { machineFor } from './spare';
 import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
+import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
@@ -331,9 +332,9 @@ async function resolveHost(deps: Deps, name: string, host: ReopenHost): Promise<
 
 const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
 
-const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
+const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!isOwnRepo(input.project.repo) && !deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
-const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (!isOwnRepo(input.project.repo) && deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
 
 type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
 
@@ -500,11 +501,34 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 }
 
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
-  const head = input.sha ?? copy.baseSha;
-  const link = await (deps.copies as CopyStore).link(copy.path);
+  const own = isOwnRepo(input.project.repo);
+  const head = own ? EMPTY_TREE : (input.sha ?? copy.baseSha);
+  let link: string;
+  try {
+    link = await (deps.copies as CopyStore).link(copy.path);
+  } catch (error) {
+    if (own) {
+      throw new NotReady('saved copy unreadable');
+    }
+    throw error;
+  }
   await (deps.saved && change(deps.saved, input.project.id, (now) => ({ ...(now ?? saved), baseSha: head, autosave: { ...(now ?? saved).autosave, savedTree: null, seenTree: null } })));
 
-  return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === copy.baseSha ? null : copy.baseSha } };
+  return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: own || head === copy.baseSha ? null : copy.baseSha } };
+}
+
+async function ownCopyOf(deps: Deps, input: OpenInput, saved: SavedWork): Promise<{ path: string; baseSha: string }> {
+  if (!deps.copies || !saved.copy) {
+    throw new NotReady('saved copy unavailable');
+  }
+
+  const stored = await deps.copies.list(`${input.orgId}/${input.project.id}/`).catch(() => null);
+  const path = stored?.some((entry) => entry.path === saved.copy!.path) ? saved.copy.path : null;
+  if (!path) {
+    throw new NotReady('saved copy missing');
+  }
+
+  return { path, baseSha: EMPTY_TREE };
 }
 
 async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null): Promise<{ path: string; baseSha: string } | null> {
@@ -529,6 +553,17 @@ async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null
 
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
+  if (isOwnRepo(input.project.repo)) {
+    if (saved?.copy) {
+      return restoring(deps, input, saved, await ownCopyOf(deps, input, saved));
+    }
+    if ((await deps.copies?.list(`${input.orgId}/${input.project.id}/`).catch(() => null))?.length !== 0) {
+      throw new NotReady('saved copy not named');
+    }
+
+    return { ...input, sha: EMPTY_TREE, resumeSha: null };
+  }
+
   if (saved?.copy && deps.copies && copyIsNewest(saved)) {
     const stored = await storedCopyOf(deps.copies, { orgId: input.orgId, projectId: input.project.id }, saved);
     if (stored) {
@@ -641,6 +676,10 @@ async function updateByTree(deps: Deps, name: string, input: OpenInput, from: st
 }
 
 async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: OpenInput): Promise<UpdateReport | null> {
+  if (isOwnRepo(input.project.repo)) {
+    return null;
+  }
+
   const [from, to] = [row.baseSha as string, input.sha as string];
 
   try {
@@ -1477,7 +1516,8 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     return null;
   }
 
-  const visible = saved.visible;
+  const own = isOwnRepo(row.repo);
+  const visible = own ? null : saved.visible;
 
   return {
     linkUrl: visible ? `https://github.com/${row.repo}/tree/${visible.branch}` : null,
@@ -1489,9 +1529,9 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     hasCopy: Boolean(saved.copy),
     notes: [...(saved.clashes ?? []).map(sentenceOf), ...heldSentence(saved.held)],
     heldFiles: saved.held.map((file) => file.path),
-    privateOnly: saved.wip === WipPlace.PrivateCopy,
-    owner: row.repo.split('/')[0],
-    allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+    privateOnly: own || saved.wip === WipPlace.PrivateCopy,
+    owner: own ? '' : row.repo.split('/')[0],
+    allowUrl: !own && (saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED) ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 

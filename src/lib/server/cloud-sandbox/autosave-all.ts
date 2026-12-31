@@ -1,6 +1,7 @@
 import { Urgency, Verdict, autosaveTick, freshAutosave, type SavedStore } from './autosave';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
+import { isOwnRepo, ownFilesPort } from './own-files';
 import type { SandboxRow } from './ledger-db';
 import type { SandboxProvider } from './provider';
 import { change, type Claim } from './saved-claim';
@@ -34,7 +35,7 @@ export async function autosaveMachine(deps: MachineDeps, row: SandboxRow, urgenc
     return null;
   }
 
-  const gh = await deps.github(row.orgId);
+  const gh = isOwnRepo(row.repo) ? ownFilesPort() : await deps.github(row.orgId);
   if (!gh) {
     await markNoGithub(deps.saved, row, deps.nowMs());
 

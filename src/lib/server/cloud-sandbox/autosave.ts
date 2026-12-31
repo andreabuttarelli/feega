@@ -1,13 +1,13 @@
 import { APP_DIR, NOT_FETCHED, filesGuard } from './bootstrap';
 import { Few, collectChanges, heldBySize, type Run } from './collect';
 import type { Clash } from './clash';
-import { copyOut, type CopyStore } from './copy';
+import { Adding, NOT_ADDED, addScript, copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
-import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 import { ClaimLost, changeAs, underClaim, type Claim } from './saved-claim';
 import { WipPlace, visibilityOf, wipPlaceOf, type Visibility } from './visibility';
+import { addingOf, isOwnRepo } from './own-files';
 
 export const QUIET_MS = 60_000;
 export const MAX_GAP_MS = 300_000;
@@ -19,6 +19,7 @@ export const FAILURES_BEFORE_WARNING = 3;
 const COMMIT_MESSAGE = 'Feega autosave [skip ci]';
 const NEVER = 0;
 const TOO_BIG_ERROR = 'too-big';
+const NOT_ADDED_ERROR = 'Some files could not be read, so the latest changes are not saved.';
 const SLUG_MAX = 40;
 
 export enum Verdict {
@@ -112,7 +113,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-export const treeScript = (): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+export const treeScript = (adding = Adding.Loose): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, addScript(adding), 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
@@ -165,7 +166,8 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     throw new Error('no private copy store');
   }
 
-  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha, few: fewOf(base, project.baseSha) } });
+  const delta = isOwnRepo(project.repo) ? undefined : { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha, few: fewOf(base, project.baseSha) };
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, adding: addingOf(project.repo), delta });
   if (!made.ok) {
     throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
@@ -184,6 +186,10 @@ async function untouched({ gh, project, run }: TickContext, previous: SavedWork 
 }
 
 async function placeOf(ctx: TickContext): Promise<WipPlace> {
+  if (isOwnRepo(ctx.project.repo)) {
+    return WipPlace.PrivateCopy;
+  }
+
   return (ctx.wip ?? wipPlaceOf)(await visibilityOf(ctx.gh, ctx.project.repo));
 }
 
@@ -219,14 +225,20 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
 
 async function saveOnce(ctx: TickContext, claim: Claim): Promise<Verdict> {
   const { project, store, nowMs, run, copies } = ctx;
-  const tree = (await run(treeScript())).trim();
+  const tree = (await run(treeScript(addingOf(project.repo)))).trim();
   if (tree === NOT_FETCHED || tree === '') {
     return Verdict.Wait;
   }
 
   const base = (await store.get(project.id)) as SavedWork;
-  const { state, verdict } = observe(base.autosave, tree, nowMs, ctx.urgency);
   const keep = (fields: Partial<SavedWork>) => changeAs(store, project.id, claim, (now) => ({ ...now, ...fields }));
+  if (tree === NOT_ADDED) {
+    await keep({ autosave: failed(base.autosave, nowMs), lastError: NOT_ADDED_ERROR });
+
+    return Verdict.Wait;
+  }
+
+  const { state, verdict } = observe(base.autosave, tree, nowMs, ctx.urgency);
   if (verdict !== Verdict.Save) {
     await keep({ baseSha: project.baseSha, autosave: state });
 

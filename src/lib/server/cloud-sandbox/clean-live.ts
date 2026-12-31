@@ -3,6 +3,7 @@ import type { SavedStore } from './autosave';
 import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
+import { isOwnRepo } from './own-files';
 
 export type CleaningDeps = { saved: SavedStore; copies: CopyStore; github: (orgId: string) => Promise<GithubSave | null>; mailer: Mailer; creatorOf: (projectId: string) => Promise<string | null>; nowMs: () => number };
 
@@ -15,11 +16,21 @@ export function cleaningOf({ saved, copies, github, mailer, creatorOf, nowMs }: 
     copies,
     nowMs,
     isMerged: async (orgId, repo, sha) => {
+      if (isOwnRepo(repo)) {
+        return NOT_CONNECTED;
+      }
+
       const gh = await github(orgId);
 
       return gh ? gh.isMerged(repo, sha) : NOT_CONNECTED;
     },
-    removeRef: async (orgId, repo, ref) => void (await (await github(orgId))?.deleteRef(repo, ref)),
+    removeRef: async (orgId, repo, ref) => {
+      if (isOwnRepo(repo)) {
+        return;
+      }
+
+      await (await github(orgId))?.deleteRef(repo, ref);
+    },
     notifyKept: async (projectId, repo, warning) => {
       const userId = await creatorOf(projectId);
       if (userId) {
