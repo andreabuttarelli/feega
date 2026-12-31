@@ -623,6 +623,11 @@
     background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
   }
 
+  .parting > .chat-divider {
+    pointer-events: none;
+    background: none;
+  }
+
   .chat-page {
     position: absolute;
     inset: 0;
