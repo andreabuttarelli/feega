@@ -50,7 +50,6 @@ import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
 import { hold, sentAs, settleSent } from '../state/held-first';
 import { startProject } from '../state/start-project';
-import { ProjectChip } from './ProjectChip';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
@@ -66,6 +65,7 @@ import { Composer, Delivery } from './Composer';
 import { LaterComposer } from './LaterComposer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
+import { ProjectChip } from './ProjectChip';
 import { PhotoStrip } from './PhotoStrip';
 import { PictureViewer } from './PictureViewer';
 import { CameraScreen } from './CameraScreen';
@@ -702,6 +702,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
+      {id === NEW_CHAT && !fixed && !waitingFirst && items.length === 0 && writing === Writing.Now ? <ProjectChip project={project} onPick={(name) => router.setParams({ project: name })} /> : null}
       {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
@@ -713,13 +714,6 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           dot={feegoDot}
           above={
             <>
-              {(id === NEW_CHAT || ONE_CHAT) && !fixed && !waitingFirst ? (
-                <ProjectChip
-                  project={id === NEW_CHAT ? project : move.bound ? move.target : home}
-                  chats={known}
-                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : move.choose(name))}
-                />
-              ) : null}
               <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
               <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
             </>
