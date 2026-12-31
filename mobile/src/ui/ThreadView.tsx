@@ -42,7 +42,7 @@ import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
 import { hold, sentAs } from '../state/held-first';
-import { projectChoices } from '../state/project-choices';
+import { startProject } from '../state/start-project';
 import { ProjectChip } from './ProjectChip';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
@@ -51,8 +51,8 @@ import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
 import { FEEGO } from '../state/speaker';
 import { useHeld } from './use-held';
-import { useProjects } from './use-projects';
-import { WhereSheet } from './WhereSheet';
+import { useProjectList } from './use-projects';
+import { Message, WhereSheet } from './WhereSheet';
 import { Composer, Delivery } from './Composer';
 import { LaterComposer } from './LaterComposer';
 import { ContextChips } from './ContextChips';
@@ -176,7 +176,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { roster, ready } = useRoster();
   const known = useThreads();
-  const projects = useProjects();
+  const { projects, ready: projectsReady } = useProjectList();
   const { connected, linked } = useApp();
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
@@ -404,10 +404,20 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     target === null && lead !== null && setTarget(lead);
   }, [id, target, suggestion]);
 
+  const recentCloud = CLOUD_CHATS
+    ? [...projects].filter((row) => row.where === Home.Cloud).sort((a, b) => b.usedAt - a.usedAt)[0]?.name
+    : undefined;
+
   useEffect(() => {
-    const last = projectChoices({ chats: known, projects, cloud: CLOUD_CHATS })[0];
-    id === NEW_CHAT && !project && last && router.setParams({ project: last });
-  }, [id, project, known, projects]);
+    if (id !== NEW_CHAT || project || !projectsReady) {
+      return;
+    }
+
+    const last = startProject({ chats: known, projects, linked, cloud: CLOUD_CHATS });
+    if (last) {
+      router.setParams({ project: last });
+    }
+  }, [id, project, known, projects, projectsReady, linked]);
 
   useEffect(() => {
     const created = project ? sentAs(project) : undefined;
@@ -625,7 +635,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         />
       )}
     </KeyboardAvoidingView>
-    {choosing && <WhereSheet onClose={() => setChoosing(false)} />}
+    {choosing && (
+      <WhereSheet
+        message={Message.Waiting}
+        onCloud={recentCloud ? () => router.setParams({ project: recentCloud }) : undefined}
+        onClose={() => setChoosing(false)}
+      />
+    )}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

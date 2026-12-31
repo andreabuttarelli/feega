@@ -1,6 +1,5 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Column } from '../src/layout';
@@ -9,15 +8,18 @@ import { useBilling } from '../src/purchases/billing';
 import { hoursOf } from '../src/purchases/credit-plan';
 import { PaywallView } from '../src/purchases/paywall';
 import { noteOf } from '../src/purchases/paywall-note';
-import { KNOWN_CREDITS, PLAN_NAMES, billedOf, multipleOf, ticksOf } from '../src/purchases/plan-copy';
+import { KNOWN_CREDITS, PLAN_NAMES, CLOUD_LINE, DEVICE_LINE, billedOf, trialLine } from '../src/purchases/plan-copy';
 import { useOffer } from '../src/purchases/use-offer';
+import { FEEGO, type SpeakerLook } from '../src/state/speaker';
 import { CloudStep } from '../src/start/cloud-step';
 import { useCloud } from '../src/start/use-cloud';
 import { color, face, radius, space, type } from '../src/theme';
 import { Button, ButtonSize } from '../src/ui/Button';
 import { Centered } from '../src/ui/Centered';
+import { AgentFace } from '../src/ui/AgentFace';
 import { Mark } from '../src/ui/Mark';
-import { PurchaseDone } from '../src/ui/PurchaseDone';
+import { WayCard } from '../src/ui/WayCard';
+import { CloudWay } from '../src/ui/pair/PairScreen';
 import { Lead } from '../src/ui/kit/Header';
 import { Screen } from '../src/ui/kit/Screen';
 import { FinePrint } from '../src/ui/FinePrint';
@@ -27,47 +29,46 @@ const FAILED: ReadonlySet<PaywallView> = new Set([PaywallView.Hidden, PaywallVie
 const BUYABLE: ReadonlySet<PaywallView> = new Set([PaywallView.Sell, PaywallView.SignInToBuy]);
 
 const MARK_SIZE = 28;
-const TICK = 18;
-const TITLE_SIZE = 26;
-const FIGURE_SIZE = 36;
-const PANEL_RADIUS = 20;
+const CREW: { look: SpeakerLook; size: number }[] = [
+  { look: { shape: 'dome', color: '#ff5100', face: 'happy', seed: 3 }, size: 48 },
+  { look: FEEGO.look, size: 72 },
+  { look: { shape: 'triangle', color: '#0f9d58', face: 'smile', seed: 7 }, size: 48 }
+];
 const SEGMENT_RADIUS = 14;
 const PRICE_SIZE = 28;
-const SKELETON = [0, 1, 2];
+const SKELETON_HEIGHT = 120;
 
 const open = (url: string) => () => void Linking.openURL(url);
 
 const plural = (count: number) => (count === 1 ? 'hour' : 'hours');
 
+enum Way {
+  Cloud = 'cloud',
+  Device = 'device'
+}
+
 export default function Paywall() {
+  const [way, setWay] = useState(Way.Cloud);
   const { view, plan, busy, note, packages, buy, restore, retry } = useBilling();
   const cloud = useCloud();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [bought, setBought] = useState(false);
   const { selected, offer } = useOffer(chosen);
   const was = useRef(view);
   const costs = plan?.costs;
 
   useEffect(() => {
     if (was.current === PaywallView.Sell && view === PaywallView.ManagedInStore) {
-      setBought(true);
+      router.replace('/');
     }
 
     was.current = view;
   }, [view]);
 
-  if (bought) {
-    return <PurchaseDone />;
-  }
-
   const index = Math.max(0, packages.findIndex((item) => item.identifier === selected?.identifier));
   const creditsOf = (at: number) => (packages[at] ? costs?.planCredits[packages[at].product.identifier] ?? KNOWN_CREDITS[packages[at].product.identifier] ?? null : null);
   const credits = creditsOf(index);
   const hours = costs && credits ? hoursOf(credits, costs) : null;
-  const baseCredits = creditsOf(0);
-  const multiple = index > 0 && credits && baseCredits && credits > baseCredits ? multipleOf(credits, baseCredits) : null;
   const trialHours = offer?.trial && costs ? hoursOf(costs.trialCredits, costs) : null;
-  const ticks = ticksOf({ index, credits, baseCredits, trialHours });
   const billed = billedOf(selected?.product.subscriptionPeriod ?? null);
   const line = noteOf(view, note);
   const failed = FAILED.has(view) || Boolean(note);
@@ -96,17 +97,14 @@ export default function Paywall() {
 
   const footer = (
     <>
-      {offer ? (
-        <View style={styles.priceBox}>
-          <Text style={styles.price}>{selected?.product.priceString}</Text>
-          {billed ? <Text style={styles.billed}>Billed {billed}</Text> : null}
-          {offer.trial ? <Text style={styles.trial}>Free for {offer.trial}, then {offer.price}</Text> : null}
-        </View>
-      ) : null}
-      {offer && billed ? <Text style={styles.renews}>Renews {billed}, cancel any time</Text> : null}
-      <Button size={ButtonSize.Large} label={busy ? 'One moment' : cloud.step === CloudStep.Open && !BUYABLE.has(view) ? 'Open Feega Cloud' : offer?.button ?? 'Subscribe'} onPress={press} />
-      {line ? <Text style={styles.problem} accessibilityRole="alert">{line}</Text> : null}
-      {failed ? <QuietLinks links={[{ label: 'Try again', onPress: retry }]} /> : null}
+      {way === Way.Cloud && offer && billed ? <Text style={styles.renews}>{offer.trial ? `Free for ${offer.trial}, then ${offer.price}. ` : ''}Renews {billed}, cancel any time</Text> : null}
+      {way === Way.Device ? (
+        <Button size={ButtonSize.Large} label="Pair your device" onPress={() => router.push({ pathname: '/connect', params: { cloud: CloudWay.Hidden } })} />
+      ) : (
+        <Button size={ButtonSize.Large} label={busy ? 'One moment' : cloud.step === CloudStep.Open && !BUYABLE.has(view) ? 'Open Feega Cloud' : offer?.button ?? 'Subscribe'} onPress={press} />
+      )}
+      {way === Way.Cloud && line ? <Text style={styles.problem} accessibilityRole="alert">{line}</Text> : null}
+      {way === Way.Cloud && failed ? <QuietLinks links={[{ label: 'Try again', onPress: retry }]} /> : null}
       <FinePrint links={links} />
     </>
   );
@@ -114,69 +112,64 @@ export default function Paywall() {
   return (
     <Screen lead={Lead.Back} onBack={leave} overlay={<Mark size={MARK_SIZE} />} footer={footer}>
       <Centered width={Column.Form} style={styles.column}>
-        <Text style={styles.title}>Feego, always on</Text>
-        <View style={styles.panel}>
+        <View style={styles.crew}>
+          {CREW.map(({ look, size }) => (
+            <AgentFace key={look.shape} look={look} size={size} />
+          ))}
+        </View>
+        <Text style={styles.title}>put Feego to work</Text>
+        <WayCard title="Feega Cloud" chosen={way === Way.Cloud} onPress={() => setWay(Way.Cloud)}>
           {packages.length ? (
             <>
+              {offer ? (
+                <Text style={styles.price}>
+                  {selected?.product.priceString}
+                  <Text style={styles.per}> {billed}</Text>
+                </Text>
+              ) : null}
+              <Text style={styles.line}>{CLOUD_LINE}</Text>
               <View accessibilityRole="radiogroup" style={styles.segments}>
                 {packages.map((item, at) => {
                   const on = item.identifier === selected?.identifier;
 
                   return (
-                    <Pressable key={item.identifier} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setChosen(item.identifier)} style={[styles.segment, on && styles.segmentOn]}>
+                    <Pressable key={item.identifier} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => (setWay(Way.Cloud), setChosen(item.identifier))} style={[styles.segment, on && styles.segmentOn]}>
                       <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{PLAN_NAMES[at] ?? item.product.title}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-              {credits ? (
-                <View>
-                  <View style={styles.figureRow}>
-                    <Text style={styles.figure}>{credits.toLocaleString()} credits</Text>
-                    {multiple ? <Text style={styles.pill}>{multiple}</Text> : null}
-                  </View>
-                  {hours ? <Text style={styles.unit}>about {hours} {plural(hours)} in Cloud a month, or AI</Text> : null}
-                </View>
-              ) : null}
-              <View style={styles.ticks}>
-                {ticks.map((tick) => (
-                  <View key={tick} style={styles.tick}>
-                    <Check size={TICK} color={color.bright} />
-                    <Text style={styles.tickText}>{tick}</Text>
-                  </View>
-                ))}
-              </View>
+              {credits ? <Text style={styles.line}>{credits.toLocaleString()} credits a month{hours ? `, about ${hours} ${plural(hours)}` : ''}</Text> : null}
+              {trialHours ? <Text style={styles.line}>{trialLine(trialHours)}</Text> : null}
             </>
           ) : (
-            SKELETON.map((row) => <View key={row} style={styles.skeleton} />)
+            <View style={styles.skeleton} />
           )}
-        </View>
+        </WayCard>
+        {cloud.step === CloudStep.Checkout ? (
+          <WayCard title="Your own device" chosen={way === Way.Device} onPress={() => setWay(Way.Device)}>
+            <Text style={styles.price}>Free</Text>
+            <Text style={styles.line}>{DEVICE_LINE}</Text>
+          </WayCard>
+        ) : null}
       </Centered>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 1, gap: space.s6 },
-  title: { ...type.body, fontSize: TITLE_SIZE, lineHeight: TITLE_SIZE + space.s2, color: color.bright, textAlign: 'center' },
-  panel: { flex: 1, gap: space.s6, padding: space.s4, borderRadius: PANEL_RADIUS, backgroundColor: color.card },
+  column: { flex: 1, gap: space.s4 },
+  crew: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: space.s1 },
+  title: { ...type.large, textAlign: 'center' },
+  line: { ...type.body, color: color.text2 },
   segments: { flexDirection: 'row', padding: space.s1, borderRadius: SEGMENT_RADIUS, backgroundColor: color.panel },
   segment: { flex: 1, alignItems: 'center', paddingVertical: space.s3, borderRadius: SEGMENT_RADIUS - space.s1 },
   segmentOn: { backgroundColor: color.lineStrong },
   segmentText: { ...type.body, fontFamily: face.strong, color: color.text3 },
   segmentTextOn: { color: color.bright },
-  figure: { ...type.large, fontFamily: face.body, fontSize: FIGURE_SIZE, lineHeight: FIGURE_SIZE + space.s2, color: color.bright },
-  figureRow: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  pill: { ...type.label, color: color.accent, backgroundColor: color.accentSoft, paddingHorizontal: space.s3, paddingVertical: space.s1, borderRadius: radius.full, overflow: 'hidden' },
-  unit: { ...type.body, color: color.bright },
-  ticks: { gap: space.s3 },
-  tick: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  tickText: { ...type.body, flex: 1, color: color.bright },
-  skeleton: { height: 56, borderRadius: radius.lg, backgroundColor: color.tile },
-  priceBox: { padding: space.s4, borderRadius: radius.lg, borderWidth: 2, borderColor: color.accent, backgroundColor: color.accentFaint },
-  price: { ...type.title, fontFamily: face.strong, fontSize: PRICE_SIZE, lineHeight: PRICE_SIZE + space.s1, color: color.bright },
-  billed: { ...type.body, color: color.text2 },
-  trial: { ...type.body, color: color.accent },
+  skeleton: { height: SKELETON_HEIGHT, borderRadius: radius.lg, backgroundColor: color.tile },
+  price: { ...type.title, fontSize: PRICE_SIZE, lineHeight: PRICE_SIZE + space.s1 },
+  per: { ...type.body, color: color.text2 },
   renews: { ...type.small, color: color.text2, textAlign: 'center' },
   problem: { ...type.body, color: color.errorInk, textAlign: 'center' }
 });

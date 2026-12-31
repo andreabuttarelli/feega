@@ -91,6 +91,7 @@ type State = {
   setProject: (project: string | null) => void;
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
+  enterProject: () => Promise<Transport>;
   use: () => Promise<void>;
   reconnect: () => void;
   pairWith: () => Promise<void>;
@@ -127,6 +128,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setProject,
       api: () => ({ base: API_BASE, token: 'demo', send }),
       finishOnboarding: async () => setOnboarded(true),
+      enterProject: async () => transport,
       use: nothing,
       reconnect: () => undefined,
       pairWith: nothing,
