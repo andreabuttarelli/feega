@@ -598,6 +598,8 @@
     ];
   });
 
+  const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
+
   const chooseFace = (look: FeegoLook) => {
     const chat = chatLook ? store.chat : null;
     chat === null && feegoFace.hear(look);
@@ -1096,7 +1098,7 @@
 
 {#snippet addRows()}
   <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+    <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
   </div>
 {/snippet}
 
@@ -1640,7 +1642,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu || home}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
@@ -1652,7 +1654,7 @@
       {:else if more && feegoMenu}
         <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+          <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}
