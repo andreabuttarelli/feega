@@ -9,10 +9,10 @@ describe('the policy table', () => {
     expect(Object.keys(tableOf(base, {}, undefined)).sort()).toEqual(Object.values(ActionClass).sort());
   });
 
-  it('lets the project default replace the base', () => {
-    const table = tableOf(base, { [ActionClass.Edit]: Mode.Allow }, undefined);
+  it('lets the project default tighten the base', () => {
+    const table = tableOf(base, { [ActionClass.Edit]: Mode.Block }, undefined);
 
-    expect(table[ActionClass.Edit]).toBe(Mode.Allow);
+    expect(table[ActionClass.Edit]).toBe(Mode.Block);
     expect(table[ActionClass.Run]).toBe(Mode.Ask);
   });
 

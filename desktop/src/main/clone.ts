@@ -19,6 +19,8 @@ const PLAIN: [RegExp, string][] = [
   [/could not resolve|unable to access|failed to connect|timed out|network is unreachable/i, 'no answer from there. check the address and the network.']
 ];
 
+export const CLONE_RUNS_CODE = 'Clone it only if you trust its authors. Feega installs its packages and runs its code.';
+
 export type RunGit = (args: string[], signal?: AbortSignal, onLine?: (line: string) => void) => Promise<void>;
 
 const withoutSecrets = (line: string) => line.replace(SECRET, `$1${HIDDEN}@`);

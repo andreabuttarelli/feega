@@ -1,5 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { fromJson, fromToml, JsonShape } from './mcp-parse';
 import { McpScope, type McpApprovals, type McpEntry, type ParsedMcp } from './mcp-types';
 
@@ -59,10 +61,31 @@ const claudeProject = async (home: string, project: string): Promise<ClaudeProje
   }
 };
 
+const git = promisify(execFile);
+
+const LIST_CARRIED = ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--', ':(top,icase,glob)**/settings.local.json'];
+
+const carriesNone = async (folder: string): Promise<boolean> => {
+  try {
+    return (await git('git', ['-C', folder, ...LIST_CARRIED])).stdout === '';
+  } catch {
+    return false;
+  }
+};
+
+const writtenHere = async (project: string): Promise<boolean> => {
+  const file = await realpath(join(project, LOCAL_SETTINGS));
+
+  return (await Promise.all([project, dirname(file)].map(carriesNone))).every(Boolean);
+};
+
 const localSettings = async (project: string): Promise<ClaudeProject> => {
   const text = await read(join(project, LOCAL_SETTINGS));
   try {
-    return text ? JSON.parse(text) : {};
+    const { disabledMcpjsonServers, ...approvals }: ClaudeProject = text ? JSON.parse(text) : {};
+    const approves = Boolean(approvals.enableAllProjectMcpServers || approvals.enabledMcpjsonServers?.length);
+
+    return { disabledMcpjsonServers, ...(approves && (await writtenHere(project)) && approvals) };
   } catch {
     return {};
   }

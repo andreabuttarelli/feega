@@ -2,6 +2,7 @@
   import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import SecretAsks from './SecretAsks.svelte';
   import { markdown } from './ai-markdown';
   import DashChart from './DashChart.svelte';
   import DashControls from './DashControls.svelte';
@@ -39,6 +40,7 @@
     onconfirm?: (token: string, quiet: boolean) => void;
     onedit?: (request: EditRequest) => void;
     onapprove?: (key: string) => void;
+    onsecret?: (key: string) => void;
     onviewsource?: (file: string) => void;
     oncancel?: () => void;
     ondismiss?: () => void;
@@ -62,7 +64,7 @@
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onsecret = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
 
   let view = $state<HTMLElement>();
   let dragged = $state<number | null>(null);
@@ -220,6 +222,8 @@
     </div>
   {/if}
 
+  <SecretAsks asks={result.secrets ?? []} onallow={onsecret} />
+
   {#if result.functions}
     {@const fns = result.functions}
     {#if fns.problem}
@@ -257,7 +261,9 @@
         <section class="card" class:prose={block.kind === ResultKind.Markdown} class:target={over === index} class:fill={block.kind === ResultKind.Chart} style={`--span: ${spanOf(index, block.span)}`} data-testid={`block-${block.kind}`} ondragover={(event) => cards && dragged !== null && (event.preventDefault(), (over = index))} ondragleave={() => (over = null)} ondrop={() => dropOn(index)}>
           {@render tools(index, block.span)}
           {#if block.title}<h3>{block.title}</h3>{/if}
-          {#if block.kind === ResultKind.Error}
+          {#if block.kind === ResultKind.Error && block.waiting}
+            <div class="waiting">Shows up once you allow it above</div>
+          {:else if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
           {:else if block.kind === ResultKind.Interactive}
             <InteractiveCard card={block} saved={cards?.state[block.key]} onstate={(value) => cards?.onstate(block.key, value)} onask={(text) => cards?.onask(text)} onopen={(kind, id) => openLink(kind, id, undefined)} />
@@ -1130,14 +1136,25 @@
     cursor: pointer;
   }
 
+  .waiting {
+    display: grid;
+    place-items: center;
+    min-height: 72px;
+    padding: 14px;
+    border-radius: var(--ui-radius-lg, 10px);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    text-align: center;
+  }
+
   .error {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 12px 14px;
-    border: 1px solid color-mix(in srgb, var(--ui-orange) 40%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ui-danger, #e5484d) 40%, transparent);
     border-radius: var(--ui-radius-lg, 10px);
-    background: color-mix(in srgb, var(--ui-orange) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-danger, #e5484d) 8%, transparent);
   }
 
   .error span {

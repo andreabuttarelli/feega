@@ -640,6 +640,7 @@ export enum ToHost {
   ActionEnable = 'action-enable',
   ActionConfirm = 'action-confirm',
   FnApprove = 'fn-approve',
+  SecretAllow = 'secret-allow',
   TableEdit = 'table-edit',
   PageShare = 'page-share',
   PageUnshare = 'page-unshare',
@@ -1582,6 +1583,7 @@ export type HostMessage =
   | { kind: ToHost.ActionEnable; id: string }
   | { kind: ToHost.ActionConfirm; token: string; quiet?: boolean }
   | { kind: ToHost.FnApprove; id: string; key: string }
+  | { kind: ToHost.SecretAllow; id: string; key: string }
   | { kind: ToHost.TableEdit; id: string; block: number; op: FnOp; row?: number; changes?: Record<string, Cell> }
   | { kind: ToHost.PageShare; id: string; html: string }
   | { kind: ToHost.PageUnshare; id: string }

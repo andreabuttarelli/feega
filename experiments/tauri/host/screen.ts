@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
-import type { RunGit } from '../../../desktop/src/main/clone';
+import { CLONE_RUNS_CODE, type RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
 import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
@@ -215,7 +215,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       publish();
     },
     cloneRepo: async (repo: string) => {
-      const base = await choose(documents, `${repo} is not on this computer. Clone it to open it here?`);
+      const base = await choose(documents, `${repo} is not on this computer. ${CLONE_RUNS_CODE}`);
       if (!base) {
         return;
       }

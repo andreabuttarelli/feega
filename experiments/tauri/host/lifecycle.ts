@@ -7,7 +7,7 @@ import { OpenStep, requestStep } from '../../../desktop/src/main/open-plan';
 import { Retry, retries } from '../../../desktop/src/main/retries';
 import type { Recent } from '../../../desktop/src/main/store';
 import { diagnosticsLog, logDir } from '../../../desktop/src/main/trace-log';
-import { proposalTargetOf } from '../../../inspect/src/host/wake/proposal-link';
+import { NOT_OPENED_HERE, knownProposal, proposalTargetOf } from '../../../inspect/src/host/wake/proposal-link';
 import { repoOfFolder } from './folder-repos';
 
 const LOG_DIR_ENV = 'FEEGA_LOG_DIR';
@@ -47,7 +47,13 @@ export function lifecycle({ open, focus, say, recents, clone }: LifecyclePorts) 
   const link = async (url: string) => {
     const proposal = proposalTargetOf(url);
     if (proposal) {
-      show(proposal.dir);
+      const dir = knownProposal(proposal, (await recents()).map((one) => one.dir));
+      if (dir) {
+        show(dir);
+        return;
+      }
+      focus();
+      say(NOT_OPENED_HERE);
       return;
     }
     const asked = openRequestOf(url);
