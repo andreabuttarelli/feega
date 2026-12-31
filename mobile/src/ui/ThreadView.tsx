@@ -12,7 +12,7 @@ import { cardsOf } from '../state/connect-cards';
 import { ConnectCards } from './ConnectCards';
 import { Place, whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
-import { useDraft } from '../state/draft-store';
+import { carryDraft, useDraft } from '../state/draft-store';
 import { afterQueue, injected, type Pending } from '../state/pending';
 import { left, rowsOf, withSent } from '../state/queue';
 import { statusOf, type ChatStatus } from '../state/status';
@@ -25,6 +25,12 @@ import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import { choicesOf, suggested, type Choice } from '../state/new-chat';
 import { AWAY_NOTICE, isAway, readOnly } from '../transport/away';
+import { ONE_CHAT } from '../state/one-chat';
+import { openedFor } from '../state/open-trail';
+import { MovePhase } from '../state/move-queue';
+import { book, useLeg } from '../transport/trail-book';
+import { modeOf } from '../transport/trail-leg';
+import { useMove } from './use-move';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { TAP, color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -145,7 +151,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const photos = usePhotos();
   const [looking, setLooking] = useState<number | null>(null);
   const [shooting, setShooting] = useState(false);
-  const setup = useSetup(id === NEW_CHAT ? null : id);
+  const leg = useLeg(id);
+  const setup = useSetup(id === NEW_CHAT ? null : leg.chat);
   const feegoDot = useFeegoDot(setup);
   const lastSent = useRef<Sent | null>(null);
   const draftNow = useRef(draft);
@@ -201,23 +208,26 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     const same = drawn.current === id;
     drawn.current = id;
     let live = false;
-    !same && (setItems([]), setLoaded(false));
-    !same && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
-    setQueue([]);
-    setOpening(false);
-    setHeld(false);
-    setPending([]);
-    setChips([]);
-    photos.set([]);
-    lastSent.current = null;
-    waiting.current = [];
-    mirrored.current = false;
-    heard.current = false;
+    if (!same) {
+      setItems([]);
+      setLoaded(false);
+      transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
+      setQueue([]);
+      setOpening(false);
+      setHeld(false);
+      setPending([]);
+      setChips([]);
+      photos.set([]);
+      lastSent.current = null;
+      waiting.current = [];
+      mirrored.current = false;
+      heard.current = false;
+    }
     transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
+    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -301,10 +311,22 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     return () => (opening.remove(), closing.remove());
   }, []);
 
-  const home = project ?? info?.project ?? recallVoice(id)?.project;
+  const home = leg.project ?? project ?? info?.project ?? recallVoice(leg.chat)?.project;
   const cloudRow = CLOUD_CHATS ? projects.find((row) => row.name === home && row.where === Home.Cloud) : undefined;
   const cloud = useWake(cloudRow ?? null);
-  const openCreated = (created: string) => router.replace({ pathname: '/thread/[id]', params: { id: created, ...(project && { project }) } });
+  const opened = (created: string, startedIn?: string) => {
+    void openedFor(book, created, startedIn ?? home ?? '', modeOf(ONE_CHAT)).then((result) => {
+      if (result.stay) {
+        drawn.current = result.id;
+        carryDraft(id, result.id);
+        router.setParams({ id: result.id, ...(project && { project }) });
+
+        return;
+      }
+
+      router.replace({ pathname: '/thread/[id]', params: { id: result.id, ...(project && { project }) } });
+    });
+  };
 
   const answer = (permission: string, option: string | null) => {
     setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
@@ -312,7 +334,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   };
 
   const cards = useMemo(() => cardsOf(items), [items]);
-  const unsent = cloud?.waiting.filter((one) => one.chat === (id === NEW_CHAT ? null : id));
+  const unsent = cloud?.waiting.filter((one) => one.chat === (id === NEW_CHAT ? null : leg.chat));
   const said: Item[] = useMemo(() => {
     if (waitingFirst) {
       return [{ kind: ItemKind.User, text: waitingFirst.text, context: null }];
@@ -421,20 +443,32 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
   useEffect(() => {
     const created = project ? sentAs(project) : undefined;
-    id === NEW_CHAT && !waitingFirst && created && openCreated(created);
+    id === NEW_CHAT && !waitingFirst && created && opened(created, project);
   }, [id, project, waitingFirst]);
 
   useEffect(() => {
     const made = cloudRow && cloud?.phase !== undefined ? wake.sentAs(cloudRow.id) : undefined;
-    id === NEW_CHAT && made && openCreated(made);
+    id === NEW_CHAT && made && opened(made, cloudRow?.name);
   }, [id, cloud]);
 
   useEffect(() => {
     id === NEW_CHAT && field.current?.focus();
   }, [id]);
 
-  const computer = linked.find((one) => id.startsWith(`${one.id}|`));
+  const computer = linked.find((one) => leg.chat.startsWith(`${one.id}|`));
   const computerOff = cloudRow ? false : id === NEW_CHAT ? start === Start.Hold : computer !== undefined && !computer.online;
+
+  type QueuedSend = { text: string; attach: Attach; pictures: SendPicture[]; mid: string };
+
+  const move = useMove<QueuedSend>(id, {
+    from: home ?? '',
+    items,
+    target: target?.target ?? null,
+    projects,
+    send: async (chat, message) => {
+      await transport.send(chat, message.text, { ...message.attach, pictures: message.pictures, mid: message.mid });
+    }
+  });
 
   const send = (text: string) => {
     if (cloudRow || id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
@@ -479,7 +513,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     const mid = newMid();
     if (cloudRow) {
       setItems((current) => applyEvent(current, { kind: EventKind.Said, text, context: null, mid }));
-      void wake.send(cloudRow.id, { mid, text, chat: id === NEW_CHAT ? null : id, at: Date.now() });
+      void wake.send(cloudRow.id, { mid, text, chat: id === NEW_CHAT ? null : leg.chat, at: Date.now() });
 
       return;
     }
@@ -494,7 +528,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), openCreated(created)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), opened(created, project)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -506,7 +540,12 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
     const shown = sent.photos.map((photo) => ({ uri: photo.uri }));
     working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown, mid }));
-    transport.send(id, text, { ...attach, pictures, mid }).catch((error) => {
+    const queuedSend = ONE_CHAT ? move.holdOrSend({ text, attach, pictures, mid }) : transport.send(id, text, { ...attach, pictures, mid });
+    if (queuedSend === null) {
+      return;
+    }
+
+    queuedSend.catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
       setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String(error.message ?? error) }));
       takeBack.current();
@@ -552,10 +591,19 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
                 </View>
               )}
               {cloudRow && cloud && <CloudWaiting wake={cloud} speaker={speaker ?? FEEGO} onRetry={() => void wake.retry(cloudRow.id)} />}
+              {ONE_CHAT && move.phase === MovePhase.Opening ? <Text style={styles.moveNote}>{`Opening ${move.target}…`}</Text> : null}
+              {ONE_CHAT && move.phase === MovePhase.Failed ? (
+                <View style={styles.held}>
+                  <Text style={styles.heldText}>{move.failure}</Text>
+                  <Pressable style={styles.takeBack} onPress={move.retry} accessibilityRole="button" accessibilityLabel="Try again">
+                    <Text style={styles.takeBackText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working && !isAway(id) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
+          ListEmptyComponent={loaded && !working && !isAway(leg.chat) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
@@ -592,7 +640,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
-      {readOnly(id, info) ? (
+      {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
         <LaterComposer />
@@ -603,7 +651,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           dot={feegoDot}
           above={
             <>
-              {id === NEW_CHAT && !fixed && !waitingFirst ? <ProjectChip project={project} chats={known} onPick={(name) => router.setParams({ project: name })} /> : null}
+              {(id === NEW_CHAT || ONE_CHAT) && !fixed && !waitingFirst ? (
+                <ProjectChip
+                  project={id === NEW_CHAT ? project : home}
+                  chats={known}
+                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : move.to(name))}
+                />
+              ) : null}
               <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
               <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
             </>
@@ -684,5 +738,6 @@ const styles = StyleSheet.create({
   takeBack: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.tile },
   takeBackText: { color: color.text, fontFamily: face.strong, fontSize: font.label },
   away: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center', padding: space.s4 },
+  moveNote: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center', paddingVertical: space.s2 },
   working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

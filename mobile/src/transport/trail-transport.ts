@@ -6,6 +6,11 @@ import { EventKind, ItemKind, type AgentState, type Attach, type BoardRef, type 
 
 const handedOver = (item: Item): boolean => item.kind === ItemKind.User && isBrief(item.text);
 
+enum Entry {
+  Opened = 'opened',
+  Moved = 'moved'
+}
+
 export class TrailTransport implements Transport {
   constructor(private inner: Transport, private trails: Trails) {}
 
@@ -107,7 +112,14 @@ export class TrailTransport implements Transport {
       trail.legs.map((leg, index) => (index < lastIndex ? this.readEarlier(leg.chat) : this.inner.history(leg.chat)))
     );
 
-    return chunks.flat().filter((item) => !handedOver(item));
+    return this.join(trail.legs, chunks);
+  }
+
+  private join(legs: Leg[], chunks: Item[][]): Item[] {
+    return chunks.flatMap((chunk, index) => [
+      ...(index > 0 ? [{ kind: ItemKind.Moved as const, project: legs[index].project }] : []),
+      ...chunk.filter((item) => !handedOver(item))
+    ]);
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
@@ -123,35 +135,46 @@ export class TrailTransport implements Transport {
     let stopped = false;
     let current = trail.legs[trail.legs.length - 1].chat;
 
-    const listen = (chat: string): Unsubscribe =>
-      this.inner.watch(chat, (event) => {
-        if (stopped || current !== chat || (event.kind === EventKind.Said && isBrief(event.text))) {
+    const follow = (legs: Leg[], entry: Entry): Unsubscribe => {
+      const chat = legs[legs.length - 1].chat;
+      let earlier: Item[][] | null = legs.length === 1 ? [] : null;
+      let held: ThreadEvent[] = [];
+
+      const pass = (event: ThreadEvent): void => {
+        if (stopped || current !== chat || earlier === null || (event.kind === EventKind.Said && isBrief(event.text))) {
           return;
         }
 
-        onEvent(event);
-      });
+        onEvent(event.kind === EventKind.Mirrored ? { ...event, items: this.join(legs, [...earlier, event.items]) } : event);
+      };
 
-    let stopInner = listen(current);
+      const stop = this.inner.watch(chat, (event) => (earlier === null ? void held.push(event) : pass(event)));
+
+      if (earlier === null) {
+        void Promise.all([Promise.all(legs.slice(0, -1).map((leg) => this.readEarlier(leg.chat))), entry === Entry.Moved ? this.readEarlier(chat) : null]).then(([before, now]) => {
+          earlier = before;
+          now && pass({ kind: EventKind.Mirrored, items: now });
+          const queued = held;
+          held = [];
+          queued.forEach(pass);
+        });
+      }
+
+      return stop;
+    };
+
+    let stopInner = follow(trail.legs, Entry.Opened);
 
     const stopTrail = this.trails.watch(() => {
-      if (stopped) {
-        return;
-      }
-
-      const updated = this.trails.of(threadId);
-      if (!updated) {
-        return;
-      }
-
-      const next = updated.legs[updated.legs.length - 1].chat;
-      if (next === current) {
+      const legs = this.trails.of(threadId)?.legs;
+      const next = legs?.[legs.length - 1].chat;
+      if (stopped || !legs || !next || next === current) {
         return;
       }
 
       const previous = stopInner;
       current = next;
-      stopInner = listen(next);
+      stopInner = follow(legs, Entry.Moved);
       previous();
     });
 

@@ -3,6 +3,9 @@ import { useApp } from '../app-state';
 import { persisted } from '../persisted';
 import { rememberFirst } from '../state/first-message';
 import { ownChatOf, projectChatId } from './chat-id';
+import { ONE_CHAT } from '../state/one-chat';
+import { book } from '../transport/trail-book';
+import { legOf, modeOf } from '../transport/trail-leg';
 import { openCloud, realClock } from './open';
 import { startInCloud, wakeOf, type Wake } from './wake';
 import type { Transport } from '../transport/types';
@@ -21,7 +24,7 @@ export const wake = wakeOf({
   deliver: async (projectId, { chat, text, mid }) => {
     const transport = entered.get(projectId)!;
     if (chat) {
-      await transport.send(ownChatOf(chat), text, { context: null, files: [], mid });
+      await transport.send(ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat), text, { context: null, files: [], mid });
 
       return chat;
     }

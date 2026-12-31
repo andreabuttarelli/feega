@@ -17,12 +17,16 @@ export type Trails = {
   begin(id: string, leg: Leg): Promise<void>;
   move(id: string, leg: Leg): Promise<void>;
   forget(id: string): Promise<void>;
+  forgetAll(): Promise<void>;
   watch(listener: () => void): TrailWatch;
 };
 
 const TRAIL_PREFIX = 'trail-';
+const TRAIL_ID_CHARS = 8;
 
 export const isTrail = (id: string): boolean => id.startsWith(TRAIL_PREFIX);
+
+export const newTrailId = (): string => `${TRAIL_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 2 + TRAIL_ID_CHARS)}`;
 
 const clone = (trail: Trail): Trail => ({
   id: trail.id,
@@ -158,6 +162,13 @@ export const trailsOf = (store: TextStore): Trails => {
         return Promise.resolve();
       }
 
+      notify();
+
+      return persist();
+    },
+
+    forgetAll(): Promise<void> {
+      entries.clear();
       notify();
 
       return persist();

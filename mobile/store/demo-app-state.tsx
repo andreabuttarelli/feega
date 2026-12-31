@@ -6,6 +6,9 @@ import { LinkState, Recovery } from '../src/transport/reconnect';
 import type { Api } from '../src/transport/relay';
 import type { Transport } from '../src/transport/types';
 import { EmptyTransport } from '../src/transport/empty';
+import { ONE_CHAT } from '../src/state/one-chat';
+import { book, loadBook } from '../src/transport/trail-book';
+import { TrailTransport } from '../src/transport/trail-transport';
 import { DemoTransport } from './demo-transport';
 
 export { API_BASE };
@@ -22,7 +25,10 @@ const MINUTE_MS = 60_000;
 
 const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null, repo: string | null = null) => ({ id, name, framework, repo, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
 
+const SHOTS = process.env.FEEGA_STORE_SHOTS === '1';
+
 const PROJECTS = [
+  ...(SHOTS ? [project('p0', 'site', 'svelte', 2, true, null, 'anarossi/site')] : []),
   project('p1', 'feega-site', 'svelte', 4, true, null, 'anarossi/feega-site'),
   project('p2', 'shop', 'next', 120, false, 'sb-1', 'rossi-studio/shop'),
   project('p3', 'atlas-docs', 'astro', 1560, false, null, 'rossi-studio/atlas-docs'),
@@ -73,7 +79,25 @@ const first = new URLSearchParams(globalThis.location?.search ?? '').get('first'
 
 const unlinked = (): boolean => bare() || first !== null;
 
-const transport = unlinked() ? new EmptyTransport() : new DemoTransport();
+const rawTransport = unlinked() ? new EmptyTransport() : new DemoTransport();
+
+const demoMode = (): string | null => new URLSearchParams(globalThis.location?.search ?? '').get('demo');
+
+if (ONE_CHAT) {
+  void loadBook().then(async () => {
+    const mode = demoMode();
+    if (mode !== 'moving' && mode !== 'moved') {
+      return;
+    }
+
+    await book.begin('trail-demo', { chat: 'mac|demo-site', project: 'site' });
+    if (mode === 'moved') {
+      await book.move('trail-demo', { chat: 'mac|demo-shop', project: 'shop' });
+    }
+  });
+}
+
+const transport: Transport = ONE_CHAT ? new TrailTransport(rawTransport, book) : rawTransport;
 
 type State = {
   phase: Phase;

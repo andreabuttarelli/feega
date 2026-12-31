@@ -83,6 +83,10 @@ export function NoteRow({ item }: RowProps<ItemKind.Note>) {
   return <Text style={styles.note}>{item.text}</Text>;
 }
 
+export function MovedRow({ item }: RowProps<ItemKind.Moved>) {
+  return <Text style={styles.note}>{`Working in ${item.project}`}</Text>;
+}
+
 export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
   const { lastKey, retry, again } = useRow();
   const action = item.unsent ? { label: 'Try again', run: again } : { label: 'Retry', run: retry };

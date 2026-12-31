@@ -11,6 +11,7 @@ import { FeegoFace } from '../FeegoFace';
 import { HEADER_HEIGHT } from '../kit/Header';
 import { LaterComposer } from '../LaterComposer';
 import { ThreadView, Writing } from '../ThreadView';
+import { useLeg } from '../../transport/trail-book';
 import { recallVoice, useTeam } from '../use-team';
 
 const FEEGO_SIZE = 124;
@@ -22,7 +23,8 @@ function KnownChat({ chat, project }: { chat: string; project: string }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
   const { speak } = useTeam();
-  const known = thread ?? recallVoice(chat);
+  const leg = useLeg(chat);
+  const known = thread ?? recallVoice(leg.chat);
 
   return (
     <>

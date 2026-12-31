@@ -225,7 +225,14 @@ describe('TrailTransport', () => {
 
     const transport = new TrailTransport(inner, trails);
 
-    expect(await transport.history('trail-1')).toEqual([userItem('one'), userItem('two-kept'), userItem('four')]);
+    expect(await transport.history('trail-1')).toEqual([
+      userItem('one'),
+      { kind: ItemKind.Moved, project: 'b' },
+      userItem('two-kept'),
+      { kind: ItemKind.Moved, project: 'c' },
+      { kind: ItemKind.Moved, project: 'd' },
+      userItem('four')
+    ]);
   });
 
   it('still shows a picture sent before the chat moved', async () => {
@@ -252,8 +259,23 @@ describe('TrailTransport', () => {
     inner.emit('c2', { kind: EventKind.Said, text: brief });
     inner.emit('c2', { kind: EventKind.Said, text: 'and a logo' });
 
-    expect(await transport.history('trail-1')).toEqual([userItem('make a shop'), userItem('blue please'), userItem('and a logo')]);
+    expect(await transport.history('trail-1')).toEqual([
+      userItem('make a shop'),
+      userItem('blue please'),
+      { kind: ItemKind.Moved, project: 'b' },
+      userItem('and a logo')
+    ]);
     expect(seen).toEqual([{ kind: EventKind.Said, text: 'and a logo' }]);
+  });
+
+  it('adds no Moved item for a single leg', async () => {
+    const inner = new FakeTransport();
+    inner.histories.set('c1', [userItem('only')]);
+
+    const trails = trailsOf(memoryStore());
+    await trails.begin('trail-1', { chat: 'c1', project: 'site' });
+
+    expect(await new TrailTransport(inner, trails).history('trail-1')).toEqual([userItem('only')]);
   });
 
   it('fails history when the last leg fails', async () => {
