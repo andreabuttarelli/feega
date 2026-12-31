@@ -12,6 +12,15 @@ const MOUNT_ROUTE = '/__feega/mount';
 
 export const frameFileOf = (board: string, item: Item): string => `${BOARDS_DIR}/${board}/${item.source}`;
 
+const FILE_EXTENSION = /\.[^./]+$/;
+
+export function frameTitleOf(list: Board[], path: string): string | null {
+  const id = path.startsWith(`${BOARDS_DIR}/`) ? path.slice(BOARDS_DIR.length + 1).split('/')[0] : null;
+  const item = list.find((board) => board.id === id)?.items.find((one) => one.kind === ItemKind.Frame && frameFileOf(id!, one) === path);
+
+  return item ? frameNameOf(item) : id && path.slice(path.lastIndexOf('/') + 1).replace(FILE_EXTENSION, '');
+}
+
 const mountUrlOf = (base: string | null, board: string, item: Item, extra: Record<string, string>): string | null => (base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: frameFileOf(board, item), name: '', bare: '1', ...extra })}`, base) : null);
 
 const variantsParam = (spec: ComponentSpec): string => JSON.stringify(spec.variants.map(({ name, props }) => ({ name, props })));
