@@ -149,6 +149,8 @@ const withWaiting = (threads: Thread[]): Thread[] => {
   return count === null ? threads : threads.map((thread, at) => ({ ...thread, waiting: at < count }));
 };
 
+const refusing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('refuse') === '1';
+
 export class DemoTransport extends FixtureTransport {
   private created = new Map<string, Thread>();
   private nextId = 1;
@@ -164,7 +166,12 @@ export class DemoTransport extends FixtureTransport {
 
   async start(text: string, target?: { provider: string; slug?: string; project?: string }, attach?: Attach): Promise<string> {
     const project = target?.project ?? 'site';
-    isBrief(text) && (await new Promise((resolve) => setTimeout(resolve, OPENING_MS)));
+    if (isBrief(text)) {
+      await new Promise((resolve) => setTimeout(resolve, OPENING_MS));
+      if (refusing()) {
+        throw new Error('offline');
+      }
+    }
     const id = `mac|demo-${project}-${this.nextId}`;
     this.nextId += 1;
     this.created.set(id, { id, agent: target?.provider ?? 'claude', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: false, project });
