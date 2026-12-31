@@ -10,8 +10,8 @@ const PERIOD_WORD: Record<string, string> = { P1M: 'monthly', P1Y: 'yearly' };
 
 export const billedOf = (period: string | null): string => PERIOD_WORD[period ?? ''] ?? '';
 
-export const CLOUD_LINE = 'Feego works with your computer off, AI included.';
+export const CLOUD_LINE = 'Your agents work with your computer off, AI included.';
 
-export const DEVICE_LINE = 'Feego works while your computer is on.';
+export const DEVICE_LINE = 'Your agents work while your computer is on.';
 
 export const trialLine = (hours: number): string => `Free trial: ${hours} hours, with your own Claude or Codex.`;

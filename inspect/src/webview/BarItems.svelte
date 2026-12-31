@@ -95,7 +95,7 @@
     const at = items.findIndex((item) => item.id === id);
     const move = (before: string | undefined) => () => editBar({ op: BarOp.Move, id, before });
     const moves = [...(at > 0 ? [action('bar-left', 'move left', move(items[at - 1].id))] : []), ...(at < items.length - 1 ? [action('bar-right', 'move right', move(items[at + 2]?.id))] : [])];
-    const last = [action('bar-remove', 'remove from the bar', () => editBar({ op: BarOp.Remove, id })), ...(topBar.before ? [action('bar-undo', 'undo what Feego changed', undoBar)] : [])];
+    const last = [action('bar-remove', 'remove from the bar', () => editBar({ op: BarOp.Remove, id })), ...(topBar.before ? [action('bar-undo', 'undo what your agent changed', undoBar)] : [])];
 
     return [moves, last].filter((group) => group.length > 0);
   }

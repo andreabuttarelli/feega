@@ -31,8 +31,11 @@ const pageName = (route: string): string => route.split('/').filter(Boolean).at(
 
 const joined = (names: string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
+const printedWho = (who: string): string => (who === 'Feego' ? 'your agent' : who);
+
 export function byLine(entry: ChangeEntryRow): string {
   const pages = joined([...new Set(entry.pages.map(pageName))]);
+  const who = printedWho(entry.who);
 
-  return pages ? `${entry.who}, ${pages}` : entry.who;
+  return pages ? `${who}, ${pages}` : who;
 }

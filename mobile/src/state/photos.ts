@@ -6,7 +6,7 @@ export enum Source {
   Clipboard = 'clipboard'
 }
 
-export const NO_IMAGES = "Feego can't read images";
+export const NO_IMAGES = "Your agent can't read images";
 export const NO_CAMERA = 'This device has no camera.';
 export const CAMERA_DENIED = 'Camera access is off. Turn it on in Settings, under Feega.';
 export const NOTHING_TO_PASTE = 'There is no picture to paste.';

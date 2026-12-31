@@ -135,7 +135,7 @@
           {saving ? 'saving' : 'start the site'}
         </button>
         <button type="button" class="quiet" onclick={onask} data-testid="keys-ask-help">
-          {names.length === 1 ? 'ask Feego what this is' : 'ask Feego what these are'}
+          {names.length === 1 ? 'ask your agent what this is' : 'ask your agent what these are'}
         </button>
       </footer>
 

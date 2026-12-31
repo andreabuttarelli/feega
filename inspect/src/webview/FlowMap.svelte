@@ -374,7 +374,7 @@
               {#if screen.states.length > 1}<button class="chip" onclick={() => onfold(screen.route)}>+{screen.states.length - 1}</button>{/if}
               {#if chips(screen).length === 0 && screen.cards.length > 0}<button class="chip" data-testid="map-fold" onclick={() => onfold(screen.route)}>{screen.cards.length} {screen.cards.length === 1 ? 'state' : 'states'}</button>{/if}
               {#if selected.kind === Pick.Page && selected.id === screen.route}
-                <span class="pick"><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
+                <span class="pick"><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask your agent</button></span>
               {/if}
             </div>
             {#if snaps[screen.route] && !screen.gated}

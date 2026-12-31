@@ -12,7 +12,7 @@
 
   type Props = { look: FeegoLook; onchoose: (look: FeegoLook) => void; onroutines: () => void; children: Snippet; place?: FaceMenuPlace; label?: string };
 
-  let { look, onchoose, onroutines, children, place = FaceMenuPlace.Side, label = 'Feego' }: Props = $props();
+  let { look, onchoose, onroutines, children, place = FaceMenuPlace.Side, label = 'Agent' }: Props = $props();
 
   let open = $state(false);
   let picking = $state(false);

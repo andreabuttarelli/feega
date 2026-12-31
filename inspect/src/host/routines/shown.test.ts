@@ -27,7 +27,7 @@ describe('a routine just switched on', () => {
     expect((await shown('0 9 * * 1-5')).trigger).toMatch(/^Every weekday at \d\d:00$/);
   });
 
-  it('runs on the model of Feego', async () => {
-    expect((await shown('0 9 * * *')).model).toBe("Feego's model");
+  it('runs on the default model', async () => {
+    expect((await shown('0 9 * * *')).model).toBe('default model');
   });
 });

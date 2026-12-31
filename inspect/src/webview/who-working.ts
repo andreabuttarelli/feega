@@ -20,7 +20,7 @@ export const WORK_TICK_MS = 5_000;
 export const WORK_LOG_CAP = 200;
 export const WIDE_SETTLE_MS = 700;
 export const EXPLAINED_MS = 6_000;
-export const EMPTY_LINE = 'Ask Feego to change your app.';
+export const EMPTY_LINE = 'Ask your agent to change your app.';
 export const AGENT_LABEL = 'Agent';
 export const OUTSIDE_LABEL = 'changed outside Feega';
 

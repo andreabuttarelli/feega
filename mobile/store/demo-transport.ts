@@ -157,7 +157,7 @@ export class DemoTransport extends FixtureTransport {
   private told = new Map<string, Item[]>();
 
   async listThreads(): Promise<Thread[]> {
-    return [...this.created.values(), ...peopleIn(withWaiting(THREADS).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })))];
+    return peopleIn([...this.created.values(), ...withWaiting(THREADS)].map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
   }
 
   async history(threadId: string): Promise<Item[]> {

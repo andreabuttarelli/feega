@@ -117,7 +117,7 @@ export default function Paywall() {
             <AgentFace key={look.shape} look={look} size={size} />
           ))}
         </View>
-        <Text style={styles.title}>put Feego to work</Text>
+        <Text style={styles.title}>put your agents to work</Text>
         <WayCard title="Feega Cloud" chosen={way === Way.Cloud} onPress={() => setWay(Way.Cloud)}>
           {packages.length ? (
             <>

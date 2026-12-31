@@ -5,7 +5,7 @@
 {#if view.offer || view.back}
   <div class="line" role="status" data-testid="view-line">
     {#if view.offer}
-      <span class="text" data-testid="view-offer">Feego wants to show you {view.offer.text}</span>
+      <span class="text" data-testid="view-offer">Your agent wants to show you {view.offer.text}</span>
       <button type="button" class="go" data-testid="view-accept" onclick={acceptOffer}>show me</button>
       <button type="button" class="x" aria-label="dismiss" data-testid="view-dismiss" onclick={dismissOffer}>x</button>
     {:else}

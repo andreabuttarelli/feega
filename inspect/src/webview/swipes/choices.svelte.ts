@@ -20,7 +20,7 @@ export const choiceCard = (): DeckCard | null => {
 
   const { question, options } = flow.step;
 
-  return { id: `choice:${flow.at}`, kind: CardKind.Choice, agent: 'Feego', title: question, why: '', at: 0, groupKey: question, yesLabel: 'This one', preview: { kind: CardKind.Choice, question, options: choicesOf(options) }, members: [] };
+  return { id: `choice:${flow.at}`, kind: CardKind.Choice, agent: 'Agent', title: question, why: '', at: 0, groupKey: question, yesLabel: 'This one', preview: { kind: CardKind.Choice, question, options: choicesOf(options) }, members: [] };
 };
 
 export function startChoices(first: ChoiceStep, next: NextStep, done: (picked: Picked[]) => void) {

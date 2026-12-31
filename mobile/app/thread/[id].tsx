@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import type { FeegoLook } from '../../../packages/faces/src';
-import { FEEGO } from '../../src/state/speaker';
+import { NEW_CHAT } from '../../src/state/speaker';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
 import { Body, Screen } from '../../src/ui/kit/Screen';
@@ -59,7 +59,7 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
   const known = thread ?? recallVoice(leg.chat);
   const where = leg.project ?? known?.project ?? project ?? recentProject();
   const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
-  const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : FEEGO;
+  const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : NEW_CHAT;
   const head = phone ? <ChatHead speaker={speaker} project={where} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
   const dressable = id !== 'new' && !isAway(leg.chat) && Boolean(known?.persona);
 

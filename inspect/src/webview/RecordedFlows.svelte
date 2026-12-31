@@ -78,7 +78,7 @@
     <span class="word"><Icon size="1em" />{wordOf(card)}</span>
     {#if card.status === StepStatus.Broken}
       <span class="reason" data-testid="flow-broken" title={card.reason}>{card.reason}</span>
-      <button type="button" class="branch" data-testid="step-fix" onclick={() => onask(fixPrompt(card))}>Fix with Feego</button>
+      <button type="button" class="branch" data-testid="step-fix" onclick={() => onask(fixPrompt(card))}>Fix with your agent</button>
     {/if}
   </div>
 {/snippet}
@@ -123,7 +123,7 @@
           {#each card.findings as item (item.kind + ':' + item.message)}
             <li class="finding-item">
               <span class="finding-message">{item.message}</span>
-              <button type="button" class="finding-fix" data-testid="agent-finding-fix" onclick={() => onfix(flowNameOf(card.flow), item)}>{full ? 'Fix with Feego' : 'Fix with agent'}</button>
+              <button type="button" class="finding-fix" data-testid="agent-finding-fix" onclick={() => onfix(flowNameOf(card.flow), item)}>{full ? 'Fix with your agent' : 'Fix with agent'}</button>
             </li>
           {/each}
         </ul>
