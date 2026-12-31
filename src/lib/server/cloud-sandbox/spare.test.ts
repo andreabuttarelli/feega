@@ -130,6 +130,33 @@ describe('spare machines', () => {
     expect(await spares.list()).toHaveLength(1);
   });
 
+  it.each([
+    [409, 'instance_limit_reached'],
+    [409, 'capacity_unavailable'],
+    [400, 'invalid_request']
+  ])('starts the smallest machine and says its real size when a larger one is refused with %i %s', async (status, code) => {
+    const fake = fakeAgent37();
+    const provider = agent37Provider({ http: fake.http, key: KEY, region: REGION, nowMs: () => fake.clock.nowMs });
+    fake.failNext = { status, code };
+
+    const view = await machineFor({ provider, kind: ProviderKind.Agent37, env: {}, nowMs: () => 0 }, { ...projectSpec(), size: MachineSize.FourCpuSixteenGb });
+
+    expect(view.size).toBe(MachineSize.TwoCpuFourGb);
+    expect([...fake.boxes.values()].map((box) => box.resources)).toEqual([{ cpu: 2, memory: 4, disk: 10 }]);
+    const keys = fake.seen.filter((call) => call.method === 'POST').map((call) => call.headers['Idempotency-Key']);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('starts no second machine when it is unknown if the larger one was made', async () => {
+    const fake = fakeAgent37();
+    const provider = agent37Provider({ http: fake.http, key: KEY, region: REGION, nowMs: () => fake.clock.nowMs });
+    fake.failNext = { status: 500, code: 'internal' };
+
+    await expect(machineFor({ provider, kind: ProviderKind.Agent37, env: {}, nowMs: () => 0 }, { ...projectSpec(), size: MachineSize.FourCpuSixteenGb })).rejects.toThrow('internal');
+
+    expect(fake.boxes.size).toBe(0);
+  });
+
   it('falls back to a normal create and removes the spare when adopt fails', async () => {
     const provider = fakeProvider();
     const spares = memorySpares();

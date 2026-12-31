@@ -874,7 +874,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       await markDisk(machinesOf(deps), claimed, name, Disk.Unproven);
       await handOver(deps, name, old.private);
     }
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { size: sizeFor(deps, input), providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { size: view.size, providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     if (!moved) {
       await deps.provider.remove(name);
 

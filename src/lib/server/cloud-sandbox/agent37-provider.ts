@@ -31,6 +31,10 @@ export class Agent37Error extends Error {
   }
 }
 
+const SERVER_ERROR = 500;
+
+export const wasRefused = (error: unknown): boolean => error instanceof NoRoom || (error instanceof Agent37Error && error.status < SERVER_ERROR);
+
 export class CannotBroker extends Error {
   constructor() {
     super('agent37 cannot inject a header into a request: the policy carries a credential, so it is refused');
@@ -186,6 +190,8 @@ function closedByState(span: Span, box: Instance, startMs: number, nowMs: number
   return { startedAtMs: span.startedAtMs ?? opened, stoppedAtMs: end, durationMs: span.durationMs + (end - opened), openedAtMs: null };
 }
 
+const creationKeyOf = ({ name, size = MachineSize.TwoCpuFourGb }: CreateSpec): string => (size === MachineSize.TwoCpuFourGb ? name : `${name}-${size}`);
+
 export function agent37Provider({ http, key, region, nowMs, template = AGENT37_BASE_TEMPLATE }: Config): SandboxProvider {
   const ids = new Map<string, string>();
   const confirmed = new Map<string, { id: string; untilMs: number }>();
@@ -330,7 +336,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         auto_wake: false,
         idle_timeout_seconds: AGENT37_IDLE_SECONDS
       };
-      const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
+      const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': creationKeyOf(spec) });
       ids.set(spec.name, box.id);
       if (stateOf(box) === RunState.Running) {
         markRunning(spec.name, box.id);
