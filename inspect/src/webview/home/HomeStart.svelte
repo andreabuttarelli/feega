@@ -5,13 +5,14 @@
 
   const FEEGO_PX = 150;
 
-  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder: () => void; onproject: () => void };
+  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder: () => void; onproject: () => void; bare: boolean };
 
-  let { projects, line, onfolder, onproject }: Props = $props();
+  let { projects, line, onfolder, onproject, bare }: Props = $props();
   let listed = $state(false);
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
+  {#if !bare}
   <FeegoMark size={FEEGO_PX} />
   <h1>design in any folder</h1>
   <p>an empty one, or the one with your app.</p>
@@ -21,8 +22,9 @@
   </div>
   {#if projects}<button type="button" class="list" aria-haspopup="menu" aria-expanded={listed} data-testid="home-projects" onclick={() => (listed = true)}>your projects</button>{/if}
   {#if line}<p role="alert" data-testid="home-problem">{line}</p>{/if}
+  {/if}
 </section>
-{#if listed && projects}<ProjectDropdown {...projects} onclose={() => (listed = false)} />{/if}
+{#if listed && projects && !bare}<ProjectDropdown {...projects} onclose={() => (listed = false)} />{/if}
 
 <style>
   .home-start {
