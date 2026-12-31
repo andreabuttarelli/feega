@@ -2138,6 +2138,28 @@ import { canvasSurface } from './canvas-surface';
     });
   });
 
+  let firstBoardShown = false;
+
+  $effect(() => {
+    if (!fromRequest || !chatLayout || pagesShown() || firstBoardShown) {
+      return;
+    }
+    if (workTabs.some((tab) => tab.kind === SideTab.Boards && tab.arg !== null && !lostTab(tab))) {
+      firstBoardShown = true;
+      return;
+    }
+    const board = workTabs.length === 0 ? boards.list.find((one) => one.items.length > 0) : undefined;
+    if (!board) {
+      return;
+    }
+    firstBoardShown = true;
+    untrack(() => {
+      const tab = boardTabOf(board.id);
+      workTabs = [tab];
+      activateWork(tab);
+    });
+  });
+
   function pagesArrived() {
     if (!chatLayout) {
       return;
