@@ -2641,7 +2641,6 @@ import { canvasSurface } from './canvas-surface';
     deskBridge.onAsk?.(deliver);
   });
   const controlsPanel = $derived(controlsKindOf(pointerOf(coarse)) === ControlsKind.Panel);
-  const fieldsUp = $derived(controlsPanel && column.face === Face.Controls && ((picked !== null && mode === Mode.Design) || chatItem !== null));
   const columnWidth = ColumnWidth.Wanted;
 
   function pickDevice(size: string) {
@@ -5685,6 +5684,7 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
   const chatItem = $derived(chatLayout && boardUp && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
+  const fieldsUp = $derived(controlsPanel && column.face === Face.Controls && ((picked !== null && mode === Mode.Design) || chatItem !== null));
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
   const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
