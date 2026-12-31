@@ -7,7 +7,7 @@ import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
 import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
-import { NO_PROJECT, EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { NO_PROJECT, EventKind, PlanAct, type PlanRow, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 const UNTITLED = 'New chat';
@@ -222,6 +222,13 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
   'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY, ...(message.opening === true && { opening: true }) }],
   'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
   'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
+};
+
+const PLAN_KIND: Record<PlanAct, string> = {
+  [PlanAct.Start]: 'plan-start',
+  [PlanAct.Code]: 'plan-code',
+  [PlanAct.Cancel]: 'plan-cancel',
+  [PlanAct.Leave]: 'plan-leave'
 };
 
 export class HostTransport implements Transport {
@@ -792,6 +799,24 @@ export class HostTransport implements Transport {
 
   async showOnComputer(threadId: string, path: string, line?: number): Promise<void> {
     this.link.send({ kind: 'phone-show', chat: threadId, path, line });
+  }
+
+  plans(onChange: (rows: PlanRow[]) => void): Unsubscribe {
+    const stop = this.link.listen((message) => {
+      if (message.kind !== 'plans') {
+        return;
+      }
+
+      onChange((message.plans ?? []) as PlanRow[]);
+    });
+    this.link.send({ kind: 'plans-list' });
+
+    return stop;
+  }
+
+  plan(act: PlanAct, agent: string, code?: string): void {
+    const body = act === PlanAct.Code ? { agent, code: code ?? '' } : { agent };
+    this.link.send({ kind: PLAN_KIND[act], ...body });
   }
 
   pictures(proposalId: string): Promise<Pictures> {
