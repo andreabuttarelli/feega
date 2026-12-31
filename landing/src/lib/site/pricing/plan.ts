@@ -1,5 +1,4 @@
-import { ADD_ON_PLANS, creditsOf } from '../../../../../src/lib/credit-plans';
-import { CreditCurrency } from '../../../../../src/lib/credit-ladder';
+import { ADD_ON_PLANS } from '../../../../../src/lib/credit-plans';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { MachineSize } from '../../../../../src/lib/machine-rates';
 import { CLOUD_CHECKOUT_URL } from '../links';
@@ -15,9 +14,9 @@ const COMPUTER_NAMES: Record<MachineSize, string> = {
   [MachineSize.FourCpuSixteenGb]: 'XL'
 };
 
-export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
+const usageLine = (times: number) => (times === 1 ? 'AI usage included' : `${times}x AI usage`);
 
-const CREDIT_CURRENCY: Record<Currency, CreditCurrency> = { [Currency.Eur]: CreditCurrency.Eur, [Currency.Usd]: CreditCurrency.Usd };
+export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
 
 const SHARING_LINE = 'Live links, comments and roles, with unlimited seats';
 
@@ -27,7 +26,7 @@ export const cloudCards = (currency: Currency): readonly CloudCard[] =>
     price: formatMoney(plan.price, currency),
     href: `${CLOUD_CHECKOUT_URL}/${plan.id}?currency=${currency}`,
     lines: [
-      `${creditsOf(plan, CREDIT_CURRENCY[currency]).toLocaleString('en-US')} credits a month, for AI and the cloud`,
+      usageLine(plan.credits / ADD_ON_PLANS[0].credits),
       SHARING_LINE,
       `Up to ${plan.entitlement.people} collaborators at once on the same project`,
       `${COMPUTER_NAMES[plan.entitlement.size]} computer`,
