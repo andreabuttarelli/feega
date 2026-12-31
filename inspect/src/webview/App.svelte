@@ -8834,7 +8834,7 @@ import { canvasSurface } from './canvas-surface';
   {#if sign && signInOpen && (signInAsked || !chatLayout)}<SignInDialog {sign} kind={signInShown} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onopen={(browser) => toHost({ kind: ToHost.SignInOpenApp, browser })} onskip={skipSignIn} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
   {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
-  {#if bringing.kind}<BringDialog kind={bringing.kind} url={bringing.url} />{/if}
+  {#if bringing.url !== null}<BringDialog url={bringing.url} />{/if}
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
 
 {/snippet}

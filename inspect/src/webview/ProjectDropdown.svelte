@@ -9,7 +9,6 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { onMount } from 'svelte';
   import { appOffers } from './app-offers.svelte';
-  import { BringKind } from './home/bring';
   import { openBring } from './home/bring.svelte';
   import { DeskAct, DropPage as Page, SEARCH_ABOVE, ProjectKind, matching, type DeskBridge, type DeskState } from './project-menu';
 
@@ -36,7 +35,7 @@
           { key: 'folder', run: () => choose(() => desk.act(DeskAct.PickFolder)) },
           { key: 'cloud', run: () => ((page = Page.Cloud), (cursor = 0)) },
           { key: 'new', run: () => choose(() => desk.act(DeskAct.NewProduct)) },
-          { key: 'clone', run: () => choose(() => openBring(BringKind.Clone)) }
+          { key: 'clone', run: () => choose(() => openBring()) }
         ]
   );
 
