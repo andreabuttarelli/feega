@@ -1,3 +1,4 @@
+import type { MachineSize } from '$lib/machine-rates';
 import type { Caps } from './config';
 import { runningCost, snapshotMicrosPerDay } from './cost';
 import type { ProviderKind } from './provider';
@@ -8,7 +9,7 @@ export enum CapHit {
   Monthly = 'monthly'
 }
 
-export type SpentSession = { provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type SpentSession = { provider: ProviderKind; size?: MachineSize; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
 export type Headroom = { open: true; hit: null } | { open: false; hit: CapHit };
 

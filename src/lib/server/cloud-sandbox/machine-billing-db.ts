@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { machineProviderOf } from '$lib/machine-rates';
+import { machineProviderOf, machineSizeOf } from '$lib/machine-rates';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
 import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import { billedMinutes, type Charging, type RunningMachine } from './machine-billing';
@@ -12,7 +12,7 @@ const NO_LIMIT = 1_000_000;
 const ONE_CREDIT = 1;
 const BILLED_STATES = [SandboxState.Running, SandboxState.Warning];
 const CATCH_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
-const COLUMNS = 'id, org_id, provider, state, started_at, stopped_at, charged_minutes';
+const COLUMNS = 'id, org_id, provider, state, started_at, stopped_at, charged_minutes, size';
 
 type Raw = Record<string, unknown>;
 
@@ -34,7 +34,7 @@ export function machinesOf(rows: Raw[], nowMs: number): RunningMachine[] {
     }
 
     const endedAtMs = live ? null : Date.parse(row.stopped_at as string);
-    const machine = { id: row.id as string, orgId: row.org_id as string, provider, startedAtMs: Date.parse(row.started_at), chargedMinutes: row.charged_minutes as number, endedAtMs };
+    const machine = { id: row.id as string, orgId: row.org_id as string, provider, startedAtMs: Date.parse(row.started_at), chargedMinutes: row.charged_minutes as number, endedAtMs, size: machineSizeOf(row.size) };
 
     return endedAtMs !== null && billedMinutes(machine, nowMs) <= machine.chargedMinutes ? [] : [machine];
   });

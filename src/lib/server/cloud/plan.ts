@@ -10,7 +10,7 @@ import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
 import { ADD_ON_PLANS, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
-import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
+import { CREDITS_PER_HOUR, MachineProvider } from '$lib/machine-rates';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -101,18 +101,20 @@ function baseAllowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwi
   return ALLOWANCE_OF_TRIAL[trial] ?? SANDBOX_ALLOWANCE[state];
 }
 
-const tierAllowance = ({ hoursPerDay, machines }: Entitlement): Allowance => ({
+const tierAllowance = ({ hoursPerDay, machines, size }: Entitlement): Allowance => ({
   ...PAID_SANDBOX,
   dailyHoursPerUser: hoursPerDay,
   concurrentPerUser: machines,
-  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines)
+  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines),
+  size
 });
 
 const higher = (a: Allowance, b: Allowance): Allowance => ({
   ...a,
   dailyHoursPerUser: Math.max(a.dailyHoursPerUser, b.dailyHoursPerUser),
   concurrentPerUser: Math.max(a.concurrentPerUser, b.concurrentPerUser),
-  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg)
+  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg),
+  size: b.size
 });
 
 export type TierStep = { allowance: Allowance; priceEur: number; credits: number; creditHours: number; storeProduct: string | null };
@@ -123,7 +125,7 @@ export const TIER_LADDER: readonly TierStep[] = ADD_ON_PLANS.map((plan) => ({
   allowance: tierAllowance(plan.entitlement),
   priceEur: plan.price,
   credits: plan.credits,
-  creditHours: Math.floor(plan.credits / MACHINE_HOUR_CREDITS),
+  creditHours: Math.floor(plan.credits / CREDITS_PER_HOUR[MachineProvider.Agent37][plan.entitlement.size]),
   storeProduct: storeProductOf(plan.price)
 })).sort((a, b) => a.allowance.dailyHoursPerUser - b.allowance.dailyHoursPerUser);
 

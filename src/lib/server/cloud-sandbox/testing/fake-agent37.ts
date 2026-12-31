@@ -80,7 +80,7 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
       }
       counter += 1;
       const id = `ab12cd34${String(counter).padStart(ID_LENGTH - 8, '0')}`;
-      const box: Box = { id, status: 'running', name: (body?.name as string) ?? null, metadata: (body?.metadata as Record<string, string>) ?? null, created: Math.floor(clock.nowMs / 1000), resources: { cpu: 2, memory: 4, disk: (body?.resources as { disk: number }).disk }, network: body?.network, auto_wake: body?.auto_wake as boolean | undefined };
+      const box: Box = { id, status: 'running', name: (body?.name as string) ?? null, metadata: (body?.metadata as Record<string, string>) ?? null, created: Math.floor(clock.nowMs / 1000), resources: body?.resources as Box['resources'], network: body?.network, auto_wake: body?.auto_wake as boolean | undefined };
       boxes.set(id, box);
       note(id, 'instance.started');
 
@@ -115,6 +115,15 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
     }
     if (init.method === 'PATCH') {
       Object.assign(box, body);
+
+      return reply(200, box);
+    }
+    if (init.method === 'POST' && segments[2] === 'resize') {
+      const wanted = body as { cpu: number; memory: number };
+      if (box.resources.cpu === wanted.cpu && box.resources.memory === wanted.memory) {
+        return apiError(400, 'invalid_request');
+      }
+      Object.assign(box.resources, wanted);
 
       return reply(200, box);
     }

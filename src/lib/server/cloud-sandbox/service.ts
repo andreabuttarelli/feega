@@ -286,6 +286,38 @@ async function startMachine(deps: Deps, name: string): Promise<boolean> {
   }
 }
 
+const sizeFor = (deps: Deps, { allowance }: Pick<OpenInput, 'allowance'>): MachineSize =>
+  deps.kind === ProviderKind.Agent37 ? (allowance.size ?? MachineSize.TwoCpuFourGb) : MachineSize.TwoCpuFourGb;
+
+async function fitPlan(deps: Deps, row: SandboxRow, size: MachineSize): Promise<MachineSize> {
+  if (row.size === size || row.provider !== ProviderKind.Agent37 || !deps.provider.resize) {
+    return row.size;
+  }
+
+  try {
+    await deps.provider.resize(row.providerName, size);
+
+    return size;
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'sandbox_resize_failed', sandboxId: row.id, from: row.size, to: size, message: error instanceof Error ? error.message : String(error) }));
+
+    return row.size;
+  }
+}
+
+type StartedAt = { running: boolean; size: MachineSize };
+
+async function startFitted(deps: Deps, row: SandboxRow, input: OpenInput): Promise<StartedAt> {
+  if (!(await startMachine(deps, row.providerName))) {
+    return { running: false, size: row.size };
+  }
+
+  const wanted = sizeFor(deps, input);
+  const size = await fitPlan(deps, row, wanted);
+
+  return { running: wanted === row.size || (await runningAgain(deps.provider, row.providerName)), size };
+}
+
 async function resolveHost(deps: Deps, name: string, host: ReopenHost): Promise<{ ok: boolean; fetchHostMs: number }> {
   if (host !== ReopenHost.Missing) {
     return { ok: true, fetchHostMs: 0 };
@@ -655,17 +687,17 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   }
 
   const name = row.providerName;
-  const slept = target.asleep;
   const startAt = performance.now();
   const [startedRes, shareRes, envRes, savedRes] = await Promise.allSettled([
-    startMachine(deps, name),
+    startFitted(deps, row, input),
     sharedFor(deps, input),
     envInputsOf(deps, hostedOf(input)),
     deps.saved?.get(input.project.id) ?? Promise.resolve(null)
   ]);
   const startMs = msSince(startAt);
   const share = shareRes.status === 'fulfilled' ? shareRes.value : null;
-  const started = startedRes.status === 'fulfilled' && startedRes.value;
+  const { running: started, size } = startedRes.status === 'fulfilled' ? startedRes.value : { running: false, size: row.size };
+  const slept = target.asleep && size === row.size;
   if (!started) {
     await closeShare(deps, share);
     console.log(JSON.stringify({ event: 'sandbox_reopen_times', slept, behind: false, inPlace: false, ok: false, reason: 'not_running', totalMs: msSince(t0), resumableMs, startMs }));
@@ -734,7 +766,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     const view = await extendTask;
     const nowMs = deps.nowMs();
     const moveAt = performance.now();
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share!.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { size, shareSessionId: share!.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
     const moveMs = msSince(moveAt);
     if (!moved) {
       await abort(true, 'move_lost', { quickMs, fetchHostMs, webEditsMs, updateMs, extendMs, moveMs });
@@ -834,7 +866,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      machineFor(deps, { name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
+      machineFor(deps, { size: sizeFor(deps, input), name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
@@ -842,7 +874,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       await markDisk(machinesOf(deps), claimed, name, Disk.Unproven);
       await handOver(deps, name, old.private);
     }
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { size: sizeFor(deps, input), providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     if (!moved) {
       await deps.provider.remove(name);
 
@@ -1055,10 +1087,10 @@ export async function bookSessions(deps: Deps, row: SandboxRow): Promise<Provide
   for (const one of sessions) {
     const startedAtMs = one.startedAtMs ?? row.startedAtMs ?? nowMs;
     const finished = one.stoppedAtMs !== null;
-    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }, row.provider) : { micros: 0, worstCase: true };
+    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }, row.provider, row.size) : { micros: 0, worstCase: true };
 
     if (finished) {
-      console.warn(JSON.stringify({ event: 'machine_session_margin', sandboxId: row.id, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, costMicros: micros, millicreditsCharged: Math.floor((one.durationMs ?? 0) / MINUTE_MS) * millicreditsPerMinute(machineProviderOf(row.provider) ?? MachineProvider.Vercel, MachineSize.TwoCpuFourGb) }));
+      console.warn(JSON.stringify({ event: 'machine_session_margin', sandboxId: row.id, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, costMicros: micros, millicreditsCharged: Math.floor((one.durationMs ?? 0) / MINUTE_MS) * millicreditsPerMinute(machineProviderOf(row.provider) ?? MachineProvider.Vercel, row.size) }));
     }
 
     await deps.store.book({ providerSessionId: one.id, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs, stoppedAtMs: one.stoppedAtMs, stopReason: null, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, ingressBytes: one.ingressBytes, egressBytes: one.egressBytes, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: finished ? nowMs : null });

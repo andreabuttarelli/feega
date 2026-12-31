@@ -1,3 +1,5 @@
+import type { MachineSize } from '$lib/machine-rates';
+
 export enum ProviderKind {
   Vercel = 'vercel',
   Agent37 = 'agent37'
@@ -27,7 +29,7 @@ export type NetworkPolicy = 'deny-all' | NetworkRules;
 
 export type ProviderView = { name: string; state: RunState; sessionId: string | null; deadlineMs: number | null; asleep?: boolean };
 
-export type CreateSpec = { name: string; tags: Record<string, string>; timeoutMs: number; networkPolicy: NetworkPolicy; baseSnapshotId?: string | null };
+export type CreateSpec = { name: string; tags: Record<string, string>; timeoutMs: number; networkPolicy: NetworkPolicy; baseSnapshotId?: string | null; size?: MachineSize };
 
 export type Command = { cmd: string; args?: string[]; env?: Record<string, string>; cwd?: string; detached?: boolean };
 
@@ -64,6 +66,7 @@ export interface SandboxProvider {
   view(name: string): Promise<ProviderView>;
   create(spec: CreateSpec): Promise<ProviderView>;
   adopt?(from: string, spec: CreateSpec): Promise<ProviderView>;
+  resize?(name: string, size: MachineSize): Promise<void>;
   stop(name: string): Promise<void>;
   sleep(name: string): Promise<void>;
   start(name: string): Promise<ProviderView>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MachineProvider, MINUTE_MS } from '$lib/machine-rates';
+import { MachineProvider, MachineSize, MINUTE_MS } from '$lib/machine-rates';
 import { chargeMachines, warningOf, type Charging, type RunningMachine } from './machine-billing';
 
 const START = 1_000_000;
@@ -36,6 +36,18 @@ function setup(machines: RunningMachine[], balance = 1000) {
 const machine = (over: Partial<RunningMachine> = {}): RunningMachine => ({ id: 's1', orgId: 'o1', provider: MachineProvider.Vercel, startedAtMs: START, chargedMinutes: 0, endedAtMs: null, ...over });
 
 describe('charging running machines by the minute', () => {
+  it.each([
+    [MachineSize.TwoCpuFourGb, 5],
+    [MachineSize.FourCpuEightGb, 10],
+    [MachineSize.FourCpuSixteenGb, 15]
+  ])('charges an hour of a %s machine %i credits', async (size, credits) => {
+    const { charging, taken } = setup([machine({ provider: MachineProvider.Agent37, size })]);
+
+    await chargeMachines(charging, START + 60 * MINUTE_MS);
+
+    expect(Math.round(taken.reduce((sum, one) => sum + one.millicredits, 0) / 1000)).toBe(credits);
+  });
+
   it('charges each whole minute once at the provider rate', async () => {
     const { charging, charged, taken } = setup([machine()]);
 

@@ -18,6 +18,7 @@ export type FakeProvider = SandboxProvider & {
   failStart: () => void;
   failSleep: () => void;
   failAdopt: () => void;
+  failResize: () => void;
   answer: (when: string, result: RunResult) => void;
   failCreate: () => void;
   emptyDisks: () => void;
@@ -38,6 +39,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   let startFails = false;
   let sleepFails = false;
   let adoptFails = false;
+  let resizeFails = false;
   const answers: { when: string; result: RunResult }[] = [];
   let createFails = false;
   let disksEmpty = false;
@@ -68,6 +70,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     failStart: () => void (startFails = true),
     failSleep: () => void (sleepFails = true),
     failAdopt: () => void (adoptFails = true),
+    failResize: () => void (resizeFails = true),
     answer: (when, result) => void answers.push({ when, result }),
     failCreate: () => void (createFails = true),
     emptyDisks: () => void (disksEmpty = true),
@@ -115,6 +118,14 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       boxes.set(spec.name, box);
 
       return view(spec.name, box);
+    },
+
+    async resize(name, size) {
+      running(name);
+      log('resize', name, size);
+      if (resizeFails) {
+        throw new Error('resize failed');
+      }
     },
 
     async stop(name) {

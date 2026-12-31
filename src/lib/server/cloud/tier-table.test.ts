@@ -24,9 +24,9 @@ describe('what each bought tier allows a person', () => {
 
   it('the ladder says the price, the credits and the store product of every step', () => {
     expect(TIER_LADDER.map((step) => [step.priceEur, step.credits, step.creditHours, step.storeProduct])).toEqual([
-      [20, 2000, 100, 'app.feega.mobile.credits.s.monthly'],
-      [50, 5000, 250, 'app.feega.mobile.credits.m.monthly'],
-      [100, 10000, 500, 'app.feega.mobile.credits.l.monthly']
+      [20, 2000, 400, 'app.feega.mobile.credits.s.monthly'],
+      [50, 5000, 500, 'app.feega.mobile.credits.m.monthly'],
+      [100, 10000, 666, 'app.feega.mobile.credits.l.monthly']
     ]);
   });
 

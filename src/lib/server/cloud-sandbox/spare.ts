@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { MachineSize } from '$lib/machine-rates';
 import { HOST_TARBALL, waitingHostScript, waitingProbeScript } from './bootstrap';
 import { agent37RegionOf, agent37TemplateOf, type Env } from './config';
 import { NotReady } from './ledger-db';
@@ -89,7 +90,8 @@ function splitRows(rows: SpareRow[], template: string, region: string, target: n
 }
 
 export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<AdoptedView> {
-  const canAdopt = (deps.kind ?? ProviderKind.Vercel) === ProviderKind.Agent37 && deps.spares && deps.provider.adopt;
+  const fitsSpare = (spec.size ?? MachineSize.TwoCpuFourGb) === MachineSize.TwoCpuFourGb;
+  const canAdopt = fitsSpare && (deps.kind ?? ProviderKind.Vercel) === ProviderKind.Agent37 && deps.spares && deps.provider.adopt;
   if (!canAdopt) {
     return deps.provider.create(spec);
   }

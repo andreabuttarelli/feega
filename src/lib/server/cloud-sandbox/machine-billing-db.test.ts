@@ -5,11 +5,11 @@ import { machinesOf } from './machine-billing-db';
 const START = Date.UTC(2026, 11, 23, 12, 0, 0);
 const NOW = START + 60 * MINUTE_MS;
 
-const raw = (over: Record<string, unknown> = {}) => ({ id: 's1', org_id: 'o1', provider: 'vercel', state: 'running', started_at: new Date(START).toISOString(), stopped_at: null, charged_minutes: 0, ...over });
+const raw = (over: Record<string, unknown> = {}) => ({ id: 's1', org_id: 'o1', provider: 'vercel', state: 'running', started_at: new Date(START).toISOString(), stopped_at: null, charged_minutes: 0, size: '4vcpu-16gb', ...over });
 
 describe('which machine rows are owed a charge', () => {
   it('a running row is charged to now', () => {
-    expect(machinesOf([raw()], NOW)).toEqual([{ id: 's1', orgId: 'o1', provider: 'vercel', startedAtMs: START, chargedMinutes: 0, endedAtMs: null }]);
+    expect(machinesOf([raw()], NOW)).toEqual([{ id: 's1', orgId: 'o1', provider: 'vercel', startedAtMs: START, chargedMinutes: 0, endedAtMs: null, size: '4vcpu-16gb' }]);
   });
 
   it('a stopped row is charged to its stop while minutes are owed', () => {

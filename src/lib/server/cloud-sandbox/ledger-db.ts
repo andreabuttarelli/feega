@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { machineSizeOf, type MachineSize } from '$lib/machine-rates';
 import { Subject, keyOf, type Use } from './anomaly';
 import { ProviderKind } from './provider';
 import type { ReconcileAction, ReconcileRecord, ReconcileRow } from './reconcile';
@@ -35,11 +36,12 @@ export type SandboxRow = {
   snapshotBytes: number | null;
   creditsOutAtMs: number | null;
   capStopAtMs: number | null;
+  size: MachineSize;
 };
 
 export type NewSandbox = { orgId: string; projectId: string; provider?: ProviderKind; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'capStopAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
+export type Patch = Partial<Pick<SandboxRow, 'provider' | 'size' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'capStopAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
@@ -47,6 +49,7 @@ export type Extension = { readMs: number; nextMs: number; by: string; atMs: numb
 
 export type SessionRecord = {
   provider: ProviderKind;
+  size?: MachineSize;
   providerSessionId: string;
   sandboxId: string;
   orgId: string;
@@ -107,6 +110,7 @@ const count = (value: unknown) => (typeof value === 'number' ? value : null);
 
 const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
   provider: 'provider',
+  size: 'size',
   failedStage: 'failed_stage',
   baseSha: 'base_sha',
   lockHash: 'lock_hash',
@@ -157,12 +161,14 @@ function rowOf(raw: Raw): SandboxRow {
     snapshotBytes: count(raw.snapshot_bytes),
     creditsOutAtMs: ms(raw.credits_out_at),
     capStopAtMs: ms(raw.cap_stop_at),
+    size: machineSizeOf(raw.size)
   };
 }
 
-function sessionOf(raw: Raw, provider: ProviderKind): SessionRecord {
+function sessionOf(raw: Raw, provider: ProviderKind, size: MachineSize): SessionRecord {
   return {
     provider,
+    size,
     providerSessionId: raw.provider_session_id as string,
     sandboxId: raw.sandbox_id as string,
     orgId: raw.org_id as string,
@@ -220,10 +226,14 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
 
   const withProviders = async (raws: Raw[]): Promise<SessionRecord[]> => {
     const ids = [...new Set(raws.map((raw) => raw.sandbox_id as string))];
-    const owners = ids.length ? await many(sandboxes().select('id, provider').in('id', ids)) : [];
-    const providerOf = new Map(owners.map((row) => [row.id as string, row.provider as ProviderKind]));
+    const owners = ids.length ? await many(sandboxes().select('id, provider, size').in('id', ids)) : [];
+    const ownerOf = new Map(owners.map((row) => [row.id as string, row]));
 
-    return raws.map((raw) => sessionOf(raw, providerOf.get(raw.sandbox_id as string) ?? UNKNOWN_PROVIDER));
+    return raws.map((raw) => {
+      const owner = ownerOf.get(raw.sandbox_id as string);
+
+      return sessionOf(raw, (owner?.provider as ProviderKind) ?? UNKNOWN_PROVIDER, machineSizeOf(owner?.size));
+    });
   };
 
   const many = async (query: PromiseLike<{ data: unknown; error: Failure | null }>): Promise<Raw[]> => {
@@ -382,7 +392,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
       const owners = await many(sandboxes().select('id, created_by').in('id', [...new Set(rows.map((row) => row.sandboxId))]));
       const ownerOf = new Map(owners.map((row) => [row.id as string, row.created_by as string]));
 
-      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, provider: row.provider, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, durationMs: row.durationMs, costMicros: row.costMicros }));
+      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, provider: row.provider, size: row.size, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, durationMs: row.durationMs, costMicros: row.costMicros }));
     },
 
     async recent(limit) {

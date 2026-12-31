@@ -4,7 +4,6 @@ export const HOUR_MS =60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 export const VCPUS = 2;
-export const MEMORY_GB = 4;
 export const SANDBOX_IMAGE = 'vercel/sandbox/node:24';
 export const IDLE_WINDOW_MS = 5 * MINUTE_MS;
 export const SANDBOX_TIMEOUT_MS = IDLE_WINDOW_MS;
