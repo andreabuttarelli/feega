@@ -35,17 +35,18 @@ function addressOf(url: string, appUrl: string | null): string {
   return new URL(url, appUrl).toString();
 }
 
-function reasonOf(error: unknown): string {
-  const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-  const code = cause?.code;
-  if (code === 'ECONNREFUSED') {
-    return 'connection refused';
-  }
-  if (code === 'ENOTFOUND') {
-    return 'host not found';
-  }
+const NETWORK_REASONS: Record<string, string> = {
+  ECONNREFUSED: 'no answer',
+  ConnectionRefused: 'no answer',
+  ENOTFOUND: 'host not found'
+};
 
-  return cause?.message ?? (error as Error).message;
+type NetworkError = { code?: string; message: string; cause?: { code?: string; message?: string } };
+
+function reasonOf(error: unknown): string {
+  const { code, message, cause } = error as NetworkError;
+
+  return NETWORK_REASONS[cause?.code ?? code ?? ''] ?? cause?.message ?? message;
 }
 
 export async function readHttp(spec: Http, { env, http, appUrl, secrets }: HttpDeps): Promise<Row[]> {
