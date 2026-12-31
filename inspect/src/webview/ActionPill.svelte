@@ -39,7 +39,7 @@
     [Piece.Comments]: { icon: MessageCircle, label: 'comments', title: 'comments', testid: 'pill-comments', run: () => oncomments() }
   };
 
-  const BOARD_PIECES = [Piece.More];
+  const BOARD_PIECES = [Piece.Outline, Piece.More];
 
   const shown = $derived(lead ? pieces.filter((id) => BOARD_PIECES.includes(id)) : pieces);
 

@@ -42,16 +42,39 @@
     onfocus: (node: LayerNode) => void;
     ondelete: (source: Source, instance: number) => void;
     onrename?: (id: string, name: string) => void;
+    onname?: (source: Source, name: string) => void;
     onretry?: (id: string) => void;
   };
 
-  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete, onrename, onretry }: Props = $props();
+  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete, onrename, onname, onretry }: Props = $props();
 
   let renaming = $state<string | null>(null);
 
   function finishRename(e: Event, node: LayerNode) {
-    renaming === null || (node.renameId && onrename?.(node.renameId, (e.currentTarget as HTMLInputElement).value));
+    const name = (e.currentTarget as HTMLInputElement).value;
+    const asked = renaming !== null && name !== node.name;
     renaming = null;
+    if (!asked) {
+      return;
+    }
+    if (node.renameId) {
+      onrename?.(node.renameId, name);
+      return;
+    }
+    node.source && onname?.(node.source, name);
+  }
+
+  const renamable = (node: LayerNode): boolean => (node.renameId ? onrename !== undefined : onname !== undefined && node.source !== null && !node.component && visual(node));
+
+  const focusSelected = (input: HTMLInputElement) => (input.focus(), input.select());
+
+  function onRenameKey(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    e.stopPropagation();
+    if (e.key !== 'Enter' && e.key !== 'Escape') {
+      return;
+    }
+    renaming = e.key === 'Enter' ? renaming : null;
+    e.currentTarget.closest<HTMLElement>('.tree-row')?.focus();
   }
 
   const INDENT_PX = 12;
@@ -135,7 +158,7 @@
     });
   });
 
-  function onKey(e: KeyboardEvent, node: LayerNode) {
+  function onKey(e: KeyboardEvent, { node, path }: Entry) {
     if (node.source && shortcutOf(e, isMac) === Shortcut.Delete) {
       e.preventDefault();
       e.stopPropagation();
@@ -143,6 +166,7 @@
       return;
     }
     const actions: Record<string, () => void> = {
+      F2: () => renamable(node) && (renaming = path),
       Enter: () => (node.source ? onopen(node.source) : choose(node)),
       ' ': () => choose(node),
       ArrowRight: () => (open[key(node)] = true),
@@ -225,8 +249,8 @@
     style={`padding-left:${8 + depth * INDENT_PX}px`}
     data-layer={id}
     onclick={(e) => choose(node, e)}
-    ondblclick={() => (node.renameId && onrename ? (renaming = id) : node.component && onfocus(node))}
-    onkeydown={(e) => onKey(e, node)}
+    ondblclick={() => (renamable(node) ? (renaming = entry.path) : node.component && onfocus(node))}
+    onkeydown={(e) => onKey(e, entry)}
     onpointerenter={() => onhover(visual(node) ? node.source : null, node.instance)}
     onpointerleave={() => onhover(null, 0)}
     ondragstart={() => Object.assign(dragging, { source: node.source, name: node.name, component: node.component, parentFile })}
@@ -242,9 +266,8 @@
       <span class="twist tree-twist"></span>
     {/if}
     <svg class="type tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[iconOf(node)]}</svg>
-    {#if renaming === id}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="name tree-name rename" value={node.name} aria-label="Frame name" data-testid="frame-rename" autofocus onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onblur={(e) => finishRename(e, node)} onkeydown={(e) => (e.key === 'Enter' && e.currentTarget.blur()) || (e.key === 'Escape' && ((renaming = null), e.stopPropagation()))} />
+    {#if renaming === entry.path}
+      <input use:focusSelected class="name tree-name rename" value={node.name} aria-label="Layer name" data-testid="frame-rename" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onblur={(e) => finishRename(e, node)} onkeydown={onRenameKey} />
     {:else}
     <span class="name tree-name" class:component={node.component}>{node.name}</span>
     {/if}{#if badge && isPicked(node)}<span class="state-badge" data-testid="layer-state-badge">{badge}</span>{/if}
