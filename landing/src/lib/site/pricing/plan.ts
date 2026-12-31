@@ -1,7 +1,7 @@
 import { ADD_ON_PLANS, creditsOf } from '../../../../../src/lib/credit-plans';
 import { CreditCurrency } from '../../../../../src/lib/credit-ladder';
 import { Currency } from '../../../../../packages/pricing/src/currency';
-import { MachineSize, SHAPE_OF } from '../../../../../src/lib/machine-rates';
+import { MachineSize } from '../../../../../src/lib/machine-rates';
 import { CLOUD_CHECKOUT_URL } from '../links';
 import { formatMoney } from '../../../../../packages/pricing/src/prices';
 
@@ -14,8 +14,6 @@ const COMPUTER_NAMES: Record<MachineSize, string> = {
   [MachineSize.FourCpuEightGb]: 'Large',
   [MachineSize.FourCpuSixteenGb]: 'XL'
 };
-
-const computerLine = (size: MachineSize) => `${COMPUTER_NAMES[size]} cloud computer: ${SHAPE_OF[size].cpu}\u00a0CPUs, ${SHAPE_OF[size].memory}\u00a0GB`;
 
 export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
 
@@ -32,7 +30,7 @@ export const cloudCards = (currency: Currency): readonly CloudCard[] =>
       `${creditsOf(plan, CREDIT_CURRENCY[currency]).toLocaleString('en-US')} credits a month, for AI and the cloud`,
       SHARING_LINE,
       `Up to ${plan.entitlement.people} collaborators at once on the same project`,
-      computerLine(plan.entitlement.size),
+      `${COMPUTER_NAMES[plan.entitlement.size]} computer`,
       `${plan.entitlement.machines} cloud projects running at once`,
       plan.entitlement.hoursPerDay === ALL_DAY ? 'No daily hour limit' : `Up to ${plan.entitlement.hoursPerDay} hours a day in the cloud`
     ]
