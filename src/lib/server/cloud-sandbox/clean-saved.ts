@@ -1,5 +1,6 @@
 import type { SavedWork } from './autosave';
 import { COPY_TTL_MS, copyIsNewest, type CopyStore } from './copy';
+import { isOwnRepo } from './own-files';
 
 export type SavedRowOf = { projectId: string; repo: string; saved: SavedWork };
 
@@ -69,6 +70,10 @@ async function cleanRef(cleaning: Cleaning, { repo }: SavedRowOf, saved: SavedWo
 
 export async function cleanSaved(cleaning: Cleaning): Promise<void> {
   for (const row of await cleaning.all()) {
+    if (isOwnRepo(row.repo)) {
+      continue;
+    }
+
     const cleaned = await cleanRef(cleaning, row, await cleanCopy(cleaning, row));
     if (cleaned !== row.saved) {
       await cleaning.put(row.projectId, cleaned, row.saved);

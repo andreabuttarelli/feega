@@ -1,3 +1,4 @@
+import { NeedsSecret, type SecretAsk } from './needs-secret';
 import type { Display } from './display-spec';
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
@@ -42,7 +43,7 @@ type Body =
   | { kind: ResultKind.Button; title: string; label: string }
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
   | { kind: ResultKind.Interactive; key: string; title: string; html: string; css?: string; js?: string; height?: number; data: Record<string, Row[]>; errors: Record<string, string> }
-  | { kind: ResultKind.Error; title: string; problem: string };
+  | { kind: ResultKind.Error; title: string; problem: string; waiting?: true };
 
 export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
 
@@ -50,7 +51,7 @@ export type BlockRun = { rows: number | null; ms: number; error?: string };
 
 export type BlockResult = Body & { span: number; section?: string; ran: BlockRun };
 
-export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; cardState?: Record<string, unknown>; icon?: TabIcon; functions?: FnView; page?: true; autoUpdate?: boolean; share?: { url: string } };
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; cardState?: Record<string, unknown>; icon?: TabIcon; functions?: FnView; secrets?: SecretAsk[]; page?: true; autoUpdate?: boolean; share?: { url: string } };
 
 export type FnView = { file: string; names: string[]; reads: string[]; key: string; approved: boolean; writes: boolean; problem?: string };
 
@@ -253,7 +254,7 @@ async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row
   } catch (error) {
     const problem = (error as Error).message;
 
-    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
+    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...(error instanceof NeedsSecret && { waiting: true as const }), ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
   }
 }
 

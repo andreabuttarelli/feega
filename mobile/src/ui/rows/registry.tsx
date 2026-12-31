@@ -1,7 +1,7 @@
 import type { ComponentType, ReactElement } from 'react';
 import { ItemKind, type Item } from '../../transport/types';
 import type { RowProps } from './env';
-import { AgentRow, ErrorRow, NoteRow, PermissionRow, PreviewRow, UserRow } from './MessageRows';
+import { AgentRow, ErrorRow, MovedRow, NoteRow, PermissionRow, PreviewRow, UserRow } from './MessageRows';
 import { ImportedRow } from './ImportedRow';
 import { PeerRow } from './PeerRow';
 import { PlanRow, ThoughtRow } from './ThinkingRows';
@@ -18,7 +18,8 @@ export const ROWS: { [K in ItemKind]: (props: RowProps<K>) => ReactElement } = {
   [ItemKind.Thought]: ThoughtRow,
   [ItemKind.Plan]: PlanRow,
   [ItemKind.Peer]: PeerRow,
-  [ItemKind.Imported]: ImportedRow
+  [ItemKind.Imported]: ImportedRow,
+  [ItemKind.Moved]: MovedRow
 };
 
 type Any = { item: Item; rowKey: string };

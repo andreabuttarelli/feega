@@ -77,7 +77,7 @@
     <section class="step-card">
       <p class="lead">What do you want from this file?</p>
       {#if onfeego}
-        <button type="button" class="primary wide" data-testid="penpot-feego" disabled={loading} onclick={() => choose(() => onfeego(file))}>Hand to Feego</button>
+        <button type="button" class="primary wide" data-testid="penpot-feego" disabled={loading} onclick={() => choose(() => onfeego(file))}>Hand to your agent</button>
       {/if}
       <button type="button" class="{onfeego ? 'secondary' : 'primary wide'}" data-testid="penpot-tokens" disabled={loading} onclick={() => choose(ontokens)}>{onfeego ? 'Review it myself' : 'Import the file'}</button>
       {#if view?.boards?.length}

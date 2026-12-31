@@ -48,6 +48,12 @@ describe('links from outside', () => {
     expect(calls).toEqual(['focus', `open ${shop}`]);
   });
 
+  it('opens nothing for a proposal in a folder never opened here', async () => {
+    const { life, calls } = heard();
+    await life.link(`feega://proposal?${new URLSearchParams({ dir: join(root, 'evil'), id: 'p-1' })}`);
+    expect(calls).toEqual(['focus', expect.stringContaining('say ')]);
+  });
+
   it('ignores every link Electron would reject', async () => {
     const { life, calls } = heard();
     for (const url of ['https://open?repo=acme/shop', 'feega://open?repo=a/b/c', 'feega://proposal?dir=relative&id=1', `feega://proposal?dir=${shop}&id=../x`, 'feega://signin?state=nobody&access_token=a', 'feega://other', 'file:///etc', 'junk']) {

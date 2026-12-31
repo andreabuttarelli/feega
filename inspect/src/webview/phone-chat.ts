@@ -3,7 +3,7 @@ import { pageNameOf } from './phone';
 import { doingOf } from '../host/governance/action-class';
 
 export const PHONE_ASK_LINE = 'what do you want to change?';
-export const PHONE_ERROR_LINE = 'Feego stopped before answering';
+export const PHONE_ERROR_LINE = 'Your agent stopped before answering';
 export const PHONE_RETRY = 'try again';
 export const PHONE_ALLOW = 'allow';
 export const PHONE_DENY = 'not now';
@@ -61,7 +61,11 @@ export const phoneFileName = (path: string) => {
   return folder || HOME;
 };
 
-export const phonePermissionLine = (diffs: { path: string }[]) => (diffs.length === 0 ? 'Feego needs your ok' : `Feego wants to change ${phoneFileName(diffs[0].path)}`);
+export const phonePermissionLine = (diffs: { path: string }[], name?: string) => {
+  const who = name && name !== 'Feego' && name !== 'Designer' ? name : 'Your agent';
+
+  return diffs.length === 0 ? `${who} needs your ok` : `${who} wants to change ${phoneFileName(diffs[0].path)}`;
+};
 
 const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 

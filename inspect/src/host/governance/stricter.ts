@@ -1,10 +1,6 @@
-import { Mode, type Caution, type PolicyTable, type Rules } from './policy-table';
+import { tighter, type Caution, type PolicyTable, type Rules } from './policy-table';
 import type { BlockList } from './hard-blocks';
 import type { ActionClass } from './action-class';
-
-const TIGHTNESS: Record<Mode, number> = { [Mode.Allow]: 0, [Mode.Ask]: 1, [Mode.Block]: 2 };
-
-const tighter = (a: Mode, b: Mode): Mode => (TIGHTNESS[a] >= TIGHTNESS[b] ? a : b);
 
 const tableOf = (a: PolicyTable, b: PolicyTable): PolicyTable => Object.fromEntries((Object.keys(a) as ActionClass[]).map((each) => [each, tighter(a[each], b[each])])) as PolicyTable;
 

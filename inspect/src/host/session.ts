@@ -68,7 +68,9 @@ import { loadMcp } from './ai/mcp/mcp-sources';
 import { navHost } from './nav/nav-host';
 import { audienceOf } from './content/content-role';
 import { realPg } from './data/pg-port';
+import { storedSecretGate, type SecretEntries } from './data/secret-gate';
 import { realHttp } from './data/source-http';
+import { fetchPublic } from './net/public-fetch';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { boardSources } from './board-sources';
@@ -178,6 +180,9 @@ import { agentEntry } from './agent-runs/entry';
 import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
+import { desktopProjects } from './phone/elsewhere';
+import { FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
+import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
 import { systemKeeper } from './awake/system-keeper';
 import { TurnSource, turnSources } from './awake/turn-sources';
@@ -267,20 +272,11 @@ import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
-import { partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
 import { modelOffer } from './dictation/model-offer';
 import { macInstallModel, macModel } from './dictation/dictation-macos';
-import { machineBinding, machineSetup, machineSpawn, machineWarm, pcmOfRecording, recordingExtOf } from './dictation/voice-machine';
-import { recognizerOf } from './dictation/recognizer';
-import { streamerOf } from './dictation/streamer';
-import { dictation } from './dictation/dictation';
+import { voiceEngine } from './dictation/voice-engine';
+import { recordingExtOf } from './dictation/voice-machine';
 import { converse } from './dictation/converse';
-import { leased, leasedWarm, micLease } from './dictation/mic-lease';
-import { machinePort, macTranscribe, macWorks } from './dictation/dictation-macos';
-import { rememberedCheck } from './dictation/remembered';
-import { cloudOf, cloudProviderOf } from './dictation/cloud';
-import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
-import type { LiveTakes } from './dictation/capture';
 import { removeAgent, saveAgent, seedTeam, setAgentState, withTeam } from './agent-files';
 import { QUICK_ASK_SLUG, rolePrompt, type Team } from '../agents/agent-def';
 import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
@@ -407,9 +403,6 @@ const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const MEMORY_ASK_MS = 5 * 60_000;
 const MEMORY_ID_CHARS = 8;
-const STREAM_EVERY_MS = 400;
-const APPLE_RETRY_MS = 30_000;
-const WARM_UP_SAMPLES = 16_000;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const PICK_TIMEOUT_MS = 3000;
 const DATE_CHARS = 10;
@@ -667,6 +660,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstPlansList: Promise<void> = Promise.resolve();
   let ownPlans: string[] = [];
   let currentVisitors: () => Present[] = () => [];
+  let sharedNow: () => boolean = () => false;
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
   const planOffers = isCloudHost ? offersOf(process.env.FEEGA_OWN_PLANS) : [];
   const ownPlansEnabled = planOffers.length > 0;
@@ -834,22 +828,52 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const userHome = platform.ai?.home ?? homedir();
 
-  const projectRoots = async (): Promise<string[]> => rootsOf(await workspaceNow(), workspace, root);
+  let knownRoots: string[] = [workspace, root];
+  const projectRoots = async (): Promise<string[]> => {
+    const roots = rootsOf(await workspaceNow(), workspace, root);
+    knownRoots = roots;
+
+    return roots;
+  };
   const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
 
-  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string } | { error: string }> {
+  const isFree = (folder: string | undefined): boolean => folder === freeFolder(userHome);
+
+  const otherProjectsNow = otherProjects({
+    recents: () => desktopProjects(),
+    current: (chat) => (chat !== undefined && isFree(ai.rows().find((row) => row.id === chat)?.cwd) ? [] : knownRoots),
+    permit: (chat, title) => ai.permit(chat, title),
+    shared: () => sharedNow()
+  });
+
+  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string; project?: string } | { error: string }> {
     const found = await workspaceNow();
     const target = projectRootOf(found, workspace, wanted);
-    if (!target || !runsNow) {
-      return { error: target ? NO_RUNS : `No project ${wanted} in this workspace.` };
-    }
-    if (found?.layout === Layout.Monorepo) {
-      return { error: MONOREPO_WORKTREE };
+    if (target) {
+      if (!runsNow) {
+        return { error: NO_RUNS };
+      }
+      if (found?.layout === Layout.Monorepo) {
+        return { error: MONOREPO_WORKTREE };
+      }
+      const checkout = await runsNow.extend(chat, target);
+
+      return checkout ? { dir: checkout.dir, branch: checkout.branch, project: basename(target) } : { error: NO_RUNS };
     }
 
-    const checkout = await runsNow.extend(chat, target);
+    const entered = await otherProjectsNow.enter(chat, wanted);
+    if ('error' in entered) {
+      return entered;
+    }
+    if (!existsSync(join(entered.root, '.git'))) {
+      return { error: `${entered.name} has no version history, so it can only be read.` };
+    }
+    if (!runsNow) {
+      return { error: NO_RUNS };
+    }
+    const checkout = await runsNow.extend(chat, entered.root);
 
-    return checkout ? { dir: checkout.dir, branch: checkout.branch } : { error: NO_RUNS };
+    return checkout ? { dir: checkout.dir, branch: checkout.branch, project: entered.name } : { error: NO_RUNS };
   }
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
@@ -908,7 +932,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
+    free: isFree,
     workspace: async (dir) => {
+      if (isFree(dir)) {
+        return FREE_NOTE;
+      }
+
       const [brief, tip] = await Promise.all([
         workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
         phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
@@ -1036,30 +1065,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const awakeBy = turnSources(awake);
   const viewAsks = viewAsker(post);
-  const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), platform.dictationApp);
-  const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
-  const appleWorks = rememberedCheck(() => macWorks(dictationPort, speechLocale), () => Date.now(), APPLE_RETRY_MS);
-  const whisperPort: WhisperPort = { home: feegaHome(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
-  const liveTakes: LiveTakes = new Map();
-  const binding = machineBinding(whisperPort);
-  const recognizer = recognizerOf({ binding, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });
-  const cloudProvider = cloudProviderOf(process.env);
-  const engines = enginesFor({ platform: process.platform, cloud: cloudProvider !== null });
-  const runners = {
-    [Engine.Apple]: macTranscribe(dictationPort, speechLocale),
-    [Engine.Cloud]: cloudProvider ? cloudOf({ provider: cloudProvider, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), fetch }) : async () => null,
-    [Engine.Whisper]: recognizer.transcribe
-  };
-  const transcribe = (audio: string) => transcribeIn(engines, runners, audio);
-  const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
-  const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
-  const mic = micLease();
-  const captureOf = leased(machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale), mic);
-  const warmSpawn = machineWarm(dictationPort, speechLocale);
-  const warmOf = warmSpawn && leasedWarm(warmSpawn, mic);
-  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
-  void binding.ready().then((installed) => (installed ? binding.transcribe(new Int16Array(WARM_UP_SAMPLES)) : undefined));
-  const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
+  const { port: dictationPort, speechLocale, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
   const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
@@ -1963,7 +1969,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstChat: string | null = null;
 
   const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>) => {
-    const placing = whereOf(m.project, await projectRoots());
+    const placing = whereOf(m.project, await projectRoots(), () => makeFreeFolder(userHome));
     if (placing.kind === Where.Refused) {
       return post({ kind: ToView.AiChat, chat: null, request: m.request, state: AiState.Idle, items: [], modes: [], mode: null, configs: [], refused: placing.project });
     }
@@ -1981,6 +1987,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     handingFirst = true;
+    noteAsk(firstChat ?? undefined);
     await welcomeOf(author?.userId).close();
     const { images = [], files = [] } = first;
     const extras = { images, files, heard: () => dropFirstRequest(root) };
@@ -2071,7 +2078,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
   const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
-  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ entries: async () => (await loadMcp(homedir(), appRootNow())).entries, connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares });
+  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ load: () => loadMcp(homedir(), appRootNow()), connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares, secrets: storedSecretGate({ read: () => platform.stored<SecretEntries>(Stored.ViewSecrets) ?? undefined, write: (value) => platform.store(Stored.ViewSecrets, value), root: appRootNow }) });
   const navNow = navHost({ root: appRootNow, post });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
@@ -2117,6 +2124,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), onVisitors: onShareVisitors, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
   currentVisitors = () => sharing.visitors();
+  sharedNow = () => sharing.outcome().live;
 
   let accountEpoch = 0;
   let accountShown = '';
@@ -2405,6 +2413,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
+      otherProjects: otherProjectsNow,
       delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
       apps: platform.teams?.apps,
       routines: { tryOut: routinesNow.tryOut },
@@ -3677,6 +3686,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ActionEnable]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionConfirm]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.FnApprove]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.SecretAllow]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.TableEdit]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageShare]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageUnshare]: (m) => dataNow.handle(m, audienceOf(m)),
@@ -3713,7 +3723,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
-    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch, frameSources)) }),
+    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetchPublic, frameSources)) }),
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });

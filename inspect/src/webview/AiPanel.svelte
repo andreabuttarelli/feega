@@ -598,6 +598,8 @@
     ];
   });
 
+  const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
+
   const chooseFace = (look: FeegoLook) => {
     const chat = chatLook ? store.chat : null;
     chat === null && feegoFace.hear(look);
@@ -728,7 +730,12 @@
     if (!question) {
       return;
     }
-    if (home?.send(question)) {
+    if (home?.send(question, { images: pictures, files })) {
+      if (home.fresh) {
+        pasted.clear();
+        pictures = [];
+        files = [];
+      }
       text = '';
       attempted = false;
       return;
@@ -1091,7 +1098,7 @@
 
 {#snippet addRows()}
   <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+    <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
   </div>
 {/snippet}
 
@@ -1267,7 +1274,7 @@
             </div>
             {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
           {:else if phone}
-            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
+            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs, title)}</span></div>
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
           {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
@@ -1350,7 +1357,7 @@
       {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
     </span>
   {/if}
-  <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+  <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
@@ -1635,7 +1642,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu || home}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
@@ -1647,7 +1654,7 @@
       {:else if more && feegoMenu}
         <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+          <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}

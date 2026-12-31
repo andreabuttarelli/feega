@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentState } from '../transport/types';
-import { SEARCH_FROM_CHOICES, choicesOf, remembered, searchable, suggested } from './new-chat';
+import { SEARCH_FROM_CHOICES, choicesOf, leadOf, modelLine, remembered, searchable, suggested } from './new-chat';
 
 const team = (slug: string, state: AgentState = AgentState.Active, provider = 'claude') => ({ slug, name: slug.toUpperCase(), role: 'role', provider, state });
 const provider = (id: string, installed = true) => ({ id, label: id, installed, install: `npm i ${id}` });
@@ -78,5 +78,31 @@ describe('who is suggested first', () => {
 
   it('is the first provider when there is no team', () => {
     expect(suggested(choicesOf([], [provider('gemini'), provider('claude')], ''), [])?.id).toBe('provider:claude');
+  });
+});
+
+describe('who answers before anything is chosen', () => {
+  const chats = [{ slug: 'designer', agent: 'codex', updatedAt: 2 }, { slug: null, agent: 'claude', updatedAt: 1 }];
+
+  it('is the designer of the project', () => {
+    expect(leadOf([team('dev'), team('designer')], [provider('claude')], [], 'shop')?.id).toBe('team:designer');
+  });
+
+  it('is the provider used last, with no role, when there is no project', () => {
+    expect(leadOf([team('designer')], [provider('claude'), provider('codex')], chats, undefined)?.target).toEqual({ provider: 'codex' });
+  });
+});
+
+describe('the line that says who answers', () => {
+  it('names the provider and the model it will start with', () => {
+    expect(modelLine('claude', [{ ...provider('claude'), label: 'Claude Code', model: 'Opus 5.6' }], {})).toBe('Claude Code · Opus 5.6');
+  });
+
+  it('uses the last model seen when the computer does not say it', () => {
+    expect(modelLine('feega', [], { feega: 'Sonnet 5.6' })).toBe('Feega Cloud · Sonnet 5.6');
+  });
+
+  it('names only the provider when the model is not known', () => {
+    expect(modelLine('codex', [{ ...provider('codex'), label: 'Codex' }], {})).toBe('Codex');
   });
 });

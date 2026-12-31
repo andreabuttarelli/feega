@@ -78,7 +78,7 @@ const questionWords = (card: DeckCard): Pick<Words, 'shape' | 'yes' | 'title' | 
     return { shape: Shape.Question, yes: card.yesLabel.toLowerCase(), title: lowerTitle(text), line: '', findings };
   }
 
-  return { shape: Shape.Problem, yes: FIX_IT, title: `${pageName(found[2])} ${countWords(Number(found[1]), found[3])}`, line: PROBLEM_LINES[found[3].toLowerCase()] ?? 'Do you want Feego to fix it?', findings: [] };
+  return { shape: Shape.Problem, yes: FIX_IT, title: `${pageName(found[2])} ${countWords(Number(found[1]), found[3])}`, line: PROBLEM_LINES[found[3].toLowerCase()] ?? 'Do you want your agent to fix it?', findings: [] };
 };
 
 export function wordsOf(card: DeckCard, shape?: ProposalShape): Words {

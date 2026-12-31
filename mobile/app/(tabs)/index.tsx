@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Clock, Plus, X } from 'lucide-react-native';
+import { Clock, Search, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import type { Thread } from '../../src/transport/types';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
+import { AskBar } from '../../src/ui/AskBar';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
@@ -35,7 +36,7 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
-import { recentProject, useTeam } from '../../src/ui/use-team';
+import { useTeam } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
@@ -89,7 +90,6 @@ function ChatsScreen() {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
-  const here = project ?? recentProject();
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
@@ -100,9 +100,9 @@ function ChatsScreen() {
         </HeaderAction>
       ]
     : [
-        <HeaderAction key="new" label="New chat" onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new', ...(here && { project: here }) } })}>
+        <HeaderAction key="search" label="Search chats" onPress={() => setSearching(true)}>
           <Round>
-            <Plus size={ICON} color={color.text} />
+            <Search size={ICON} color={color.text} />
           </Round>
         </HeaderAction>
       ];
@@ -135,9 +135,8 @@ function ChatsScreen() {
             <EdgeFade />
           </View>
         </Centered>
-        {over ? null : (
+        {over ? null : searching ? (
           <FloatingBar
-            lead={searching ? null : <ConnectButton />}
             above={
               <>
                 <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
@@ -149,7 +148,21 @@ function ChatsScreen() {
             value={query}
             onChange={setQuery}
             onFocus={() => setSearching(true)}
+            autoFocus
             placeholder="Search chats"
+          />
+        ) : (
+          <AskBar
+            lead={<ConnectButton />}
+            above={
+              <>
+                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <UndoPill />
+              </>
+            }
+            onAbove={setAbove}
+            lift={barLift(room)}
+            onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new' } })}
           />
         )}
       </View>

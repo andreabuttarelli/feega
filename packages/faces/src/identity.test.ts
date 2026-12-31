@@ -17,12 +17,18 @@ describe('who is in each chat', () => {
     expect(new Set(all.map((one) => one.name)).size).toBe(3);
   });
 
-  it('keeps both when the first message stores one, and after a relaunch gives blank ids', () => {
+  it('keeps both when the first message stores one', () => {
     const before = identitiesOf([seat('a', 1), seat('b', 2)], project);
-    const after = identitiesOf([seat('a', 1, { title: 'Tidy', ...before.get('a') }), seat('new-id', 2)], project);
+    const after = identitiesOf([seat('a', 1, { title: 'Tidy', ...before.get('a') }), seat('b', 2)], project);
 
     expect(after.get('a')).toEqual(before.get('a'));
-    expect(after.get('new-id')).toEqual(before.get('b'));
+    expect(after.get('b')).toEqual(before.get('b'));
+  });
+
+  it('gives the first chat of each project a different name', () => {
+    const firsts = Array.from({ length: 40 }, (_, at) => identitiesOf([seat(`chat-${at}`, 1)], project).get(`chat-${at}`)!.name);
+
+    expect(new Set(firsts).size).toBeGreaterThan(20);
   });
 
   it('never repeats a face or a name a chat already keeps', () => {
@@ -34,8 +40,8 @@ describe('who is in each chat', () => {
     expect(lookKey(seats, 'b')).not.toBe(lookKey(seats, 'old'));
   });
 
-  it('draws from about sixty different first names', () => {
+  it('draws from many different names', () => {
     expect(new Set(AGENT_NAMES).size).toBe(AGENT_NAMES.length);
-    expect(AGENT_NAMES.length).toBeGreaterThanOrEqual(60);
+    expect(AGENT_NAMES.length).toBeGreaterThanOrEqual(120);
   });
 });

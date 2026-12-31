@@ -1,22 +1,25 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SUGGESTIONS, emptyLine } from '../state/empty-chat';
+import { FREE_LINE, FREE_SUGGESTIONS, SUGGESTIONS, emptyLine } from '../state/empty-chat';
 import { color, radius, space, type } from '../theme';
 import { AgentFace } from './AgentFace';
 import { FeegoFace } from './FeegoFace';
-import type { Speaker } from '../state/speaker';
+import { givenName, type Speaker } from '../state/speaker';
 import { TAP } from './SheetRow';
 
 const FACE_SIZE = 64;
 
-type Props = { onSuggest: (text: string) => void; speaker?: Speaker };
+type Props = { onSuggest: (text: string) => void; speaker?: Speaker; project?: string };
 
-export function EmptyChat({ onSuggest, speaker }: Props) {
+export function EmptyChat({ onSuggest, speaker, project }: Props) {
+  const line = project ? emptyLine(givenName(speaker)) : FREE_LINE;
+  const suggestions = project ? SUGGESTIONS : FREE_SUGGESTIONS;
+
   return (
     <View style={styles.box}>
       {speaker ? <AgentFace look={speaker.look} size={FACE_SIZE} /> : <FeegoFace size={FACE_SIZE} />}
-      <Text style={styles.line}>{emptyLine(speaker?.name)}</Text>
+      <Text style={styles.line}>{line}</Text>
       <View style={styles.chips}>
-        {SUGGESTIONS.map((suggestion) => (
+        {suggestions.map((suggestion) => (
           <Pressable key={suggestion} style={styles.chip} onPress={() => onSuggest(suggestion)} accessibilityRole="button" accessibilityLabel={suggestion}>
             <Text style={styles.chipText}>{suggestion}</Text>
           </Pressable>

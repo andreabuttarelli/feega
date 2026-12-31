@@ -83,6 +83,10 @@ export function NoteRow({ item }: RowProps<ItemKind.Note>) {
   return <Text style={styles.note}>{item.text}</Text>;
 }
 
+export function MovedRow({ item }: RowProps<ItemKind.Moved>) {
+  return <Text style={styles.note}>{`Working in ${item.project}`}</Text>;
+}
+
 export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
   const { lastKey, retry, again } = useRow();
   const action = item.unsent ? { label: 'Try again', run: again } : { label: 'Retry', run: retry };
@@ -113,13 +117,13 @@ export function PreviewRow({ item }: RowProps<ItemKind.Preview>) {
 const firstAllow = (options: PermissionOption[]) => options.find((option) => option.allows);
 
 export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
-  const { answer } = useRow();
+  const { answer, who } = useRow();
 
   return (
     <View style={styles.permission} accessibilityRole="alert">
       <View style={styles.askHead}>
         <ShieldQuestion size={16} color={color.primary} />
-        <Text style={styles.askLabel}>Feego asks to</Text>
+        <Text style={styles.askLabel}>{who ? `${who} asks to` : 'Your agent asks to'}</Text>
       </View>
       <Text style={styles.askTitle}>{item.title}</Text>
       {item.diffs.map((diff) => (

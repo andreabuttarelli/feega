@@ -1,13 +1,15 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { PHONE_QR } from '../src/config';
 import { color } from '../src/theme';
 import { OwnComputerSheet } from '../src/ui/OwnComputerSheet';
-import { PairScreen } from '../src/ui/pair/PairScreen';
+import { CloudWay, PairScreen } from '../src/ui/pair/PairScreen';
 
 export default function Connect() {
+  const { cloud } = useLocalSearchParams<{ cloud?: CloudWay }>();
+
   if (PHONE_QR) {
-    return <PairScreen />;
+    return <PairScreen cloud={cloud} />;
   }
 
   return (

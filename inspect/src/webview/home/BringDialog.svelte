@@ -1,39 +1,30 @@
 <script lang="ts">
   import Cloud from '@lucide/svelte/icons/cloud';
   import { onMount, untrack } from 'svelte';
-  import { TEMPLATE_LABELS, Template } from '../../../../cli/lib/scaffold/templates';
-  import { FRAMEWORK_LABEL } from '../../../../packages/home-ui/src/new-project/defaults';
-  import { Framework } from '../../../../packages/home-ui/src/new-project/model';
   import Dialog from '../Dialog.svelte';
   import { DialogSize } from '../dialog';
   import { desktopShell } from '../host';
-  import { BringKind, type AskedBring, type BringAsk } from './bring';
+  import { BringKind } from './bring';
   import { closeBring } from './bring.svelte';
   import type { HomeView } from './home-bridge';
   import { hostPorts } from './product/new-project-ports';
 
   const HOME_PATH = /^\/Users\/[^/]+/;
-  const TITLE: Record<AskedBring, string> = { [BringKind.Clone]: 'clone a repository', [BringKind.Template]: 'start from a template' };
-  const VERB: Record<AskedBring, string> = { [BringKind.Clone]: 'clone', [BringKind.Template]: 'create' };
+  const TITLE = 'clone a repository';
 
-  let { kind, url }: { kind: AskedBring; url: string } = $props();
+  let { url }: { url: string } = $props();
 
   const bridge = desktopShell!.home!;
   let view = $state<HomeView | null>(null);
   let address = $state(untrack(() => url));
-  let name = $state('');
   let parent = $state('');
-  let template = $state(Template.Landing);
-  let framework = $state(Framework.ReactVite);
   let line = $state('');
   let problem = $state('');
   let running = $state<AbortController | null>(null);
 
   const cloud = $derived((view?.cloud ?? []).filter((one) => one.cloneUrl));
   const folder = $derived((parent || view?.documents || '').replace(HOME_PATH, '~'));
-  const ready = $derived(kind === BringKind.Template || address.trim().length > 0);
-
-  const asked = (): BringAsk => (kind === BringKind.Clone ? { kind, url: address, parent } : { kind, template, framework, name, parent });
+  const ready = $derived(address.trim().length > 0);
 
   async function start() {
     if (running || !ready) {
@@ -43,7 +34,7 @@
     running = control;
     problem = '';
     line = '';
-    const made = await hostPorts(bridge.product).bringer.bring(asked(), (next) => (line = next), control.signal);
+    const made = await hostPorts(bridge.product).bringer.bring({ kind: BringKind.Clone, url: address, parent }, (next) => (line = next), control.signal);
     running = null;
     if (made.ok || control.signal.aborted) {
       closeBring();
@@ -71,23 +62,14 @@
   });
 </script>
 
-<Dialog label={TITLE[kind]} testid="bring-dialog" size={DialogSize.Small} onescape={cancel} onclose={cancel}>
-  <h2>{TITLE[kind]}</h2>
+<Dialog label={TITLE} testid="bring-dialog" size={DialogSize.Small} onescape={cancel} onclose={cancel}>
+  <h2>{TITLE}</h2>
   <form onsubmit={(event) => (event.preventDefault(), void start())}>
     <fieldset disabled={running !== null}>
-      {#if kind === BringKind.Clone}
-        <input aria-label="repository address" placeholder="https://github.com/you/project" data-testid="bring-address" bind:value={address} />
-        {#if cloud.length}
-          <span class="label">your cloud projects</span>
-          <div class="chips">{#each cloud as one (one.id)}<button type="button" class:on={address === one.cloneUrl} onclick={() => (address = one.cloneUrl!)}><Cloud size={14} />{one.name}</button>{/each}</div>
-        {/if}
-      {:else}
-        <span class="label">template</span>
-        <div class="chips">{#each Object.values(Template) as one (one)}<button type="button" class:on={template === one} aria-pressed={template === one} onclick={() => (template = one)}>{TEMPLATE_LABELS[one].toLowerCase()}</button>{/each}</div>
-        <span class="label">built with</span>
-        <div class="chips">{#each Object.values(Framework) as one (one)}<button type="button" class:on={framework === one} aria-pressed={framework === one} onclick={() => (framework = one)}>{FRAMEWORK_LABEL[one]}</button>{/each}</div>
-        <span class="label">name</span>
-        <input aria-label="name of the project" placeholder="my-project" data-testid="bring-name" bind:value={name} />
+      <input aria-label="repository address" placeholder="https://github.com/you/project" data-testid="bring-address" bind:value={address} />
+      {#if cloud.length}
+        <span class="label">your cloud projects</span>
+        <div class="chips">{#each cloud as one (one.id)}<button type="button" class:on={address === one.cloneUrl} onclick={() => (address = one.cloneUrl!)}><Cloud size={14} />{one.name}</button>{/each}</div>
       {/if}
       <span class="label">folder</span>
       <div class="chips"><button type="button" class="folder" data-testid="bring-folder" onclick={pickParent}>{folder}</button></div>
@@ -96,7 +78,7 @@
     {#if problem}<p class="problem" role="alert" data-testid="bring-problem">{problem}</p>{/if}
     <footer>
       <button type="button" data-testid="bring-cancel" onclick={cancel}>cancel</button>
-      {#if !running}<button type="submit" class="confirm" data-testid="bring-go" disabled={!ready}>{VERB[kind]}</button>{/if}
+      {#if !running}<button type="submit" class="confirm" data-testid="bring-go" disabled={!ready}>clone</button>{/if}
     </footer>
   </form>
 </Dialog>

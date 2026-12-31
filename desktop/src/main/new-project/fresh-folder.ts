@@ -14,7 +14,7 @@ const candidate = (parent: string, text: string, turn: number) => {
   return join(parent, turn < FIRST_COPY ? name : `${name}-${turn}`);
 };
 
-export function freeFolder(parent: string, text: string): string {
+function freeFolder(parent: string, text: string): string {
   let turn = 1;
   while (existsSync(candidate(parent, text, turn))) {
     turn += 1;

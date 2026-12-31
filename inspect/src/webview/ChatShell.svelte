@@ -42,16 +42,32 @@
     dialogs: Snippet;
     bar?: Snippet;
     floating: boolean;
+    alone?: boolean;
     floatKey: string;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
   let unlockDrag: (() => void) | null = null;
   let stopGesture: (() => void) | null = null;
+
+  const PART_MS = 460;
+  let parting = $state(false);
+  let wasAlone = untrack(() => alone);
+
+  $effect.pre(() => {
+    if (alone === wasAlone) {
+      return;
+    }
+    wasAlone = alone;
+    parting = true;
+    const id = setTimeout(() => (parting = false), PART_MS);
+
+    return () => clearTimeout(id);
+  });
 
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
@@ -349,6 +365,9 @@
     if (!target.closest(HEAD_DRAG) || (target.closest(NOT_DRAG) && !target.closest(GRIP))) {
       return;
     }
+    if (alone) {
+      return;
+    }
     if (!floating) {
       liftChat(event);
       return;
@@ -414,7 +433,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -604,6 +623,11 @@
     background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
   }
 
+  .parting > .chat-divider {
+    pointer-events: none;
+    background: none;
+  }
+
   .chat-page {
     position: absolute;
     inset: 0;
@@ -626,6 +650,41 @@
     height: 480px;
   }
 
+  .chat-shell.alone {
+    grid-template-columns: 100% minmax(0, 1fr);
+  }
+
+  .chat-shell.alone.chat-right {
+    grid-template-columns: minmax(0, 1fr) 100%;
+  }
+
+  .chat-shell.alone > :global(.chat-column) {
+    margin-right: var(--sh-gap);
+  }
+
+  .chat-shell.alone :global(.chat-column .head-slot) {
+    cursor: default;
+  }
+
+  .alone > :global(.view-area),
+  .parting > :global(.view-area) {
+    --beside: calc(2 * var(--pad));
+    justify-self: start;
+    width: calc(var(--room) - var(--beside) - var(--dock-l, 0px) - var(--dock-r, 0px));
+  }
+
+  .alone.chat-right > :global(.view-area),
+  .parting.chat-right > :global(.view-area) {
+    --beside: calc(var(--rail-gap) + var(--sh-gap));
+    justify-self: end;
+  }
+
+  .alone > :global(.view-area) {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .alone > .chat-divider,
   .floating .chat-divider {
     display: none;
   }
@@ -740,6 +799,16 @@
   }
 
   @media not (prefers-reduced-motion: reduce) {
+    .parting,
+    .parting > :global(.chat-column),
+    .parting > :global(.view-area) {
+      transition:
+        grid-template-columns 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        margin 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 300ms ease,
+        visibility 300ms;
+    }
+
     .settling :global(.chat-column) {
       animation: settle 240ms cubic-bezier(0.16, 1, 0.3, 1);
     }

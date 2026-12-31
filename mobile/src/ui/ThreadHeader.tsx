@@ -35,7 +35,7 @@ export function ThreadHeader({ id, thread, status }: Props) {
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>{thread.title || who.name}</Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {thread.title ? `${who.name} · ` : ''}{thread.project} · <Text style={status === ChatStatus.Idle ? undefined : styles.live}>{state}</Text>
+          {[thread.title ? who.name : '', thread.project, ''].filter((part, at) => part || at === 2).join(' · ')}<Text style={status === ChatStatus.Idle ? undefined : styles.live}>{state}</Text>
         </Text>
       </View>
     </View>

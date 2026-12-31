@@ -3,9 +3,10 @@ import type { Env } from './env-file';
 import type { PgPort } from './pg-port';
 import { readFiles } from './source-files';
 import { readHttp, type HttpPort } from './source-http';
+import type { SecretGate } from './secret-gate';
 import { readPostgres, writePostgres, type Change } from './source-postgres';
 
-export type SourceDeps = { root: string; fence: string; env: Env; pg: PgPort; http: HttpPort; appUrl: string | null };
+export type SourceDeps = { root: string; fence: string; env: Env; pg: PgPort; http: HttpPort; appUrl: string | null; secrets: Pick<SecretGate, 'allowed'> };
 
 type Raw = Record<string, unknown>;
 export type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };

@@ -10,6 +10,7 @@ import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
 import { bringWebEdits } from './web-edits';
 import { HeldReason } from '../../../../packages/carry-on/src/secrets';
+import { isOwnRepo } from './own-files';
 
 const START_WAIT_ATTEMPTS = 240;
 const START_WAIT_MS = 250;
@@ -51,6 +52,10 @@ async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Ru
 }
 
 async function sameAsCommit(deps: MachineDeps, row: SandboxRow, run: Run, sha: string): Promise<boolean> {
+  if (isOwnRepo(row.repo)) {
+    return false;
+  }
+
   const gh = await deps.github(row.orgId);
   if (!gh) {
     return false;
@@ -62,6 +67,10 @@ async function sameAsCommit(deps: MachineDeps, row: SandboxRow, run: Run, sha: s
 }
 
 async function sameAsCopy(deps: MachineDeps, row: SandboxRow, run: Run, saved: SavedWork): Promise<boolean> {
+  if (isOwnRepo(row.repo)) {
+    return false;
+  }
+
   const gh = await deps.github(row.orgId);
   if (!gh || !deps.copies || !saved.copy || !isDeltaPath(saved.copy.path)) {
     return false;

@@ -383,7 +383,7 @@ async function run(step: ShowStep): Promise<StepResult> {
 
       return problem ? no(action, problem) : done(action);
     },
-    [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
+    [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab your agent opened can be closed')),
     [ShowAction.Present]: () => no(action, 'drawn by the editor host'),
     [ShowAction.Now]: () => done(action)
   };

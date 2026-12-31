@@ -56,13 +56,14 @@ describe('AiPanel provider, model, and reasoning menus', () => {
   it('auto-picks the preferred provider on the Home screen and wakes models when opening the menu', () => {
     const tohost = vi.fn();
     const onprovider = vi.fn();
-    const home = { send: () => true, face: null, head: (() => undefined) as never, quiet: true, settling: false, agent: AcpId.OpenCode, onprovider };
+    const home = { send: () => true, fresh: false, glows: false, face: null, rows: ['provider'], head: (() => undefined) as never, quiet: true, settling: false, agent: AcpId.OpenCode, onprovider };
 
     mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, home, tohost, capture: async () => null } });
     flushSync();
 
     expect(ai.agent).toBe(AcpId.OpenCode);
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.OpenCode }));
+    expect(document.querySelector('[data-testid="ai-more"] canvas, [data-testid="ai-more"] .badge')).toBeNull();
   });
 
   it('asks for a new chat when the person clicks New chat', () => {

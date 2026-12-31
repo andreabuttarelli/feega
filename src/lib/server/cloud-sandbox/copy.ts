@@ -6,7 +6,7 @@ import { collectChanges, heldBySize, type Few, type Missing, type Run } from './
 import type { GithubSave } from './github-write';
 import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import type { Change } from './save-out';
-import { SECRET_CONTENT_ERE, holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
+import { SECRET_CONTENT_ERE, HeldReason, holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -44,7 +44,7 @@ export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: n
 
 export type Delta = { base: string; files: { path: string; mode: string; base64: string }[]; deleted: string[] };
 
-export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number; delta?: { gh: GithubSave; repo: string; baseSha: string; few?: Few } };
+export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number; adding?: Adding; delta?: { gh: GithubSave; repo: string; baseSha: string; few?: Few } };
 
 const DELTA_SUFFIX = '.json.gz';
 const TREE_SUFFIX = '.tgz';
@@ -93,14 +93,49 @@ export async function storedCopyOf(store: CopyStore, where: { orgId: string; pro
 const LIST_FILE = '/tmp/feega-copy.list';
 const HELD_FILE = '/tmp/feega-copy.held';
 
-const buildScript = (): string =>
+const ENV_EXAMPLES = '(^|/)\\.env\\.([^/]+\\.)?(example|sample|template|dist)$';
+const HELD_MARK = {
+  [HeldReason.EnvFile]: 'held-env:',
+  [HeldReason.KeyFile]: 'held-key:',
+  [HeldReason.Content]: 'held-content:'
+};
+
+export enum Adding {
+  Loose = 'loose',
+  Strict = 'strict'
+}
+
+export const NOT_ADDED = 'not-added';
+
+export function addScript(adding: Adding): string {
+  const add = `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1`;
+
+  return adding === Adding.Strict ? `${add} || { echo ${NOT_ADDED}; exit 0; }` : `${add} || true`;
+}
+
+const heldLines = (): string[] => [
+  `{ git -c core.quotepath=off ls-files; git -c core.quotepath=off ls-files -o -i --exclude-standard --directory; } | { grep -E '${SECRET_PATHS}' || true; } | { grep -vE '${ENV_EXAMPLES}' || true; } | sed -E -e '/(^|\\/)\\.env/s/^/${HELD_MARK[HeldReason.EnvFile]}/' -e '/^${HELD_MARK[HeldReason.EnvFile]}/!s/^/${HELD_MARK[HeldReason.KeyFile]}/'`,
+  `sed 's/^/${HELD_MARK[HeldReason.Content]}/' ${HELD_FILE}`
+];
+
+function heldOf(output: string): Held[] {
+  return output.split('\n').flatMap((line) => {
+    const found = Object.entries(HELD_MARK).find(([, mark]) => line.startsWith(mark));
+
+    return found ? [{ path: line.slice(found[1].length), reason: found[0] as HeldReason }] : [];
+  });
+}
+
+const buildScript = (adding: Adding): string =>
   [
     `${filesGuard()} || exit 0`,
     `cd ${APP_DIR}`,
-    `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`,
+    addScript(adding),
     `git -c core.quotepath=off ls-files | grep -vE '${SECRET_PATHS}' > ${LIST_FILE} || true`,
+    `git -c core.quotepath=off ls-files | grep -E '${ENV_EXAMPLES}' >> ${LIST_FILE} || true`,
     `tr '\\n' '\\0' < ${LIST_FILE} | xargs -0 grep -lIE -e '${SECRET_CONTENT_ERE}' > ${HELD_FILE} 2> /dev/null || true`,
-    `grep -vxFf ${HELD_FILE} ${LIST_FILE} | tar czf ${ARCHIVE_FILE} -T -`,
+    `{ grep -vxFf ${HELD_FILE} ${LIST_FILE} || true; } | tar czf ${ARCHIVE_FILE} -T -`,
+    ...heldLines(),
     `rm -f ${LIST_FILE} ${HELD_FILE}`,
     `stat -c %s ${ARCHIVE_FILE}`
   ].join('\n');
@@ -155,7 +190,8 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
       return small;
     }
 
-    const bytes = Number((await run(buildScript())).trim().split('\n').at(-1));
+    const built = (await run(buildScript(ask.adding ?? Adding.Loose))).trim();
+    const bytes = Number(built.split('\n').at(-1));
     if (!Number.isFinite(bytes) || bytes <= 0) {
       return failed('The copy could not be built in the machine.');
     }
@@ -171,7 +207,7 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
       return failed('The copy could not be stored.');
     }
 
-    return { ok: true, path, bytes: archive.length, expiresAtMs: nowMs + COPY_TTL_MS };
+    return { ok: true, path, bytes: archive.length, expiresAtMs: nowMs + COPY_TTL_MS, held: heldOf(built) };
   } catch {
     return failed('The copy could not be made.');
   }

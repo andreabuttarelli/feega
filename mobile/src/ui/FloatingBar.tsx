@@ -21,9 +21,12 @@ type Props = {
   onChange: (text: string) => void;
   onFocus: () => void;
   placeholder: string;
+  autoFocus?: boolean;
 };
 
-function Fade({ height }: { height: number }) {
+export function BarFade({ lift }: { lift: number }) {
+  const height = BAR_HEIGHT + lift + BAR_GAP + FADE_HEIGHT;
+
   return (
     <Svg pointerEvents="none" style={styles.fade} width="100%" height={height}>
       <Defs>
@@ -38,12 +41,12 @@ function Fade({ height }: { height: number }) {
   );
 }
 
-export function FloatingBar({ lead, above, onAbove, lift, value, onChange, onFocus, placeholder }: Props) {
+export function FloatingBar({ lead, above, onAbove, lift, value, onChange, onFocus, placeholder, autoFocus }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: lift }]}>
-      <Fade height={BAR_HEIGHT + lift + BAR_GAP + FADE_HEIGHT} />
+      <BarFade lift={lift} />
       <View pointerEvents="box-none" style={styles.above} onLayout={(event) => onAbove(event.nativeEvent.layout.height)}>
         {above}
       </View>
@@ -58,6 +61,7 @@ export function FloatingBar({ lead, above, onAbove, lift, value, onChange, onFoc
             value={value}
             onChangeText={onChange}
             onFocus={onFocus}
+            autoFocus={autoFocus}
             placeholder={placeholder}
             placeholderTextColor={color.text3}
             autoCapitalize="none"

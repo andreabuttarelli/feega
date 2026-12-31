@@ -69,3 +69,7 @@ An agent started in the editor knows it is in a workspace. Its first message lis
 - **Sibling repos.** The agent works in the repo of the project you are on. When a change spans repos, such as an API in one and its page in another, the agent opens a worktree in the second repo with `feega_worktree` and edits there. Each worktree is its own run to review, with its own branch and pull request. A run that changes nothing in a repo is dropped.
 
 Approving a run applies it to its own repo, even if you have moved to another project since.
+
+## Your other projects
+
+A chat can also look into the other projects you opened on this computer. Ask it to match a color or a component from one of them. Feega asks you the first time a chat looks into a project and remembers your answer for that chat. Changes there arrive as a run to review, with the name of the project on it.

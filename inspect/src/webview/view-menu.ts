@@ -30,7 +30,7 @@ export function viewMenuGroups(actions: ViewMenuActions): MenuGroup[] {
     [
       { id: 'view-rename', kind: RowKind.Action, label: 'Rename', run: actions.onrename },
       { id: 'view-icon', kind: RowKind.Many, label: 'Icon', value: actions.icon, options: ICON_OPTIONS, set: actions.onicon },
-      { id: 'view-add', kind: RowKind.Action, label: 'Ask Feego to add a card', run: actions.onadd },
+      { id: 'view-add', kind: RowKind.Action, label: 'Ask your agent to add a card', run: actions.onadd },
       { id: 'view-versions', kind: RowKind.Page, label: 'Earlier versions', groups: versions }
     ],
     [

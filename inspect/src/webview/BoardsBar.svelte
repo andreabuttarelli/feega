@@ -12,7 +12,7 @@
   import LayersTree from './LayersTree.svelte';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { VIEWS } from './board-kinds';
-  import { boardNodes, frameRowsOf, itemSource, unwrapped, type InnerActions } from './board-tree';
+  import { boardNodes, BoardsPart, frameRowsOf, itemSource, unwrapped, type InnerActions } from './board-tree';
   import { loadTrees, trees, viewOwning } from './board-tree.svelte';
   import { boardOf, boards, deleteBoard, duplicate, flaggedIds, newBoard, openBoard, removeItems, renameBoard, renameItem, reorder, retryRead, revealItem, toggleFlag } from './boards-state.svelte';
   import { sourceText } from './page-bridge';
@@ -20,6 +20,7 @@
   import './tree-rows.css';
 
   type Props = {
+    part: BoardsPart;
     live: LayerNode[];
     picked: Pick | null;
     selected: Set<string>;
@@ -30,7 +31,7 @@
     inner: InnerActions;
   };
 
-  let { live, picked, selected: innerSelected, hidden: innerHidden, locked: innerLocked, open, dragging, inner }: Props = $props();
+  let { part, live, picked, selected: innerSelected, hidden: innerHidden, locked: innerLocked, open, dragging, inner }: Props = $props();
 
   let share = $state(DEFAULT_PAGES_SHARE);
   let renaming = $state<string | null>(null);
@@ -164,37 +165,41 @@
 
 <svelte:window onclick={() => (menu = null)} />
 
-<PagesAndLayers {share} onshare={(next) => (share = next)}>
-  {#snippet pages()}
-    <div class="head">
-      <h3 class="title">Boards</h3>
-      <BoardsBeta />
-      <button type="button" class="plus" data-testid="board-new" aria-label="New board" title="New board" onclick={startBoard}><Plus size={15} /></button>
-    </div>
-    <div role="tree" aria-label="Boards" data-testid="boards-list">
-      {#each boards.list as board (board.id)}
-        <div class="line">
-          {#if renaming === board.id}
-            <input use:focusSelected class="rename" value={board.title} aria-label="Board name" data-testid="board-rename" onblur={(e) => rename(e, board.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />
-          {:else}
-            <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => openBoard(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
-            <button type="button" class="drop" class:armed={armed === board.id} data-testid="board-delete" aria-label={armed === board.id ? 'Confirm delete' : 'Delete board'} title={armed === board.id ? 'Click again to delete' : 'Delete board'} onclick={() => drop(board.id)} onblur={() => (armed = null)}>{#if armed === board.id}Delete?{:else}<Trash size={12} />{/if}</button>
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {/snippet}
-  {#snippet layersTree()}
-    <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
-    {#if current}
-      <div role="tree" aria-label="Board items" data-testid="board-items">
-        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={edit} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} onrename={(id, name) => renameItem(current.id, id, name)} onretry={retryRead} />
+{#snippet pages()}
+  <div class="head">
+    <h3 class="title">Boards</h3>
+    <BoardsBeta />
+    <button type="button" class="plus" data-testid="board-new" aria-label="New board" title="New board" onclick={startBoard}><Plus size={15} /></button>
+  </div>
+  <div role="tree" aria-label="Boards" data-testid="boards-list">
+    {#each boards.list as board (board.id)}
+      <div class="line">
+        {#if renaming === board.id}
+          <input use:focusSelected class="rename" value={board.title} aria-label="Board name" data-testid="board-rename" onblur={(e) => rename(e, board.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />
+        {:else}
+          <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => openBoard(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
+          <button type="button" class="drop" class:armed={armed === board.id} data-testid="board-delete" aria-label={armed === board.id ? 'Confirm delete' : 'Delete board'} title={armed === board.id ? 'Click again to delete' : 'Delete board'} onclick={() => drop(board.id)} onblur={() => (armed = null)}>{#if armed === board.id}Delete?{:else}<Trash size={12} />{/if}</button>
+        {/if}
       </div>
-    {:else}
-      <p class="hint">Open a board to see its items.</p>
-    {/if}
-  {/snippet}
-</PagesAndLayers>
+    {/each}
+  </div>
+{/snippet}
+{#snippet layersTree()}
+  {#if part === BoardsPart.All}<div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>{/if}
+  {#if current}
+    <div role="tree" aria-label="Board items" data-testid="board-items">
+      <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={edit} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} onrename={(id, name) => renameItem(current.id, id, name)} onname={inner.name} onretry={retryRead} />
+    </div>
+  {:else}
+    <p class="hint">Open a board to see its items.</p>
+  {/if}
+{/snippet}
+
+{#if part === BoardsPart.All}
+  <PagesAndLayers {share} onshare={(next) => (share = next)} {pages} {layersTree} />
+{:else}
+  {@render layersTree()}
+{/if}
 
 {#if menu && current}
   <div class="menu" role="menu" style={`left:${menu.x}px;top:${menu.y}px`} data-testid="board-menu">

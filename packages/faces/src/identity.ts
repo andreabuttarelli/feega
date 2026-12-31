@@ -1,5 +1,5 @@
 import { FACE_COLORS } from './colors';
-import { FEEGO_FACES, lookForChat, type FeegoLook } from './feego';
+import { FEEGO_FACES, hashOf, lookForChat, type FeegoLook } from './feego';
 import { AGENT_NAMES } from './names';
 import { SHAPE_IDS } from './shapes';
 
@@ -7,7 +7,6 @@ export type Identity = { face: FeegoLook; name: string };
 export type ChatSeat = { id: string; title: string; createdAt: number; face?: FeegoLook; name?: string };
 
 const SEARCH_MAX = SHAPE_IDS.length * FACE_COLORS.length * Object.keys(FEEGO_FACES).length;
-const NAME_STEP = 7;
 
 const keyOf = (face: FeegoLook): string => `${face.shape}|${face.color}`;
 
@@ -22,15 +21,11 @@ function freeFace(rank: number, taken: Set<string>): FeegoLook {
   return lookForChat(`next:${rank}`);
 }
 
-function freeName(rank: number, taken: Set<string>): string {
-  for (let step = 0; step < AGENT_NAMES.length; step++) {
-    const name = AGENT_NAMES[(rank * NAME_STEP + step) % AGENT_NAMES.length]!;
-    if (!taken.has(name)) {
-      return name;
-    }
-  }
+function freeName(chat: string, taken: Set<string>): string {
+  const start = hashOf(`name:${chat}`) % AGENT_NAMES.length;
+  const names = [...AGENT_NAMES.slice(start), ...AGENT_NAMES.slice(0, start)];
 
-  return AGENT_NAMES[rank % AGENT_NAMES.length]!;
+  return names.find((name) => !taken.has(name)) ?? names[0]!;
 }
 
 export function identitiesOf(seats: ChatSeat[], project: FeegoLook): Map<string, Identity> {
@@ -44,7 +39,7 @@ export function identitiesOf(seats: ChatSeat[], project: FeegoLook): Map<string,
   ordered.forEach((seat, rank) => {
     const own = seat.id === projectHolder?.id && !ordered.some((one) => one.face && keyOf(one.face) === keyOf(project));
     const face = seat.face ?? (own ? project : seat.title ? lookForChat(seat.id) : freeFace(rank, faces));
-    const name = seat.name ?? freeName(rank, names);
+    const name = seat.name ?? freeName(seat.id, names);
     faces.add(keyOf(face));
     names.add(name);
     found.set(seat.id, { face, name });

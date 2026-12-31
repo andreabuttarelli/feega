@@ -249,7 +249,7 @@
               <form class="hero" onsubmit={(e) => { e.preventDefault(); onfeego ? onfeego(file) : read(); }}>
                 <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
                 {#if onfeego}
-                  <button type="submit" class="primary" data-testid="figma-feego" disabled={!file.trim()}>Hand to Feego</button>
+                  <button type="submit" class="primary" data-testid="figma-feego" disabled={!file.trim()}>Hand to your agent</button>
                   <button type="button" class="manual" data-testid="figma-read" disabled={!file.trim()} onclick={read}>Review it myself</button>
                 {:else}
                   <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>

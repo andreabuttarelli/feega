@@ -640,6 +640,7 @@ export enum ToHost {
   ActionEnable = 'action-enable',
   ActionConfirm = 'action-confirm',
   FnApprove = 'fn-approve',
+  SecretAllow = 'secret-allow',
   TableEdit = 'table-edit',
   PageShare = 'page-share',
   PageUnshare = 'page-unshare',
@@ -1009,7 +1010,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; free?: true; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1582,6 +1583,7 @@ export type HostMessage =
   | { kind: ToHost.ActionEnable; id: string }
   | { kind: ToHost.ActionConfirm; token: string; quiet?: boolean }
   | { kind: ToHost.FnApprove; id: string; key: string }
+  | { kind: ToHost.SecretAllow; id: string; key: string }
   | { kind: ToHost.TableEdit; id: string; block: number; op: FnOp; row?: number; changes?: Record<string, Cell> }
   | { kind: ToHost.PageShare; id: string; html: string }
   | { kind: ToHost.PageUnshare; id: string }

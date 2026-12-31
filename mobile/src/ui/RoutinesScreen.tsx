@@ -10,8 +10,8 @@ import { useLoad } from './use-load';
 
 const ICON = 18;
 
-const ASK_LINE = 'Ask Feego in chat to change this list.';
-const EMPTY_LINE = 'No routines yet. Ask Feego to set one up.';
+const ASK_LINE = 'Ask your agent in chat to change this list.';
+const EMPTY_LINE = 'No routines yet. Ask your agent to set one up.';
 
 export function useRoutines(thread: string, project: string) {
   const transport = useTransport();
@@ -45,7 +45,7 @@ export function RoutineList({ routines, onOpen, onAsk }: Props) {
       {state === 'ready' && rows.length === 0 && (
         <>
           <SheetNote text={EMPTY_LINE} />
-          <SheetRow title="Ask Feego" onPress={onAsk} />
+          <SheetRow title="Ask your agent" onPress={onAsk} />
         </>
       )}
       {rows.length > 0 && <SheetNote text={ASK_LINE} />}

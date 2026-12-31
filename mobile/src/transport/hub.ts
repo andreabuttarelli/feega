@@ -18,7 +18,7 @@ const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
 
 const projectOf = (source: Source, reported: string): string => source.project || reported || source.label;
 
-const projectFor = (source: Source, { id, project }: Thread): string => (isAway(id) ? project : projectOf(source, project));
+const projectFor = (source: Source, { id, project, free }: Thread): string => (free || isAway(id) ? project : projectOf(source, project));
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 

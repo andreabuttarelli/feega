@@ -12,9 +12,12 @@ import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
+import { NO_PROJECT } from './ai/project-dir';
 import { Policy } from './ai/permission-policy';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
 import { openAcpAgent } from './ai/acp-session';
+import type { BridgeState } from './local-bridge/server';
+import { ShowSource } from '../agents/show-steps';
 import { PHONE_TIP } from './ai/phone-tip';
 import { PHONE_BOOK_ENV, fileStorage, openBook } from './phone/device-book';
 import type { AgentEnv } from './agents';
@@ -122,6 +125,21 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('- the footer stays dark');
+    await session.stop();
+  });
+
+  it('counts a first request as asked by the person, so the agent may move the view', async () => {
+    const bridges: BridgeState[] = [];
+    const localBridge = async (_root: string, state: BridgeState) => (bridges.push(state), { touch: () => undefined, stop: async () => undefined });
+    const { send, dir, events, sent, session } = setup(undefined, undefined, undefined, undefined, undefined, { localBridge });
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo a poster', prompt: '' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    const chat = sent.flatMap((m) => (m.kind === ToView.AiChat && m.chat ? [m.chat] : [])).at(-1)!;
+
+    expect(await bridges[0].show!.who(chat)).toMatchObject({ source: ShowSource.Feego });
     await session.stop();
   });
 
@@ -255,6 +273,23 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(states()).toContain(AiState.Starting);
+    await session.stop();
+  });
+
+  it('starts a chat with no project in a folder of its own and tells the agent so', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'session-ai-free-'));
+    const env: AgentEnv = { path: ['/bin'], home: '/home/none', exists: (path) => path === '/bin/opencode', appName: '', extensions: [] };
+    const open: OpenAgent = async (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+    const { send, sent, events, session } = setup(undefined, undefined, undefined, undefined, undefined, { ai: { env: () => env, open, home } } as unknown as Partial<Platform>);
+    const rows = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [...m.chats, ...(m.draft ? [m.draft] : [])] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, project: NO_PROJECT });
+    await send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+
+    expect(rows().at(-1)).toMatchObject({ free: true, cwd: join(home, 'Feega') });
+    expect(existsSync(join(home, 'Feega'))).toBe(true);
+    expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('belongs to no project');
     await session.stop();
   });
 

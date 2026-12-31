@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SHELL_TOKENS } from '../../../../packages/desktop-ui/src/shell';
 import { useHardwareBack } from '../../nav/use-back';
-import { FEEGO } from '../../state/speaker';
+import { NEW_CHAT as NEW_CHAT_SPEAKER } from '../../state/speaker';
 import { ChatStatus } from '../../state/status';
 import { color } from '../../theme';
 import { ChatHead } from '../ChatHead';
@@ -22,7 +22,7 @@ export function ProjectChat({ project, onOpenChat, onNewIn, onClose }: Props) {
 
   return (
     <View style={styles.pane}>
-      <Header lead={Lead.Back} onLead={onClose} center={<ChatHead speaker={FEEGO} project={project} status={status} onPress={() => setSwitching(true)} />} />
+      <Header lead={Lead.Back} onLead={onClose} center={<ChatHead speaker={NEW_CHAT_SPEAKER} project={project} status={status} onPress={() => setSwitching(true)} />} />
       <ThreadView id={NEW_CHAT} project={project} fixed onStatus={setStatus} />
       {switching ? <ProjectChatsSheet project={project} current={NEW_CHAT} onPick={onOpenChat} onNew={startNew} onClose={() => setSwitching(false)} /> : null}
     </View>

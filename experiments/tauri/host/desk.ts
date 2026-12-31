@@ -139,7 +139,6 @@ export function deskService({ store, platform, send, closed, start, home, access
   let wanted: string | null = null;
   let quitting = false;
   let asksProduct = false;
-  let beforeNew: string | null = null;
   let update = UpdateState.Idle;
   const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
@@ -560,7 +559,6 @@ export function deskService({ store, platform, send, closed, start, home, access
   };
 
   const newProduct = () => {
-    beforeNew = current;
     asksProduct = true;
     rest();
     spare?.loaded && offerProduct(spare);
@@ -657,10 +655,6 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
     [DeskAct.CloudHome]: () => home?.openCloud(null),
     [DeskAct.NewProduct]: newProduct,
-    [DeskAct.Back]: () => {
-      const project = projects.find((one) => one.label === beforeNew);
-      project && switchTo(project);
-    },
     [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
     [DeskAct.SignOut]: () => home?.signOut(),
     [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })

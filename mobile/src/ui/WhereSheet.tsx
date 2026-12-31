@@ -18,16 +18,26 @@ const NOTE: Record<Message, string> = {
   [Message.None]: 'Pick one. You can change it later.'
 };
 
-type Props = { message?: Message; onClose: () => void };
+type Props = { message?: Message; onCloud?: () => void; onClose: () => void };
 
-export function WhereSheet({ message = Message.None, onClose }: Props) {
+export function WhereSheet({ message = Message.None, onCloud, onClose }: Props) {
   const cloud = useCloud();
+  const openCloud = () => {
+    onClose();
+    if (onCloud) {
+      onCloud();
+
+      return;
+    }
+
+    cloud.go();
+  };
 
   return (
     <Sheet title="Where should it work?" onClose={onClose}>
       <Text style={styles.note}>{NOTE[message]}</Text>
       <SheetRow title="On your computer" note="Connect it to this phone" lead={<Laptop size={ICON} color={color.text2} />} chevron onPress={() => (onClose(), router.push('/connect'))} />
-      <SheetRow title="In Feega Cloud" note="Works even with your computer off" lead={<Cloud size={ICON} color={color.text2} />} chevron onPress={() => (onClose(), cloud.go())} />
+      <SheetRow title="In Feega Cloud" note="Works even with your computer off" lead={<Cloud size={ICON} color={color.text2} />} chevron onPress={openCloud} />
     </Sheet>
   );
 }

@@ -12,6 +12,7 @@ import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
+import { EMPTY_TREE, ownProjectsOn, ownRepoOf } from './own-files';
 import { limitReplyOf } from './limit-reply';
 import { githubFactsOf } from './github-facts';
 import { appsOfRepo, type RepoPort } from './repo-apps';
@@ -87,12 +88,12 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     return found;
   }
 
-  if (!call.hub) {
+  const { deps, project, userId, user, supabase } = found;
+  const own = project.repo === null && ownProjectsOn(env);
+  if (!own && !call.hub) {
     return reject('github_not_connected', Http.Unauthorized);
   }
-
-  const { deps, project, userId, user, supabase } = found;
-  if (!project.repo) {
+  if (!own && !project.repo) {
     return reject('project_has_no_repo', Http.BadRequest);
   }
 
@@ -103,7 +104,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
 
   const credits = creditsSwitchOf(env);
   const hub = call.hub;
-  const repo = project.repo;
+  const repo = own ? ownRepoOf(project.id) : (project.repo as string);
 
   const accountCheck = async () => {
     const start = performance.now();
@@ -118,6 +119,12 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
 
   const githubCheck = async () => {
     const start = performance.now();
+    if (own) {
+      const saved = (await deps.saved?.get(project.id)) ?? null;
+
+      return { facts: { sha: EMPTY_TREE, githubToken: null }, saved, githubMs: msSince(start) };
+    }
+
     const facts = await githubFactsOf(hub, repo, project.branch);
     if (deps.saved) {
       await checkWrite({ port: portOf(hub as Installations | null), repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });

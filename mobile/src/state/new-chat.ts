@@ -1,6 +1,9 @@
 import { AgentState, type Provider, type StartTarget, type TeamAgent } from '../transport/types';
 import { stateOf } from './agent-menu';
 
+const CLOUD_PROVIDER = 'feega';
+const CLOUD_NAME = 'Feega Cloud';
+
 export const SEARCH_FROM_CHOICES = 10;
 
 export enum ChoiceKind {
@@ -42,6 +45,25 @@ export const suggested = (choices: Choice[], chats: Used[]): Choice | null => {
   const last = latest.map((id) => choices.find((choice) => choice.id === id)).find((choice) => choice);
 
   return last ?? choices[0] ?? null;
+};
+
+const LEAD_SLUG = 'designer';
+
+export const leadOf = (team: TeamAgent[], providers: Provider[], chats: Used[], project: string | undefined): Choice | null => {
+  if (!project) {
+    return suggested(choicesOf([], providers, ''), chats.map((chat) => ({ ...chat, slug: null })));
+  }
+
+  const choices = choicesOf(team, providers, '');
+
+  return choices.find((choice) => choice.target.slug === LEAD_SLUG) ?? suggested(choices, chats);
+};
+
+export const modelLine = (provider: string, providers: Provider[], last: Record<string, string>): string => {
+  const found = providers.find((one) => one.id === provider);
+  const name = provider === CLOUD_PROVIDER ? CLOUD_NAME : (found?.label ?? '');
+
+  return [name, found?.model ?? last[provider]].filter(Boolean).join(' · ');
 };
 
 export const searchable = (count: number): boolean => count > SEARCH_FROM_CHOICES;

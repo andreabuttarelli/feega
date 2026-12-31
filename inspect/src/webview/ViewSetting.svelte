@@ -10,7 +10,7 @@
 </script>
 
 <label class="row" data-testid="view-setting">
-  <span>feego may move my view</span>
+  <span>your agent may move my view</span>
   <select value={view.setting} onchange={(event) => chooseSetting(event.currentTarget.value as MoveSetting)}>
     {#each CHOICES as choice (choice.value)}
       <option value={choice.value}>{choice.label}</option>

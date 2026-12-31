@@ -7,6 +7,7 @@ import type { SandboxRow } from './ledger-db';
 import { change, changeAs, underClaim, type Claim } from './saved-claim';
 import { SaveOutcome, type NotSaved } from './save-out';
 import { WipPlace, visibilityOf, wipPlaceOf } from './visibility';
+import { addingOf, isOwnRepo } from './own-files';
 import { Pull, keptOf, saveRow, type SaveDeps } from './save-row';
 
 export const OVERRUN_LIMIT_MS = 6 * 60 * 60 * 1000;
@@ -51,9 +52,9 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow, claim: Claim): Promis
   }
 
   const run = async (script: string) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
-  const gh = row.baseSha ? await deps.github?.(row.orgId).catch(() => null) : null;
+  const gh = !isOwnRepo(row.repo) && row.baseSha ? await deps.github?.(row.orgId).catch(() => null) : null;
   const delta = gh && row.baseSha ? { gh, repo: row.repo, baseSha: row.baseSha, few: fewOf(await deps.saved.get(row.projectId), row.baseSha) } : undefined;
-  const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs(), delta });
+  const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs(), adding: addingOf(row.repo), delta });
   if (!result.ok) {
     return result.missing ? setAside(deps, row, claim, run, result.missing.present) : false;
   }
@@ -82,6 +83,10 @@ export async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Pr
 }
 
 async function staysPrivate(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
+  if (isOwnRepo(row.repo)) {
+    return true;
+  }
+
   const gh = await deps.github?.(row.orgId).catch(() => null);
 
   return gh ? wipPlaceOf(await visibilityOf(gh, row.repo)) === WipPlace.PrivateCopy : false;

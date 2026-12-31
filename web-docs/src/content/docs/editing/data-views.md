@@ -37,7 +37,7 @@ Feega runs every source on your machine. The page never sees a connection string
 
 **postgres.** `urlEnv` is the name of a variable in your `.env`, such as `DATABASE_URL`. It is never the connection string itself. The query runs in a read-only transaction, and only one `SELECT` is accepted. For Supabase, use the connection string from the project settings.
 
-**http.** A `url` that starts with `/` is a route of your running dev server, for example `/api/stats`. Any other `url` must start with `http://` or `https://`. Put secrets in `headers` as placeholders: `"apikey": "${SUPABASE_ANON_KEY}"`. Feega fills them from your `.env`. A key written in plain text is refused. `path` picks the list inside the answer, for example `data.items`. This also reads Supabase through its REST URL.
+**http.** A `url` that starts with `/` is a route of your running dev server, for example `/api/stats`. Any other `url` must start with `http://` or `https://`. Put secrets in `headers` as placeholders: `"apikey": "${SUPABASE_ANON_KEY}"`. Feega fills them from your `.env`. The first time a view would send a value of `.env` to another site, Feega shows its name and the site and waits for your yes. A key written in plain text is refused. `path` picks the list inside the answer, for example `data.items`. This also reads Supabase through its REST URL.
 
 **files.** `path` is a file or a folder inside the repository. `format` is `json`, `csv`, `markdown` or `ts`. A markdown file gives one row with its front matter and a `body` column. A `ts` file must hold plain data, such as a changelog entry or a list. Feega reads the data and never runs the file. `at` names the export to read.
 
@@ -104,6 +104,7 @@ You can also ask in your own words, for example: "Add a Feega view of orders per
 - The connection string, keys and passwords stay in `.env`, or in the encrypted Environment variables of a Cloud project. They are not sent to the editor page, and they are removed from error messages.
 - A postgres view runs in a read-only transaction. A hidden write inside a query is refused by the database.
 - Only a view with `"mode": "write"` can change data, only the columns it lists, only with a value that fits the column type, and only after you confirm.
+- A value of `.env` goes to another site only after you allowed it, once for each name and site.
 - A file view cannot leave the repository.
 - Views are not shown to people you share the editor with, except a view with `"audience": "client"`, shown to clients only.
 

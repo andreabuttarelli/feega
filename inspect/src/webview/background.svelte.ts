@@ -1,5 +1,6 @@
 import { ToView, type HostMessage, type ViewMessage } from '../messages';
 import type { RoutineRow } from '../host/routines/rows';
+import { nameOf, shownDefName } from './chat-face';
 import { ai } from './ai-state.svelte';
 import { backgroundWatch, type BackgroundItem } from './background-agents';
 import { roster } from './roster.svelte';
@@ -21,4 +22,4 @@ export function backgroundHeard(message: ViewMessage) {
 const watched = backgroundWatch(Date.now);
 
 export const backgroundItems = (): BackgroundItem[] =>
-  watched.update({ subagents: ai.subagents, runs: ai.runs, routines: background.routines, chats: ai.chats, activeChat: ai.chat, names: Object.fromEntries(roster.defs.map((def) => [def.slug, def.name])) });
+  watched.update({ subagents: ai.subagents, runs: ai.runs, routines: background.routines, chats: ai.chats, activeChat: ai.chat, names: Object.fromEntries(roster.defs.map((def) => [def.slug, (ai.chat && ai.chats.find((one) => one.id === ai.chat)?.slug === def.slug && nameOf(ai.chats, ai.chat)) || shownDefName(def)])) });

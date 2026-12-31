@@ -9,6 +9,8 @@ The left bar has two sections: Pages on top and Layers below. Selecting a page o
 
 The Layers tree shows the element hierarchy of the page. Click a layer to select the element. Each layer has an icon for what it is: text, container, image or icon. Rows can be hidden or locked from the tree. Page and head elements cannot.
 
+Double-click a layer to rename it, or select its row and press `F2`. `Enter` saves, `Esc` cancels. The name is written in your source as `data-name` on the element, and an empty name brings back the one Feega derives. Elements in a loop share one name. Component rows keep the name of their component. Your agent can rename layers too: ask it in the chat.
+
 In the chat layout, open it with the **layers** button in the pill; **insert** sits beside it.
 
 Drag a layer to reorder siblings. The change is a swap in your source.

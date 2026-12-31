@@ -4,6 +4,7 @@ import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/shar
 import { EDITOR_FIRST, OPENS_EARLY, OPENS_NO_FILES, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
+import { isOwnRepo } from './own-files';
 
 export enum Stage {
   Installing = 'installing',
@@ -298,6 +299,10 @@ export function bunInstall(): string {
 }
 
 export function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
+  if (isOwnRepo(repo)) {
+    throw new Error(`bootstrap: cannot fetch own project: ${repo}`);
+  }
+
   if (!archive) {
     return `curl -fsSL -o ${file} https://api.github.com/repos/${repo}/tarball/${sha}`;
   }
@@ -464,7 +469,7 @@ function restoreOf(repo: string, restore: Restore | null | undefined): string[] 
     return [];
   }
 
-  const fetchOld = restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, OLD_ARCHIVE) : null;
+  const fetchOld = !isOwnRepo(repo) && restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, OLD_ARCHIVE) : null;
 
   return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld, restore.kind)];
 }
@@ -535,6 +540,25 @@ export function assignOrFallbackScript(pack: string, appDir: string | null = nul
   ].join('\n');
 }
 
+function repoLines(name: string, commit: string, archive: Archive | null): string[] {
+  if (isOwnRepo(name)) {
+    return [`cd ${APP_DIR}`, unpackPrivate(), dropLoopLinks(APP_DIR), seedEnv(), 'git init -q'];
+  }
+
+  return [
+    `step ${Step.Tarball}`,
+    `cd ${APP_DIR}`,
+    fetchLine(name, commit, archive),
+    `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
+    `rm -f ${REPO_ARCHIVE}`,
+    unpackPrivate(),
+    dropLoopLinks(APP_DIR),
+    seedEnv(),
+    'git init -q',
+    `git remote add origin https://github.com/${name}.git`
+  ];
+}
+
 export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null, useSpare = false }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
@@ -559,16 +583,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `( set -e; ${hostJob} ) &`,
     'HOST_JOB=$!',
     ...(useSpare ? [`unset ${ASSIGN_BODY_ENV}`] : []),
-    `step ${Step.Tarball}`,
-    `cd ${APP_DIR}`,
-    fetchLine(name, commit, archive),
-    `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
-    `rm -f ${REPO_ARCHIVE}`,
-    unpackPrivate(),
-    dropLoopLinks(APP_DIR),
-    seedEnv(),
-    'git init -q',
-    `git remote add origin https://github.com/${name}.git`,
+    ...repoLines(name, commit, archive),
     `step ${Step.Host}`,
     'wait $HOST_JOB',
     'corepack enable',

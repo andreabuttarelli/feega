@@ -1,0 +1,20 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FREE_FOLDER = 'Feega';
+
+export const freeFolder = (home: string): string => join(home, FREE_FOLDER);
+
+export const makeFreeFolder = (home: string): string => {
+  const folder = freeFolder(home);
+  mkdirSync(folder, { recursive: true });
+
+  return folder;
+};
+
+export const FREE_NOTE = [
+  'This chat belongs to no project. The person started it without choosing one, so just answer unless the work needs files.',
+  'Your folder is only for files made in this chat. Give anything new its own folder inside it.',
+  'When the work belongs to one of the projects of the person, list them with feega_other_projects, look inside the right one, and change it through feega_worktree with its name.',
+  'If two projects fit, ask which one before touching either.'
+].join('\n');

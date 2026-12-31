@@ -2,22 +2,30 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { NoChatsAction, noChats } from '../state/no-chats';
+import { Home } from '../projects';
+import { usePlanState } from '../start/use-plan-state';
+import { CloudHome, NoChatsAction, noChats } from '../state/no-chats';
+import { PlanState } from '../state/plan-state';
 import { color, space, type } from '../theme';
 import { Button } from './Button';
 import { FeegoFace } from './FeegoFace';
+import { useProjects } from './use-projects';
 import { WhereSheet } from './WhereSheet';
 
 const FACE = 72;
 
 export function HomeEmpty() {
   const { connected, linked, reconnect } = useApp();
-  const { note, action } = noChats({ connected, online: linked.some((link) => link.online) });
+  const paid = usePlanState() === PlanState.On;
+  const inCloud = useProjects().some((project) => project.where === Home.Cloud);
+  const cloud = !paid ? CloudHome.Off : inCloud ? CloudHome.Ready : CloudHome.Empty;
+  const { note, action } = noChats({ connected, online: linked.some((link) => link.online), cloud });
   const [choosing, setChoosing] = useState(false);
 
   const ACTIONS: Record<NoChatsAction, { label: string; run: () => void }> = {
     [NoChatsAction.ConnectComputer]: { label: 'Choose where Feega runs', run: () => setChoosing(true) },
     [NoChatsAction.StartChat]: { label: 'New chat', run: () => router.push('/thread/new') },
+    [NoChatsAction.OpenProject]: { label: 'Open a project', run: () => router.push('/projects') },
     [NoChatsAction.TryAgain]: { label: 'Try again', run: reconnect }
   };
 

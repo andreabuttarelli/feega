@@ -97,9 +97,9 @@ The bottom bar holds Talk and Ask, the board's tools (text, image, link, doc, ap
 
 ## The layers tree
 
-The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" and a Retry on its own row, and the others are not affected. An app view that is slow or asleep shows "Loading…" and is read again when it wakes; it turns to "Can't read" only after it stays silent three times. Expansion is remembered per board while the app is open.
+The layers button in the bottom bar opens the tree. It lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" and a Retry on its own row, and the others are not affected. An app view that is slow or asleep shows "Loading…" and is read again when it wakes; it turns to "Can't read" only after it stays silent three times. Expansion is remembered per board while the app is open.
 
-Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children. Press Enter on a text element's row to edit its text on the canvas.
+Double-click a row, or press `F2`, to rename it. Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children. Press Enter on a text element's row to edit its text on the canvas.
 
 ## Select and move
 
@@ -113,7 +113,7 @@ Click an item to select it. Shift-click adds to the selection. Drag on empty spa
 | `Cmd A` | Select all items |
 | `Esc` | Clear the selection |
 
-In the left bar the items are the layers of the board, topmost first. Click a row to select the item and bring it into view, drag a row to change the stacking order, hide or lock it with the icons on the row, right-click for Duplicate, Bring to front, Send to back and Delete. Hide and lock are saved in the board file, so they stay with the board across restarts and can be undone. A locked frame cannot be entered, and a hidden one is not drawn.
+In the tree the items are the layers of the board, topmost first. Click a row to select the item and bring it into view, drag a row to change the stacking order, hide or lock it with the icons on the row, right-click for Duplicate, Bring to front, Send to back and Delete. Hide and lock are saved in the board file, so they stay with the board across restarts and can be undone. A locked frame cannot be entered, and a hidden one is not drawn.
 
 ## Boards
 

@@ -36,12 +36,16 @@ describe('phoneFileName', () => {
 });
 
 describe('phonePermissionLine', () => {
-  it('says what Feego wants to change in plain words', () => {
-    expect(phonePermissionLine([{ path: 'src/routes/+page.svelte' }])).toBe('Feego wants to change home');
+  it('says what your agent wants to change in plain words', () => {
+    expect(phonePermissionLine([{ path: 'src/routes/+page.svelte' }])).toBe('Your agent wants to change home');
+  });
+
+  it('uses the chat name when known', () => {
+    expect(phonePermissionLine([{ path: 'src/routes/+page.svelte' }], 'Giulia')).toBe('Giulia wants to change home');
   });
 
   it('still asks when it does not know the file', () => {
-    expect(phonePermissionLine([])).toBe('Feego needs your ok');
+    expect(phonePermissionLine([])).toBe('Your agent needs your ok');
   });
 });
 

@@ -1,5 +1,5 @@
 import { whole } from './in-pieces.js';
-import { layerName } from './layer-names.js';
+import { givenName, layerName } from './layer-names.js';
 import { perStyles } from './style-memo.js';
 import { elementUnder } from './page-cover.js';
 
@@ -457,7 +457,7 @@ const componentName = (file) => file.split('/').pop().replace(/\.[^.]+$/, '');
 
 export function nameOf(element, parent = taggedParent(element)) {
   const icon = element.getAttribute(ICON_ATTR);
-  if (icon) {
+  if (icon && !givenName(element)) {
     return icon;
   }
   if (parent && fileOf(parent) !== fileOf(element)) {

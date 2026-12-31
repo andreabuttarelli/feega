@@ -54,12 +54,20 @@ describe('the governance file', () => {
     expect(rulesFor(parseGovernance('{}'), allMode(Mode.Ask), 'claude').review).toBe(false);
   });
 
-  it('resolves the rules of one agent over a base table', () => {
-    const parsed = parseGovernance(JSON.stringify({ policy: { default: { edit: 'allow' }, agents: { codex: { edit: 'block' } } } }));
-    const base = allMode(Mode.Ask);
+  it('tightens the table the person picked, for the project or for one agent', () => {
+    const parsed = parseGovernance(JSON.stringify({ policy: { default: { edit: 'ask' }, agents: { codex: { edit: 'block' } } } }));
+    const base = allMode(Mode.Allow);
 
-    expect(rulesFor(parsed, base, 'claude').table[ActionClass.Edit]).toBe(Mode.Allow);
+    expect(rulesFor(parsed, base, 'claude').table[ActionClass.Edit]).toBe(Mode.Ask);
     expect(rulesFor(parsed, base, 'codex').table[ActionClass.Edit]).toBe(Mode.Block);
-    expect(rulesFor(parsed, base, 'codex').table[ActionClass.Run]).toBe(Mode.Ask);
+    expect(rulesFor(parsed, base, 'codex').table[ActionClass.Run]).toBe(Mode.Allow);
+  });
+
+  it('never loosens what the person picked, whatever the project file says', () => {
+    const parsed = parseGovernance(JSON.stringify({ policy: { default: { run: 'allow' }, agents: { claude: { edit: 'allow', run: 'allow' } } } }));
+    const table = rulesFor(parsed, allMode(Mode.Ask), 'claude').table;
+
+    expect(table[ActionClass.Run]).toBe(Mode.Ask);
+    expect(table[ActionClass.Edit]).toBe(Mode.Ask);
   });
 });
