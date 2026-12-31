@@ -3,10 +3,18 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-const MIGRATION = join(process.cwd(), 'supabase/migrations/20261231200000_personal_cloud_space.sql');
+const MIGRATIONS = ['20261231200000_personal_cloud_space.sql', '20261231210000_personal_space_rows.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
+const BY_PROJECT = ['cloud_sandbox_sessions', 'cloud_saved_work', 'cloud_project_env', 'agent_actions', 'project_presence'];
+const BY_SESSION = ['share_members', 'share_comments', 'share_revisions', 'share_verdicts'];
 const ORG = '11111111-1111-4111-8111-111111111111';
 const ADA = '22222222-2222-4222-8222-222222222222';
 const BOB = '33333333-3333-4333-8333-333333333333';
+
+const linked = (table: string, column: string, type: string) => `
+  create table public.${table} (id text primary key, ${column} ${type} not null);
+  alter table public.${table} enable row level security;
+  create policy team on public.${table} for select using (true);
+`;
 
 const STUBS = `
   create schema auth;
@@ -21,6 +29,8 @@ const STUBS = `
   create policy team on public.team_projects for all using (true) with check (true);
   create policy team on public.share_sessions for select using (true);
   create policy team on public.cloud_sandboxes for select using (true);
+  ${BY_PROJECT.map((table) => linked(table, 'project_id', 'uuid')).join('')}
+  ${BY_SESSION.map((table) => linked(table, 'session_id', 'text')).join('')}
   create role person;
   grant usage on schema auth, public to person;
   grant select, insert, update on all tables in schema public to person;
@@ -43,12 +53,16 @@ const insertFor = (creator: string, owner: string) => `insert into public.team_p
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(STUBS);
-  await db.exec(readFileSync(MIGRATION, 'utf8'));
+  for (const path of MIGRATIONS) {
+    await db.exec(readFileSync(path, 'utf8'));
+  }
   await as(ADA, insertFor(ADA, ADA));
   await db.exec(`
     insert into public.team_projects (org_id, name, created_by) values ('${ORG}', 'shop', '${ADA}');
     insert into public.cloud_sandboxes select name, id from public.team_projects;
     insert into public.share_sessions values ('mine', '${ADA}', 'own'), ('shop', '${ADA}', 'org');
+    ${BY_PROJECT.map((table) => `insert into public.${table} select name, id from public.team_projects;`).join('\n')}
+    ${BY_SESSION.map((table) => `insert into public.${table} select id, id from public.share_sessions;`).join('\n')}
   `);
 });
 
@@ -56,7 +70,8 @@ describe('the personal space, in a real Postgres', () => {
   it.each([
     ['team_projects', 'name'],
     ['share_sessions', 'id'],
-    ['cloud_sandboxes', 'id']
+    ['cloud_sandboxes', 'id'],
+    ...[...BY_PROJECT, ...BY_SESSION].map((table) => [table, 'id'])
   ])('keeps %s of a person from a colleague', async (table, column) => {
     const read = `select ${column} as name from public.${table} order by 1`;
 
