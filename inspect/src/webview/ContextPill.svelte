@@ -14,7 +14,7 @@
     <Folder size={14} /><span class="project" data-testid="project-name">{project}</span>{#if branch}<span class="slash">/</span><span class="branch">{branch}</span>{/if}<ChevronDown size={12} />
   </Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="review-popover context-popover" align="start" sideOffset={6} data-testid="context-popover">
+    <Popover.Content class="review-popover context-popover fm-kit" align="start" sideOffset={6} data-testid="context-popover">
       {@render menu()}
     </Popover.Content>
   </Popover.Portal>

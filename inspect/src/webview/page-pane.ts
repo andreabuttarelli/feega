@@ -26,7 +26,7 @@ export enum Says {
 
 export type PaneState = { tabs: Tab[]; layout: Layout; used: boolean; mode: Mode; live: string[]; chatPx: number; left: number; floating: boolean };
 
-export type PaneSeen = { context: string | null; panel: boolean };
+export type PaneSeen = { context: string | null };
 
 export type PaneAsk = { text: string; pictures: { name: string; data: string }[]; context: string | null; mode: RunMode };
 

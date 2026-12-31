@@ -65,7 +65,6 @@
     bar?: Snippet;
   };
 
-  let lowered = $state(false);
   let framed = $state(false);
 
   onMount(() => {
@@ -288,12 +287,10 @@
     <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
   </div>
 {:else}
-  {#if column && bar}<button type="button" class="scrim" class:lowered aria-label="Close the controls" data-testid="controls-scrim" onclick={onclose}></button>{/if}
   <section
     class="sheet"
     class:column
     class:paneled={column && bar !== undefined}
-    class:lowered
     class:tall={detent === Detent.Tall && !column}
     class:asked={asking !== null}
     class:peeking
@@ -316,7 +313,7 @@
     </div>{/if}
 
     <div class="body" role="presentation" onpointerdown={pressDown} onkeydown={endLine}>
-      <div class="title-row" role="presentation" onclick={() => (lowered = false)}>
+      <div class="title-row">
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : tileLabelOf(open, kind)}</span></button>
         {:else if pick.ownText && !column}
@@ -387,7 +384,7 @@
 
     {#if column}
       {#if above}{@render above()}{/if}
-      <div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} onask={(text) => ((lowered = bar !== undefined), onask(text))} /></div>
+      {#if !bar}<div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} {onask} /></div>{/if}
     {/if}
 
     {#if asking}
@@ -784,54 +781,18 @@
     --sheet-pad-top: 10px;
     --sheet-gap: 8px;
     --sheet-pad-bottom: 10px;
-    --ui-input: var(--sh-panel);
-    --ui-input-hover: color-mix(in srgb, #ffffff 6%, var(--sh-panel));
+    --ui-input: var(--sh-card);
+    --ui-input-hover: color-mix(in srgb, #ffffff 6%, var(--sh-card));
     --ui-field-border: rgb(255 255 255 / 0.11);
     --ui-field-border-hover: rgb(255 255 255 / 0.24);
     --ui-divider: rgb(255 255 255 / 0.08);
     --ui-thumb: var(--sh-raised);
     --ui-thumb-ink: #ffffff;
-    position: absolute;
-    inset: 10% 0 0;
-    flex: none;
-    border-top: 1px solid rgb(255 255 255 / 0.12);
-    border-radius: 16px 16px 0 0;
-    background: var(--sh-card);
-    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.06);
-    contain: layout style paint;
+    flex: 0 1 auto;
     will-change: auto;
-    animation: panel-rise 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: none;
     transition: none;
     pointer-events: auto;
-  }
-
-  .sheet.paneled.lowered {
-    inset: 50% 0 0;
-  }
-
-  .scrim {
-    position: absolute;
-    inset: 0;
-    padding: 0;
-    border: 0;
-    background: rgb(0 0 0 / 0.45);
-    cursor: pointer;
-    pointer-events: auto;
-    animation: scrim-in 160ms ease both;
-    transition: opacity 160ms ease;
-  }
-
-  .scrim.lowered {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .sheet.paneled,
-    .scrim {
-      animation: none;
-      transition: none;
-    }
   }
 
   .sheet.paneled .history {
@@ -861,12 +822,6 @@
   .sheet.paneled .close:hover {
     background: rgb(255 255 255 / 0.14);
     color: var(--ui-text);
-  }
-
-  .sheet.paneled .pillbar {
-    padding: 10px 12px 12px;
-    border-top: 1px solid var(--ui-divider);
-    background: var(--chat-surface);
   }
 
   .sheet.paneled .body {
@@ -980,26 +935,6 @@
   @keyframes rise {
     from {
       transform: translate3d(0, 100%, 0);
-    }
-  }
-
-  @keyframes panel-rise {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 18px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
-
-  @keyframes scrim-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
     }
   }
 

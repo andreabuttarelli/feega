@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   stretchesPages: true,
   usage: (percent) => ipcRenderer.send(Channel.Usage, percent),
   onLogoMenu: (handle) => on(Channel.LogoMenu, handle),
+  onPhoneMenu: (handle) => on(Channel.PhoneMenu, handle),
   pathOf,
   opensFolder,
   show: (alert: Alert): Promise<void> => ipcRenderer.invoke(Channel.Alert, alert),

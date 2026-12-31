@@ -2578,3 +2578,18 @@ describe('waking an asleep machine in place', () => {
     expect(second).not.toBe(first);
   });
 });
+
+describe('refusal priority when open checks run together', () => {
+  it('returns cloud_full before cap_daily when both are true at once', async () => {
+    const { deps, store, provider } = setup({ ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' });
+    const row = (await store.insert({ orgId: ORG, projectId: 'other', providerName: 'fs-x', region: 'fra1', repo: 'a/b', shareSessionId: null, hostVersion: '1', createdBy: 'ada', baseSha: null }, NOW))!;
+    await store.book({ providerSessionId: 's', sandboxId: row.id, orgId: ORG, projectId: 'other', startedAtMs: NOW - MINUTE, stoppedAtMs: NOW, stopReason: 'requested', durationMs: MINUTE, activeCpuMs: 0, ingressBytes: 0, egressBytes: 0, costMicros: 20_000, costIsWorstCase: false, reconciledAtMs: NOW });
+    deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
+    const alerts: AlertKind[] = [];
+    deps.ownerAlert = async (kind) => void alerts.push(kind);
+
+    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.CloudFull });
+    expect(alerts).toEqual([]);
+    expect(provider.calls).toEqual([]);
+  });
+});

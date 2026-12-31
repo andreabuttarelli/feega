@@ -30,7 +30,7 @@
 
   let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
-  const raised = $derived(sheet && column.face === Kind.Controls);
+  const inChat = $derived(column.face === Kind.Chat || (sheet && column.face === Kind.Controls));
   let columnH = $state(0);
   let headH = $state(0);
   let pane = $state<HTMLElement | null>(null);
@@ -69,13 +69,12 @@
         {#snippet extras()}<MainChatExtras {folders} {update} />{/snippet}
       </ChatPanelHead>
     {:else}
-      <ChatHeader {project} {folders} {logo} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} />
+      <ChatHeader {project} {folders} {logo} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && inChat ? () => (allOpen = true) : undefined} />
     {/if}
   </div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
-  {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
-  {:else if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
+  <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} {shared} /></div>
+  {#if !inChat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
   {#if panels && barred}
     <Popover.Root bind:open={allOpen}>
       <Popover.Portal>
@@ -129,19 +128,6 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-  }
-
-  .overlay {
-    position: absolute;
-    z-index: 8;
-    inset: 0;
-    display: flex;
-    pointer-events: none;
-  }
-
-  .overlay > :global(.face) {
-    position: relative;
-    flex: 1;
   }
 
   .pane[hidden] {

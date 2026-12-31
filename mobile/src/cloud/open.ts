@@ -10,7 +10,7 @@ export const SLOW_LINE = 'This takes longer than usual';
 export const OFFLINE_LINE = 'No connection. Check your internet and try again.';
 const OFFLINE_STRIKES = 3;
 
-const BOOT_POLL_MS = 1500;
+const BOOT_POLL_MS = 700;
 const STEADY_POLL_MS = 4000;
 const SERVER_ERROR_FROM = 500;
 const CLIENT_ERROR_FROM = 400;

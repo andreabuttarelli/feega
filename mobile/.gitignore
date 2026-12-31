@@ -3,5 +3,7 @@ android/
 .expo/
 node_modules/
 !modules/*/ios/
+!modules/*/android/
+modules/*/android/build/
 modules/*/.swiftpm/
 modules/*/.build/
