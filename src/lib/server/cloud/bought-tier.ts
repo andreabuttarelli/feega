@@ -23,7 +23,11 @@ export function tierOf({ webLookupKey, webLive, storeCredits }: Bought): Entitle
 }
 
 async function storeCreditsOf(db: SupabaseClient, orgId: string): Promise<number[]> {
-  const { data } = await db.from('credit_ledger').select('amount').eq('org_id', orgId).eq('kind', 'grant').eq('source', 'monthly_credits').like('stripe_invoice_id', `${STORE_GRANT_REF_PREFIX}%`).gt('expires_at', new Date().toISOString());
+  const { data, error } = await db.from('credit_ledger').select('amount').eq('org_id', orgId).eq('kind', 'grant').eq('source', 'monthly_credits').like('stripe_invoice_id', `${STORE_GRANT_REF_PREFIX}%`).gt('expires_at', new Date().toISOString());
+
+  if (error) {
+    throw new Error(`store credits unreadable for ${orgId}: ${error.message}`);
+  }
 
   return ((data ?? []) as { amount: number }[]).map((row) => row.amount);
 }
