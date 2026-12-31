@@ -21,7 +21,7 @@ import { isProjectId } from '$lib/server/projects/validate';
 const PROJECT_NAME_MAX_CHARS = 200;
 const REPO_MAX_CHARS = 200;
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
-const VISIBILITIES: readonly string[] = Object.values(Visibility);
+const VISIBILITIES: readonly string[] = [Visibility.Link, Visibility.Org];
 const MS_PER_SECOND = 1000;
 const LIVE_STATUS = 'live';
 

@@ -54,6 +54,8 @@ import { hold, sentAs, settleSent } from '../state/held-first';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
+import { spaceOfChat } from '../cloud/personal';
+import { SpaceState, useSpace } from '../cloud/use-space';
 import { CLOUD_AGENT } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
@@ -333,7 +335,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   }, []);
 
   const home = leg.project ?? project ?? info?.project ?? recallVoice(leg.chat)?.project;
-  const cloudRow = CLOUD_CHATS ? projects.find((row) => row.name === home && row.where === Home.Cloud) : undefined;
+  const own = useSpace();
+  const ownSpace = id === NEW_CHAT ? (project ? null : own.space) : spaceOfChat(leg.chat, info);
+  const cloudRow = CLOUD_CHATS ? (ownSpace ?? projects.find((row) => row.name === home && row.where === Home.Cloud)) : undefined;
   const cloud = useWake(cloudRow ?? null);
   const opened = (created: string, startedIn?: string) => {
     void openedFor(book, created, startedIn ?? home ?? '', modeOf(ONE_CHAT)).then((result) => {
@@ -471,7 +475,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     }
 
     wake.settle(cloudRow.id);
-    opened(made, cloudRow.name);
+    opened(made, project ?? '');
   }, [id, cloud]);
 
   useEffect(() => {
@@ -532,7 +536,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       return;
     }
 
-    start === Start.Ask ? (recentCloud ? setPickingProject(true) : setChoosing(true)) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
+    start === Start.Ask && own.state !== SpaceState.Opening ? (recentCloud ? setPickingProject(true) : setChoosing(true)) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
 
     return Delivery.Kept;
   };
@@ -745,7 +749,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         onClose={() => setChoosing(false)}
       />
     )}
-    {pickingProject && <ProjectSheet project={project} free={connected ? Free.Offered : Free.NeedsComputer} onPick={(name) => router.setParams({ project: name })} onClose={() => setPickingProject(false)} />}
+    {pickingProject && <ProjectSheet project={project} free={linked.length > 0 ? Free.Offered : own.space ? Free.InCloud : Free.NeedsComputer} onPick={(name) => router.setParams({ project: name })} onClose={() => setPickingProject(false)} />}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

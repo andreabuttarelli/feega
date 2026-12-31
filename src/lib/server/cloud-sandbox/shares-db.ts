@@ -17,6 +17,15 @@ const NEVER_HOSTED_CLOSED = 20;
 
 export type RelayClose = (session: SessionRow, now: Date) => Promise<void>;
 
+async function audienceOf(db: SupabaseClient, projectId: string): Promise<Visibility> {
+  const { data, error } = await db.from('team_projects').select('*').eq('id', projectId).maybeSingle();
+  if (error) {
+    throw new Error(`sandbox share: ${error.message}`);
+  }
+
+  return (data as { personal_of?: string | null } | null)?.personal_of ? Visibility.Own : Visibility.Org;
+}
+
 export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose): SharePort {
   return {
     async hosting(projectId, nowMs, except) {
@@ -43,13 +52,13 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
     async session(sid) {
       const row = await sessionById(db, sid);
 
-      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE } : null;
+      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE, own: row.visibility === Visibility.Own } : null;
     },
 
     async start({ orgId, hostId, projectName, projectId }, nowMs) {
-      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: Visibility.Org, teamProjectId: projectId, now: new Date(nowMs) });
+      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: await audienceOf(db, projectId), teamProjectId: projectId, now: new Date(nowMs) });
 
-      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false };
+      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false, own: row.visibility === Visibility.Own };
     },
 
     async touch(sid, nowMs) {

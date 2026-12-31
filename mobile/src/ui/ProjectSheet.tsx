@@ -21,8 +21,14 @@ export const NO_PROJECT_LABEL = 'No project';
 
 export enum Free {
   Offered = 'offered',
+  InCloud = 'in-cloud',
   NeedsComputer = 'needs-computer'
 }
+
+const FREE_LINES: Record<Exclude<Free, Free.NeedsComputer>, string> = {
+  [Free.Offered]: 'Just chat. It can look in your projects if you say yes',
+  [Free.InCloud]: 'Just chat, in Feega Cloud'
+};
 
 type Props = { project?: string; free: Free; onPick: (project: string | undefined) => void; onClose: () => void };
 
@@ -33,8 +39,8 @@ export function ProjectSheet({ project, free, onPick, onClose }: Props) {
 
   return (
     <Sheet title="Project" onClose={onClose}>
-      {free === Free.Offered ? (
-        <SheetRow title={NO_PROJECT_LABEL} note="Just chat. It can look in your projects if you say yes" lead={project ? <View style={styles.gap} /> : <Check size={ICON} color={color.text2} />} onPress={() => (onClose(), onPick(undefined))} />
+      {free !== Free.NeedsComputer ? (
+        <SheetRow title={NO_PROJECT_LABEL} note={FREE_LINES[free]} lead={project ? <View style={styles.gap} /> : <Check size={ICON} color={color.text2} />} onPress={() => (onClose(), onPick(undefined))} />
       ) : (
         <Text style={styles.note}>{NEEDS_COMPUTER}</Text>
       )}

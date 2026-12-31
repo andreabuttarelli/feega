@@ -42,6 +42,9 @@ const PROJECTS = [
 const reply = (status: number, body: unknown) => Promise.resolve({ ok: status === HTTP_OK, status, json: async () => body, text: async () => JSON.stringify(body) });
 
 const BODY_OF: Record<string, unknown> = {
+  '/api/v1/projects/personal': { id: 'space' },
+  '/api/cloud/sandbox/open': { outcome: 'creating' },
+  '/api/cloud/sandbox/status': { state: 'creating' },
   '/api/v1/projects': { projects: PROJECTS },
   '/api/v1/billing/credit-plan': { data: { orgId: 'org-demo', canBuy: true, managedOn: 'web' } }
 };
@@ -77,6 +80,8 @@ enum First {
 
 const first = new URLSearchParams(globalThis.location?.search ?? '').get('first') as First | null;
 
+const cloudOnly = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('cloud') === '1';
+
 const unlinked = (): boolean => bare() || first !== null;
 
 const rawTransport = unlinked() ? new EmptyTransport() : new DemoTransport();
@@ -101,6 +106,7 @@ const transport: Transport = ONE_CHAT ? new TrailTransport(rawTransport, book) :
 
 type State = {
   phase: Phase;
+  settled: boolean;
   onboarded: boolean;
   session: Session | null;
   recovering: boolean;
@@ -138,6 +144,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo<State>(
     () => ({
       phase: Phase.Ready,
+      settled: true,
       onboarded,
       session,
       recovering: false,
@@ -147,7 +154,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       connected: !unlinked(),
       openChat,
       setOpenChat,
-      linked: unlinked() ? [] : off() ? LINKED.map((link) => ({ ...link, online: false })) : LINKED,
+      linked: unlinked() || cloudOnly() ? [] : off() ? LINKED.map((link) => ({ ...link, online: false })) : LINKED,
       project,
       setProject,
       api: () => ({ base: API_BASE, token: 'demo', send }),

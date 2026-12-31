@@ -181,7 +181,7 @@ import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
 import { desktopProjects } from './phone/elsewhere';
-import { FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
+import { CLOUD_FREE_NOTE, FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
 import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
 import { systemKeeper } from './awake/system-keeper';
@@ -837,7 +837,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
 
-  const isFree = (folder: string | undefined): boolean => folder === freeFolder(userHome);
+  const inFreeSpace = isCloudHost && process.env.FEEGA_FREE_SPACE === '1';
+  const isFree = (folder: string | undefined): boolean => inFreeSpace || folder === freeFolder(userHome);
 
   const otherProjectsNow = otherProjects({
     recents: () => desktopProjects(),
@@ -935,7 +936,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     free: isFree,
     workspace: async (dir) => {
       if (isFree(dir)) {
-        return FREE_NOTE;
+        return inFreeSpace ? CLOUD_FREE_NOTE : FREE_NOTE;
       }
 
       const [brief, tip] = await Promise.all([
