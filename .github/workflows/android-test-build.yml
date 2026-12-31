@@ -1,0 +1,110 @@
+name: Android test build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['android-test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_TABLET_HOME: '1'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+      - name: Create the Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Build
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feega-android-test
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  open:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PACKAGE: app.feega.mobile
+      IMAGE: system-images;android-35;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/avd
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: feega-android-test
+      - name: Start an Android phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 300 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+      - name: Open Feega
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb install app-release.apk
+          adb logcat -c
+          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+          for shot in 1 2 3; do sleep 10; adb exec-out screencap -p > "open-$shot.png"; done
+          adb shell uiautomator dump /sdcard/screen.xml && adb pull /sdcard/screen.xml
+          tap() {
+            adb shell uiautomator dump /sdcard/screen.xml > /dev/null && adb pull /sdcard/screen.xml > /dev/null
+            spot=$(python3 - "$1" <<'PY'
+          import re, sys, xml.etree.ElementTree as tree
+          for node in tree.parse('screen.xml').iter('node'):
+              if sys.argv[1] in (node.get('text'), node.get('content-desc')):
+                  x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+                  print((x1 + x2) // 2, (y1 + y2) // 2)
+                  break
+          PY
+            )
+            if [ -z "$spot" ]; then echo "no $1 on screen"; return 0; fi
+            adb shell input tap $spot
+            sleep 6
+          }
+          shot() { adb exec-out screencap -p > "open-$1.png"; adb shell uiautomator dump /sdcard/screen.xml > /dev/null; adb pull /sdcard/screen.xml "screen-$1.xml" > /dev/null; }
+          tap "Continue with email"; shot email
+          adb shell input keyevent BACK; sleep 3; adb shell input keyevent BACK; sleep 4; shot back
+          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1; sleep 5
+          tap "Continue without an account"; shot guest
+          adb shell pidof "$PACKAGE"
+          adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: feega-android-screens
+          path: |
+            open-*.png
+            screen*.xml
+            app.log
+            emulator.log
+          retention-days: 7

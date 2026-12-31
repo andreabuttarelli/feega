@@ -1,3 +1,4 @@
+import type { MachineSize } from '$lib/machine-rates';
 import { runningCost } from './cost';
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
 import { ranInMs } from './time-ran';
@@ -22,7 +23,7 @@ export const THRESHOLDS: Record<Subject, Record<Metric, number>> = {
 
 import type { ProviderKind } from './provider';
 
-export type Use = { provider: ProviderKind; userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; durationMs?: number | null; costMicros: number };
+export type Use = { provider: ProviderKind; size?: MachineSize; userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; durationMs?: number | null; costMicros: number };
 
 export type Anomaly = { subject: Subject; id: string; metric: Metric; reason: string };
 

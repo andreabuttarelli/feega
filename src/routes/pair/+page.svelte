@@ -18,7 +18,7 @@
   const CLOUD_PATH = '/app';
   const SCAN_INTERVAL_MS = 250;
   const STEPS: Record<Way, string[]> = {
-    [Way.App]: ['Open <b>Feega</b> on your computer', 'Press <b>your phone</b>, next to Share', 'Scan the code you see'],
+    [Way.App]: ['Open <b>Feega</b> on your computer', 'Press <b>the phone</b> in the left bar', 'Scan the code you see'],
     [Way.Terminal]: ['In your project, run', 'Scan the code it shows']
   };
 

@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openHostCall } from '$lib/server/cloud/host-call';
 import { relayKey } from '$lib/server/cloud/relay-key';
+import { peopleClaimOf } from '$lib/server/cloud/people-limit';
 import { Audience, signToken } from '$lib/server/cloud/token';
 
 const TICKET_TTL_S = 60;
@@ -25,7 +26,7 @@ export const POST: RequestHandler = async ({ request, params }) => {
   }
 
   const now = Math.floor(Date.now() / MS_PER_SECOND);
-  const ticket = await signToken({ sid: host.id, role: 'host', sub: call.user.id, org: host.org_id, exp: now + TICKET_TTL_S, perm: true, aud: Audience.Host }, key);
+  const ticket = await signToken({ sid: host.id, role: 'host', sub: call.user.id, org: host.org_id, exp: now + TICKET_TTL_S, perm: true, aud: Audience.Host, ...(await peopleClaimOf(call.supabase, host.org_id)) }, key);
 
   return json({ ticket, expiresIn: TICKET_TTL_S }, { status: Http.Ok });
 };

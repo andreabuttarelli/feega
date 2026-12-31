@@ -10,7 +10,7 @@ const empty = createRawSnippet(() => ({ render: () => '<i></i>' }));
 let shown: ReturnType<typeof mount>;
 
 function shell(widthKey: string | null, resumed: number | null = null) {
-  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, projectDrawn: true, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: freshLayout('home'), views: loneView('home'), keeps: [], headed: false, lead: 'home', holds: () => true, strip: empty, head: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
+  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, page: empty, pageHidden: false, projectDrawn: true, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: freshLayout('home'), views: loneView('home'), keeps: [], headed: false, lead: 'home', holds: () => true, strip: empty, head: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
   shown = mount(ChatShell, { target: document.body, props });
   flushSync();
 
@@ -70,16 +70,6 @@ it('measures the chat from the right edge when it sits there', () => {
   flushSync();
 
   expect(column()).toBe('500px');
-});
-
-it('opening the edit controls does not resize the chat', () => {
-  const props = shell(null);
-  const before = column();
-
-  props.panel = true;
-  flushSync();
-
-  expect(column()).toBe(before);
 });
 
 it.each([true, false])('a dragged chat hints only at the sides (floating: %s)', (floating) => {

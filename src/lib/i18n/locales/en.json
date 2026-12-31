@@ -430,7 +430,7 @@
         "cpLegendLeft": "Left {count}",
         "cpLegendAi": "AI {count}",
         "cpLegendMachines": "Cloud projects {count}",
-        "cpCostMachine": "A running cloud project uses {hour} credits an hour, nothing while it sleeps",
+        "cpCostMachine": "A running cloud project uses {low} to {high} credits an hour by plan, nothing while it sleeps",
         "cpCostEdit": "A small edit uses about {credits}",
         "cpInvoices": "Invoices",
         "cpInvoicesDetail": "Receipts, invoices and your card",
@@ -470,7 +470,7 @@
           "currency_changed": "Your team is already billed in another currency. Prices updated: check them, then upgrade."
         },
         "cpSharing": "Sharing",
-        "cpSharingOn": "Live links, comments and roles, with unlimited editors. Included in your plan",
+        "cpSharingOn": "Live links, comments and roles, with unlimited seats. Included in your plan",
         "cpSharingPlans": "Live links, comments and roles come with every plan, for the whole team",
         "cpSeeTeams": "See Teams"
       }
@@ -632,12 +632,12 @@
         "askOwner": "Ask the team owner to choose a plan.",
         "cloud": {
           "title": "Feega Cloud",
-          "body": "{count, plural, one {# editor} other {# editors}}. Your plan includes live links, comments and roles, with unlimited editors."
+          "body": "{count, plural, one {# editor} other {# editors}}. Your plan includes live links, comments and roles, with unlimited seats."
         }
       },
       "seats": {
         "title": "More editors come with Feega Cloud",
-        "body": "Any plan, from {price} a month, covers the whole team with unlimited editors. Or invite this person as a viewer for free."
+        "body": "Any plan, from {price} a month, covers the whole team with unlimited seats. Or invite this person as a viewer for free."
       },
       "members": {
         "title": "Members",

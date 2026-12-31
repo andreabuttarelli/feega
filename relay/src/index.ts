@@ -4,7 +4,7 @@ import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../..
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { P2pPath } from '../../packages/share-protocol/src/p2p';
 import { boardClaims } from './board-room';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
 import { LOADER_JS, WORKER_JS } from './generated/visitor-assets';
 import { BOARD_PROTOCOL } from '../../packages/share-protocol/src/board-room';
 import { commandOf } from '../../packages/share-protocol/src/admin';
@@ -51,8 +51,8 @@ async function host(request: Request, env: Env): Promise<Response> {
   if (verified.claims.role !== 'host' || !audienceOk(verified.claims, Audience.Host)) {
     return text(HTTP_FORBIDDEN, 'host token required');
   }
-  const { sid, exp, sx, sub, perm, cap } = verified.claims;
-  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub, [PERM_HEADER]: perm ? '1' : '0', [CAP_HEADER]: cap ? String(cap) : '' }));
+  const { sid, exp, sx, sub, perm, cap, people } = verified.claims;
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub, [PERM_HEADER]: perm ? '1' : '0', [CAP_HEADER]: cap ? String(cap) : '', [PEOPLE_HEADER]: people ? String(people) : '' }));
 }
 
 async function ask(request: Request, env: Env): Promise<Response> {

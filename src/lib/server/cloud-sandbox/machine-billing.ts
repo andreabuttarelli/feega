@@ -1,6 +1,6 @@
 import { MachineProvider, MachineSize, MINUTE_MS, millicreditsPerMinute, wholeMinutes } from '$lib/machine-rates';
 
-export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number; endedAtMs: number | null };
+export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number; endedAtMs: number | null; size?: MachineSize };
 
 export type Charging = {
   running: (nowMs: number) => Promise<RunningMachine[]>;
@@ -42,7 +42,7 @@ export const billedMinutes = ({ startedAtMs, endedAtMs }: RunningMachine, nowMs:
 
 async function chargeOne(charging: Charging, machine: RunningMachine, nowMs: number): Promise<{ minutes: number; empty: boolean }> {
   const owed = Math.min(billedMinutes(machine, nowMs) - machine.chargedMinutes, MAX_MINUTES_PER_TICK);
-  const price = millicreditsPerMinute(machine.provider, MachineSize.TwoCpuFourGb);
+  const price = millicreditsPerMinute(machine.provider, machine.size ?? MachineSize.TwoCpuFourGb);
   let paid = machine.chargedMinutes;
 
   for (let minute = machine.chargedMinutes; minute < machine.chargedMinutes + owed; minute += 1) {

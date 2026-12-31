@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -16,6 +17,7 @@ import { Centered } from '../src/ui/Centered';
 import { Screen } from '../src/ui/kit/Screen';
 import { Row, Section, Tone } from '../src/ui/kit/Rows';
 import { useAiConsent } from '../src/ui/use-ai-consent';
+import { UpdatePhase, useUpdate } from '../src/update/use-update';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'Session expired, sign in again',
@@ -23,6 +25,12 @@ const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.Offline]: 'No network, account not loaded',
   [Reach.Unreachable]: 'Could not reach Feega, the request may be blocked',
   [Reach.ServerError]: 'Feega had an error, try again later'
+};
+
+const UPDATE_NOTES: Record<UpdatePhase, string> = {
+  [UpdatePhase.Idle]: 'Up to date',
+  [UpdatePhase.Waiting]: 'New version found, it downloads on Wi-Fi',
+  [UpdatePhase.Ready]: 'New version ready. Feega closes for a moment, then open it again.'
 };
 
 const open = (url: string) => () => void Linking.openURL(url);
@@ -39,10 +47,14 @@ export default function Settings() {
   const { session, account, linked, drop, signOut } = useApp();
   const router = useRouter();
   const { view } = useBilling();
+  const update = useUpdate();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
   const consent = useAiConsent();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
+  const appVersion = Constants.expoConfig?.version ?? '';
+  const updateReady = update.phase === UpdatePhase.Ready;
+  const updateNote = update.checked ? UPDATE_NOTES[update.phase] : undefined;
 
   return (
     <Screen title="settings">
@@ -90,6 +102,16 @@ export default function Settings() {
           <Row title="Privacy" chevron onPress={open(LEGAL.privacy)} />
           <Row title="Support" chevron onPress={open(LEGAL.support)} />
         </Section>
+
+        {update.enabled ? (
+          <Section title="Feega">
+            <Row
+              title={`Version ${appVersion}`}
+              note={updateNote}
+              trail={updateReady ? <Action label="Update Feega" text="Update" onPress={update.install} /> : undefined}
+            />
+          </Section>
+        ) : null}
 
         <Section>
           <Row title={'Sign out'} onPress={() => void signOut()} />

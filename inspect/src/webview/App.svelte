@@ -26,7 +26,6 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, feegoShown, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
-  import { slideOutSheet } from './sheet-exit';
   import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
   import { textAnswer } from './text-answer';
   import { centerFor, followFor, scrollFor, writeInSheet } from './phone-element';
@@ -167,6 +166,7 @@
   import SideRail from './SideRail.svelte';
   import RailPopover from './RailPopover.svelte';
   import LogoMenu from './LogoMenu.svelte';
+  import PhonePanel from './PhonePanel.svelte';
   import { teamMenuOf } from './team-view';
   import { LogoPage, LogoPlace } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
@@ -195,7 +195,7 @@
   import { beforeAfter, closeBeforeAfter, pagesAre } from './before-after/before-after.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
-  import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
+  import { ControlsKind, controlsKindOf, pointerOf } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
   import ContextPill from './ContextPill.svelte';
   import ChatsButton from './ChatsButton.svelte';
@@ -226,6 +226,8 @@
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { homeMenu } from './home/home-menu';
+  import MenuRows from './MenuRows.svelte';
   import { drawsProject } from './home/home-only';
   import { Place as HomePlace } from './home/place';
   import { homeAgentsFromView } from './feego-pages';
@@ -241,6 +243,7 @@
   import StageWait from './home/StageWait.svelte';
   import ProductHead from './home/product/ProductHead.svelte';
   import { product } from './home/product/product.svelte';
+  import FieldsPanel from './FieldsPanel.svelte';
   import LayersStrip from './LayersStrip.svelte';
   import PickerPanel from './PickerPanel.svelte';
   import { PickKind, type Placing } from './picker';
@@ -2339,13 +2342,12 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    paneId !== null && paneNow.state && paneSays({ says: Says.Seen, context: chatContext, panel: panelUp });
+    paneId !== null && paneNow.state && paneSays({ says: Says.Seen, context: chatContext });
   });
 
   $effect(() => {
     const frame = window.frameElement as HTMLElement | null;
     const all = panelsUp > 0;
-    const withPanel = panelUp && !editing;
     if (paneId === null || !frame || !paneNow.state) {
       return;
     }
@@ -2354,7 +2356,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     document.documentElement.classList.add('page-pane');
-    const draw = () => openWindow(frame, stage, withPanel ? document.querySelector<HTMLElement>('.chat-column') : null, all);
+    const draw = () => openWindow(frame, stage, all);
     const sizes = new ResizeObserver(draw);
     void JSON.stringify(rectsOf(viewsNow));
     void chatPx;
@@ -2605,6 +2607,8 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => desktopShell?.usage?.(usedPercent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
+  let phoneSummon = $state(0);
+  desktopShell?.onPhoneMenu?.(() => (phoneSummon += 1));
   desktopShell?.onNotice?.((text) => showToast(text, { label: 'ok', run: () => undefined }));
   const railProjects = $derived<MenuProject[]>(deskNow.state?.projects ?? [{ key: projectName, kind: ProjectKind.Open, name: projectName, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }]);
 
@@ -2639,16 +2643,6 @@ import { canvasSurface } from './canvas-surface';
     deskBridge.onAsk?.(deliver);
   });
   const controlsPanel = $derived(controlsKindOf(pointerOf(coarse)) === ControlsKind.Panel);
-  const panelUp = $derived(controlsPanel && picked !== null && mode === Mode.Design && column.face === Face.Controls);
-  let panelWasUp = false;
-  $effect.pre(() => {
-    const now = panelUp;
-    untrack(() => {
-      panelWasUp && !now && slideOutSheet();
-      panelWasUp = now;
-    });
-  });
-  const panelPx = savedWidth();
   const columnWidth = ColumnWidth.Wanted;
 
   function pickDevice(size: string) {
@@ -5692,6 +5686,7 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
   const chatItem = $derived(chatLayout && boardUp && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
+  const fieldsUp = $derived(controlsPanel && column.face === Face.Controls && ((picked !== null && mode === Mode.Design) || chatItem !== null));
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
   const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
@@ -8358,14 +8353,14 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
-{#snippet elementColumn(above: import('svelte').Snippet)}
+{#snippet elementColumn(above?: import('svelte').Snippet)}
   {#if picked && mode === Mode.Design}
     <PhoneElement place={ElementPlace.Column} {above} bar={controlsPanel ? barBody : undefined} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: scopeLabel(frameScope?.device), all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
   {:else if chatItem && boards.open}
     {@const boardId = boards.open}
     <div class="board-item-column" data-testid="board-item-column">
-      {@render above()}
-      <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateOnBoard(boardId, chatItem.id)} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
+      {@render above?.()}
+      <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={controlsPanel ? null : askBoardItem} onduplicate={() => duplicateOnBoard(boardId, chatItem.id)} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
     </div>
   {/if}
 {/snippet}
@@ -8830,7 +8825,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  {#if paneId === null || panelUp}
+  {#if paneId === null}
   <ChatColumn {barred} floating={wide} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
@@ -8843,6 +8838,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet contextMenu()}
+  {#if atHome}<MenuRows groups={homeMenu(home.view?.recents ?? [], greeter.ports)} onclose={() => (worktrees.switcher = false)} />{/if}
   {#if workspaceView?.projects.length}<ProjectMenu inline workspace={workspaceView} onpick={(path) => ((worktrees.switcher = false), pickApp(path))} />{/if}
   {#if projectDrawn && treesState.view?.state !== GitState.Off}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
 {/snippet}
@@ -8958,14 +8954,15 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet pagePanels()}
-    {#if sideTab === SideTab.Page}
+    {#if sideTab === SideTab.Page || fieldsUp}
       <div class="side-panels" data-testid="side-panels">
-        {#if strip.open}
+        {#if sideTab === SideTab.Page && strip.open}
           <LayersStrip open={true} ontoggle={toggleStrip}><div class="layers" role="tree" aria-label="Layers" data-testid="layers">{@render layersList()}</div></LayersStrip>
         {/if}
-        {#if add.open}
+        {#if sideTab === SideTab.Page && add.open}
           <PickerPanel tab={add.tab} ontab={(tab) => (add.tab = tab)} onclose={() => showAdd(false)} library={libraryItems} rows={projectComponents} previews={shots} waiting={placing?.name ?? null} onlibrary={(item) => pickToInsert({ kind: PickKind.Library, id: item.id, name: item.name })} oncomponent={(row) => pickToInsert({ kind: PickKind.Component, row, name: row.name })} oncancel={() => (placing = null)} />
         {/if}
+        {#if fieldsUp}<FieldsPanel>{@render elementColumn()}</FieldsPanel>{/if}
       </div>
     {/if}
 {/snippet}
@@ -8981,8 +8978,8 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
 {#if hasHome && start.on}<NewProject view={home.view} landed={() => home.place === HomePlace.Project} tohost={toHost} onprovider={(id) => desktopShell?.home?.chooseAgent(id)} />{/if}
-{#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}{/if}
-<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} panel={panelUp || seenIn(usedFrame).panel} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
+{#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} summon={phoneSummon} bare={true} />{/if}
+<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
   {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}
@@ -9321,7 +9318,7 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: var(--head-h, 0px) 16px 16px;
+    padding: 16px;
   }
 
   .board-item-column :global([data-testid='phone-board-item']) {
@@ -9329,6 +9326,14 @@ import { canvasSurface } from './canvas-surface';
     border: 0;
     background: #1c1c1c;
     box-shadow: none;
+  }
+
+  :global(.fields) > .board-item-column {
+    padding: 0;
+  }
+
+  :global(.fields) > .board-item-column :global([data-testid='phone-board-item']) {
+    background: none;
   }
 
   .boards-back {
@@ -10720,6 +10725,7 @@ import { canvasSurface } from './canvas-surface';
 
   .edit-scope-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
@@ -10728,7 +10734,7 @@ import { canvasSurface } from './canvas-surface';
 
   .scope {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     gap: 2px;
     min-width: 0;
     height: 29px;
@@ -10765,6 +10771,8 @@ import { canvasSurface } from './canvas-surface';
     font: inherit;
     font-size: 11.5px;
     font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;

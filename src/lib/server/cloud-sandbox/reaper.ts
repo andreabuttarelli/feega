@@ -317,7 +317,7 @@ async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void
 
       const { stoppedAtMs, ranMs } = await endOf(deps, row, one, nowMs);
       const durationMs = ranInMs({ startedAtMs: one.startedAtMs, stoppedAtMs, durationMs: ranMs }, 0, nowMs);
-      const { micros, worstCase } = bookSession({ durationMs, activeCpuMs: null, deadlineWallMs: durationMs }, one.provider);
+      const { micros, worstCase } = bookSession({ durationMs, activeCpuMs: null, deadlineWallMs: durationMs }, one.provider, one.size);
       await deps.store.book({ ...one, stoppedAtMs, stopReason: GHOST_STOP_REASON, durationMs, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: nowMs });
       await noteReconcile(deps, ReconcileAction.CloseGhost, { row, providerName: row?.providerName ?? one.providerSessionId }, 'its machine no longer exists');
       tally.ghosts++;

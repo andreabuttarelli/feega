@@ -5,7 +5,7 @@ import Page from './+page.svelte';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const DATA = { project: PROJECT, name: 'shop', member: true, canManage: true };
-const POLL_FAST_MS = 1500;
+const POLL_FAST_MS = 700;
 
 type Server = { statuses: Record<string, unknown>[]; opened: number; answers: Record<string, unknown>[] };
 

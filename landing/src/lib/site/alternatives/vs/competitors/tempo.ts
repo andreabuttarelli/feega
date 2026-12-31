@@ -48,7 +48,7 @@ export const TEMPO: Competitor = {
   theirFlow: { title: 'Tempo', steps: ['Receive a request', 'The agent works in a worktree', 'Open a pull request', 'A person reviews'] },
   cost: [
     'We could not read a price for Tempo, so we state none. Check its pricing page directly. Its docs say Claude or Codex run on your own plan or key.',
-    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
   ],
   mistakes: [
     { q: 'Quoting old Tempo pricing.', a: 'Tempo has changed what it is. Third-party prices we saw may describe the older product, so we left them out.' },

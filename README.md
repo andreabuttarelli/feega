@@ -61,7 +61,7 @@ Share a link, and your team opens the same live product in the browser.
 - **Edit together.** Everyone works on the same page at the same time. Changes land in one project, with one history.
 - **A place for everyone.** Developers and designers edit, content editors change the text, and viewers look and comment. Guests can watch without an account.
 - **Shared by the team.** Connect GitHub and your other apps once, for everyone.
-- **One price, no seats.** Working together is part of [Feega Cloud](https://www.feega.app/pricing), with unlimited editors. Working alone on your computer is free.
+- **One price, unlimited seats.** Working together is part of [Feega Cloud](https://www.feega.app/pricing). Working alone on your computer is free.
 
 ## Get started
 

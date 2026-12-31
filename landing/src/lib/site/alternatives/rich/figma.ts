@@ -63,7 +63,7 @@ export const FIGMA: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Figma charges per seat. Its pricing page in December 2026 lists a free Starter plan, Professional at $16 for a Full seat and $12 for a Dev seat, and Organization at $55 and $25 on annual billing, with AI credits per seat. Check the page for current numbers.',
-      'Feega’s editor is free and open source. Live collaboration comes with every Feega Cloud plan, from €20 a month for the whole team, with unlimited editors. The honest cost is the missing feature: Feega has no shared design library or drawing canvas.'
+      'Feega’s editor is free and open source. Live collaboration comes with every Feega Cloud plan, from €20 a month for the whole team, with unlimited seats. The honest cost is the missing feature: Feega has no shared design library or drawing canvas.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',
