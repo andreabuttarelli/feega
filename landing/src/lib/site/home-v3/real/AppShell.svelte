@@ -67,7 +67,7 @@
 {#snippet empty()}{/snippet}
 
 <Skin>
-  <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} side={ChatSide.Left} onside={NOOP} room={{ w: 0, h: 0 }} {views} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} {pill} over={empty} dialogs={empty} />
+  <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} projectDrawn thumbing={false} side={ChatSide.Left} onside={NOOP} room={{ w: 0, h: 0 }} {views} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} {pill} over={empty} dialogs={empty} />
 </Skin>
 
 <style>
