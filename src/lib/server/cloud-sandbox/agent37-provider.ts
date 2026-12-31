@@ -1,4 +1,5 @@
-import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, AGENT37_IDLE_SECONDS, BYTES_PER_GB, MEMORY_GB, VCPUS } from './limits';
+import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, AGENT37_IDLE_SECONDS, BYTES_PER_GB } from './limits';
+import { MachineSize, SHAPE_OF } from '$lib/machine-rates';
 import { NoRoom, NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
 
 export type Reply = { status: number; json: () => Promise<unknown> };
@@ -13,7 +14,7 @@ export enum Agent37Region {
 
 type Config = { http: Http; key: string; region: Agent37Region; nowMs: () => number; template?: string };
 
-type Instance = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { disk: number }; slept_at?: number };
+type Instance = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; slept_at?: number };
 
 type Event = { type: string; at: number };
 
@@ -319,7 +320,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       const deadline = nowMs() + spec.timeoutMs;
       const body = {
         type: 'vm',
-        resources: { cpu: VCPUS, memory: MEMORY_GB, disk: AGENT37_DISK_GB },
+        resources: { ...SHAPE_OF[spec.size ?? MachineSize.TwoCpuFourGb], disk: AGENT37_DISK_GB },
         region,
         name: spec.name,
         env: PLATFORM_ENV,
@@ -372,6 +373,17 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         await call(Plane.Api, 'DELETE', `/instances/${box.id}`).catch(() => undefined);
         throw error;
       }
+    },
+
+    async resize(name, size) {
+      const { id, resources } = await running(name);
+      const { cpu, memory } = SHAPE_OF[size];
+      if (resources.cpu === cpu && resources.memory === memory) {
+        return;
+      }
+
+      forgetRunning(name);
+      await call(Plane.Api, 'POST', `/instances/${id}/resize`, { cpu, memory });
     },
 
     async stop(name) {

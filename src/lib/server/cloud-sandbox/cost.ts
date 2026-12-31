@@ -1,4 +1,5 @@
-import { AGENT37_DISK_GB, MEMORY_GB, VCPUS } from './limits';
+import { MachineSize, SHAPE_OF } from '$lib/machine-rates';
+import { AGENT37_DISK_GB } from './limits';
 import { ProviderKind } from './provider';
 
 export const WORST_CASE_CPU_SHARE = 1;
@@ -36,15 +37,16 @@ export type Booking = { micros: number; worstCase: boolean };
 
 type Measured = { durationMs: number | null; activeCpuMs: number | null; deadlineWallMs: number | null };
 
-const wallMicros = (wallMs: number, rate: Rate) => (Math.max(wallMs, MIN_BILLED_MS) / MS_PER_HOUR) * (MEMORY_GB * rate.wallMicrosPerGbHour + rate.diskMicrosPerHour);
+const wallMicros = (wallMs: number, rate: Rate, size: MachineSize) => (Math.max(wallMs, MIN_BILLED_MS) / MS_PER_HOUR) * (SHAPE_OF[size].memory * rate.wallMicrosPerGbHour + rate.diskMicrosPerHour);
 
 const cpuMicros = (cpuMs: number, rate: Rate) => (cpuMs / MS_PER_HOUR) * rate.cpuMicrosPerVcpuHour;
 
-const cpuMsOf = (rate: Rate, wallMs: number, activeMs: number) => (rate.cpuBasis === CpuBasis.Provisioned ? wallMs * VCPUS : activeMs);
+const cpuMsOf = (rate: Rate, wallMs: number, activeMs: number, size: MachineSize) => (rate.cpuBasis === CpuBasis.Provisioned ? wallMs * SHAPE_OF[size].cpu : activeMs);
 
-export const hourMicros = (kind: ProviderKind, cpuShare: number): number => Math.round(wallMicros(MS_PER_HOUR, RATES[kind]) + cpuMicros(cpuMsOf(RATES[kind], MS_PER_HOUR, MS_PER_HOUR * VCPUS * cpuShare), RATES[kind]));
+export const hourMicros = (kind: ProviderKind, cpuShare: number, size = MachineSize.TwoCpuFourGb): number =>
+  Math.round(wallMicros(MS_PER_HOUR, RATES[kind], size) + cpuMicros(cpuMsOf(RATES[kind], MS_PER_HOUR, MS_PER_HOUR * SHAPE_OF[size].cpu * cpuShare, size), RATES[kind]));
 
-export function bookSession({ durationMs, activeCpuMs, deadlineWallMs }: Measured, kind: ProviderKind = ProviderKind.Vercel): Booking {
+export function bookSession({ durationMs, activeCpuMs, deadlineWallMs }: Measured, kind: ProviderKind = ProviderKind.Vercel, size = MachineSize.TwoCpuFourGb): Booking {
   const wallMs = durationMs ?? deadlineWallMs;
   if (wallMs === null) {
     return { micros: 0, worstCase: true };
@@ -52,13 +54,13 @@ export function bookSession({ durationMs, activeCpuMs, deadlineWallMs }: Measure
 
   const rate = RATES[kind];
   const worstCase = durationMs === null || (rate.cpuBasis === CpuBasis.Active && activeCpuMs === null);
-  const activeMs = activeCpuMs ?? wallMs * VCPUS * WORST_CASE_CPU_SHARE;
+  const activeMs = activeCpuMs ?? wallMs * SHAPE_OF[size].cpu * WORST_CASE_CPU_SHARE;
 
-  return { micros: Math.round(wallMicros(wallMs, rate) + cpuMicros(cpuMsOf(rate, wallMs, activeMs), rate)), worstCase };
+  return { micros: Math.round(wallMicros(wallMs, rate, size) + cpuMicros(cpuMsOf(rate, wallMs, activeMs, size), rate)), worstCase };
 }
 
-export function runningCost({ startedAtMs, provider }: { startedAtMs: number; provider: ProviderKind }, nowMs: number): number {
-  return bookSession({ durationMs: null, activeCpuMs: null, deadlineWallMs: Math.max(0, nowMs - startedAtMs) }, provider).micros;
+export function runningCost({ startedAtMs, provider, size }: { startedAtMs: number; provider: ProviderKind; size?: MachineSize }, nowMs: number): number {
+  return bookSession({ durationMs: null, activeCpuMs: null, deadlineWallMs: Math.max(0, nowMs - startedAtMs) }, provider, size).micros;
 }
 
 export function snapshotMicrosPerMonth(bytes: number): number {

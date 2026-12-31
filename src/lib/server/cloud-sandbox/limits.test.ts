@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT37_IDLE_SECONDS, HOLD_FOR_SAVE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, MEMORY_GB, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, VCPUS, WARNING_LEAD_MS } from './limits';
+import { AGENT37_IDLE_SECONDS, HOLD_FOR_SAVE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, WARNING_LEAD_MS } from './limits';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const SECOND_MS = 1000;
 
 describe('the sandbox limits', () => {
-  it('are 2 vCPU and 4 GB, a 5 minute idle window and a 4 hour session', () => {
-    expect([VCPUS, MEMORY_GB]).toEqual([2, 4]);
+  it('are a 5 minute idle window and a 4 hour session', () => {
     expect(IDLE_WINDOW_MS).toBe(5 * 60 * 1000);
     expect(MAX_SESSION_MS).toBe(4 * 60 * 60 * 1000);
   });

@@ -16,7 +16,9 @@
     [Access.ReadOnly]: 'app.settings.billing.cpAccessSeats'
   };
 
-  import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
+  import { CREDITS_PER_HOUR, MachineProvider, MachineSize, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
+
+  const HOUR_RATES = CREDITS_PER_HOUR[MachineProvider.Agent37];
 
 
   type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; aiUsed: number; machineUsed: number; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
@@ -265,7 +267,7 @@
     </div>
     <div class="line" data-testid="credits-costs">
       <span>{$_('app.settings.billing.cpCost')}</span>
-      <span class="q m">{$_('app.settings.billing.cpCostMachine', { values: { hour: MACHINE_HOUR_CREDITS } })}</span>
+      <span class="q m">{$_('app.settings.billing.cpCostMachine', { values: { low: HOUR_RATES[MachineSize.TwoCpuFourGb], high: HOUR_RATES[MachineSize.FourCpuSixteenGb] } })}</span>
       <span class="q">{$_('app.settings.billing.cpCostEdit', { values: { credits: SMALL_EDIT_CREDITS_ABOUT } })}</span>
     </div>
   </section>

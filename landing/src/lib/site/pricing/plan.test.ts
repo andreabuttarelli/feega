@@ -17,9 +17,8 @@ describe('the Cloud price', () => {
 
   it('shows the Cloud plans the app sells, in the visitor currency', () => {
     expect(cloudCards(Currency.Eur).map((card) => card.price)).toEqual(['€20', '€50', '€100']);
-    expect(cloudCards(Currency.Eur)[0].lines[0]).toContain('2,000 credits');
+    expect(cloudCards(Currency.Eur).map((card) => card.lines[0])).toEqual(['AI usage included', '2.5x AI usage', '5x AI usage']);
     expect(cloudCards(Currency.Usd)[0].price).toBe('$20');
-    expect(cloudCards(Currency.Usd)[0].lines[0]).toContain('1,800 credits');
   });
 
   it('sends each price to the payment of a plan the app sells, in the currency shown', () => {

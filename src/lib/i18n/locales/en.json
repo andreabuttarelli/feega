@@ -430,7 +430,7 @@
         "cpLegendLeft": "Left {count}",
         "cpLegendAi": "AI {count}",
         "cpLegendMachines": "Cloud projects {count}",
-        "cpCostMachine": "A running cloud project uses {hour} credits an hour, nothing while it sleeps",
+        "cpCostMachine": "A running cloud project uses {low} to {high} credits an hour by plan, nothing while it sleeps",
         "cpCostEdit": "A small edit uses about {credits}",
         "cpInvoices": "Invoices",
         "cpInvoicesDetail": "Receipts, invoices and your card",

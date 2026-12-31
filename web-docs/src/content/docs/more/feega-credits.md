@@ -52,7 +52,15 @@ Under 100 credits, the AI panel shows a low-balance notice with a button to chan
 
 ## Cloud machines
 
-A cloud machine uses the same balance as the AI panel. While it runs it uses 20 credits an hour, charged by the minute. A machine that sleeps uses nothing. When the balance reaches zero, Feega commits your work in the project and stops the machine. You can keep working on your own computer for free.
+A cloud machine uses the same balance as the AI panel. The plan sets its size, and the size sets what it uses while it runs, charged by the minute:
+
+| Plan | Computer | Credits an hour | Hours a day |
+| --- | --- | --- | --- |
+| Starter | Standard, 2 CPUs and 4 GB | 5 | 12 |
+| Plus | Large, 4 CPUs and 8 GB | 10 | 18 |
+| Max | XL, 4 CPUs and 16 GB | 15 | No limit |
+
+After a plan change, a project moves to the new size the next time it wakes up, and keeps its files. A machine that sleeps uses nothing. When the balance reaches zero, Feega commits your work in the project and stops the machine. You can keep working on your own computer for free.
 
 Feega Teams, which some workspaces still have from before, does not include credits. Credits come only from a monthly plan.
 

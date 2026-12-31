@@ -1,3 +1,4 @@
+import type { MachineSize } from '$lib/machine-rates';
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
 import { leavesWindowAt, ranInMs, type Ran } from './time-ran';
 
@@ -13,7 +14,7 @@ export enum Denial {
 
 export const ELIGIBILITY = { minAccountAgeMs: 24 * HOUR_MS } as const;
 
-export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean; outOfCredits?: boolean };
+export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean; outOfCredits?: boolean; size?: MachineSize };
 
 export type Account = { emailConfirmed: boolean; createdAtMs: number };
 

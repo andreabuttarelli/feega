@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MachineSize } from '$lib/machine-rates';
 import { Agent37Region, agent37Provider, type Http } from './agent37-provider';
 import { FilesWait, bootstrapScript, hostInstall, hostScript } from './bootstrap';
 import { leftoverOf } from './leftovers';
@@ -117,6 +118,16 @@ describe('spare machines', () => {
 
     expect(winners).toHaveLength(1);
     expect(winners[0].name).toBe('spare-aaa');
+  });
+
+  it('leaves the spare asleep when the plan has a larger machine', async () => {
+    const provider = fakeProvider();
+    const spares = memorySpares([{ name: `${SPARE_PREFIX}a`, template: TEMPLATE, region: REGION, createdAtMs: 0 }]);
+
+    await machineFor({ provider, kind: ProviderKind.Agent37, spares, env: {}, nowMs: () => 0 }, { ...projectSpec(), size: MachineSize.FourCpuEightGb });
+
+    expect(provider.calls.map((call) => call.op)).toEqual(['create']);
+    expect(await spares.list()).toHaveLength(1);
   });
 
   it('falls back to a normal create and removes the spare when adopt fails', async () => {
