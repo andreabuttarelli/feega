@@ -19,7 +19,7 @@ export function hearMain() {
   return () => window.removeEventListener('message', heard);
 }
 
-const NOTHING: PaneSeen = { context: null, panel: false };
+const NOTHING: PaneSeen = { context: null };
 
 export const paneSeen = $state<{ of: Record<string, PaneSeen> }>({ of: {} });
 
