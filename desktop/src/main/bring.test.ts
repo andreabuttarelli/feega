@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -246,5 +246,26 @@ describe('a project from a template', () => {
 
     expect(answer).toMatchObject({ ok: false, reason: expect.stringContaining('already has files') });
     expect(readdirSync(join(folder, 'my-shop'))).toEqual(['mine.txt']);
+  });
+
+  it('makes a design project: a folder with one board named after it, and no request for an agent', async () => {
+    const answer = await bringProject({ kind: BringKind.Design, parent: folder, name: 'Spring campaign' }, deps(), () => undefined, new AbortController().signal);
+
+    const dir = join(folder, 'spring-campaign');
+    expect(answer).toEqual({ ok: true, dir });
+    expect(opened).toEqual([dir]);
+    expect(readdirSync(dir)).toEqual(['.feega']);
+    expect(JSON.parse(readFileSync(join(dir, '.feega/boards/spring-campaign/board.json'), 'utf8'))).toEqual({ title: 'Spring campaign', items: [] });
+  });
+
+  it('removes only its own folder when a design project cannot open', async () => {
+    mkdirSync(join(folder, 'spring-campaign'));
+    writeFileSync(join(folder, 'spring-campaign', 'mine.txt'), 'mine');
+
+    const answer = await bringProject({ kind: BringKind.Design, parent: folder, name: 'Spring campaign' }, deps({ open: () => ({ ok: false, reason: 'no' }) }), () => undefined, new AbortController().signal);
+
+    expect(answer.ok).toBe(false);
+    expect(readdirSync(folder)).toEqual(['spring-campaign']);
+    expect(readdirSync(join(folder, 'spring-campaign'))).toEqual(['mine.txt']);
   });
 });
