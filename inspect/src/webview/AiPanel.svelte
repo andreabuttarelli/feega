@@ -3084,22 +3084,6 @@
     background: var(--ui-input);
   }
 
-  .composer.glows {
-    animation: glow 1.6s ease-out;
-  }
-
-  @keyframes glow {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-
-    15%,
-    65% {
-      box-shadow: 0 0 0 2px var(--landing-orange), 0 0 28px color-mix(in srgb, var(--landing-orange) 40%, transparent);
-    }
-  }
-
   .block {
     display: flex;
     flex-direction: column;

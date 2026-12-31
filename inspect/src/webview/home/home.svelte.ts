@@ -87,6 +87,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
     clearTimeout(dimming);
     waiting = null;
     store.items = [];
+    store.images = true;
     Object.assign(home, { fresh: true, glows: true, talked: false, asking: Asking.Nothing, problem: '' });
     dimming = setTimeout(() => (home.glows = false), GLOW_MS);
   };
@@ -94,6 +95,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
   const unfreshen = () => {
     if (home.fresh && !creating && store.items.length === 0) {
       clearTimeout(dimming);
+      store.images = false;
       Object.assign(home, { fresh: false, glows: false });
     }
   };
