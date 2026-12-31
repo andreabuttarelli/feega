@@ -2,7 +2,7 @@ import { applyEvent } from '../src/state/thread';
 import { isBrief } from '../src/transport/move-chat';
 import { peopleIn } from '../src/transport/chat-people';
 import { FixtureTransport } from '../src/transport/fixture';
-import { CardKind, EventKind, ItemKind, ProposalState, ToolState, UpgradePhase, type Attach, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
+import { NO_PROJECT, CardKind, EventKind, ItemKind, ProposalState, ToolState, UpgradePhase, type Attach, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
 const OPENING_MS = 3000;
 const MINUTE_MS = 60_000;
@@ -165,7 +165,7 @@ export class DemoTransport extends FixtureTransport {
   }
 
   async start(text: string, target?: { provider: string; slug?: string; project?: string }, attach?: Attach): Promise<string> {
-    const project = target?.project ?? 'site';
+    const project = target?.project === NO_PROJECT ? '' : (target?.project ?? 'site');
     if (isBrief(text)) {
       await new Promise((resolve) => setTimeout(resolve, OPENING_MS));
       if (refusing()) {

@@ -659,7 +659,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
               <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working && !isAway(leg.chat) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
+          ListEmptyComponent={loaded && !working && !isAway(leg.chat) ? <EmptyChat onSuggest={setDraft} speaker={speaker} project={home} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
