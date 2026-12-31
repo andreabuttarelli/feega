@@ -170,9 +170,10 @@
   .middle {
     display: flex;
     flex: 1;
+    overflow-y: auto;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     min-height: 0;
     padding: 0 24px 72px;
   }
@@ -181,6 +182,7 @@
   .named,
   .under,
   .note {
+    flex-shrink: 0;
     box-sizing: border-box;
     width: min(640px, 100%);
   }
@@ -191,6 +193,7 @@
 
   .making {
     display: flex;
+    flex-shrink: 0;
     gap: 4px;
     margin: 0 0 24px;
     padding: 4px;
@@ -256,7 +259,11 @@
     padding: 0 12px;
     background: none;
     font-size: var(--sh-t15);
+  }
+
+  .named input:focus-visible {
     outline: none;
+    box-shadow: none;
   }
 
   .create {
@@ -297,6 +304,7 @@
   }
 
   .ask :global(.dock.dock.dock) {
+    position: relative;
     padding: 0;
   }
 
