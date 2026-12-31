@@ -1,6 +1,4 @@
-import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { ScaffoldPorts } from '../../../cli/lib/scaffold/scaffold';
 import { BringKind, Taken, type BringAsk, type Brought, type FirstMessage } from '../../../inspect/src/webview/home/bring';
 import type { OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
@@ -11,9 +9,7 @@ import { makeFolder } from './new-project/fresh-folder';
 import { CANCELLED, STACK_OF, freshScaffold } from './new-project/fresh-scaffold';
 
 const DEFAULT_NAME = 'my-project';
-const NOT_A_REPOSITORY = 'that folder is not a repository';
 const ALREADY_OPEN = 'that project is open already. write to it there.';
-const GIT_DIR = '.git';
 
 export type BringDeps = {
   documents: string;
@@ -34,16 +30,13 @@ const cloned = async ({ url, parent, taken = Taken.Open }: Ask<BringKind.Clone>,
 
 const fresh = async ({ parent, first }: Ask<BringKind.Fresh>, deps: BringDeps): Promise<Brought> => ({ ok: true, dir: await makeFolder(parent || deps.documents, first.text) });
 
-const local = ({ dir }: Ask<BringKind.Local>): Brought => (existsSync(join(dir, GIT_DIR)) ? { ok: true, dir } : { ok: false, reason: NOT_A_REPOSITORY });
-
 const templated = async ({ template, framework, name, parent }: Ask<BringKind.Template>, deps: BringDeps, onLine: (line: string) => void, signal: AbortSignal): Promise<Brought> =>
   freshScaffold({ parent: parent || deps.documents, stack: STACK_OF[framework], template, name: name.trim() || DEFAULT_NAME, catalog: await deps.catalog() }, deps.ports(signal), signal, (step, line) => onLine(line || step));
 
 const MAKE: { [Kind in BringKind]: (ask: Ask<Kind>, deps: BringDeps, onLine: (line: string) => void, signal: AbortSignal) => Brought | Promise<Brought> } = {
   [BringKind.Clone]: cloned,
   [BringKind.Template]: templated,
-  [BringKind.Fresh]: fresh,
-  [BringKind.Local]: local
+  [BringKind.Fresh]: fresh
 };
 
 const firstOf = (ask: BringAsk): FirstMessage | null => ('first' in ask ? (ask.first ?? null) : null);

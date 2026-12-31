@@ -109,8 +109,7 @@
       designRead: (file) => call('designRead', file),
       designConnect: () => call('designConnect'),
       pickParent: () => call('pickParent'),
-      holdNewAsk: (text) => send('holdNewAsk', text),
-      freeFolder: (parent, text) => call('freeFolder', parent, text)
+      holdNewAsk: (text) => send('holdNewAsk', text)
     },
     onFlush: on('flush'),
     flushed: () => send('flushed'),

@@ -15,7 +15,6 @@ import { bringProject } from '../bring';
 import { runGit } from '../clone';
 import type { OpenAnswer } from '../../../../inspect/src/webview/home/home-bridge';
 import { registerNewProject, type NewProjectPush } from './ipc';
-import { freeFolder } from './fresh-folder';
 import { homeVoice, type HomeVoiceDeps } from './home-voice';
 import { lookMaker } from './look-maker';
 
@@ -67,7 +66,6 @@ export function newProjectHost({ env, catalog, open, documents, reveal, isOpen, 
     builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
     agents: link.installed,
     bring: (ask, onLine, signal) => bringProject(ask, { documents, git: runGit, ports: nodePorts, catalog, open: reveal, isOpen }, onLine, signal),
-    freeFolder: (parent, text) => freeFolder(parent || documents, text),
     push
   });
 }

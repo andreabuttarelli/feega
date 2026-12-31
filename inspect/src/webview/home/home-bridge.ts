@@ -36,7 +36,7 @@ export type HomeView = {
 
 export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
 
-export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void; freeFolder: (parent: string, text: string) => Promise<string> };
+export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void };
 
 export type DesignSource = `${ImportSource}`;
 

@@ -124,7 +124,6 @@ export enum Channel {
   NewProjectMake = 'np-make',
   NewProjectChange = 'np-change',
   NewProjectBuild = 'np-build',
-  NewProjectFolder = 'np-folder',
   HomeFills = 'home-fills',
   NewProjectCancel = 'np-cancel',
   NewProjectEvent = 'np-event',
