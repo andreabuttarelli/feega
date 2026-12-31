@@ -227,6 +227,8 @@
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { homeMenu } from './home/home-menu';
+  import MenuRows from './MenuRows.svelte';
   import { drawsProject } from './home/home-only';
   import { Place as HomePlace } from './home/place';
   import { homeAgentsFromView } from './feego-pages';
@@ -8846,6 +8848,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet contextMenu()}
+  {#if atHome}<MenuRows groups={homeMenu(home.view?.recents ?? [], greeter.ports)} onclose={() => (worktrees.switcher = false)} />{/if}
   {#if workspaceView?.projects.length}<ProjectMenu inline workspace={workspaceView} onpick={(path) => ((worktrees.switcher = false), pickApp(path))} />{/if}
   {#if projectDrawn && treesState.view?.state !== GitState.Off}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
 {/snippet}
