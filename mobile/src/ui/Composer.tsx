@@ -11,6 +11,9 @@ const PILL = 52;
 const DOT = 8;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
+const TEXT_INSET = (KNOB - LINE_HEIGHT) / 2;
+const KNOB_ROOM = KNOB + space.s1;
+const ONE_LINE = LINE_HEIGHT * 1.5;
 
 export enum Delivery {
   Cleared = 'cleared',
@@ -39,7 +42,14 @@ type Props = {
 export function Composer({ value, onChange, above, dot = Dot.None, onAdd, onSend, onStop, working = false, placeholder, inputRef, inset = Inset.Safe }: Props) {
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
+  const [tall, setTall] = useState(false);
   const { bottom } = useSafeAreaInsets();
+  const wrapped = tall && value !== '';
+
+  const measured = (next: number) => {
+    setHeight(next);
+    setTall((was) => (was && value !== '') || next > ONE_LINE);
+  };
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardWillShow', () => setTyping(true));
@@ -65,15 +75,15 @@ export function Composer({ value, onChange, above, dot = Dot.None, onAdd, onSend
     <View style={[styles.wrap, { paddingBottom: typing || inset === Inset.None ? space.s2 : Math.max(bottom, space.s2) }]}>
       <View style={styles.pill}>
         {above}
-        <View style={styles.row}>
-          <Pressable style={styles.round} onPress={onAdd} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? 'Add, needs a look' : 'Add'}>
+        <View>
+          <Pressable style={[styles.round, styles.add]} onPress={onAdd} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? 'Add, needs a look' : 'Add'}>
             <Plus size={20} color={color.text} />
             {dot === Dot.Shown ? <View style={styles.dot} /> : null}
           </Pressable>
           <TextInput
             ref={inputRef}
-            style={[styles.input, { height: Math.min(Math.max(height, LINE_HEIGHT), LINE_HEIGHT * MAX_LINES) }]}
-            onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
+            style={[styles.input, wrapped ? styles.above : { marginLeft: KNOB_ROOM, marginRight: working ? KNOB_ROOM * 2 : KNOB_ROOM }, { height: Math.min(Math.max(height, LINE_HEIGHT), LINE_HEIGHT * MAX_LINES) }]}
+            onContentSizeChange={(event) => measured(event.nativeEvent.contentSize.height)}
             value={value}
             onChangeText={onChange}
             placeholder={placeholder ?? PROMPT_PLACEHOLDER}
@@ -84,14 +94,16 @@ export function Composer({ value, onChange, above, dot = Dot.None, onAdd, onSend
             accessibilityLabel="Message"
             multiline
           />
-          {working && (
-            <Pressable style={styles.round} onPress={onStop} accessibilityRole="button" accessibilityLabel="Stop">
-              <Square size={14} color={color.text} fill={color.text} />
+          <View style={styles.end}>
+            {working && (
+              <Pressable style={styles.round} onPress={onStop} accessibilityRole="button" accessibilityLabel="Stop">
+                <Square size={14} color={color.text} fill={color.text} />
+              </Pressable>
+            )}
+            <Pressable style={[styles.round, value.trim() === '' ? styles.quiet : styles.primary]} onPress={submit} accessibilityRole="button" accessibilityLabel={working ? 'Queue message' : 'Send'}>
+              <ArrowUp size={18} color={value.trim() === '' ? color.text3 : color.accentInk} />
             </Pressable>
-          )}
-          <Pressable style={[styles.round, value.trim() === '' ? styles.quiet : styles.primary]} onPress={submit} accessibilityRole="button" accessibilityLabel={working ? 'Queue message' : 'Send'}>
-            <ArrowUp size={18} color={value.trim() === '' ? color.text3 : color.accentInk} />
-          </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -101,9 +113,11 @@ export function Composer({ value, onChange, above, dot = Dot.None, onAdd, onSend
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.gutter, paddingTop: space.s2, backgroundColor: color.panel },
   pill: { minHeight: PILL, justifyContent: 'center', padding: space.s1, borderRadius: PILL / 2, backgroundColor: color.card },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
+  add: { position: 'absolute', left: 0, bottom: 0 },
+  end: { position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', gap: space.s1 },
+  above: { marginHorizontal: space.s4, marginBottom: KNOB_ROOM },
   dot: { position: 'absolute', top: space.s2, right: space.s2, width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.statusInk },
-  input: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0, outlineStyle: 'none' as 'solid', color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
+  input: { padding: 0, marginVertical: TEXT_INSET, outlineWidth: 0, outlineStyle: 'none' as 'solid', color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   round: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
   primary: { backgroundColor: color.primary },
   quiet: { backgroundColor: color.inputHover }
