@@ -35,4 +35,9 @@ describe('the granted list', () => {
     expect(parseGranted('{oops')).toEqual([]);
     expect(parseGranted('["claude",3]')).toEqual(['claude']);
   });
+
+  it('never says Feega Cloud runs on the computer', () => {
+    expect(consentCopy('feega').title).toBe('Send your messages to Feega Cloud?');
+    expect(consentCopy('feega').body).not.toContain('your computer');
+  });
 });

@@ -22,7 +22,7 @@ export type WakePorts = {
 
 const RETRY_LINE = 'Could not send yet. Try again.';
 const HIDDEN_WORDS = /machine|session|sandbox|server/i;
-const CLOUD_AGENT = 'feega';
+export const CLOUD_AGENT = 'feega';
 const EMPTY: Wake = { waiting: [], phase: Phase.Idle, line: '' };
 
 export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string): Promise<string> => transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid });

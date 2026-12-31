@@ -2,6 +2,7 @@ import { emptySaved, type SavedStore } from './autosave';
 import { NO_WRITE, NO_WRITE_ASKED } from '$lib/cloud/saved-summary';
 import { change } from './saved-claim';
 import { Access, accessOf, type AccessPort } from './write-access';
+import { isOwnRepo } from './own-files';
 
 export { NO_WRITE, NO_WRITE_ASKED };
 
@@ -12,7 +13,7 @@ export type WriteAsk = { port: AccessPort | null; repo: string; store: SavedStor
 const isPermission = (error: string | null | undefined): boolean => error === NO_WRITE || error === NO_WRITE_ASKED;
 
 export async function checkWrite({ port, repo, store, project, baseSha, nowMs }: WriteAsk): Promise<Access> {
-  if (!port) {
+  if (!port || isOwnRepo(repo)) {
     return Access.Unknown;
   }
 

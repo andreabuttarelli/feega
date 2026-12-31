@@ -1,7 +1,10 @@
 import { Alert } from './backstop';
+import type { SavedWork } from './autosave';
+import { copyMadeAtMs } from './copy';
 import { lastLifeOf } from './due';
 import type { SandboxRow } from './ledger-db';
 import { UNUSED_DELETE_MS, UNUSED_NOTICE_MS } from './limits';
+import { isOwnRepo } from './own-files';
 import { ReconcileAction } from './reconcile';
 import { change } from './saved-claim';
 import { noteReconcile, type Deps } from './service';
@@ -32,8 +35,23 @@ function switchOf(value: string | undefined): Switch {
   return Number.isFinite(sinceMs) ? { mode: Mode.On, sinceMs } : { mode: Mode.Off };
 }
 
+async function ownCopyProven(deps: Deps, row: SandboxRow, saved: SavedWork | null): Promise<boolean> {
+  if (!saved?.copy || saved.held.length > 0 || !deps.copies || copyMadeAtMs(saved.copy) < lastLifeOf(row)) {
+    return false;
+  }
+
+  const path = saved.copy.path;
+
+  return deps.copies.list(path).then((entries) => entries.some((entry) => entry.path === path), () => false);
+}
+
 async function provenOf(deps: Deps, row: SandboxRow): Promise<boolean> {
-  return ((await deps.saved?.get(row.projectId))?.cleanAtMs ?? 0) >= lastLifeOf(row);
+  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+  if (isOwnRepo(row.repo)) {
+    return ownCopyProven(deps, row, saved);
+  }
+
+  return (saved?.cleanAtMs ?? 0) >= lastLifeOf(row);
 }
 
 async function report(deps: Deps, row: SandboxRow): Promise<void> {

@@ -9,6 +9,7 @@ import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
 import { persisted } from '../persisted';
 import { isAway } from '../transport/away';
+import { useLeg } from '../transport/trail-book';
 import { TAP, color, radius, space, type } from '../theme';
 import { Button } from './Button';
 import { HeaderAction } from './kit/Header';
@@ -28,7 +29,8 @@ const labelOf = (changed: boolean): string => (changed ? 'Open the editor, chang
 
 export function ChatEditorButton({ chat, project = '' }: { chat: string; project?: string }) {
   const { linked, transport, reconnect } = useApp();
-  const link = editorFor(chat, linked);
+  const leg = useLeg(chat);
+  const link = editorFor(leg.chat, linked);
   const [changed, setChanged] = useState(false);
   const [route, setRoute] = useState<string | undefined>(undefined);
   const [off, setOff] = useState(false);
@@ -53,7 +55,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
     return () => clearInterval(timer);
   }, [transport, chat, link.reach]);
 
-  if (link.reach === Reach.Unknown || isAway(chat)) {
+  if (link.reach === Reach.Unknown || isAway(leg.chat)) {
     return null;
   }
 
@@ -66,7 +68,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
 
     void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
     setChanged(false);
-    router.push({ pathname: '/editor', params: { host: link.host, chat, where: project, ...(route && { route }), ...(phone && { from: chatOf(`/thread/${chat}`) ?? chat }) } });
+    router.push({ pathname: '/editor', params: { host: link.host, chat: leg.chat, where: project, ...(route && { route }), ...(phone && { from: chatOf(`/thread/${leg.chat}`) ?? leg.chat }) } });
   };
 
   return (

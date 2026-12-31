@@ -38,6 +38,16 @@ AppState.addEventListener('change', (next) => {
   }
 });
 
+export function carryDraft(from: string, to: string): void {
+  const held = draftOf(drafts, from);
+  if (!held || draftOf(drafts, to)) {
+    return;
+  }
+
+  drafts = withDraft(withDraft(drafts, to, held), from, '');
+  save();
+}
+
 export function useDraft(chat: string): [string, (text: string) => void] {
   const [text, setText] = useState(() => draftOf(drafts, chat));
   const current = useRef(chat);

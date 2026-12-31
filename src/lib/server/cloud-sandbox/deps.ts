@@ -9,6 +9,7 @@ import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
 import { deployedVersion, hostPackageOf, isImageTarball } from './host-package';
 import { githubWrite } from './github-write';
+import { isOwnRepo } from './own-files';
 import { supabaseSaved } from './saved-db';
 import { teamInstallationUrl } from '$lib/server/github-account/team-live';
 import { sendMail, type Mailer } from './alert-mail';
@@ -85,7 +86,7 @@ export function sandboxDeps(): Deps | null {
       send: (mail) => sendEmail(mail)
     };
     deps.alert = async (row, kind, deleteOnMs) => void (await sendMail(mailer, { userId: row.createdBy, projectId: row.projectId, repo: row.repo }, kind, deleteOnMs));
-    deps.installUrl = teamInstallationUrl;
+    deps.installUrl = async (orgId, repo) => (isOwnRepo(repo) ? null : teamInstallationUrl(orgId, repo));
     deps.cleaning = cleaningOf({
       saved: deps.saved,
       copies: deps.copies,
