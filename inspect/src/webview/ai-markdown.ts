@@ -36,13 +36,34 @@ enum Align {
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
+const OWN_MEDIA = /^(?:\/(?![\\/])|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/)/i;
+const allowedMedia = new Set<string>();
+
+const askedMedia = (alt: string, url: string): string => {
+  if (!URL.canParse(url)) {
+    return alt;
+  }
+  const what = VIDEO_EXT.test(url.split(/[?#]/, 1)[0]) ? 'video' : 'image';
+
+  return `<button type="button" class="remote-media" data-remote="${url}" data-alt="${alt}" title="${url}">Show ${what} from ${escaped(new URL(url).host)}</button>`;
+};
+
 const media = (_: string, alt: string, url: string): string => {
+  if (!OWN_MEDIA.test(url) && !allowedMedia.has(url)) {
+    return askedMedia(alt, url);
+  }
   const path = url.split(/[?#]/, 1)[0];
   if (VIDEO_EXT.test(path)) {
     return `<video src="${url}" controls playsinline preload="metadata" aria-label="${alt}"></video>`;
   }
 
   return `<img src="${url}" alt="${alt}" loading="lazy">`;
+};
+
+export const shownMedia = (url: string, alt: string): string => {
+  allowedMedia.add(escaped(url));
+
+  return media(url, escaped(alt), escaped(url));
 };
 
 let files: FileLookup | undefined;

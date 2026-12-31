@@ -58,6 +58,7 @@ export enum Stored {
   AgentImports = 'feegaInspect.agentImports',
   ViewActions = 'feegaInspect.viewActions',
   ViewFunctions = 'feegaInspect.viewFunctions',
+  ViewSecrets = 'feegaInspect.viewSecrets',
   Welcome = 'feegaInspect.welcome',
   Team = 'feegaInspect.team',
   FigmaTokens = 'feegaInspect.figmaTokens',

@@ -2,6 +2,7 @@
   import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import SecretAsks from './SecretAsks.svelte';
   import { markdown } from './ai-markdown';
   import DashChart from './DashChart.svelte';
   import DashControls from './DashControls.svelte';
@@ -39,6 +40,7 @@
     onconfirm?: (token: string, quiet: boolean) => void;
     onedit?: (request: EditRequest) => void;
     onapprove?: (key: string) => void;
+    onsecret?: (key: string) => void;
     onviewsource?: (file: string) => void;
     oncancel?: () => void;
     ondismiss?: () => void;
@@ -62,7 +64,7 @@
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onsecret = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
 
   let view = $state<HTMLElement>();
   let dragged = $state<number | null>(null);
@@ -219,6 +221,8 @@
       <button type="button" aria-label="Dismiss" data-testid="action-note-dismiss" onclick={ondismiss}>×</button>
     </div>
   {/if}
+
+  <SecretAsks asks={result.secrets ?? []} onallow={onsecret} />
 
   {#if result.functions}
     {@const fns = result.functions}

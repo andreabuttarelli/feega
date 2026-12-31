@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RefType, type RefFact } from '../git-ref';
-import { markdown, userHtml } from './ai-markdown';
+import { markdown, markdownParts, shownMedia, userHtml } from './ai-markdown';
 
 describe('the chat markdown', () => {
   it('escapes raw html so an agent cannot inject markup', () => {
@@ -63,11 +63,27 @@ describe('the chat markdown', () => {
   });
 
   it('renders markdown images for http, https and root-relative urls', () => {
+    shownMedia('https://feega.app/demo.png', '');
     expect(markdown('![Hero](https://feega.app/demo.png)')).toBe('<p><img src="https://feega.app/demo.png" alt="Hero" loading="lazy"></p>');
     expect(markdown('![Shot](/assets/shot.png)')).toBe('<p><img src="/assets/shot.png" alt="Shot" loading="lazy"></p>');
   });
 
+  it('asks before it loads an image or a video from another site', () => {
+    for (const html of [markdown('![x](https://evil.test/a.png?d=secret)'), markdownParts('![x](https://evil.test/a.mp4)\n\nend').stable.join('')]) {
+      expect(html).not.toMatch(/<img|<video/);
+      expect(html).toContain('data-remote="https://evil.test/a.');
+      expect(html).toContain('from evil.test');
+    }
+  });
+
+  it('loads what the running app serves without asking', () => {
+    expect(markdown('![x](http://localhost:5173/a.png)')).toContain('<img src="http://localhost:5173/a.png"');
+    expect(markdown('![x](http://localhost.evil.test/a.png)')).not.toContain('<img');
+    expect(markdown('![x](//evil.test/a.png)')).not.toContain('<img');
+  });
+
   it('renders markdown video tags for video extensions', () => {
+    shownMedia('https://feega.app/demo.mp4', '');
     expect(markdown('![Demo](https://feega.app/demo.mp4)')).toBe('<p><video src="https://feega.app/demo.mp4" controls playsinline preload="metadata" aria-label="Demo"></video></p>');
     expect(markdown('![Clip](/clip.WEBM?v=1#t=2)')).toBe('<p><video src="/clip.WEBM?v=1#t=2" controls playsinline preload="metadata" aria-label="Clip"></video></p>');
   });

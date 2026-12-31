@@ -68,7 +68,9 @@ import { loadMcp } from './ai/mcp/mcp-sources';
 import { navHost } from './nav/nav-host';
 import { audienceOf } from './content/content-role';
 import { realPg } from './data/pg-port';
+import { storedSecretGate, type SecretEntries } from './data/secret-gate';
 import { realHttp } from './data/source-http';
+import { fetchPublic } from './net/public-fetch';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { boardSources } from './board-sources';
@@ -2068,7 +2070,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
   const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
-  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ entries: async () => (await loadMcp(homedir(), appRootNow())).entries, connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares });
+  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ load: () => loadMcp(homedir(), appRootNow()), connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares, secrets: storedSecretGate({ read: () => platform.stored<SecretEntries>(Stored.ViewSecrets) ?? undefined, write: (value) => platform.store(Stored.ViewSecrets, value), root: appRootNow }) });
   const navNow = navHost({ root: appRootNow, post });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
@@ -3676,6 +3678,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ActionEnable]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionConfirm]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.FnApprove]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.SecretAllow]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.TableEdit]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageShare]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageUnshare]: (m) => dataNow.handle(m, audienceOf(m)),
@@ -3712,7 +3715,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
-    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch, frameSources)) }),
+    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetchPublic, frameSources)) }),
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });

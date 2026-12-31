@@ -7,7 +7,7 @@ import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
 import { proposalAlerts } from './proposal-alerts';
-import { proposalTargetOf } from '../../../inspect/src/host/wake/proposal-link';
+import { NOT_OPENED_HERE, knownProposal, proposalTargetOf, type ProposalTarget } from '../../../inspect/src/host/wake/proposal-link';
 import { wakeSettingsWindow } from './wake-window';
 import { changeSettings, discardProposal, wakeView } from './wake-data';
 import { desktopReport, fileNudgeRecords } from './desktop-report';
@@ -380,6 +380,15 @@ app.whenReady().then(() => {
   const showWakeSettings = wakeSettingsWindow(Date.now);
   const pauseAll = (pause: 'resume' | '1h' | 'tomorrow') => Promise.all(wakeDirs().map((dir) => changeSettings(dir, { pause }, Date.now())));
   const openProposal = (dir: string) => (focusWindow(), openDir(dir));
+  const openLinked = (target: ProposalTarget) => {
+    const dir = knownProposal(target, [...wakeDirs(), ...settings.get().recents.map((one) => one.dir)]);
+    if (dir) {
+      openProposal(dir);
+      return;
+    }
+    focusWindow();
+    void dialog.showMessageBox(window, { type: 'info', message: 'Feega did not open this folder', detail: `${target.dir}\n\n${NOT_OPENED_HERE}` });
+  };
   const announced = proposalAlerts({
     enabled: () => editor.get()[SettingKey.Notifications] === true,
     notify: (text, click) => {
@@ -515,7 +524,7 @@ app.whenReady().then(() => {
       openDir(plan.dir);
       return;
     }
-    const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: 'Clone it to open it here.', buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
+    const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: CLONE_RUNS_CODE, buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
     if (asked.response === 0) {
       await cloneRepo(repo);
     }
@@ -785,7 +794,7 @@ app.whenReady().then(() => {
   deliverLink = (url) => {
     const proposal = proposalTargetOf(url);
     if (proposal) {
-      openProposal(proposal.dir);
+      openLinked(proposal);
       return;
     }
     const open = openRequestOf(url);

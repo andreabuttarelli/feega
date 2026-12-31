@@ -1,0 +1,24 @@
+.remote-media {
+  max-width: 100%;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--ui-divider);
+  border-radius: var(--ui-radius-md, 8px);
+  background: var(--ui-input);
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.remote-media:hover {
+  background: var(--ui-input-hover);
+  color: var(--ui-text);
+}
+
+.remote-media:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}

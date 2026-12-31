@@ -1,6 +1,7 @@
 <script lang="ts">
   import { NAME_ATTR } from '../../../packages/source-map/src/layer-names.js';
   import type { DiffView } from '../host/ai/agent-session';
+  import { remoteMedia } from './remote-media';
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -2899,6 +2900,7 @@ import { canvasSurface } from './canvas-surface';
   const setAgentState = (slug: string, state: AgentState) => toHost({ kind: ToHost.AgentStateSet, slug, state });
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
+  onMount(() => remoteMedia(document).destroy);
   onMount(() => {
     inApp && Object.assign(window, { [OPEN_CHAT]: showChat, [FROM_CHAT]: (chat: string) => (cameFrom = chat) });
     inApp?.ready();
@@ -8521,13 +8523,13 @@ import { canvasSurface } from './canvas-surface';
         {#if dashboardResults[at.id] && hasNoRows(dashboardResults[at.id])}
           <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[at.id].title} onagent={draftForAgent} />
         {:else if dashboardResults[at.id]}
-          <ViewTabHost base={url || null} onagent={draftForAgent} onlink={(link) => external.link(link)} result={dashboardResults[at.id]} onrefresh={() => at && runDashboard(at.id)} oncontrols={(next) => at && runDashboard(at.id, next)} preview={actionPreview} note={actionNote} onact={(request) => at && prepareAction(at.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => at && toHost({ kind: ToHost.TableEdit, id: at.id, ...request })} onapprove={(key) => at && toHost({ kind: ToHost.FnApprove, id: at.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} onshare={(html) => at && toHost({ kind: ToHost.PageShare, id: at.id, html })} onunshare={() => at && toHost({ kind: ToHost.PageUnshare, id: at.id })} onauto={(on) => at && toHost({ kind: ToHost.PageAuto, id: at.id, on })} oncopy={copyLink} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
+          <ViewTabHost base={url || null} onagent={draftForAgent} onlink={(link) => external.link(link)} result={dashboardResults[at.id]} onrefresh={() => at && runDashboard(at.id)} oncontrols={(next) => at && runDashboard(at.id, next)} preview={actionPreview} note={actionNote} onact={(request) => at && prepareAction(at.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => at && toHost({ kind: ToHost.TableEdit, id: at.id, ...request })} onapprove={(key) => at && toHost({ kind: ToHost.FnApprove, id: at.id, key })} onsecret={(key) => at && toHost({ kind: ToHost.SecretAllow, id: at.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} onshare={(html) => at && toHost({ kind: ToHost.PageShare, id: at.id, html })} onunshare={() => at && toHost({ kind: ToHost.PageUnshare, id: at.id })} onauto={(on) => at && toHost({ kind: ToHost.PageAuto, id: at.id, on })} oncopy={copyLink} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
       {:else if at?.kind === DataKind.View}
         {#if dataResults[at.id]}
-          <DataPanel result={dataResults[at.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={() => refreshView(at.id)} onmore={() => moreRows(at.id)} onsave={(changes) => saveCells(changes, at.id)} onshow={null} onagent={draftForAgent} />
+          <DataPanel onsecret={(key) => at && toHost({ kind: ToHost.SecretAllow, id: at.id, key })} result={dataResults[at.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={() => refreshView(at.id)} onmore={() => moreRows(at.id)} onsave={(changes) => saveCells(changes, at.id)} onshow={null} onagent={draftForAgent} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
@@ -8787,7 +8789,7 @@ import { canvasSurface } from './canvas-surface';
       <div class="cms-body">
         {#if cmsAt.kind === CollectionKind.Data}
           {#if dataResults[cmsAt.id]}
-            <DataPanel result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={() => refreshView()} onmore={() => moreRows()} onsave={(changes) => saveCells(changes)} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} onagent={draftForAgent} />
+            <DataPanel onsecret={(key) => cmsAt.kind === CollectionKind.Data && toHost({ kind: ToHost.SecretAllow, id: cmsAt.id, key })} result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={() => refreshView()} onmore={() => moreRows()} onsave={(changes) => saveCells(changes)} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} onagent={draftForAgent} />
           {:else if dataViews.length}
             <p class="data-hint" data-testid="data-pick">Loading…</p>
           {:else}

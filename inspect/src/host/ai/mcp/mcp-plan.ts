@@ -8,7 +8,7 @@ const READS_ITSELF: Partial<Record<AcpId, string[]>> = {
   [AcpId.Codex]: ['~/.codex/config.toml']
 };
 
-const approved = (entry: McpEntry, approvals: McpApprovals): boolean => {
+export const approved = (entry: McpEntry, approvals: McpApprovals): boolean => {
   if (entry.scope !== McpScope.Project) {
     return !approvals.disabledUser.includes(entry.name);
   }
@@ -20,7 +20,7 @@ const keyOf = (entry: McpEntry): string => (entry.transport === McpTransport.Std
 
 const ORDER = [McpScope.Project, McpScope.Local, McpScope.User];
 
-const nearestFirst = (entries: McpEntry[]): McpEntry[] => [...entries].sort((a, b) => ORDER.indexOf(a.scope) - ORDER.indexOf(b.scope));
+export const nearestFirst = (entries: McpEntry[]): McpEntry[] => [...entries].sort((a, b) => ORDER.indexOf(a.scope) - ORDER.indexOf(b.scope));
 
 const specOf = (entry: McpEntry): McpServerSpec =>
   entry.transport === McpTransport.Stdio ? { name: entry.name, command: entry.command, args: entry.args, env: entry.env } : { name: entry.name, type: entry.transport, url: entry.url, headers: entry.headers };

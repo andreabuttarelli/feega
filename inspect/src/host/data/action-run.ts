@@ -93,7 +93,9 @@ export function previewOf(action: AnyAction): Preview {
     return { target: `MCP ${action.server}.${action.tool}`, payload: action.args };
   }
 
-  return { target: `${action.method} ${action.url}`, payload: action.body ?? null };
+  const sent = Object.values(action.secrets ?? {}).map(({ secret }) => secret);
+
+  return { target: `${action.method} ${action.url}${sent.length ? `, sends ${sent.join(', ')}` : ''}`, payload: action.body ?? null };
 }
 
 function masked(value: unknown): unknown {

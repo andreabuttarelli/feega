@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SecretAsks from './SecretAsks.svelte';
   import { untrack } from 'svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -20,6 +21,7 @@
   import { SortDir, sameRow, bigNumber, chartBox, chartPoints, columnsOf, filtered, label, nextSort, sorted, text, initialSort, type Sort } from './data-view';
 
   type Props = {
+    onsecret?: (key: string) => void;
     result: DataResult;
     busy: boolean;
     outcomes: Outcomes;
@@ -30,7 +32,7 @@
     onagent: (prompt: string) => void;
   };
 
-  let { result, busy, outcomes, onrefresh, onmore, onsave, onshow, onagent }: Props = $props();
+  let { result, busy, outcomes, onrefresh, onmore, onsave, onshow, onagent, onsecret = () => undefined }: Props = $props();
 
   const TICK_MS = 1000;
   const MINUTE_S = 60;
@@ -191,7 +193,9 @@
 
   <div class="main">
     <div class="body">
-      {#if result.error}
+      {#if result.secret}
+        <div class="asks"><SecretAsks asks={[result.secret]} onallow={onsecret} /></div>
+      {:else if result.error}
         <div class="error" data-testid="data-error" role="alert"><strong>Could not load this view</strong><span>{result.error}</span></div>
       {:else if !result.rows.length}
         <div data-testid="data-empty"><DataEmpty kind={DataEmptyKind.NoRows} title={result.title} {onagent} /></div>
@@ -715,6 +719,10 @@
     margin: 0;
     padding: 20px;
     color: var(--ui-text-3);
+  }
+
+  .asks {
+    margin: 20px;
   }
 
   .error {

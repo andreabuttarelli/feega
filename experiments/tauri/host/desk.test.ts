@@ -247,7 +247,17 @@ describe('the desk', () => {
     expect(last(Order.Launch)).toMatchObject({ retry: 'project-1', back: 'project-2' });
   });
 
+  it('leaves a linked folder closed until it was opened here once', async () => {
+    const desk = service();
+    desk.hear({ say: 'start', dir: shop });
+    desk.hear({ say: 'link', url: `feega://proposal?${new URLSearchParams({ dir: blog, id: 'p1' })}` });
+    await settled();
+
+    expect(hosts.map((host) => host.dir)).toEqual([shop]);
+  });
+
   it('opens a link that arrives while the first editor is still starting', async () => {
+    settingsStore(data).visit(blog);
     const desk = service();
     desk.hear({ say: 'start', dir: shop });
     desk.hear({ say: 'link', url: `feega://proposal?${new URLSearchParams({ dir: blog, id: 'p1' })}` });

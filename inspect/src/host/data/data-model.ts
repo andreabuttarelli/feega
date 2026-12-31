@@ -1,3 +1,4 @@
+import type { SecretAsk } from './secret-gate';
 export const ROW_PAGE = 200;
 export const ROW_MAX = 5000;
 
@@ -90,4 +91,5 @@ export type DataResult = {
   write?: WriteSpec;
   highlight?: HighlightSpec;
   error?: string;
+  secret?: SecretAsk;
 };
