@@ -321,6 +321,30 @@ describe('TrailTransport', () => {
     expect(seen).toEqual(['from-1', 'from-2']);
   });
 
+  it('keeps the earlier messages on the page when the new project refreshes its own', async () => {
+    const inner = new FakeTransport();
+    const agent = (text: string): Item => ({ kind: ItemKind.Agent, text });
+    inner.histories.set('a', [userItem('one'), agent('two')]);
+    inner.histories.set('b', [userItem(briefOf([userItem('one'), agent('two')], 'one'))]);
+    const trails = trailsOf(memoryStore());
+    await trails.begin('trail-1', { chat: 'a', project: 'site' });
+    const transport = new TrailTransport(inner, trails);
+    const pages: Item[][] = [];
+    transport.watch('trail-1', (event) => {
+      if (event.kind === EventKind.Mirrored) {
+        pages.push(event.items);
+      }
+    });
+
+    await trails.move('trail-1', { chat: 'b', project: 'shop' });
+    inner.emit('b', { kind: EventKind.Mirrored, items: [agent('three')] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const moved = { kind: ItemKind.Moved, project: 'shop' };
+    expect(pages[0]).toEqual([userItem('one'), agent('two'), moved]);
+    expect(pages[1]).toEqual([userItem('one'), agent('two'), moved, agent('three')]);
+  });
+
   it('shows one row per trail using the last leg present and rewrites parent ids', async () => {
     const inner = new FakeTransport();
     inner.rows = [

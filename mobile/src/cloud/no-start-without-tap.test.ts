@@ -33,6 +33,16 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(hook).not.toMatch(/wake\.(send|retry)\(/);
   });
 
+  it('moves a chat to a project only when the person picks it or tries again', () => {
+    const view = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
+    const starts = view.split('\n').filter((line) => line.includes('move.to(') || line.includes('move.retry'));
+
+    expect(using('startThere(')).toEqual(['src/ui/use-move.ts']);
+    expect(using('useMove<QueuedSend>(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(starts).toHaveLength(2);
+    expect(starts.every((line) => /on(Pick|Press)=/.test(line))).toBe(true);
+  });
+
   it('opens a project machine only from a project or repository press', () => {
     expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/tablet/StartScreen.tsx', 'src/ui/use-open-project.tsx']);
   });

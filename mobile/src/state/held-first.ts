@@ -34,6 +34,8 @@ export const heldNow = (): All => held;
 
 export const sentAs = (project: string): string | undefined => sent.get(project);
 
+export const settleSent = (project: string): void => void sent.delete(project);
+
 export const watchHeld = (listener: () => void): (() => void) => {
   listeners.add(listener);
 

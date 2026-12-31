@@ -173,4 +173,15 @@ describe('trailsOf', () => {
 
     expect(trails.all().map((trail) => trail.id).sort()).toEqual(['trail-new', 'trail-old']);
   });
+
+  it('forgets every trail when the person signs out', async () => {
+    const { store, read } = memoryStore();
+    const trails = trailsOf(store);
+    await trails.begin('trail-1', { chat: 'a', project: 'site' });
+
+    await trails.forgetAll();
+
+    expect(trails.all()).toEqual([]);
+    expect(read()).toBe('[]');
+  });
 });

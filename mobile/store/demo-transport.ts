@@ -1,7 +1,10 @@
+import { applyEvent } from '../src/state/thread';
+import { isBrief } from '../src/transport/move-chat';
 import { peopleIn } from '../src/transport/chat-people';
 import { FixtureTransport } from '../src/transport/fixture';
 import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
+const OPENING_MS = 3000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const NOW = Date.now();
@@ -149,20 +152,24 @@ const withWaiting = (threads: Thread[]): Thread[] => {
 export class DemoTransport extends FixtureTransport {
   private created = new Map<string, Thread>();
   private nextId = 1;
+  private told = new Map<string, Item[]>();
 
   async listThreads(): Promise<Thread[]> {
     return peopleIn(withWaiting([...this.created.values(), ...THREADS]).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
   }
 
   async history(threadId: string): Promise<Item[]> {
-    return HISTORY[threadId] ?? [];
+    return this.told.get(threadId) ?? HISTORY[threadId] ?? [];
   }
 
   async start(text: string, target?: { provider: string; slug?: string; project?: string }): Promise<string> {
     const project = target?.project ?? 'site';
+    isBrief(text) && (await new Promise((resolve) => setTimeout(resolve, OPENING_MS)));
     const id = `mac|demo-${project}-${this.nextId}`;
     this.nextId += 1;
     this.created.set(id, { id, agent: 'Claude Code', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: true, project });
+    this.told.set(id, []);
+    this.watch(id, (event) => void this.told.set(id, applyEvent(this.told.get(id) ?? [], event)));
     await this.send(id, text);
 
     return id;

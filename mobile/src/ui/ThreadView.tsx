@@ -47,11 +47,12 @@ import { UpgradeLine } from './UpgradeLine';
 import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
-import { hold, sentAs } from '../state/held-first';
+import { hold, sentAs, settleSent } from '../state/held-first';
 import { startProject } from '../state/start-project';
 import { ProjectChip } from './ProjectChip';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
+import { projectOfChat } from '../cloud/chat-id';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
@@ -199,6 +200,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const waitingFirst = id === NEW_CHAT && project ? heldFirst[project] : undefined;
   const heard = useRef(false);
   const drawn = useRef<string | null>(null);
+  const carried = useRef<string | null>(null);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (id === NEW_CHAT) {
@@ -212,6 +214,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       setItems([]);
       setLoaded(false);
       transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
+    }
+
+    if (carried.current !== id) {
       setQueue([]);
       setOpening(false);
       setHeld(false);
@@ -223,6 +228,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       mirrored.current = false;
       heard.current = false;
     }
+
+    carried.current = null;
     transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
@@ -318,6 +325,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     void openedFor(book, created, startedIn ?? home ?? '', modeOf(ONE_CHAT)).then((result) => {
       if (result.stay) {
         drawn.current = result.id;
+        carried.current = result.id;
         carryDraft(id, result.id);
         router.setParams({ id: result.id, ...(project && { project }) });
 
@@ -442,13 +450,35 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   }, [id, project, known, projects, projectsReady, linked]);
 
   useEffect(() => {
+    if (id === NEW_CHAT && project && !waitingFirst) {
+      settleSent(project);
+    }
+  }, [id, project]);
+
+  useEffect(() => {
+    if (id === NEW_CHAT && cloudRow && !wake.of(cloudRow.id).waiting.some((one) => one.chat === null)) {
+      wake.settle(cloudRow.id);
+    }
+  }, [id, cloudRow?.id]);
+
+  useEffect(() => {
     const created = project ? sentAs(project) : undefined;
-    id === NEW_CHAT && !waitingFirst && created && opened(created, project);
+    if (id !== NEW_CHAT || !project || waitingFirst || !created) {
+      return;
+    }
+
+    settleSent(project);
+    opened(created, project);
   }, [id, project, waitingFirst]);
 
   useEffect(() => {
     const made = cloudRow && cloud?.phase !== undefined ? wake.sentAs(cloudRow.id) : undefined;
-    id === NEW_CHAT && made && opened(made, cloudRow?.name);
+    if (id !== NEW_CHAT || !cloudRow || !made) {
+      return;
+    }
+
+    wake.settle(cloudRow.id);
+    opened(made, cloudRow.name);
   }, [id, cloud]);
 
   useEffect(() => {
@@ -460,14 +490,23 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
   type QueuedSend = { text: string; attach: Attach; pictures: SendPicture[]; mid: string };
 
+  const giveBack = (text: string, error: unknown) => {
+    setPending((current) => current.filter((one) => one.text !== text));
+    setItems((current) => applyEvent(withoutLastSaid(current, text), { kind: EventKind.Unsent, text: String((error as Error).message ?? error) }));
+    setDraft(draftNow.current ? `${text}\n${draftNow.current}` : text);
+  };
+
   const move = useMove<QueuedSend>(id, {
     from: home ?? '',
     items,
-    target: target?.target ?? null,
+    target: target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) }),
     projects,
-    send: async (chat, message) => {
-      await transport.send(chat, message.text, { ...message.attach, pictures: message.pictures, mid: message.mid });
-    }
+    send: (chat, { text, attach, pictures, mid }) => {
+      const cloudProject = projectOfChat(chat);
+
+      return cloudProject ? wake.send(cloudProject, { mid, text, chat, at: Date.now() }) : transport.send(chat, text, { ...attach, pictures, mid });
+    },
+    onUnsent: (message, error) => giveBack(message.text, error)
   });
 
   const send = (text: string) => {
@@ -511,7 +550,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     setChips([]);
     photos.set([]);
     const mid = newMid();
-    if (cloudRow) {
+    if (cloudRow && !move.opening) {
       setItems((current) => applyEvent(current, { kind: EventKind.Said, text, context: null, mid }));
       void wake.send(cloudRow.id, { mid, text, chat: id === NEW_CHAT ? null : leg.chat, at: Date.now() });
 

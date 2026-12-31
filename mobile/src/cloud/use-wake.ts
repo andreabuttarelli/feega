@@ -6,7 +6,7 @@ import { ownChatOf, projectChatId } from './chat-id';
 import { ONE_CHAT } from '../state/one-chat';
 import { book } from '../transport/trail-book';
 import { legOf, modeOf } from '../transport/trail-leg';
-import { openCloud, realClock } from './open';
+import { Result, openCloud, realClock } from './open';
 import { startInCloud, wakeOf, type Wake } from './wake';
 import type { Transport } from '../transport/types';
 
@@ -35,6 +35,24 @@ export const wake = wakeOf({
     return made;
   }
 });
+
+export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, mid: string): Promise<string> => {
+  const client = api();
+  if (!client) {
+    throw new Error('signed out');
+  }
+
+  reach = { api, enterProject, names: new Map(reach?.names).set(id, name) };
+  const outcome = await openCloud({ api: client, projectId: id, say: () => undefined, clock: realClock });
+  if (outcome.result !== Result.Ready) {
+    throw new Error(outcome.result);
+  }
+
+  const transport = await enterProject(id, name);
+  entered.set(id, transport);
+
+  return projectChatId(id, await startInCloud(transport, text, mid));
+};
 
 export function useWake(project: { id: string; name: string } | null): Wake | null {
   const { api, enterProject } = useApp();
