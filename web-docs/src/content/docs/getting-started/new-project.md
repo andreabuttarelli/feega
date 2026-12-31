@@ -17,7 +17,7 @@ Feega writes only in `.feega/`, and only when you make something.
 
 Press **new project**, or the plus in the rail. No page opens: the home clears and its prompt lights up. Write what you want to make and send it.
 
-Feega makes a folder in Documents, named after your message, opens it in the rail and gives your message to your agent. A name that is taken gets a number. Pictures and files you attach go with it. Ask for an app and your agent chooses the stack; ask for a design and it works on [boards](/editing/boards/). What you name in the message wins.
+Feega makes a folder in Documents, named after your message, opens it in the rail and gives your message to your agent. A name that is taken gets a number. Pictures and files you attach go with it. Ask for an app and your agent chooses the stack, and a template if one fits; ask for a design and it works on [boards](/editing/boards/). What you name in the message wins.
 
 `Esc` brings the home back. If something fails, one line says why and your message stays.
 
