@@ -1,10 +1,20 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { isBrief } from './move-chat';
+import { isBrief, newAskOf } from './move-chat';
 import { isTrail, type Leg, type Trails } from './trails';
 import { EventKind, ItemKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
 
-const handedOver = (item: Item): boolean => item.kind === ItemKind.User && isBrief(item.text);
+const withoutRecord = <T extends { text: string }>(said: T): T[] => {
+  if (!isBrief(said.text)) {
+    return [said];
+  }
+
+  const ask = newAskOf(said.text);
+
+  return ask === null ? [] : [{ ...said, text: ask }];
+};
+
+const PASSING = new Set([EventKind.Working, EventKind.Finished, EventKind.Queue, EventKind.Held, EventKind.TakenBack, EventKind.Refused]);
 
 enum Entry {
   Opened = 'opened',
@@ -118,7 +128,7 @@ export class TrailTransport implements Transport {
   private join(legs: Leg[], chunks: Item[][]): Item[] {
     return chunks.flatMap((chunk, index) => [
       ...(index > 0 ? [{ kind: ItemKind.Moved as const, project: legs[index].project }] : []),
-      ...chunk.filter((item) => !handedOver(item))
+      ...chunk.flatMap((item): Item[] => (item.kind === ItemKind.User ? withoutRecord(item) : [item]))
     ]);
   }
 
@@ -141,7 +151,13 @@ export class TrailTransport implements Transport {
       let held: ThreadEvent[] = [];
 
       const pass = (event: ThreadEvent): void => {
-        if (stopped || current !== chat || earlier === null || (event.kind === EventKind.Said && isBrief(event.text))) {
+        if (stopped || current !== chat || earlier === null) {
+          return;
+        }
+
+        if (event.kind === EventKind.Said) {
+          withoutRecord(event).forEach(onEvent);
+
           return;
         }
 
@@ -151,13 +167,20 @@ export class TrailTransport implements Transport {
       const stop = this.inner.watch(chat, (event) => (earlier === null ? void held.push(event) : pass(event)));
 
       if (earlier === null) {
-        void Promise.all([Promise.all(legs.slice(0, -1).map((leg) => this.readEarlier(leg.chat))), entry === Entry.Moved ? this.readEarlier(chat) : null]).then(([before, now]) => {
+        const catchUp = async (): Promise<void> => {
+          const before = await Promise.all(legs.slice(0, -1).map((leg) => this.readEarlier(leg.chat)));
+          const moved = entry === Entry.Moved;
+          const running = moved && (await this.inner.listThreads().catch(() => [])).some((row) => row.id === chat && row.running);
+          const now = moved ? await this.inner.history(chat).catch(() => null) : null;
           earlier = before;
-          now && pass({ kind: EventKind.Mirrored, items: now });
-          const queued = held;
+          moved && pass({ kind: EventKind.Mirrored, items: now ?? [] });
+          moved && pass({ kind: EventKind.Working, working: running });
+          const queued = held.filter((event) => !now?.length || PASSING.has(event.kind));
           held = [];
           queued.forEach(pass);
-        });
+        };
+
+        void catchUp();
       }
 
       return stop;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RunStatus, type Run } from '../state/runs';
 import { EmptyTransport } from './empty';
 import { TrailTransport } from './trail-transport';
-import { briefOf } from './move-chat';
+import { Ask, briefOf } from './move-chat';
 import { trailsOf, type TextStore } from './trails';
 import { CardKind, EventKind, ItemKind, ProposalState, SessionSource, type DirectionSet, type Item, type Proposal, type Session, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe } from './types';
 
@@ -268,6 +268,42 @@ describe('TrailTransport', () => {
     expect(seen).toEqual([{ kind: EventKind.Said, text: 'and a logo' }]);
   });
 
+  it('shows the message that opened the next project, without the record handed with it', async () => {
+    const inner = new FakeTransport();
+    const brief = briefOf([userItem('make a shop')], 'now in blue', Ask.New);
+    inner.histories.set('c1', [userItem('make a shop')]);
+    inner.histories.set('c2', [{ kind: ItemKind.User, text: brief, mids: ['m1'] }]);
+    const trails = trailsOf(memoryStore());
+    await trails.begin('trail-1', { chat: 'c1', project: 'a' });
+    await trails.move('trail-1', { chat: 'c2', project: 'b' });
+
+    expect(await new TrailTransport(inner, trails).history('trail-1')).toEqual([
+      userItem('make a shop'),
+      { kind: ItemKind.Moved, project: 'b' },
+      { kind: ItemKind.User, text: 'now in blue', mids: ['m1'] }
+    ]);
+  });
+
+  it('shows once what the new project already said while the earlier messages were loading', async () => {
+    const inner = new FakeTransport();
+    const agent = (text: string): Item => ({ kind: ItemKind.Agent, text });
+    inner.histories.set('a', [userItem('one')]);
+    inner.histories.set('b', [agent('done')]);
+    const trails = trailsOf(memoryStore());
+    await trails.begin('trail-1', { chat: 'a', project: 'site' });
+    const seen: ThreadEvent[] = [];
+    new TrailTransport(inner, trails).watch('trail-1', (event) => seen.push(event));
+
+    await trails.move('trail-1', { chat: 'b', project: 'shop' });
+    inner.emit('b', { kind: EventKind.Delta, text: 'done' });
+    inner.emit('b', { kind: EventKind.Queue, queue: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(seen.filter((event) => event.kind === EventKind.Delta)).toEqual([]);
+    expect(seen.filter((event) => event.kind === EventKind.Mirrored)).toHaveLength(1);
+    expect(seen.at(-1)).toEqual({ kind: EventKind.Queue, queue: [] });
+  });
+
   it('adds no Moved item for a single leg', async () => {
     const inner = new FakeTransport();
     inner.histories.set('c1', [userItem('only')]);
@@ -310,6 +346,7 @@ describe('TrailTransport', () => {
 
     inner.emit('c1', { kind: EventKind.Delta, text: 'late-1' });
     inner.emit('c2', { kind: EventKind.Delta, text: 'from-2' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(inner.log).toEqual(['sub:c1', 'sub:c2', 'unsub:c1']);
     expect(seen).toEqual(['from-1', 'from-2']);
@@ -337,6 +374,7 @@ describe('TrailTransport', () => {
     });
 
     await trails.move('trail-1', { chat: 'b', project: 'shop' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     inner.emit('b', { kind: EventKind.Mirrored, items: [agent('three')] });
     await new Promise((resolve) => setTimeout(resolve, 0));
 

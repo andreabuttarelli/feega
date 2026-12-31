@@ -3,26 +3,25 @@ import { useApp } from '../app-state';
 import { startThere } from '../cloud/use-wake';
 import { Home, type ProjectRow } from '../projects';
 import { CLOUD_CHATS } from '../state/cloud-chats';
-import { newMid } from '../state/first-message';
 import { EMPTY_MOVE, MovePhase, moveRunner, type MoveState } from '../state/move-queue';
 import { book } from '../transport/trail-book';
 import { useTransport } from '../transport/context';
-import type { Item, StartTarget } from '../transport/types';
+import type { Attach, Item, StartTarget } from '../transport/types';
+
+export type Moving = { text: string; attach: Attach };
 
 type Config<M> = {
   from: string;
-  items: Item[];
   target: StartTarget | null;
   projects: ProjectRow[];
   send: (chat: string, message: M) => Promise<void>;
-  onUnsent: (message: M, error: unknown) => void;
+  onUnsent: (messages: M[], error: unknown) => void;
 };
 
-export function useMove<M>(trail: string, { from, items, target, projects, send, onUnsent }: Config<M>) {
+export function useMove<M extends Moving>(trail: string, { from, target, projects, send, onUnsent }: Config<M>) {
   const transport = useTransport();
   const { api, enterProject } = useApp();
   const [state, setState] = useState<MoveState>(EMPTY_MOVE);
-  const lastRef = useRef<{ from: string; to: string; items: Item[] } | null>(null);
   const latest = useRef({ transport, api, enterProject, projects, target, send, onUnsent });
   latest.current = { transport, api, enterProject, projects, target, send, onUnsent };
 
@@ -33,21 +32,20 @@ export function useMove<M>(trail: string, { from, items, target, projects, send,
     runnerRef.current = moveRunner<M>({
       trails: book,
       trail,
-      start: async (project, text) => {
+      start: async (project, text, { attach }) => {
         const now = latest.current;
-        const mid = newMid();
         const cloudRow = CLOUD_CHATS ? now.projects.find((row) => row.name === project && row.where === Home.Cloud) : undefined;
         if (cloudRow) {
-          return startThere(cloudRow, now, text, mid);
+          return startThere(cloudRow, now, text, attach);
         }
 
         const startTarget: StartTarget = { ...(now.target ?? { provider: '' }), project };
 
-        return now.transport.start(text, startTarget, { context: null, files: [], mid });
+        return now.transport.start(text, startTarget, attach);
       },
       send: (chat, message) => latest.current.send(chat, message),
       onChange: setState,
-      onUnsent: (message, error) => latest.current.onUnsent(message, error)
+      onUnsent: (messages, error) => latest.current.onUnsent(messages, error)
     });
   }
 
@@ -55,37 +53,13 @@ export function useMove<M>(trail: string, { from, items, target, projects, send,
     setState(EMPTY_MOVE);
   }, [trail]);
 
-  const to = useCallback(
-    (project: string) => {
-      if (!project || project === from) {
-        return;
-      }
-
-      lastRef.current = { from, to: project, items };
-      void runnerRef.current!.move(from, project, items);
-    },
-    [from, items]
-  );
-
-  const retry = useCallback(() => {
-    const last = lastRef.current;
-    if (!last) {
-      return;
-    }
-
-    void runnerRef.current!.move(last.from, last.to, last.items);
-  }, []);
-
-  const holdOrSend = useCallback((message: M): Promise<void> | null => runnerRef.current!.holdOrSend(message), []);
-
   return {
-    to,
-    retry,
-    holdOrSend,
+    choose: useCallback((project: string) => runnerRef.current!.choose(from, project), [from]),
+    leaving: useCallback(() => runnerRef.current!.leaving(), []),
+    holdOrSend: useCallback((message: M, items: Item[]) => runnerRef.current!.holdOrSend(message, items), []),
     phase: state.phase,
     target: state.target,
-    from: state.from,
     failure: state.failure,
-    opening: state.phase === MovePhase.Opening
+    bound: state.phase === MovePhase.Chosen || state.phase === MovePhase.Opening
   };
 }

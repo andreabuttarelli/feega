@@ -7,8 +7,8 @@ import { ONE_CHAT } from '../state/one-chat';
 import { book } from '../transport/trail-book';
 import { legOf, modeOf } from '../transport/trail-leg';
 import { Result, openCloud, realClock } from './open';
-import { startInCloud, wakeOf, type Wake } from './wake';
-import type { Transport } from '../transport/types';
+import { CLOUD_AGENT, startInCloud, wakeOf, type Wake } from './wake';
+import type { Attach, Transport } from '../transport/types';
 
 const STORE_KEY = 'feega.cloud-waiting';
 
@@ -36,7 +36,7 @@ export const wake = wakeOf({
   }
 });
 
-export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, mid: string): Promise<string> => {
+export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, attach: Attach): Promise<string> => {
   const client = api();
   if (!client) {
     throw new Error('signed out');
@@ -51,7 +51,7 @@ export const startThere = async ({ id, name }: { id: string; name: string }, { a
   const transport = await enterProject(id, name);
   entered.set(id, transport);
 
-  return projectChatId(id, await startInCloud(transport, text, mid));
+  return projectChatId(id, await transport.start(text, { provider: CLOUD_AGENT }, attach));
 };
 
 export function useWake(project: { id: string; name: string } | null): Wake | null {

@@ -2,7 +2,7 @@ import { applyEvent } from '../src/state/thread';
 import { isBrief } from '../src/transport/move-chat';
 import { peopleIn } from '../src/transport/chat-people';
 import { FixtureTransport } from '../src/transport/fixture';
-import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
+import { CardKind, EventKind, ItemKind, ProposalState, ToolState, UpgradePhase, type Attach, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
 const OPENING_MS = 3000;
 const MINUTE_MS = 60_000;
@@ -162,14 +162,14 @@ export class DemoTransport extends FixtureTransport {
     return this.told.get(threadId) ?? HISTORY[threadId] ?? [];
   }
 
-  async start(text: string, target?: { provider: string; slug?: string; project?: string }): Promise<string> {
+  async start(text: string, target?: { provider: string; slug?: string; project?: string }, attach?: Attach): Promise<string> {
     const project = target?.project ?? 'site';
     isBrief(text) && (await new Promise((resolve) => setTimeout(resolve, OPENING_MS)));
     const id = `mac|demo-${project}-${this.nextId}`;
     this.nextId += 1;
-    this.created.set(id, { id, agent: target?.provider ?? 'claude', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: true, project });
-    this.told.set(id, []);
-    this.watch(id, (event) => void this.told.set(id, applyEvent(this.told.get(id) ?? [], event)));
+    this.created.set(id, { id, agent: target?.provider ?? 'claude', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: false, project });
+    this.told.set(id, [{ kind: ItemKind.User, text, ...(attach?.mid && { mids: [attach.mid] }) }]);
+    this.watch(id, (event) => event.kind !== EventKind.Said && void this.told.set(id, applyEvent(this.told.get(id) ?? [], event)));
     await this.send(id, text);
 
     return id;

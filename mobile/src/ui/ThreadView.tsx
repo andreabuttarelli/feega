@@ -30,7 +30,8 @@ import { openedFor } from '../state/open-trail';
 import { MovePhase } from '../state/move-queue';
 import { book, useLeg } from '../transport/trail-book';
 import { modeOf } from '../transport/trail-leg';
-import { useMove } from './use-move';
+import { Ask, briefOf } from '../transport/move-chat';
+import { useMove, type Moving } from './use-move';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { TAP, color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -138,7 +139,6 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
-  const [movingTo, setMovingTo] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -422,8 +422,6 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     }
   };
 
-  const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
-
   const suggestion = suggested(choicesOf(roster.team, roster.providers, ''), known);
   const start = startOf({ connected, online: linked.some((link) => link.online), ready, agent: (target ?? suggestion) !== null });
 
@@ -490,45 +488,44 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const computer = linked.find((one) => leg.chat.startsWith(`${one.id}|`));
   const computerOff = cloudRow ? false : id === NEW_CHAT ? start === Start.Hold : computer !== undefined && !computer.online;
 
-  type QueuedSend = { text: string; attach: Attach; pictures: SendPicture[]; mid: string };
+  const giveBack = (messages: Moving[], error: unknown) => {
+    const texts = messages.map((one) => one.text);
+    const last = lastSent.current;
+    setPending((current) => current.filter((one) => !texts.includes(one.text)));
+    setItems((current) => applyEvent(messages.reduceRight((left, one) => withoutLastSaid(left, sentText(one.text, one.attach.files)), current), { kind: EventKind.Unsent, text: String((error as Error).message ?? error) }));
+    setDraft([...texts, draftNow.current].filter(Boolean).join('\n'));
+    if (last && texts.at(-1) === last.text) {
+      lastSent.current = null;
+      setChips(last.chips);
+      photos.set(last.photos);
+    }
+  };
 
-  const giveBack = (text: string, error: unknown) => {
-    setPending((current) => current.filter((one) => one.text !== text));
-    setItems((current) => applyEvent(withoutLastSaid(current, text), { kind: EventKind.Unsent, text: String((error as Error).message ?? error) }));
-    setDraft(draftNow.current ? `${text}\n${draftNow.current}` : text);
+  const sendAgain = () => {
+    const text = draftNow.current;
+    move.choose(move.target);
+    if (text) {
+      setDraft('');
+      void deliver(text);
+    }
   };
 
   const moveTarget = target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) });
   const providerIn = (name: string): string => (CLOUD_CHATS && projects.some((row) => row.name === name && row.where === Home.Cloud) ? CLOUD_AGENT : (moveTarget?.provider ?? ''));
 
-  const move = useMove<QueuedSend>(id, {
+  const move = useMove<Moving>(id, {
     from: home ?? '',
-    items,
     target: moveTarget,
     projects,
-    send: (chat, { text, attach, pictures, mid }) => {
+    send: (chat, { text, attach }) => {
       const cloudProject = projectOfChat(chat);
 
-      return cloudProject ? wake.send(cloudProject, { mid, text, chat, at: Date.now() }) : transport.send(chat, text, { ...attach, pictures, mid });
+      return cloudProject ? wake.send(cloudProject, { mid: attach.mid ?? newMid(), text, chat, at: Date.now() }) : transport.send(chat, text, attach);
     },
-    onUnsent: (message, error) => giveBack(message.text, error)
+    onUnsent: giveBack
   });
 
-  const goTo = (name: string) => {
-    if (consentNeeded({ provider: providerIn(name), granted: consent.granted })) {
-      setMovingTo(name);
-
-      return;
-    }
-
-    move.to(name);
-  };
-
-  const allowMove = (name: string) => {
-    consent.allow(providerIn(name));
-    setMovingTo(null);
-    move.to(name);
-  };
+  const chatProvider = move.bound ? providerIn(move.target) : ((id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '');
 
   const send = (text: string) => {
     if (cloudRow || id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
@@ -571,7 +568,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     setChips([]);
     photos.set([]);
     const mid = newMid();
-    if (cloudRow && !move.opening) {
+    const leaving = move.leaving();
+    if (cloudRow && !leaving) {
       setItems((current) => applyEvent(current, { kind: EventKind.Said, text, context: null, mid }));
       void wake.send(cloudRow.id, { mid, text, chat: id === NEW_CHAT ? null : leg.chat, at: Date.now() });
 
@@ -593,14 +591,14 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       return;
     }
 
-    const pictures = await picturesOf(sent, attach, id);
+    const pictures = await picturesOf(leaving ? { ...sent, text: briefOf(items, text, Ask.New) } : sent, attach, id);
     if (pictures === null) {
       return;
     }
 
     const shown = sent.photos.map((photo) => ({ uri: photo.uri }));
-    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown, mid }));
-    const queuedSend = ONE_CHAT ? move.holdOrSend({ text, attach, pictures, mid }) : transport.send(id, text, { ...attach, pictures, mid });
+    working && !leaving ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown, mid }));
+    const queuedSend = ONE_CHAT ? move.holdOrSend({ text, attach: { ...attach, pictures, mid } }, items) : transport.send(id, text, { ...attach, pictures, mid });
     if (queuedSend === null) {
       return;
     }
@@ -655,7 +653,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
               {ONE_CHAT && move.phase === MovePhase.Failed ? (
                 <View style={styles.held}>
                   <Text style={styles.heldText}>{move.failure}</Text>
-                  <Pressable style={styles.takeBack} onPress={move.retry} accessibilityRole="button" accessibilityLabel="Try again">
+                  <Pressable style={styles.takeBack} onPress={sendAgain} accessibilityRole="button" accessibilityLabel="Try again">
                     <Text style={styles.takeBackText}>Try again</Text>
                   </Pressable>
                 </View>
@@ -713,9 +711,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
             <>
               {(id === NEW_CHAT || ONE_CHAT) && !fixed && !waitingFirst ? (
                 <ProjectChip
-                  project={id === NEW_CHAT ? project : home}
+                  project={id === NEW_CHAT ? project : move.bound ? move.target : home}
                   chats={known}
-                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : goTo(name))}
+                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : move.choose(name))}
                 />
               ) : null}
               <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
@@ -773,7 +771,6 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         onClose={() => setSwitching(false)}
       />
     )}
-    {movingTo !== null && <AiConsentSheet provider={providerIn(movingTo)} onAllow={() => allowMove(movingTo)} onDecline={() => setMovingTo(null)} />}
     {consenting !== null && <AiConsentSheet provider={chatProvider} onAllow={allowAi} onDecline={declineAi} />}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}

@@ -33,14 +33,14 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(hook).not.toMatch(/wake\.(send|retry)\(/);
   });
 
-  it('moves a chat to a project only when the person picks it or tries again', () => {
+  it('opens another project for a chat only with a sent message', () => {
     const view = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
-    const starts = view.split('\n').filter((line) => line.includes('move.to(') || line.includes('move.retry'));
 
     expect(using('startThere(')).toEqual(['src/ui/use-move.ts']);
-    expect(using('useMove<QueuedSend>(')).toEqual(['src/ui/ThreadView.tsx']);
-    expect(starts.map((line) => line.trim())).toEqual(['move.to(name);', 'move.to(name);', expect.stringMatching(/onPress=\{move\.retry\}/)]);
-    expect(view.split('\n').filter((line) => line.includes('goTo(name)')).every((line) => line.includes('onPick='))).toBe(true);
+    expect(using('useMove<Moving>(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(using('move.holdOrSend(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(view.indexOf('move.holdOrSend(')).toBeGreaterThan(view.indexOf('const deliver = async'));
+    expect(view.indexOf('move.holdOrSend(')).toBeLessThan(view.indexOf('const unqueue ='));
   });
 
   it('opens a project machine only from a project or repository press', () => {
