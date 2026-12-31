@@ -135,6 +135,10 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
   };
 
   const offerAgents = (text: string | null) => {
+    if (waiting !== null && text !== null) {
+      waiting = `${waiting}\n${text}`;
+      return;
+    }
     waiting = text;
     home.asking = Asking.Agent;
     say(home.view?.agents.length === 0 ? 'no coding agent found on this computer. who should I think with?' : 'who should I think with?');
