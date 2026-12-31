@@ -15,14 +15,6 @@ Feega writes only in `.feega/`, and only when you make something.
 
 ## New project
 
-Choose **app** or **design only** first.
-
-### Design only
-
-Write a name and press **create**. Feega makes a folder with one empty [board](/editing/boards/) and opens it. No agent and no code are needed. If an app is added to the folder later, its pages appear by themselves.
-
-### App
-
 Write what you want to make and send it. Feega makes a folder, opens it in the rail and gives your message to your agent. Pictures and files you attach go with it. Your agent chooses the stack, and can start from a template or from zero. What you name in the message wins.
 
 The line below the message says where the work goes:

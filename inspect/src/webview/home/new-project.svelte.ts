@@ -12,14 +12,9 @@ export enum Where {
   Repository = 'repository'
 }
 
-export enum Making {
-  App = 'app',
-  Design = 'design'
-}
-
 type Repository = { name: string; url: string } | { name: string; dir: string };
 
-type Start = { on: boolean; making: Making; name: string; where: Where; parent: string; folder: string; address: string; repository: Repository | null; line: string; problem: string; running: AbortController | null; held: Pick<FirstMessage, 'images' | 'files'>; turn: number };
+type Start = { on: boolean; where: Where; parent: string; folder: string; address: string; repository: Repository | null; line: string; problem: string; running: AbortController | null; held: Pick<FirstMessage, 'images' | 'files'>; turn: number };
 
 const NOTHING_HELD = { images: [], files: [] };
 const ARRIVAL_MS = 3000;
@@ -31,7 +26,7 @@ const CANCELLING = 'cancelling';
 
 const bridge = desktopShell?.home;
 
-export const start = $state<Start>({ on: false, making: Making.App, name: '', where: Where.Folder, parent: '', folder: '', address: '', repository: null, line: '', problem: '', running: null, held: NOTHING_HELD, turn: 0 });
+export const start = $state<Start>({ on: false, where: Where.Folder, parent: '', folder: '', address: '', repository: null, line: '', problem: '', running: null, held: NOTHING_HELD, turn: 0 });
 
 export const typed = Object.assign(chatState(), { state: AiState.Ready, images: true });
 
@@ -88,11 +83,6 @@ export const dropRepository = (): void => void Object.assign(start, { where: Whe
 
 const askOf = (first: FirstMessage | null): BringAsk | null => {
   const { repository, parent } = start;
-  if (start.making === Making.Design) {
-    const name = start.name.trim();
-
-    return name ? { kind: BringKind.Design, parent, name } : null;
-  }
   if (!repository) {
     return first && { kind: BringKind.Fresh, parent, first };
   }
@@ -103,7 +93,7 @@ const askOf = (first: FirstMessage | null): BringAsk | null => {
 function reset(): void {
   typed.typed = '';
   dropRepository();
-  Object.assign(start, { held: NOTHING_HELD, parent: '', making: Making.App, name: '' });
+  Object.assign(start, { held: NOTHING_HELD, parent: '' });
 }
 
 export async function begin(sent: FirstMessage | null, landed: () => boolean): Promise<void> {
@@ -113,7 +103,7 @@ export async function begin(sent: FirstMessage | null, landed: () => boolean): P
     return;
   }
   const control = new AbortController();
-  typed.typed = first?.text ?? typed.typed;
+  typed.typed = first?.text ?? '';
   Object.assign(start, { running: control, problem: '', line: ask.kind === BringKind.Clone ? CLONING : STARTING, held: first ? { images: first.images, files: first.files } : start.held, turn: start.turn + 1 });
   const made = await hostPorts(bridge.product).bringer.bring(ask, (line) => PROGRESS.test(line) && !control.signal.aborted && (start.line = line), control.signal);
   if (!made.ok) {

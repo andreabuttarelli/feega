@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { ScaffoldPorts } from '../../../cli/lib/scaffold/scaffold';
 import { BringKind, Taken, type BringAsk, type Brought, type FirstMessage } from '../../../inspect/src/webview/home/bring';
 import type { OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
-import { answer as answerBoards } from '../../../packages/boards/src/files';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import { cloneRepo, type RunGit } from './clone';
 import { dropFirstRequest, writeFirstRequest } from '../../../inspect/src/host/first-request';
@@ -35,13 +34,6 @@ const cloned = async ({ url, parent, taken = Taken.Open }: Ask<BringKind.Clone>,
 
 const fresh = async ({ parent, first }: Ask<BringKind.Fresh>, deps: BringDeps): Promise<Brought> => ({ ok: true, dir: await makeFolder(parent || deps.documents, first.text) });
 
-const designed = async ({ parent, name }: Ask<BringKind.Design>, deps: BringDeps): Promise<Brought> => {
-  const dir = await makeFolder(parent || deps.documents, name);
-  await answerBoards(dir, { op: 'create', title: name });
-
-  return { ok: true, dir };
-};
-
 const local = ({ dir }: Ask<BringKind.Local>): Brought => (existsSync(join(dir, GIT_DIR)) ? { ok: true, dir } : { ok: false, reason: NOT_A_REPOSITORY });
 
 const templated = async ({ template, framework, name, parent }: Ask<BringKind.Template>, deps: BringDeps, onLine: (line: string) => void, signal: AbortSignal): Promise<Brought> =>
@@ -51,16 +43,13 @@ const MAKE: { [Kind in BringKind]: (ask: Ask<Kind>, deps: BringDeps, onLine: (li
   [BringKind.Clone]: cloned,
   [BringKind.Template]: templated,
   [BringKind.Fresh]: fresh,
-  [BringKind.Local]: local,
-  [BringKind.Design]: designed
+  [BringKind.Local]: local
 };
-
-const FOLDER_IS_OURS: ReadonlySet<BringKind> = new Set([BringKind.Fresh, BringKind.Design]);
 
 const firstOf = (ask: BringAsk): FirstMessage | null => ('first' in ask ? (ask.first ?? null) : null);
 
 async function undo(ask: BringAsk, dir: string): Promise<void> {
-  if (FOLDER_IS_OURS.has(ask.kind)) {
+  if (ask.kind === BringKind.Fresh) {
     await rm(dir, { recursive: true, force: true });
 
     return;
@@ -83,7 +72,7 @@ export async function bringProject(ask: BringAsk, deps: BringDeps, onLine: (line
     }
     const opened = await deps.open(made.dir);
     if (!opened.ok) {
-      (first || FOLDER_IS_OURS.has(ask.kind)) && (await undo(ask, made.dir));
+      first && (await undo(ask, made.dir));
 
       return { ok: false, reason: `${made.dir}: ${opened.reason}` };
     }
