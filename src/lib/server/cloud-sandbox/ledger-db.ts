@@ -6,8 +6,8 @@ import type { ReconcileAction, ReconcileRecord, ReconcileRow } from './reconcile
 import { SandboxState, isLive } from './states';
 
 export class NotReady extends Error {
-  constructor() {
-    super('cloud_sandboxes is not in the database yet');
+  constructor(why = 'cloud_sandboxes is not in the database yet') {
+    super(why);
   }
 }
 

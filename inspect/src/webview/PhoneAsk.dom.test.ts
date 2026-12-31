@@ -23,7 +23,7 @@ const submit = (form: HTMLFormElement) => {
 
 describe('PhoneAsk', () => {
   it('asks about the thing by name', () => {
-    expect(open().input.placeholder).toBe('ask Feego about this note');
+    expect(open().input.placeholder).toBe('ask your agent about this note');
   });
 
   it('sends what was typed, trimmed, and clears the field', () => {

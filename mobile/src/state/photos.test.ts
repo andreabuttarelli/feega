@@ -34,9 +34,9 @@ describe('the picture rows of the plus menu', () => {
     expect(photoRows(true)).toEqual({ disabled: false, hint: null });
   });
 
-  it("say what the desktop says when Feego can't read images", () => {
+  it("says the agent can't read images", () => {
     expect(photoRows(false)).toEqual({ disabled: true, hint: NO_IMAGES });
-    expect(NO_IMAGES).toBe("Feego can't read images");
+    expect(NO_IMAGES).toBe("Your agent can't read images");
   });
 
   it('wait for the first message of a new chat', () => {

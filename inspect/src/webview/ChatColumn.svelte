@@ -6,7 +6,7 @@
   import ChatHeader from './ChatHeader.svelte';
   import ChatPanelHead from './ChatPanelHead.svelte';
   import { HeadKind } from './head-kind';
-  import { nameOf } from './chat-face';
+  import { nameOf, shownDefName } from './chat-face';
   import MainChatExtras from './MainChatExtras.svelte';
   import { chatDock } from './float-bar.svelte';
   import { PanelSide } from './chat-panels';
@@ -42,7 +42,7 @@
   onMount(() => (panels ? openChats.hold(() => [{ chat: store?.chat, front: () => showFace(Kind.Chat) }]) : undefined));
 
   const current = $derived(store?.chat ?? null);
-  const chatName = $derived(current ? nameOf(ai.chats, current) || def.name : def.name);
+  const chatName = $derived((current && nameOf(ai.chats, current)) || shownDefName(def));
   const side = $derived(chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right);
 
   $effect.pre(() => chatFaces.hear(ai.chats));
@@ -62,7 +62,7 @@
   <AllChats chats={ai.chats} {current} agent={store?.agent ?? null} onpick={pickChat} onnew={() => store && freshIn(store, shared.tohost, def)} onclose={() => (allOpen = false)} tohost={shared.tohost} />
 {/snippet}
 
-<section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
+<section class="chat-column" aria-label="Chat with {chatName}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}>
     {#if barred}
       <ChatPanelHead kind={HeadKind.Main} chat={current} tohost={shared.tohost} name={chatName} {side} docked={!floating} dockable ondock={onfloat} {onfloat} onside={chatDock.onside}>

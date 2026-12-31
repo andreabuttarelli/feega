@@ -332,7 +332,7 @@
   }
 
   .ask :global(.phone-row .face::after) {
-    content: 'Feego';
+    content: 'Agent';
   }
 
   .ask :global(.phone-row .face::before) {

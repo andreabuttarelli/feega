@@ -22,7 +22,7 @@ const SOURCE_WORDS = (source: string): string => (GITHUB.test(source) ? 'on GitH
 const NOTES: { test: RegExp; words: Words | null }[] = [
   { test: /^Switched to /, words: null },
   { test: /\bAbout \S+ tokens\./, words: null },
-  { test: /^This run read (.+)\. Feega now asks before/, words: (match) => `Feego read text written by others ${SOURCE_WORDS(match[1])}, so it will ask before sending anything` }
+  { test: /^This run read (.+)\. Feega now asks before/, words: (match) => `Your agent read text written by others ${SOURCE_WORDS(match[1])}, so it will ask before sending anything` }
 ];
 
 export const sentWords = (text: string): string | null => {

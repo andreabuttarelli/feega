@@ -121,7 +121,7 @@
       "ownDevice": "own device",
       "make": "Make something",
       "emptyTitle": "nothing here yet",
-      "emptyLead": "Say what you want to make. Feego starts it for you.",
+      "emptyLead": "Say what you want to make. Your agent starts it for you.",
       "makeButton": "make something",
       "lockedTitle": "your projects, on your phone",
       "lockedLead": "Feega Cloud keeps them on, even with your computer closed.",
@@ -160,7 +160,7 @@
         "kept-both": "Someone else changed this too. Both versions are on the board.",
         "fixed": "Open the project to change this one.",
         "not-added": "This picture is too large to add.",
-        "project": "Asking Feego and changing code need the open project."
+        "project": "Asking an agent and changing code need the open project."
       },
       "notMade": {
         "later": "The board was not made. Try again in a moment.",

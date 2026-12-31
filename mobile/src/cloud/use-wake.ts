@@ -3,9 +3,12 @@ import { useApp } from '../app-state';
 import { persisted } from '../persisted';
 import { rememberFirst } from '../state/first-message';
 import { ownChatOf, projectChatId } from './chat-id';
-import { openCloud, realClock } from './open';
-import { startInCloud, wakeOf, type Wake } from './wake';
-import type { Transport } from '../transport/types';
+import { ONE_CHAT } from '../state/one-chat';
+import { book } from '../transport/trail-book';
+import { legOf, modeOf } from '../transport/trail-leg';
+import { Result, openCloud, realClock } from './open';
+import { CLOUD_AGENT, startInCloud, wakeOf, type Wake } from './wake';
+import type { Attach, Transport } from '../transport/types';
 
 const STORE_KEY = 'feega.cloud-waiting';
 
@@ -21,7 +24,7 @@ export const wake = wakeOf({
   deliver: async (projectId, { chat, text, mid }) => {
     const transport = entered.get(projectId)!;
     if (chat) {
-      await transport.send(ownChatOf(chat), text, { context: null, files: [], mid });
+      await transport.send(ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat), text, { context: null, files: [], mid });
 
       return chat;
     }
@@ -32,6 +35,24 @@ export const wake = wakeOf({
     return made;
   }
 });
+
+export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, attach: Attach): Promise<string> => {
+  const client = api();
+  if (!client) {
+    throw new Error('signed out');
+  }
+
+  reach = { api, enterProject, names: new Map(reach?.names).set(id, name) };
+  const outcome = await openCloud({ api: client, projectId: id, say: () => undefined, clock: realClock });
+  if (outcome.result !== Result.Ready) {
+    throw new Error(outcome.result);
+  }
+
+  const transport = await enterProject(id, name);
+  entered.set(id, transport);
+
+  return projectChatId(id, await transport.start(text, { provider: CLOUD_AGENT }, attach));
+};
 
 export function useWake(project: { id: string; name: string } | null): Wake | null {
   const { api, enterProject } = useApp();

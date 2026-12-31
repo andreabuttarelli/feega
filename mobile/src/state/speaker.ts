@@ -8,10 +8,14 @@ export type Speaker = { name: string; look: SpeakerLook };
 export type Voice = Pick<Thread, 'agent' | 'slug' | 'persona' | 'face'>;
 
 const LEAD_SLUG = 'designer';
-const LEAD_NAME = 'Feego';
-const OLD_LEAD_NAME = 'Designer';
+const LEAD_NAME = 'Agent';
+const OLD_LEAD_NAMES = ['Feego', 'Designer'];
+const NEW_CHAT_NAME = 'New chat';
 
 export const FEEGO: Speaker = { name: LEAD_NAME, look: { ...DEFAULT_FEEGO, seed: FEEGO_SEED } };
+export const NEW_CHAT: Speaker = { name: NEW_CHAT_NAME, look: FEEGO.look };
+
+export const givenName = (speaker: Speaker | undefined): string | undefined => (!speaker || speaker.name === LEAD_NAME || speaker === NEW_CHAT ? undefined : speaker.name);
 
 const declaredBy = (member: TeamAgent) => {
   const face = faceFrom(member.face);
@@ -28,8 +32,10 @@ export function speakerOf({ agent, slug, persona, face }: Voice, roster: Roster)
   const seed = slug || agent;
   const at = roster.team.findIndex((member) => member.slug === slug);
   const member = roster.team[at];
-  const name = member?.name ?? LEAD_NAME;
-  if (seed === LEAD_SLUG && [LEAD_NAME, OLD_LEAD_NAME].includes(member?.name ?? LEAD_NAME) && !member?.face && !member?.color) {
+  const raw = member?.name ?? LEAD_NAME;
+  const oldLead = seed === LEAD_SLUG && OLD_LEAD_NAMES.includes(raw);
+  const name = oldLead ? LEAD_NAME : raw;
+  if (oldLead && !member?.face && !member?.color) {
     return FEEGO;
   }
 

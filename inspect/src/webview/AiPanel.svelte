@@ -1267,7 +1267,7 @@
             </div>
             {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
           {:else if phone}
-            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
+            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs, title)}</span></div>
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
           {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>

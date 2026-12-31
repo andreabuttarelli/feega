@@ -23,6 +23,11 @@ enum Mode {
   Pasting = 'pasting'
 }
 
+export enum CloudWay {
+  Offered = 'offered',
+  Hidden = 'hidden'
+}
+
 function Back() {
   return (
     <Pressable style={styles.back} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityRole="button" accessibilityLabel="Back">
@@ -59,7 +64,7 @@ function Steps({ way }: { way: Way }) {
   );
 }
 
-export function PairScreen({ link = null, why = '' }: { link?: string | null; why?: string }) {
+export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: { link?: string | null; why?: string; cloud?: CloudWay }) {
   const { linked } = useApp();
   const { attempt, note, attachCode, clear } = useAttach();
   const [mode, setMode] = useState(Mode.Intro);
@@ -149,7 +154,7 @@ export function PairScreen({ link = null, why = '' }: { link?: string | null; wh
       </ScrollView>
       <View style={styles.actions}>
         <Button label={attempt === Attempt.Expired ? 'scan a new code' : 'scan the code'} icon={<ScanLine size={ICON} color={color.primaryInk} />} disabled={attempt === Attempt.Busy} onPress={scan} />
-        <Button label={CLOUD_LINE} look={ButtonLook.Plain} onPress={() => router.replace('/projects')} />
+        {cloud === CloudWay.Offered ? <Button label={CLOUD_LINE} look={ButtonLook.Plain} onPress={() => router.replace('/projects')} /> : null}
       </View>
     </View>
   );

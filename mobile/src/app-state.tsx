@@ -15,6 +15,9 @@ import { connectOwnComputer, leftComputers } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
+import { ONE_CHAT } from './state/one-chat';
+import { book, loadBook } from './transport/trail-book';
+import { TrailTransport } from './transport/trail-transport';
 import { sameHost } from './transport/same-computer';
 import type { HostTransport } from './transport/host';
 import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
@@ -397,6 +400,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      ONE_CHAT && (await loadBook());
       setOnboarded((await persisted.get(ONBOARDED_KEY)) === '1');
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
       const computers = saved.filter(isLan);
@@ -502,6 +506,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source), undefined, lastCards.current) : null), [links]);
+  const transport = useMemo<Transport>(() => (hub ? (ONE_CHAT ? new TrailTransport(hub, book) : hub) : emptyTransport), [hub]);
 
   const value = useMemo<AppState>(
     () => ({
@@ -511,7 +516,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       recovering,
       recovered: () => setRecovering(false),
       account,
-      transport: hub ?? emptyTransport,
+      transport,
       connected: hub !== null,
       openChat,
       setOpenChat,
@@ -541,10 +546,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await remember(staying);
         await Promise.all([...kept.current.values()].map(async (opened) => (await opened).snapshots.forget()));
         await clearDeviceFiles();
+        await book.forgetAll();
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

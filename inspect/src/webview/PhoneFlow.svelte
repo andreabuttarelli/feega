@@ -29,7 +29,7 @@
     <div class="empty" data-testid="phone-flow-empty">
       <h1>no flows yet</h1>
       <p>A flow is a path through your app, one step after another.</p>
-      <button type="button" class="ask" onclick={onask}>ask Feego to record one</button>
+      <button type="button" class="ask" onclick={onask}>ask your agent to record one</button>
     </div>
   {/if}
 </section>

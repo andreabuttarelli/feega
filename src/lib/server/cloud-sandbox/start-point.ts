@@ -5,6 +5,7 @@ import type { BaseEntry } from './collect';
 import type { GithubSave } from './github-write';
 import { change } from './saved-claim';
 import type { Entry } from './save-out';
+import { isOwnRepo } from './own-files';
 
 export type StartPoint = { sha: string | null; resumeSha: string | null; clashes: Clash[] };
 
@@ -134,6 +135,10 @@ async function mergeCarry(gh: GithubSave, ask: StartAsk & { headSha: string }, c
 }
 
 export async function startPointOf(ask: StartAsk): Promise<StartPoint> {
+  if (isOwnRepo(ask.project.repo)) {
+    return unmerged(ask.saved, ask.headSha);
+  }
+
   const { gh, saved, headSha } = ask;
   if (gh && headSha) {
     try {

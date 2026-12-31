@@ -73,7 +73,7 @@ export default function Login() {
   };
 
   return (
-    <StartStage title={'design in\nyour codebase'} note="You ask, Feego changes, you approve." skip={() => router.push('/connect')}>
+    <StartStage title={'design in\nyour codebase'} note="You ask, your agent changes, you approve." skip={() => router.push('/connect')}>
       {entering ? <Text style={styles.entering} accessibilityLiveRegion="polite">{ENTERING}</Text> : null}
       {note ? <Text style={styles.note} accessibilityRole="alert">{note}</Text> : null}
       {apple ? <Button label="Continue with Apple" look={ButtonLook.Light} icon={<AppleLogo fill={color.paperInk} />} disabled={entering} onPress={() => void withApple()} /> : null}

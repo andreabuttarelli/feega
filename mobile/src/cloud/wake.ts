@@ -22,7 +22,7 @@ export type WakePorts = {
 
 const RETRY_LINE = 'Could not send yet. Try again.';
 const HIDDEN_WORDS = /machine|session|sandbox|server/i;
-const CLOUD_AGENT = 'feega';
+export const CLOUD_AGENT = 'feega';
 const EMPTY: Wake = { waiting: [], phase: Phase.Idle, line: '' };
 
 export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string): Promise<string> => transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid });
@@ -89,6 +89,15 @@ export function wakeOf({ store, open, enter, deliver }: WakePorts) {
     of,
     load,
     sentAs: (project: string): string | undefined => made.get(project),
+    settle(project: string): void {
+      const chat = made.get(project);
+      if (!chat) {
+        return;
+      }
+
+      made.delete(project);
+      set(project, { waiting: of(project).waiting.map((one) => ({ ...one, chat: one.chat ?? chat })) });
+    },
     watch: (listener: () => void): (() => void) => (listeners.add(listener), () => void listeners.delete(listener)),
     async send(project: string, message: Waiting): Promise<void> {
       await load();

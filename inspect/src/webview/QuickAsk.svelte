@@ -3,6 +3,7 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import { ToHost, type HostMessage, type Rect } from '../messages';
   import { DropdownMenu } from 'bits-ui';
+  import { shownDefName } from './chat-face';
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import AgentAvatar from './AgentAvatar.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
@@ -179,7 +180,7 @@
             <DropdownMenu.Portal>
               <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} collisionPadding={8} data-testid="quick-ask-agents">
                 {#each defs as def (def.slug)}
-                  <DropdownMenu.Item class="quick-menu-item" data-testid="quick-ask-agent-option" data-slug={def.slug} onSelect={() => onslug(def.slug)}><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={18} />{def.name}</DropdownMenu.Item>
+                  <DropdownMenu.Item class="quick-menu-item" data-testid="quick-ask-agent-option" data-slug={def.slug} onSelect={() => onslug(def.slug)}><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={18} />{shownDefName(def)}</DropdownMenu.Item>
                 {/each}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>

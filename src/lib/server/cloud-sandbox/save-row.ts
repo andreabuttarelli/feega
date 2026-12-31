@@ -4,6 +4,7 @@ import type { GithubSave } from './github-write';
 import type { SandboxRow } from './ledger-db';
 import type { SandboxProvider } from './provider';
 import { SaveOutcome, type NotSaved, type SaveResult } from './save-out';
+import { isOwnRepo } from './own-files';
 import { saveWorkOut } from './work-out';
 
 export type SaveDeps = {
@@ -19,6 +20,7 @@ export enum Pull {
 }
 
 const NO_GITHUB: NotSaved = { outcome: SaveOutcome.NoWrite, message: "GitHub isn't connected. Connect GitHub, then save again." };
+const OWN_NO_REPO: NotSaved = { outcome: SaveOutcome.NoWrite, message: 'This project has no GitHub repository.' };
 const NO_BASE: NotSaved = { outcome: SaveOutcome.Failed, message: 'This machine has no saved starting point, so its changes cannot be compared. Open the project again.' };
 const OTHER_SAVE_WAIT_MS = 60_000;
 const OTHER_SAVE: NotSaved = { outcome: SaveOutcome.Failed, message: 'Another save is still running. Try again in a moment.' };
@@ -30,6 +32,9 @@ export async function saveRow(deps: SaveDeps, row: SandboxRow, pull: Pull, claim
   }
   if (!row.baseSha) {
     return NO_BASE;
+  }
+  if (isOwnRepo(row.repo)) {
+    return OWN_NO_REPO;
   }
 
   const gh = await deps.github?.(row.orgId);

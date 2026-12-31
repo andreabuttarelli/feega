@@ -18,7 +18,8 @@ export enum ItemKind {
   Thought = 'thought',
   Plan = 'plan',
   Peer = 'peer',
-  Imported = 'imported'
+  Imported = 'imported',
+  Moved = 'moved'
 }
 
 export enum ToolState {
@@ -163,7 +164,8 @@ export type Item =
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string }
-  | { kind: ItemKind.Imported; items: Item[] };
+  | { kind: ItemKind.Imported; items: Item[] }
+  | { kind: ItemKind.Moved; project: string };
 
 export type ThreadEvent =
   | { kind: EventKind.Mirrored; items: Item[] }

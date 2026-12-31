@@ -5,6 +5,7 @@
   import Workflow from '@lucide/svelte/icons/workflow';
   import type { Component } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
+  import { shownDefName } from './chat-face';
   import FeegoMark from './FeegoMark.svelte';
   import { Life } from './glance';
   import { NavTab } from './phone';
@@ -20,7 +21,7 @@
 <nav class="nav" aria-label="Views" data-testid="phone-nav">
   {#each ORDER as tab (tab)}
     {#if tab === NavTab.Feego}
-      <button type="button" class="feego" aria-label={def?.name ?? 'Feego'} data-testid="phone-feego" onclick={() => onpick(tab)}><FeegoMark size={60} {life} seed={def?.slug} /></button>
+      <button type="button" class="feego" aria-label={shownDefName(def)} data-testid="phone-feego" onclick={() => onpick(tab)}><FeegoMark size={60} {life} seed={def?.slug} /></button>
     {:else}
       {@const Icon = ICON[tab]}
       <button type="button" class="tab" class:on={on === tab} aria-label={tab} data-testid={`phone-tab-${tab}`} onclick={() => onpick(tab)}><Icon size={22} /><span>{tab}</span></button>

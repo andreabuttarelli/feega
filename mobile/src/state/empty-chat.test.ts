@@ -6,7 +6,7 @@ describe('the empty chat', () => {
     expect(SUGGESTIONS).toHaveLength(3);
   });
 
-  it('invites the person to ask Feego, the only name they see', () => {
-    expect(emptyLine()).toBe('Ask Feego to change your project.');
+  it('invites the person to ask their agent when no chat name exists yet', () => {
+    expect(emptyLine()).toBe('Ask your agent to change your project.');
   });
 });

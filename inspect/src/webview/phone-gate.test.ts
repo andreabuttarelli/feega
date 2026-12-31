@@ -4,7 +4,7 @@ import { GateAction, Where, phoneGate } from './phone-gate';
 const FORBIDDEN = /coding agent|machine|login|checkout|\+page/i;
 
 describe('phoneGate', () => {
-  it('has nothing to say when Feego can answer', () => {
+  it('has nothing to say when your agent can answer', () => {
     expect(phoneGate({ where: Where.Computer, noAgent: false, outOfCredits: false })).toBeNull();
   });
 
@@ -15,7 +15,7 @@ describe('phoneGate', () => {
 
   it('says the cloud cannot answer yet and points to editing by touch', () => {
     expect(phoneGate({ where: Where.Cloud, noAgent: true, outOfCredits: false })).toEqual({
-      title: "Feego can't answer here yet",
+      title: "Your agent can't answer here yet",
       line: 'Meanwhile you can edit by touch.',
       button: { label: 'edit by touch', action: GateAction.Edit }
     });

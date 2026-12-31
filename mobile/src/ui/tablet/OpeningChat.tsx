@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SHELL_TOKENS } from '../../../../packages/desktop-ui/src/shell';
-import { FEEGO } from '../../state/speaker';
+import { NEW_CHAT } from '../../state/speaker';
 import { ChatStatus } from '../../state/status';
 import type { Thread } from '../../transport/types';
 import { space, type } from '../../theme';
@@ -11,6 +11,7 @@ import { FeegoFace } from '../FeegoFace';
 import { HEADER_HEIGHT } from '../kit/Header';
 import { LaterComposer } from '../LaterComposer';
 import { ThreadView, Writing } from '../ThreadView';
+import { useLeg } from '../../transport/trail-book';
 import { recallVoice, useTeam } from '../use-team';
 
 const FEEGO_SIZE = 124;
@@ -22,12 +23,13 @@ function KnownChat({ chat, project }: { chat: string; project: string }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
   const { speak } = useTeam();
-  const known = thread ?? recallVoice(chat);
+  const leg = useLeg(chat);
+  const known = thread ?? recallVoice(leg.chat);
 
   return (
     <>
       <View style={styles.head} pointerEvents="none">
-        <ChatHead speaker={known ? speak(known) : FEEGO} project={known?.project ?? project} status={status} onPress={ignore} />
+        <ChatHead speaker={known ? speak(known) : NEW_CHAT} project={known?.project ?? project} status={status} onPress={ignore} />
       </View>
       <BubbleFillProvider value={SHELL_TOKENS.hover}>
         <ThreadView id={chat} writing={Writing.Later} onThread={setThread} onStatus={setStatus} />

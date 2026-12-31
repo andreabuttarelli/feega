@@ -20,7 +20,7 @@ const CREDITS_GATE: Gate = {
 
 const NO_AGENT_GATES: Record<Where, Gate | null> = {
   [Where.Cloud]: {
-    title: "Feego can't answer here yet",
+    title: "Your agent can't answer here yet",
     line: 'Meanwhile you can edit by touch.',
     button: { label: 'edit by touch', action: GateAction.Edit }
   },
