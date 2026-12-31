@@ -735,6 +735,7 @@ export enum ToHost {
   AgentImportAsked = 'agent-import-asked',
   AgentImportRescan = 'agent-import-rescan',
   AiStart = 'ai-start',
+  AiAdopt = 'ai-adopt',
   AiSwitch = 'ai-switch',
   AiSend = 'ai-send',
   Propose = 'propose',
@@ -1395,6 +1396,8 @@ export enum AccountState {
   Cancelled = 'cancelled'
 }
 
+export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
+
 export type HostMessage =
   | { kind: ToHost.Ready }
   | { kind: ToHost.ChatReady }
@@ -1682,6 +1685,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string; newChat?: true }
+  | { kind: ToHost.AiAdopt; agent: AcpId; request: string; items: AdoptItem[] }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }

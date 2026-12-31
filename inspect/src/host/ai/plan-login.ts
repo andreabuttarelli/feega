@@ -61,7 +61,7 @@ export const SIGN_OUT_REFUSED_REASON = 'Could not sign out the previous plan yet
 const PLAN_OWNER_FILE = join('.config', 'feega', 'plan-owner.json');
 const INSTALL_FAILED_PROBLEM = 'Could not install this agent. Try again.';
 const INSTALL_TIMED_OUT_PROBLEM = 'Installing this agent timed out after 5 minutes.';
-const PROGRAM_MISSING_PROBLEM = 'This agent is not installed on this machine.';
+const PROGRAM_MISSING_PROBLEM = 'This agent is not installed here.';
 const WINDOWS_EXTS = ['', '.cmd', '.exe', '.bat'];
 const EXIT_TIMEOUT = -2;
 

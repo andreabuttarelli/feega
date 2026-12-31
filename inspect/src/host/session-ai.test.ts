@@ -293,6 +293,19 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('takes in a conversation held elsewhere without starting an agent', async () => {
+    const { send, sent, states, session } = setup();
+
+    await send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }] });
+
+    const answers = sent.flatMap((m) => (m.kind === ToView.AiChat && m.request === 'phone-1' ? [m] : []));
+    expect(answers).toHaveLength(1);
+    expect(answers[0].chat).toBeTruthy();
+    expect(answers[0].items).toHaveLength(2);
+    expect(states()).not.toContain(AiState.Starting);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 

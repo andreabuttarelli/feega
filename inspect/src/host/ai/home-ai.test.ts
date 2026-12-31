@@ -246,6 +246,25 @@ describe('homeAi in list-only mode', () => {
     expect(received).toEqual(['request-2', 'request-3', 'request-4']);
   });
 
+  it('keeps an adopted conversation for the real session, and says so when there will be none', async () => {
+    const adopt = { kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }] } as HostMessage;
+    const opened = fakeTransport();
+    const waiting = waitTransport(opened.transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: opened.transport.send }));
+    opened.deliver(adopt);
+    const received: HostMessage[] = [];
+    (await waiting.handoff()).receive((m) => received.push(m));
+    await Promise.resolve();
+
+    expect(received).toEqual([adopt]);
+
+    const failed = fakeTransport();
+    const refusing = waitTransport(failed.transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: failed.transport.send }));
+    failed.deliver(adopt);
+    await refusing.refuse('no project');
+
+    expect(failed.sent).toContainEqual({ kind: ToView.MessageRefused, of: ToHost.AiAdopt, reason: 'no project' });
+  });
+
   it('delivers held messages once the session is built, and keeps the ones sent during the handoff', async () => {
     const { transport, deliver } = fakeTransport();
     const waiting = waitTransport(transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send }));
