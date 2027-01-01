@@ -45,19 +45,31 @@ function askAgain(store: ChatState) {
   resend({ kind: ToHost.AiOpen, chat: store.chat!, request });
 }
 
-export function claim(store: ChatState): string {
+const arrivals = new Map<string, (chat: string) => void>();
+const held = new Set<ChatState>();
+
+export const hold = (store: ChatState) => void held.add(store);
+
+export const isHeld = (store: ChatState): boolean => held.has(store);
+
+export const release = (store: ChatState) => void held.delete(store);
+
+export function claim(store: ChatState, onChat?: (chat: string) => void): string {
   if (!columns.includes(store)) {
     columns.push(store);
   }
   const request = `request-${++requested}`;
   requests.set(request, store);
+  onChat && arrivals.set(request, onChat);
 
   return request;
 }
 
+export const unclaim = (store: ChatState): void => [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+
 export function forget(store: ChatState) {
   columns.splice(0, columns.length, ...columns.filter((one) => one !== store));
-  [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+  unclaim(store);
 }
 
 type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
@@ -114,7 +126,7 @@ function changeInto(store: ChatState, { epoch, change }: Extract<ViewMessage, { 
 
 const mine = (store: ChatState, chat: string | undefined): boolean => (store === ai ? chat === undefined || chat === ai.chat : chat !== undefined && chat === store.chat);
 
-const owners = (): ChatState[] => [ai, ...columns];
+const owners = (): ChatState[] => [...new Set([ai, ...columns])];
 
 export function aiHeard(message: ViewMessage) {
   if (message.kind === ToView.AiAgents) {
@@ -136,10 +148,17 @@ export function aiHeard(message: ViewMessage) {
     if (message.request?.startsWith(RESYNC_REQUEST_PREFIX) && asked!.chat !== message.chat) {
       return;
     }
-    const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
+    const wanted = message.request !== undefined && arrivals.has(message.request);
+    const shown = (asked ? [asked] : columns.filter((store) => store.chat === message.chat)).filter((store) => wanted || !held.has(store));
+    wanted && shown.forEach(unclaim);
     shown.forEach((store) => snapshotInto(store, message));
     const foreign = message.elsewhere && ai.chat !== message.chat;
-    shown.length === 0 && !foreign && snapshotInto(ai, message);
+    !asked && shown.length === 0 && !foreign && !held.has(ai) && snapshotInto(ai, message);
+    if (message.request) {
+      const arrived = arrivals.get(message.request);
+      arrivals.delete(message.request);
+      message.chat && arrived?.(message.chat);
+    }
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
       if ((message.agent ?? store.agent) !== store.agent) {

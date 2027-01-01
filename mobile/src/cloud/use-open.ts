@@ -4,7 +4,7 @@ import type { LimitPayload } from '../../../packages/cloud-limit/src';
 import { progressOf, type Memory } from '../../../packages/opening-progress/src';
 import { useApp } from '../app-state';
 import type { Opening } from '../editor/opening';
-import { Result, SLOW_LINE, openCloud, realClock, stopMachine } from './open';
+import { Result, SLOW_LINE, Until, openCloud, realClock, stopMachine } from './open';
 import { stepsOfStage } from './steps';
 
 export type Line = { id: string; line: string };
@@ -60,6 +60,7 @@ export function useOpenCloud() {
       const outcome = await openCloud({
         api: current,
         projectId: project.id,
+        until: Until.Address,
         app,
         say: (text) => {
           slow = text === SLOW_LINE;

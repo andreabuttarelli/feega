@@ -27,6 +27,7 @@ export type SessionRow = {
   expires_at: string;
   snapshot_path: string | null;
   last_seen_at?: string | null;
+  team_project_id?: string | null;
 };
 
 export type LiveSession = { row: SessionRow; hostName: string };

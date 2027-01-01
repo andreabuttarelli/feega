@@ -21,3 +21,8 @@ new_sqlite_classes = ["Session"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["BoardRoom"]
+
+[assets]
+directory = "./panel-assets"
+binding = "ASSETS"
+run_worker_first = true

@@ -528,6 +528,7 @@ import { canvasSurface } from './canvas-surface';
   import NewPage from './NewPage.svelte';
   import { PageSheet } from './page-sheet';
   import { serverLook } from './server-look';
+  import { markHostReady, opening as boot, startOpening } from './opening.svelte';
   import { serverRow } from './server-rows';
   import { logoRows } from './logo-rows';
   import NewPageCta from './NewPageCta.svelte';
@@ -2651,7 +2652,10 @@ import { canvasSurface } from './canvas-surface';
   $effect(startDesk);
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
-  const projectName = $derived(project || home.arrival?.name || currentProject?.name || 'project');
+  const waitingForHost = $derived(boot.active && !boot.ready);
+  const openingProblem = $derived(waitingForHost ? boot.problem : null);
+  const projectName = $derived(project || boot.name || home.arrival?.name || currentProject?.name || 'project');
+  $effect(() => startOpening());
   const widthKey = $derived(currentKey ?? (project || home.arrival?.name || currentProject?.name || null));
 
   let asksTaken = false;
@@ -5554,7 +5558,7 @@ import { canvasSurface } from './canvas-surface';
 
   const heard = (m: ViewMessage) => m.kind in handlers && (handlers[m.kind as keyof typeof handlers] as (m: ViewMessage) => void)(m);
 
-  fromHost((m) => (waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
+  fromHost((m) => (markHostReady(), waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
   desktopShell?.home?.onVoice(heard);
   setPendingErrorSink((text) => (problem = { text }));
   toHost({ kind: ToHost.Ready });
@@ -8471,7 +8475,7 @@ import { canvasSurface } from './canvas-surface';
     {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} onhandoff={account.visitor ? undefined : () => handoffPopover?.reveal()} {...sharePanel} />{/if}
     {@render handoffBlock()}
   {:else}
-    <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+    <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} disabled={waitingForHost} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {@render handoffBlock()}
@@ -8512,7 +8516,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet publishBlock()}
-  {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
+  {#if !account.visitor}<PublishButton publish={publishing} disabled={waitingForHost} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
 {/snippet}
 
 {#snippet layersList()}
@@ -8666,7 +8670,7 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
 
-      {#if !url && !chatLayout}<StageWait line="" picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}
+      {#if !url && !chatLayout}{#if openingProblem}{@render openingStopped(openingProblem)}{:else}<StageWait line={waitingForHost ? boot.stepLine : ''} picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}{/if}
       {#if shown !== ViewKind.PagesCanvas}{@render structureMenu()}{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
@@ -8936,6 +8940,10 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
+{#snippet openingStopped(problem: { message: string })}
+  <StageWait><EmptyState testid="opening-problem" line={problem.message} action={boot.back ? 'See what it needs' : undefined} onaction={() => boot.back && location.assign(boot.back)} /></StageWait>
+{/snippet}
+
 {#snippet notLoaded()}
   {#if url && previewState === Preview.PageNotLoaded}
     <div class="not-loaded" data-testid="preview-not-loaded" role="alert"><EmptyState line={emptyText(previewState)} action={TRY_AGAIN.label} onaction={retryPage} /></div>
@@ -8949,7 +8957,7 @@ import { canvasSurface } from './canvas-surface';
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : true)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}>{#if openingProblem}{@render openingStopped(openingProblem)}{:else}<StageWait line={url ? LOADING_LINE.toLowerCase() : waitingForHost ? boot.stepLine : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}</div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
     {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
@@ -9054,7 +9062,7 @@ import { canvasSurface } from './canvas-surface';
   <RailTip label="Feega menu: settings and account">{@render feegaBlock()}</RailTip>
   {/snippet}
   <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
-  <ConnectorsButton />
+  <ConnectorsButton disabled={waitingForHost} />
 </ModeRail></AreaBoundary>
 <div class="win-gap" style:width="{phone ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>

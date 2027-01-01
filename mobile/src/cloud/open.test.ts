@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Api } from '../transport/relay';
-import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, CALL_LIMIT_MS, Result, openCloud, type Clock } from './open';
+import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, CALL_LIMIT_MS, Result, Until, openCloud, type Clock } from './open';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
@@ -35,7 +35,7 @@ function rig(script: { open?: Answer[]; status?: Answer[] }) {
   const stages: (string | null)[] = [];
   const stop = { now: false };
 
-  return { api, calls, slept, said, stages, stop, clock, run: () => openCloud({ api, projectId: PROJECT, say: (line) => said.push(line), stage: (value) => stages.push(value), cancelled: () => stop.now, clock }) };
+  return { api, calls, slept, said, stages, stop, clock, run: (until?: Until) => openCloud({ until, api, projectId: PROJECT, say: (line) => said.push(line), stage: (value) => stages.push(value), cancelled: () => stop.now, clock }) };
 }
 
 const started = { status: 200, body: { outcome: 'started', sid: null, state: 'creating' } };
@@ -52,6 +52,19 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(r.said).toEqual(expect.arrayContaining(['Getting the project ready', 'Getting your files', 'Almost there']));
     expect(callsTo(r, 'sandbox/open')).toHaveLength(1);
     expect(r.calls.every((call) => call.authorization === 'Bearer phone-token')).toBe(true);
+  });
+
+  it('hands over the address while the project still opens, when that is enough', async () => {
+    const r = rig({ open: [started], status: [state('creating', { sid: null }), state('creating')] });
+
+    expect(await r.run(Until.Address)).toEqual({ result: Result.Ready, sid: 's-1' });
+  });
+
+  it('never hands over the address of a project that is stopping', async () => {
+    const r = rig({ open: [started], status: [state('stopping'), state('stopped'), state('creating')] });
+
+    expect(await r.run(Until.Address)).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(callsTo(r, 'sandbox/open')).toHaveLength(2);
   });
 
   it('goes into the session of a computer that shares the project, instead of waiting for a machine', async () => {

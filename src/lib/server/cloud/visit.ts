@@ -10,6 +10,12 @@ import { listRevisions, ReviewStatus, type Revision } from './revisions';
 import { isSid } from './sid';
 import { isOrgMember, joinSession, mayOpen, peopleOf, roleIn, sessionById, SESSION_MAX_MS, Visibility, type SessionRow } from './sessions';
 import { Audience, signToken, type RelayKey, type TokenClaims } from './token';
+import { SandboxState } from '$lib/server/cloud-sandbox/states';
+
+export enum WaitMode {
+  Allow = 'allow',
+  Deny = 'deny'
+}
 
 export enum VisitKind {
   NotFound = 'not_found',
@@ -35,13 +41,26 @@ export type Visit =
   | { kind: VisitKind.NotFound }
   | { kind: VisitKind.Removed }
   | { kind: VisitKind.OrgOnly }
-  | { kind: VisitKind.Enter; url: string; role: VisitorRole }
+  | { kind: VisitKind.Enter; url: string; role: VisitorRole; wait?: true }
   | { kind: VisitKind.Ended; ended: Ended };
 
 export type GuestVisit = Visit | { kind: VisitKind.SignInRequired };
 
 const MS_PER_SECOND = 1000;
 const TICKET_TTL_S = 60;
+const WAIT_STATES: ReadonlySet<string> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting, SandboxState.Running]);
+
+async function cloudWaiting(db: SupabaseClient, session: SessionRow): Promise<boolean> {
+  const projectId = session.team_project_id;
+  if (!projectId) {
+    return false;
+  }
+
+  const { data } = await db.from('cloud_sandboxes').select('state').eq('project_id', projectId).maybeSingle();
+  const state = (data as { state?: string } | null)?.state;
+
+  return typeof state === 'string' && WAIT_STATES.has(state);
+}
 
 function asTicket(claims: TokenClaims, now: Date, tickets: boolean | undefined): TokenClaims {
   return tickets ? { ...claims, aud: Audience.Auth, sx: claims.exp, exp: Math.floor(now.getTime() / MS_PER_SECOND) + TICKET_TTL_S } : claims;
@@ -67,7 +86,7 @@ async function endedOf(db: SupabaseClient, session: SessionRow, input: { comment
 
 export async function visit(
   db: SupabaseClient,
-  input: { sid: string; userId: string; next: string | null; secret: RelayKey; now: Date; hostOffline?: boolean; tickets?: boolean }
+  input: { sid: string; userId: string; next: string | null; secret: RelayKey; now: Date; hostOffline?: boolean; tickets?: boolean; waitMode?: WaitMode }
 ): Promise<Visit> {
   const session = isSid(input.sid) ? await sessionById(db, input.sid) : null;
   if (!session) {
@@ -84,12 +103,18 @@ export async function visit(
   }
 
   const hostOffline = !isEnded(session, input.now) && input.hostOffline === true;
+  const team = role === 'host' || (await isOrgMember(db, session.org_id, input.userId));
+  const mayWait = (input.waitMode ?? WaitMode.Allow) === WaitMode.Allow;
 
+  let wait = false;
   if (isEnded(session, input.now) || hostOffline) {
-    const team = role === 'host' || (await isOrgMember(db, session.org_id, input.userId));
-    const comments = (await listComments(db, session.id, false)).filter((comment) => team || comment.authorId === input.userId);
+    if (hostOffline && team && mayWait && (await cloudWaiting(db, session))) {
+      wait = true;
+    } else {
+      const comments = (await listComments(db, session.id, false)).filter((comment) => team || comment.authorId === input.userId);
 
-    return { kind: VisitKind.Ended, ended: await endedOf(db, session, { comments, mayDecide: input.userId !== session.host_user_id, hostOffline, now: input.now }) };
+      return { kind: VisitKind.Ended, ended: await endedOf(db, session, { comments, mayDecide: input.userId !== session.host_user_id, hostOffline, now: input.now }) };
+    }
   }
 
   if (role !== 'host') {
@@ -99,11 +124,11 @@ export async function visit(
   const visitorRole = role === 'host' ? 'editor' : role;
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
   const person = (await peopleOf(db, [input.userId])).get(input.userId);
-  const guest = role !== 'host' && !(await isOrgMember(db, session.org_id, input.userId));
-  const claims = { sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(guest && { guest: true as const }) };
+  const guest = !team;
+  const claims = { sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(guest && { guest: true as const }), ...(wait && { wait: true as const }) };
   const token = await signToken(asTicket(claims, input.now, input.tickets), input.secret);
 
-  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)), role: visitorRole };
+  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)), role: visitorRole, ...(wait && { wait: true as const }) };
 }
 
 export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: RelayKey; now: Date; tickets?: boolean }): Promise<GuestVisit> {
