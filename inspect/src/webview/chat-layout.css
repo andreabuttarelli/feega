@@ -425,6 +425,11 @@ body:has(.shell.chat-layout) {
 .shell.chat-layout .fmenu .fm-group .fm-sub { margin-inline: var(--sh-row-pad); }
 .shell.chat-layout .fm-search { box-sizing: border-box; width: auto; min-height: var(--sh-h48); padding: 0 var(--sh-row-pad); border: 0; border-radius: var(--sh-r-row); background: var(--sh-hover); color: var(--ui-text); font: inherit; font-size: var(--sh-t16); outline: none; }
 
+.shell.chat-layout [data-testid='ai-panel'] :is(.user, .agent, .composer textarea) {
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
 .shell.chat-layout [data-testid='ai-panel'] .user {
   max-width: 85%;
   padding: var(--sh-bubble);
