@@ -141,6 +141,8 @@ export function AccountsSheet({ space, start, onClose }: Props) {
   const rowsRef = useRef<PlanRow[]>([]);
   const transportRef = useRef<Transport | null>(null);
   const startedRef = useRef(false);
+  const wantedRef = useRef(start);
+  const leavingRef = useRef(new Set<string>());
 
   useEffect(() => {
     const client = api();
@@ -162,6 +164,8 @@ export function AccountsSheet({ space, start, onClose }: Props) {
       setFailure(line);
       setPhase(SheetPhase.Failed);
     };
+    startedRef.current = false;
+    setMissing(null);
     setPhase(SheetPhase.Opening);
 
     void (async () => {
@@ -198,8 +202,10 @@ export function AccountsSheet({ space, start, onClose }: Props) {
           }
 
           rowsRef.current = next;
+          next.filter((row) => row.state === PlanState.Out).forEach((row) => leavingRef.current.delete(row.agent));
           setRows(next);
-          void seenPlans(next, startedRef.current ? undefined : start);
+          void seenPlans(next, wantedRef.current);
+          setMissing((agent) => (agent && next.some((row) => row.agent === agent) ? null : agent));
           if (start && !startedRef.current) {
             startedRef.current = true;
             const target = next.find((row) => row.agent === start);
@@ -226,10 +232,18 @@ export function AccountsSheet({ space, start, onClose }: Props) {
   }, [space.id, space.name, attempt]);
 
   const send: Send = (act, agent, value) => {
-    if (act === PlanAct.Leave) {
-      void seenPlans(rowsRef.current.filter((row) => row.agent !== agent));
+    const again = act === PlanAct.Start && leavingRef.current.has(agent);
+    const sent = again ? PlanAct.Leave : act;
+    if (sent === PlanAct.Start) {
+      wantedRef.current = agent;
     }
-    transportRef.current?.plan?.(act, agent, value);
+    if (sent === PlanAct.Leave) {
+      wantedRef.current = undefined;
+      leavingRef.current.add(agent);
+    } else {
+      leavingRef.current.delete(agent);
+    }
+    transportRef.current?.plan?.(sent, agent, value);
   };
 
   return (
