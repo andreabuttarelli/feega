@@ -18,6 +18,32 @@ it('keeps the picture of the work where the browser has no idle callback', () =>
   expect(keepStage).toHaveBeenCalledOnce();
 });
 
+it('writes the latest work within 500 ms while changes continue', () => {
+  vi.useFakeTimers();
+  const sent: unknown[] = [];
+  const bridge = { onFlush: () => undefined, flushed: () => undefined, keepStage: () => undefined };
+  const { changed } = keepWork({ ready: () => true, now: () => ({ at: sent.length }) as never, send: (work) => void sent.push(work), stage: () => 'home', settle: async () => undefined, bridge: bridge as never });
+
+  changed();
+  vi.advanceTimersByTime(300);
+  changed();
+  vi.advanceTimersByTime(199);
+  expect(sent).toHaveLength(0);
+  vi.advanceTimersByTime(1);
+  expect(sent).toHaveLength(1);
+});
+
+it('writes what changed before the page goes away', () => {
+  const sent: unknown[] = [];
+  const bridge = { onFlush: () => undefined, flushed: () => undefined, keepStage: () => undefined };
+  const { changed } = keepWork({ ready: () => true, now: () => ({ at: sent.length }) as never, send: (work) => void sent.push(work), stage: () => 'home', settle: async () => undefined, bridge: bridge as never });
+
+  changed();
+  window.dispatchEvent(new Event('pagehide'));
+
+  expect(sent).toHaveLength(1);
+});
+
 describe('asked to save before the page goes', () => {
   const asked = () => {
     const steps: string[] = [];
@@ -35,5 +61,12 @@ describe('asked to save before the page goes', () => {
 
     workFlushed();
     await vi.waitFor(() => expect(steps).toEqual(['text ended', 'sent', 'flushed']));
+  });
+
+  it('flushes at once after a move when the app closes', () => {
+    const { steps, flush } = asked();
+    flush();
+
+    expect(steps).toContain('sent');
   });
 });

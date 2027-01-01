@@ -809,12 +809,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
-    summary: ({ label, working, waiting, editing }) => {
+    summary: ({ label, working, waiting, editing, chats }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      project.summary = { working, waiting, editing };
+      project.summary = { working, waiting, editing, chats };
       refreshChats();
       tell();
     }

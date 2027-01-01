@@ -9,6 +9,9 @@ vi.mock('./host', () => ({ toHost: vi.fn() }));
 import SideRail from './SideRail.svelte';
 import { toHost } from './host';
 import { ToHost } from '../messages';
+import { EMPTY_PANELS, PanelMode } from './chat-panels';
+import { chatPanels } from './chat-panels-state.svelte';
+import { openChats } from './open-chats.svelte';
 import { ChatState, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
 
 const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
@@ -19,21 +22,27 @@ const chat = (at: string, id: string, title: string, updatedAt: number, over: Pa
 
 let mounted: ReturnType<typeof mount> | null = null;
 
+const holds: (() => void)[] = [];
+
 afterEach(() => {
   mounted && unmount(mounted);
   mounted = null;
+  holds.splice(0).forEach((stop) => stop());
+  chatPanels.restore(EMPTY_PANELS, () => {});
   document.body.innerHTML = '';
   vi.mocked(toHost).mockClear();
 });
 
-const show = (chats: DeskChat[] = [chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1)]) => {
+const show = (chats: DeskChat[] = [chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1)], onact = vi.fn()) => {
   mounted && unmount(mounted);
   document.body.innerHTML = '';
   mounted = mount(SideRail, {
     target: document.body,
-    props: { open: true, projects: [project('shop', true), project('blog', false)], chats, currentChat: 'mine', currentProject: 'shop', account: 'ada@x.test', team: null, usage: 25, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
+    props: { open: true, projects: [project('shop', true), project('blog', false)], chats, currentChat: 'mine', currentProject: 'shop', account: 'ada@x.test', team: null, usage: 25, onact, waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
   });
   flushSync();
+
+  return onact;
 };
 
 const row = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid=rail-chat][data-chat=${id}]`)!;
@@ -112,5 +121,44 @@ describe('chat actions in the sidebar', () => {
     context(row('mine'));
     click(menuItem('rail-chat-beside'));
     expect(document.querySelector('[data-testid=rail-chat-menu]')).toBeNull();
+  });
+
+  it('marks a chat open on the scene and brings its window to the front', () => {
+    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('shop', 'side', 'Side', 1)]);
+    const front = vi.fn();
+    holds.push(openChats.hold(() => [{ chat: 'side', front }]));
+
+    expect(row('side').getAttribute('aria-disabled')).toBe('true');
+    expect(row('side').textContent).toContain('open');
+    expect(row('mine').getAttribute('aria-disabled')).toBe('false');
+    expect(row('mine').classList.contains('current')).toBe(true);
+    click(row('side'));
+
+    expect(front).toHaveBeenCalledOnce();
+    expect(onact).not.toHaveBeenCalledWith(DeskAct.Switch, 'shop', 'side');
+  });
+
+  it('marks a chat open in another project from DeskState', () => {
+    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1, { open: true })]);
+
+    expect(row('other').getAttribute('aria-disabled')).toBe('true');
+    expect(row('other').textContent).toContain('open');
+    click(row('other'));
+
+    expect(onact).toHaveBeenCalledWith(DeskAct.Switch, 'blog', 'other');
+  });
+
+  it('offers open beside and float on hover for chats of the project in view', () => {
+    show();
+    const mine = row('mine').parentElement!;
+    const other = row('other').parentElement!;
+
+    expect(mine.querySelector('[data-testid=rail-chat-row-beside]')).not.toBeNull();
+    expect(mine.querySelector('[data-testid=rail-chat-row-float]')).not.toBeNull();
+    expect(other.querySelector('[data-testid=rail-chat-row-beside]')).toBeNull();
+    click(mine.querySelector('[data-testid=rail-chat-row-beside]')!);
+    expect(chatPanels.layout.panels[0]).toMatchObject({ chat: 'mine', mode: PanelMode.Docked });
+    click(mine.querySelector('[data-testid=rail-chat-row-float]')!);
+    expect(chatPanels.layout.panels[0]).toMatchObject({ chat: 'mine', mode: PanelMode.Overlay });
   });
 });

@@ -5,7 +5,9 @@ type Source = () => OpenChat[];
 
 let sources = $state.raw<Source[]>([]);
 
-const holderOf = (chat: string) => sources.flatMap((source) => source()).find((one) => one.chat === chat);
+const all = () => sources.flatMap((source) => source());
+const holderOf = (chat: string) => all().find((one) => one.chat === chat);
+const scene = (): string[] => [...new Set(all().flatMap((one) => (one.chat ? [one.chat] : [])))].sort();
 
 const taken = (chat: string, here: string | null): boolean => chat !== here && holderOf(chat) !== undefined;
 
@@ -15,6 +17,7 @@ export const openChats = {
 
     return () => (sources = sources.filter((one) => one !== source));
   },
+  scene,
   taken,
   bring(chat: string, here: string | null): boolean {
     if (!taken(chat, here)) {

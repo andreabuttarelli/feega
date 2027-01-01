@@ -12,6 +12,7 @@
   import LogOut from '@lucide/svelte/icons/log-out';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
   import Search from '@lucide/svelte/icons/search';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -29,8 +30,10 @@
   import { bridge, desk } from './desk-state.svelte';
   import { toHost } from './host';
   import { chatDock } from './float-bar.svelte';
-  import { openBeside, PanelSide } from './chat-panels';
+  import { PanelMode, PanelSide, open as openPanel, openBeside, setMode } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
+  import OpenMark from './OpenMark.svelte';
   import { ChatSide } from '../view-places';
   import { type Pairing } from './rail-phone';
   import { AccountState, ToHost } from '../messages';
@@ -276,6 +279,15 @@
     chatPanels.set(openBeside(chatPanels.layout, chat.chat, side));
   }
 
+  function openFloating(chat: AllChat) {
+    menu = null;
+    const opened = openPanel(chatPanels.layout, chat.chat);
+    const key = opened.panels.find((one) => one.chat === chat.chat)!.key;
+    chatPanels.set(setMode(opened, key, PanelMode.Overlay));
+  }
+
+  const onScene = (chat: AllChat): boolean => (inView(chat) ? openChats.taken(chat.chat, currentChat) : chat.open === true);
+
   function toggleArchive(chat: AllChat) {
     menu = null;
     toHost({ kind: ToHost.AiArchive, chat: chat.chat, archived: !archivedOf(chat) });
@@ -287,6 +299,9 @@
   }
 
   function pick(chat: AllChat) {
+    if (inView(chat) && openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
     picked = { project: chat.project, chat: chat.chat };
     onact(DeskAct.Switch, chat.project, chat.chat);
   }
@@ -373,13 +388,14 @@
           {#each rows as chat (chat.project + ':' + chat.chat)}
             {@const key = chatKey(chat)}
             {@const here = inView(chat)}
+            {@const off = onScene(chat)}
             {#if renaming === key}
               <div class="chat-row editing">
                 <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
               </div>
             {:else}
               <div class="chat-row" class:has-actions={here}>
-                <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-disabled={off} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
                   <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
                   <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
                   <span class="chat-side">
@@ -387,8 +403,15 @@
                     {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
                     {:else}<span class="chat-time">{agoOf(Date.now(), chat.updatedAt)}</span>{/if}
                   </span>
+                  {#if off}<OpenMark />{/if}
                 </button>
-                {#if here}<button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>{/if}
+                {#if here}
+                  <span class="chat-acts">
+                    <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
+                    <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
+                    <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
+                  </span>
+                {/if}
               </div>
             {/if}
           {/each}
@@ -410,13 +433,15 @@
         <div class="face-list" data-testid="rail-chats">
           {#each recent as chat (chat.project + ':' + chat.chat)}
             {@const on = current(chat)}
+            {@const off = onScene(chat)}
             {@const key = chatKey(chat)}
             <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
-              <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+              <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} aria-disabled={off} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
                 <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
                 {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
                 {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
                 {#if chat.icon}<span class="face-app"><img src={chat.icon} alt="" /></span>{/if}
+                {#if off}<OpenMark />{/if}
               </button>
             </RailTip>
           {/each}
@@ -868,10 +893,29 @@
     background: #1a1a1a;
   }
 
-  .chat-more {
+  .chat-acts {
     position: absolute;
     top: 50%;
     right: 6px;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .chat-row.has-actions:hover .chat-acts,
+  .chat-row.has-actions:focus-within .chat-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .chat-act,
+  .chat-more {
+    position: static;
     display: grid;
     place-items: center;
     width: 26px;
@@ -879,21 +923,21 @@
     padding: 0;
     border: 0;
     border-radius: 8px;
-    background: var(--ui-input, #1a1a1a);
+    background: none;
     color: var(--ui-text-2, #a09b92);
     font: inherit;
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-50%);
-  }
-
-  .chat-row.has-actions:hover .chat-more,
-  .chat-row.has-actions:focus-within .chat-more {
     opacity: 1;
     pointer-events: auto;
+    transform: none;
+  }
+
+  .chat-act:hover,
+  .chat-more:hover {
+    background: #262626;
+    color: var(--ui-text, #f1efe9);
   }
 
   .chat-row.has-actions:hover .chat-side,
@@ -923,6 +967,28 @@
   .chat-item:focus-visible {
     box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
     outline: none;
+  }
+
+  .chat-item[aria-disabled='true'],
+  .face-tile[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  .chat-item[aria-disabled='true'] > :global(:not(.open-mark)),
+  .face-tile[aria-disabled='true'] > :global(:not(.open-mark)) {
+    opacity: 0.35;
+  }
+
+  .face-tile :global(.open-mark) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0 3px;
+    border-radius: 4px;
+    background: #080808;
+    font-size: 9px;
+    line-height: 12px;
   }
 
   .chat-text {

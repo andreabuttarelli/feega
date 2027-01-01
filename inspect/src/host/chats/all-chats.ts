@@ -21,6 +21,7 @@ export type AllChatsProject = {
   live?: ChatState;
   closed?: boolean;
   open?: boolean;
+  scene?: readonly string[];
   working?: boolean;
   waiting?: number;
   indexed?: IndexedProject | null;
@@ -211,6 +212,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
           face: (row as IndexRow).face ?? null,
           author: row.author,
           archived: isPersonArchived(row),
+          ...(project.scene?.includes(row.id) && { open: true }),
           updatedAt: row.updatedAt,
           state
         }));

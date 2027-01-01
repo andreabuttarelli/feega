@@ -1,3 +1,6 @@
+import { floatOf, type Float } from '../chat-float';
+import { panelsOf, type Panels } from '../chat-panels';
+import { savedWindows, type Saved as SavedWindows } from '../chat-windows';
 import { fromSplit, layoutOf, type Layout } from '../pane-layout';
 import { parsed, type Saved } from '../tab-bar';
 
@@ -13,13 +16,16 @@ export type WorkMemory = {
   wide: boolean;
   chatWidth: number | null;
   chat: string | null;
+  float: Float | null;
+  wins: SavedWindows | null;
+  panels: Panels | null;
   scroll: number | null;
   draft: string;
   locale: string | null;
   cameras: Record<string, Camera>;
 };
 
-export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, layout: null, bar: [], wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
+export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, layout: null, bar: [], wide: false, chatWidth: null, chat: null, float: null, wins: null, panels: null, scroll: null, draft: '', locale: null, cameras: {} };
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -54,6 +60,9 @@ export function workOf(raw: unknown): WorkMemory | null {
     wide: saved.wide === true,
     chatWidth: finite(saved.chatWidth),
     chat: text(saved.chat),
+    float: floatOf(saved.float ?? saved.chatFloat),
+    wins: savedWindows(saved.wins ?? saved.chatWindows),
+    panels: panelsOf(saved.panels ?? saved.pane ?? saved.chatPanels),
     scroll: finite(saved.scroll),
     draft: text(saved.draft) ?? '',
     locale: text(saved.locale),

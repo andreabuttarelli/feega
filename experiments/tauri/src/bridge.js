@@ -29,7 +29,7 @@
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '', chat = '') => void invoke('desk_act', { act, key, chat }),
-      summary: ({ working, waiting, editing = false }) => void invoke('desk_summary', { working, waiting, editing }),
+      summary: ({ working, waiting, editing = false, chats = [] }) => void invoke('desk_summary', { working, waiting, editing, chats }),
       takeAsks: () => call('takeAsks'),
       takeChat: () => call('takeChat'),
       onAsk: on('ask'),

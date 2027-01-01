@@ -20,6 +20,15 @@ export const defaultFloat = (area: Rect, side: ChatSide = ChatSide.Left): Float 
 
 export const floatRaw = (float: Float): string => JSON.stringify(float);
 
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+export const floatOf = (value: unknown): Float | null => {
+  const saved = (value ?? {}) as Partial<Float>;
+  const { x, y, w, h, shrunk } = saved;
+
+  return finite(x) && finite(y) && finite(w) && finite(h) && w > 0 && h > 0 ? { x, y, w, h, shrunk: shrunk === true } : null;
+};
+
 export const floatFrom = (raw: string | null, area: Rect, side: ChatSide = ChatSide.Left): Float => {
   try {
     const saved = JSON.parse(raw ?? 'null') as Partial<Float> | null;

@@ -7,6 +7,7 @@ vi.mock('./desk-state.svelte', () => mockDesk);
 vi.mock('./host', () => ({ toHost: vi.fn() }));
 
 import SideRail from './SideRail.svelte';
+import { openChats } from './open-chats.svelte';
 import { ChatState, type DeskChat } from './project-menu';
 
 const SAVED = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
@@ -82,5 +83,14 @@ describe('chat faces in the sidebar', () => {
     fire(row!, 'pointerenter');
 
     expect(living()).toHaveLength(0);
+  });
+
+  it('switches off the face of a chat already on the scene', () => {
+    const stop = openChats.hold(() => [{ chat: 'two', front: () => undefined }]);
+    const [, second] = show([chat('one', { updatedAt: 2 }), chat('two', { updatedAt: 1 })], false);
+
+    expect(second!.getAttribute('aria-disabled')).toBe('true');
+    expect(second!.textContent).toContain('open');
+    stop();
   });
 });

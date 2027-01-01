@@ -162,10 +162,6 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       const asks = [...(queued.get(label) ?? []), ...(followsByDir.get(dir) ?? [])];
       queued.delete(label);
       followsByDir.delete(dir);
-      const pending = desk.takeChat(label);
-      if (pending) {
-        push(label, 'open-chat', pending);
-      }
 
       return asks;
     },

@@ -31,6 +31,43 @@ const CASCADE = 28;
 
 export const EMPTY_PANELS: Panels = { panels: [] };
 
+const PANEL_MODES = new Set<string>(Object.values(PanelMode));
+const PANEL_SIDES = new Set<string>(Object.values(PanelSide));
+const numberValue = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+export function panelsOf(value: unknown): Panels | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const raw = (value as { panels?: unknown }).panels;
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const panels = raw.flatMap((entry): Panel[] => {
+    if (typeof entry !== 'object' || entry === null) {
+      return [];
+    }
+    const one = entry as Record<string, unknown>;
+    const key = one.key;
+    const chat = one.chat;
+    const mode = one.mode;
+    const side = one.side;
+    if (!numberValue(key) || typeof chat !== 'string' || typeof mode !== 'string' || !PANEL_MODES.has(mode) || typeof side !== 'string' || !PANEL_SIDES.has(side)) {
+      return [];
+    }
+    const point = one.at as Record<string, unknown> | null;
+    const px = point?.x;
+    const py = point?.y;
+    const at = numberValue(px) && numberValue(py) ? { x: px, y: py } : null;
+    const rawWidth = one.width;
+    const width = numberValue(rawWidth) && rawWidth > 0 ? rawWidth : undefined;
+
+    return [{ key, chat, mode: mode as PanelMode, side: side as PanelSide, at, ...(width !== undefined && { width }) }];
+  });
+
+  return { panels };
+}
+
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
 
 export const forgetChat = (layout: Panels, chat: string): Panels => ({ panels: layout.panels.filter((one) => one.chat !== chat) });

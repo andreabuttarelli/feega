@@ -18,6 +18,7 @@ export type KeepPorts = { ready: () => boolean; now: () => WorkMemory; send: (wo
 export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pictureTimer: ReturnType<typeof setTimeout> | undefined;
+  let dirty = false;
 
   const picture = () => {
     clearTimeout(pictureTimer);
@@ -37,6 +38,7 @@ export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts)
   const save = () => {
     clearTimeout(timer);
     timer = undefined;
+    dirty = false;
     send(now());
   };
 
@@ -44,8 +46,8 @@ export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts)
     if (!bridge || !ready()) {
       return;
     }
-    clearTimeout(timer);
-    timer = setTimeout(save, QUIET_MS);
+    dirty = true;
+    timer ??= setTimeout(save, QUIET_MS);
     pictureSoon();
   };
 
@@ -60,7 +62,7 @@ export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts)
     save();
   });
 
-  window.addEventListener('pagehide', () => timer !== undefined && save());
+  window.addEventListener('pagehide', () => (timer !== undefined || dirty) && save());
 
   bridge && document.addEventListener('scroll', (event) => (event.target as Element | null)?.matches?.('[data-chat-scroller]') && changed(), true);
 

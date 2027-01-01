@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { PanelMode, PanelSide } from '../chat-panels';
+import { EMPTY as EMPTY_WINDOWS, open as openWindow, savedOf, withChat } from '../chat-windows';
 import { SideTab } from '../chat-layout';
 import { EMPTY_WORK, WORK_VERSION, draftOf, workOf } from './work-memory';
 
@@ -33,4 +35,20 @@ it('gives the unsent text only to its own chat', () => {
   expect(draftOf(work, 'c1')).toBe('half');
   expect(draftOf(work, 'c2')).toBe('');
   expect(draftOf({ ...work, chat: null }, null)).toBe('half');
+});
+
+it('brings back the floating chat, the open panels and the chat windows', () => {
+  const area = { x: 48, y: 0, w: 1392, h: 900 };
+  const wins = savedOf(withChat(openWindow(openWindow(EMPTY_WINDOWS, 'a', area), 'b', area), 'a', 'c1'));
+  const panels = { panels: [{ key: 1, chat: 'c1', mode: PanelMode.Docked, side: PanelSide.Right, at: { x: 30, y: 40 }, width: 420 }] };
+  const float = { x: 30, y: 40, w: 400, h: 500, shrunk: true };
+  const work = { ...EMPTY_WORK, chat: 'c1', float, wins, panels };
+
+  expect(workOf(JSON.parse(JSON.stringify(work)))).toEqual(work);
+});
+
+it('drops broken floating chats, windows and panels', () => {
+  const work = workOf({ v: WORK_VERSION, float: { x: 1 }, wins: { nope: true }, panels: { panels: 'no' } });
+
+  expect(work).toEqual(EMPTY_WORK);
 });

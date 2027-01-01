@@ -26,3 +26,19 @@ it('brings the home talk into the project, and finds it again later', async () =
 it('starts empty in a project never opened', async () => {
   expect((await arrivalOf(ask())).first).toEqual({ chat: null, items: [], draft: '', agent: null, scroll: null });
 });
+
+it('brings each project its own floating chat and open windows', async () => {
+  const env = { XDG_CACHE_HOME: mkdtempSync(join(tmpdir(), 'feega-arrival-')) };
+  const first = { ...ask(), env, dir: '/work/first', root: '/work/first' };
+  const second = { ...ask(), env, dir: '/work/second', root: '/work/second' };
+  const float = { x: 30, y: 40, w: 400, h: 500, shrunk: false };
+  const wins = { list: [{ slug: 'a', state: 'floating', back: 'floating', rect: { x: 100, y: 80, w: 400, h: 500 }, dockWidth: 420, chat: 'c1' }], order: ['a'], width: 420, preview: true };
+  await keepStoredAt(first.root, env, Stored.Work, { ...EMPTY_WORK, float, wins });
+  await keepStoredAt(second.root, env, Stored.Work, { ...EMPTY_WORK, chat: 'other' });
+
+  const one = await arrivalOf(first);
+  const two = await arrivalOf(second);
+
+  expect(one.work).toMatchObject({ float, wins });
+  expect(two.work).toMatchObject({ chat: 'other' });
+});

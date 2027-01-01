@@ -122,4 +122,13 @@ describe('all chats', () => {
 
     expect(chatExists(shared.dir, 'hidden')).toBe(true);
   });
+
+  it('marks the chats a project has on the scene', () => {
+    const shared = project('scene', { scene: ['one'] });
+    writeIndex(shared, [chat('one', 10), chat('two', 5)]);
+    const rows = allChats([shared]);
+
+    expect(rows.find((row) => row.chat === 'one')?.open).toBe(true);
+    expect(rows.find((row) => row.chat === 'two')?.open).toBeUndefined();
+  });
 });

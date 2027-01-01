@@ -160,6 +160,7 @@ app.whenReady().then(() => {
   const summaries = new Map<string, DeskSummary>();
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
+  const chatTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
   const pendingChats = new Map<string, string>();
   const heldForNew: string[] = [];
@@ -322,6 +323,7 @@ app.whenReady().then(() => {
       alerts.closed(id);
       dock.closed(id);
       askingTabs.delete(id);
+      chatTabs.delete(id);
       lastDesk = '';
       watchOpen();
       refreshChats();
@@ -683,10 +685,6 @@ app.whenReady().then(() => {
     const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
     id && queuedAsks.delete(id);
     followsByDir.delete(dir);
-    const pendingChat = takePending(id);
-    if (pendingChat && id) {
-      setTimeout(() => tabs.send(id, Channel.OpenChat, pendingChat), 0);
-    }
 
     return asks;
   });
@@ -695,7 +693,7 @@ app.whenReady().then(() => {
     if (!id) {
       return null;
     }
-    askingTabs.add(id);
+    chatTabs.add(id);
 
     return takePending(id);
   });
@@ -731,7 +729,7 @@ app.whenReady().then(() => {
         if (!chat) {
           return undefined;
         }
-        if (askingTabs.has(key)) {
+        if (chatTabs.has(key)) {
           tabs.send(key, Channel.OpenChat, chat);
           return undefined;
         }
