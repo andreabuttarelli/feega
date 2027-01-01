@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { chatAttachmentsDir } from '../chat-folder';
+import { shortMentions } from '../../attachments';
 import { placeFiles, removeAttachments } from './attachment-files';
 
 const root = () => mkdtempSync(join(tmpdir(), 'chat-files-root-'));
@@ -76,5 +77,14 @@ describe('files attached to a chat', () => {
     await removeAttachments(project, '..', dir);
 
     expect(existsSync(join(chatAttachmentsDir(project, 'c1', dir), 'one.txt'))).toBe(true);
+  });
+
+  it('shows a stored file by its name in the sent message', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mention-root-'));
+    const home = mkdtempSync(join(tmpdir(), 'mention home-'));
+    const files = ['one two.pdf', 'b.md'].map((name) => ({ name, data: '' }));
+    const text = [...(await placeFiles({ root, chat: 'c-1', files, home })), 'see @/other/c.md'].join('\n\n');
+
+    expect(shortMentions(text)).toBe('@one two.pdf\n\n@b.md\n\nsee @/other/c.md');
   });
 });
