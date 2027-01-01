@@ -7,7 +7,6 @@ import { Gate, gateOf, landingOf } from '../src/gate';
 import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
-import { useWarmSpace } from '../src/cloud/use-wake';
 import { UpdateProvider } from '../src/update/use-update';
 import { color } from '../src/theme';
 
@@ -57,12 +56,6 @@ const FONTS = {
   'FragmentMono-Regular': require('../assets/fonts/FragmentMono-Regular.ttf')
 };
 
-function WarmSpace() {
-  useWarmSpace();
-
-  return null;
-}
-
 export default function RootLayout() {
   const [loaded] = useFonts(FONTS);
   if (!loaded) {
@@ -74,7 +67,6 @@ export default function RootLayout() {
       <AppStateProvider>
         <UpdateProvider>
           <BillingProvider>
-            <WarmSpace />
             <StatusBar style="light" />
             <Routes />
             <EditorLayer />
