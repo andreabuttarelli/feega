@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import type { ComponentRow } from '../host/component-list';
   import type { DesignEdit } from '@feega/live-edit/design-system';
@@ -158,7 +159,7 @@
                 {@const style = driftFor(drift, shade.item.token)}
                 <div class="cell">
                   <button type="button" class="card" data-testid="design-card" data-id={shade.item.id} data-layout={layout} aria-pressed={shade.item.id === selectedId} onclick={() => select(shade.item.id)}>
-                    <span class="visual"><span class="chip" class:dashed={paintOf(shade.item).startsWith('var(')} style="background: {seeThrough(paintOf(shade.item)) ? `linear-gradient(${paintOf(shade.item)},${paintOf(shade.item)}), ${behind}` : paintOf(shade.item)}"></span></span>
+                    <span class="visual"><span class="chip" class:dashed={paintOf(shade.item).startsWith('var(')} style="background: {seeThrough(paintOf(shade.item)) ? `linear-gradient(${paintValue(paintOf(shade.item))},${paintValue(paintOf(shade.item))}), ${behind}` : paintValue(paintOf(shade.item))}"></span></span>
                     <span class="text">
                       <span class="name">{shade.name}{#if seeThrough(paintOf(shade.item))} <span class="through">see through</span>{/if}</span>
                       {#if style}<span class="hand">written by hand {style.occurrences.length} times</span>{/if}

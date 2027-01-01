@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Moon from '@lucide/svelte/icons/moon';
   import Sun from '@lucide/svelte/icons/sun';
@@ -148,7 +149,7 @@
       </div>
       {#if open.description}<p class="description">{open.description}</p>{/if}
       <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
-        <iframe title={open.name} {...liveFrame(open, theme)} use:sized={DETAIL_KEY} data-testid="library-live" style={`background:${sizes[DETAIL_KEY]?.background ?? ''};left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
+        <iframe title={open.name} {...liveFrame(open, theme)} use:sized={DETAIL_KEY} data-testid="library-live" style={`background:${paintValue(sizes[DETAIL_KEY]?.background ?? '')};left:${Math.max(0, (stageWidth - width) / 2)}px;width:${width}px;height:${stageHeight / fit}px;transform:scale(${fit})`}></iframe>
       </div>
     </div>
   {:else}
@@ -185,7 +186,7 @@
       {#each shown as item (item.id)}
         {@const box = gridFrame(sizes[item.id])}
         <li class="card" data-testid="library-item" data-id={item.id} data-locked={item.tier === PRO_TIER} draggable={item.category !== PAGE_CATEGORY} ondragstart={(e) => drag(e, item)}>
-          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`aspect-ratio:${PREVIEW_RATIO};background:${sizes[item.id]?.background ?? ''}`} onclick={() => show(item.id)}>
+          <button type="button" class="thumb" aria-label={`Open ${item.name}`} data-testid="library-open" bind:clientWidth={cardWidth} style={`aspect-ratio:${PREVIEW_RATIO};background:${paintValue(sizes[item.id]?.background ?? '')}`} onclick={() => show(item.id)}>
             <iframe title={item.name} loading="lazy" tabindex="-1" {...liveFrame(item, theme)} use:sized={item.id} style={`top:${box.top * scale}px;width:${PAGE_WIDTH_PX}px;height:${box.height}px;transform:scale(${scale})`}></iframe>
           </button>
           <div class="meta">

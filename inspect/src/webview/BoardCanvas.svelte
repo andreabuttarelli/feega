@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Download from '@lucide/svelte/icons/download';
   import PanelTop from '@lucide/svelte/icons/panel-top';
@@ -935,7 +936,7 @@
     {:else if state === CardState.Unanswered}
       <span class="note unanswered" data-testid="board-frame-unanswered">Didn't load<button type="button" data-testid="board-frame-retry" onpointerdown={(e) => e.stopPropagation()} onclick={() => shell?.retryPicture(tile.key)}>Retry</button></span>
     {:else if sheetOf(tile.item.content)}
-      <span class="sheet" data-testid="board-post-sheet" style:background={sheetOf(tile.item.content)}></span>
+      <span class="sheet" data-testid="board-post-sheet" style:background={paintValue(sheetOf(tile.item.content) ?? '')}></span>
     {:else}
       <span class="note">Rendering…</span>
     {/if}

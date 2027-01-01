@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import type { Palette, Pick } from '../messages';
   import ColorPicker from './ColorPicker.svelte';
   import { colourTitle } from './fill-titles';
@@ -69,7 +70,7 @@
     <div class="colour" data-row={row.name}>
       <button type="button" class="swatch-row" aria-expanded={colourOpen === row.name} data-testid={`phone-colour-${row.name}`} onclick={() => (colourOpen = colourOpen === row.name ? null : row.name)}>
         <span class="label">{labelOf(row)}</span>
-        <span class="dot" style:background={now || undefined}></span>
+        <span class="dot" style:background={paintValue(now ?? '') || undefined}></span>
       </button>
       {#if colourOpen === row.name}
         <div class="picker"><ColorPicker value={now} {palette} title={colourTitle(row.name)} onchange={(p) => (onpreview(row, p.css), onchange(row, p.css, p.token))} onpreview={(css) => onpreview(row, css)} /></div>

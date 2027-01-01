@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -344,7 +345,7 @@
   <div class="colour" data-field={name}>
     {#if paint}
       <Popover.Root>
-        <Popover.Trigger class="swatch-trigger" aria-label={colourTitle(name) || `${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
+        <Popover.Trigger class="swatch-trigger" aria-label={colourTitle(name) || `${r.label} colour`}><span class="swatch" style={`background:${paintValue(readOf(name))}`}></span></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content class="picker-popover" {...beside()} sideOffset={8} collisionPadding={8}>
             <ColorPicker value={readOf(name)} {palette} title={colourTitle(name) || r.label} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
