@@ -9,6 +9,7 @@ const base = (overrides: Partial<Parameters<typeof directAllowed>[0]> = {}) => (
   signedIn: true,
   cloud: true,
   chat: null,
+  agent: 'feega',
   files: 0,
   context: null,
   photos: 0,
@@ -34,6 +35,12 @@ describe('directAllowed', () => {
     expect(directAllowed(base({ context: 'ctx' }))).toBe(false);
     expect(directAllowed(base({ photos: 1 }))).toBe(false);
     expect(directAllowed(base({ chips: 1 }))).toBe(false);
+  });
+
+  it('refuses an earlier chat that another agent answers', () => {
+    const items: Item[] = [{ kind: ItemKind.User, text: 'hi' }, { kind: ItemKind.Agent, text: 'hello' }];
+
+    expect(directAllowed(base({ chat: 'c1', loaded: true, items, agent: 'claude' }))).toBe(false);
   });
 
   it('refuses when waiting has another chat, an unanswered message, or too many', () => {
@@ -129,7 +136,7 @@ describe('directTurns', () => {
   });
 
   it('waits for the project when the phone holds nothing of an existing chat', () => {
-    const check = { signedIn: true, cloud: true, chat: 'c1', files: 0, context: null, photos: 0, chips: 0, open: false, waiting: [], loaded: true };
+    const check = { signedIn: true, cloud: true, chat: 'c1', agent: 'feega', files: 0, context: null, photos: 0, chips: 0, open: false, waiting: [], loaded: true };
 
     expect(directAllowed({ ...check, items: [] })).toBe(false);
     expect(directAllowed({ ...check, items: [{ kind: ItemKind.User, text: 'hi' }, { kind: ItemKind.Agent, text: 'hello' }] })).toBe(true);

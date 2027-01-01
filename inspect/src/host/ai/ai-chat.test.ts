@@ -2048,6 +2048,18 @@ describe('adopting a conversation from the phone', () => {
     t.chat.close();
   });
 
+  it('keeps what came after when the first delivery was repeated without its chat', async () => {
+    const t = setup();
+    const later = [...ITEMS, { role: 'user' as const, text: 'Now the footer', mid: 'm2' }, { role: 'agent' as const, text: 'Footer done.' }];
+
+    const first = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    const second = t.chat.adopt(AcpId.Feega, later, 'phone-2');
+
+    expect(second).toBe(first);
+    expect(t.snapshot()?.items.map((item) => (item as { text: string }).text)).toEqual(['Shrink the hero', 'Done.', 'Now the footer', 'Footer done.']);
+    t.chat.close();
+  });
+
   it('hands the earlier conversation to the agent on the next send', async () => {
     const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
     const t = setup({ flags: [`log=${log}`] });

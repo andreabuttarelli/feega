@@ -5,6 +5,7 @@ import { forwardMessages } from '$lib/server/ai-credits/messages-proxy';
 import { notOffered, offered, proxyDeps } from '$lib/server/ai-credits/proxy-env';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openingCaller } from '$lib/server/cloud/opening-caller';
+import type { SessionRow } from '$lib/server/cloud/sessions';
 
 const VIEWER = 'viewer';
 const LIVE = 'live';
@@ -50,6 +51,8 @@ function validTurns(value: unknown): DirectTurn[] | null {
   return turns;
 }
 
+const isOpen = (session: SessionRow): boolean => session.status === LIVE && Date.parse(session.expires_at) > Date.now();
+
 export const POST: RequestHandler = async ({ request, url }) => {
   if (!offered()) {
     return notOffered();
@@ -59,7 +62,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   if (caller instanceof Response) {
     return caller;
   }
-  if (caller.role === VIEWER || caller.session.status !== LIVE) {
+  if (caller.role === VIEWER || !isOpen(caller.session)) {
     return reject('forbidden', Http.Forbidden);
   }
 

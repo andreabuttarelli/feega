@@ -1,6 +1,6 @@
 import { ItemKind, type Item } from '../transport/types';
 import { allAnswered, type DirectTurn } from './direct';
-import type { Waiting } from './wake';
+import { CLOUD_AGENT, type Waiting } from './wake';
 
 export const DIRECT_MAX_TURNS = 40;
 export const DIRECT_MAX_CHARS = 60_000;
@@ -9,6 +9,7 @@ export type DirectCheck = {
   signedIn: boolean;
   cloud: boolean;
   chat: string | null;
+  agent: string | null;
   files: number;
   context: string | null;
   photos: number;
@@ -50,7 +51,7 @@ export const directAllowed = (check: DirectCheck): boolean => {
     return true;
   }
 
-  if (!check.loaded) {
+  if (!check.loaded || (check.agent !== null && check.agent !== CLOUD_AGENT)) {
     return false;
   }
 

@@ -29,6 +29,7 @@ describe('direct answers while the space wakes up', () => {
 
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok-1' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hello' }],
       onText: () => undefined,
       send
@@ -38,7 +39,7 @@ describe('direct answers while the space wakes up', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0].url).toBe('https://api.feega.app/api/v1/ai/v1/messages');
     expect(seen[0].method).toBe('POST');
-    expect(seen[0].headers).toEqual({ authorization: 'Bearer tok-1', 'content-type': 'application/json' });
+    expect(seen[0].headers).toEqual({ authorization: 'Bearer tok-1', 'x-feega-project': 'p1', 'content-type': 'application/json' });
     expect(seen[0].body).toMatchObject({
       model: 'claude-sonnet-5-6',
       max_tokens: 4096,
@@ -63,6 +64,7 @@ describe('direct answers while the space wakes up', () => {
     const deltas: string[] = [];
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hi' }],
       onText: (text) => deltas.push(text),
       send: async () => streamOf(chunks)
@@ -81,6 +83,7 @@ describe('direct answers while the space wakes up', () => {
 
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'edit my page' }],
       onText: (text) => deltas.push(text),
       send: async () => streamOf([bytes(payload)])
@@ -92,6 +95,7 @@ describe('direct answers while the space wakes up', () => {
   it('returns Failed on HTTP errors', async () => {
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hi' }],
       onText: () => undefined,
       send: async () => streamOf([], false, 402)
@@ -105,6 +109,7 @@ describe('direct answers while the space wakes up', () => {
 
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hi' }],
       onText: () => undefined,
       send: async () => streamOf([bytes(payload)])
@@ -131,13 +136,13 @@ describe('direct answers while the space wakes up', () => {
 
   it('finishes at message_stop even when the connection stays open', async () => {
     const hi = sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } }) + sse({ type: 'message_stop' });
-    const result = await askDirect({ api: { base: 'x', token: 't' }, turns: [], onText: () => undefined, stallMs: 50, send: open(hi) });
+    const result = await askDirect({ api: { base: 'x', token: 't' }, project: 'p1', turns: [], onText: () => undefined, stallMs: 50, send: open(hi) });
 
     expect(result).toEqual({ outcome: DirectOutcome.Answered, text: 'Hi' });
   });
 
   it('gives up after the total time even when pings keep arriving', async () => {
-    const result = await askDirect({ api: { base: 'x', token: 't' }, turns: [], onText: () => undefined, totalMs: 40, send: open(': ping\n\n', ': ping\n\n') });
+    const result = await askDirect({ api: { base: 'x', token: 't' }, project: 'p1', turns: [], onText: () => undefined, totalMs: 40, send: open(': ping\n\n', ': ping\n\n') });
 
     expect(result).toEqual({ outcome: DirectOutcome.Failed });
   });
@@ -147,6 +152,7 @@ describe('direct answers while the space wakes up', () => {
 
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hi' }],
       onText: () => undefined,
       send: async () => streamOf([bytes(payload)])
@@ -158,6 +164,7 @@ describe('direct answers while the space wakes up', () => {
   it('gives up when the answer stops arriving, so the message can still reach the agent', async () => {
     const result = await askDirect({
       api: { base: 'https://api.feega.app', token: 'tok' },
+      project: 'p1',
       turns: [{ role: 'user', content: 'hi' }],
       onText: () => undefined,
       stallMs: 5,

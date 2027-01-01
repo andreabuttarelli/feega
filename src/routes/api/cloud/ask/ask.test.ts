@@ -104,6 +104,9 @@ describe('POST /api/cloud/ask', () => {
 
     Object.assign(mocks.db!.tables.share_sessions[0], { visitor_role: 'editor', status: 'closed' });
     expect((await call({ turns }, await makeToken())).status).toBe(403);
+
+    Object.assign(mocks.db!.tables.share_sessions[0], { status: 'live', expires_at: new Date(mocks.nowMs - 1).toISOString() });
+    expect((await call({ turns }, await makeToken())).status).toBe(403);
     expect(mocks.forwarded).toBeNull();
   });
 

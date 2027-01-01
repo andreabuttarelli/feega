@@ -1287,27 +1287,26 @@ export function aiChat(deps: AiChatDeps) {
     return chat.record.id;
   };
 
-  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string): string {
-    load();
-    if (targetChat !== undefined) {
-      const found = chats.get(targetChat);
-      if (found && found.record.agent === AcpId.Feega) {
-        if (found.busy || found.opening) {
-          void appendIdle(found, agent, items, request);
-
-          return targetChat;
-        }
-
-        return appendAdopted(found, agent, items, request);
-      }
+  const adoptedIn = (items: AdoptItem[], targetChat?: string): Chat | undefined => {
+    const wanted = targetChat === undefined ? undefined : chats.get(targetChat);
+    if (wanted?.record.agent === AcpId.Feega) {
+      return wanted;
     }
 
-    const mids = items.flatMap((item) => (item.role === 'user' ? [item.mid] : []));
-    const existing = [...chats.values()].find((chat) => mids.some((mid) => holds(chat, mid)));
-    if (existing) {
-      snapshot(existing, request);
+    return [...chats.values()].find((chat) => items.some((item) => item.role === 'user' && holds(chat, item.mid)));
+  };
 
-      return existing.record.id;
+  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string): string {
+    load();
+    const known = adoptedIn(items, targetChat);
+    if (known) {
+      if ((known.busy || known.opening) && freshItems(known, items).length > 0) {
+        void appendIdle(known, agent, items, request);
+
+        return known.record.id;
+      }
+
+      return appendAdopted(known, agent, items, request);
     }
 
     const chat = created(agent, null, cwd);
