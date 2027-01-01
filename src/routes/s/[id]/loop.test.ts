@@ -93,6 +93,22 @@ describe('the session page when the relay sends the browser straight back', () =
 
     expect(later?.location.startsWith(RELAY_PREFIX)).toBe(true);
   });
+
+  it('does not loop when the relay bounces back after a wait ticket was already issued', async () => {
+    mocks.db.tables.cloud_sandboxes = [{ project_id: 'tp1', state: 'starting' }];
+    const jar = new Jar();
+    await redirectOf(arrive(jar));
+
+    vi.setSystemTime(mocks.now.value + 500);
+    const waited = await redirectOf(arrive(jar, '?offline=1'));
+    expect(waited?.status).toBe(SEE_OTHER);
+    expect(waited?.location.startsWith(RELAY_PREFIX)).toBe(true);
+
+    vi.setSystemTime(mocks.now.value + 1000);
+    const bouncedAgain = await redirectOf(arrive(jar, '?offline=1'));
+    expect(bouncedAgain).toEqual(expect.objectContaining({ status: SEE_OTHER, location: '/app/sandbox/tp1?problem=1' }));
+    delete mocks.db.tables.cloud_sandboxes;
+  });
 });
 
 describe('the session page of a link whose host restarted on a new session', () => {

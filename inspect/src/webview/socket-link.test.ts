@@ -239,4 +239,30 @@ describe('the reconnect delay', () => {
     expect(backoffMs(1)).toBe(RECONNECT_BASE_MS * 2);
     expect(backoffMs(20)).toBe(RECONNECT_MAX_MS);
   });
+
+  it('uses the fixed retry delay while opening and resumes backoff afterwards', () => {
+    let opening = true;
+    const sockets: FakeSocket[] = [];
+    const timers: { run: () => void; ms: number }[] = [];
+    reconnectingLink<{ n: number }, { kind: string }>({
+      connect: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+
+        return socket;
+      },
+      after: (run, ms) => void timers.push({ run, ms }),
+      onState: () => undefined,
+      retryMs: () => (opening ? 300 : null)
+    });
+
+    sockets[0].drop();
+    timers[0].run();
+    sockets[1].drop();
+    opening = false;
+    timers[1].run();
+    sockets[2].drop();
+
+    expect(timers.map((timer) => timer.ms)).toEqual([300, 300, backoffMs(0)]);
+  });
 });

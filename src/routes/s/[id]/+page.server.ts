@@ -10,10 +10,10 @@ import { guestMintAllowed } from '$lib/server/cloud/guest-rate';
 import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { relayKey, relaySecret, relayTickets } from '$lib/server/cloud/relay-key';
 import { stashReturn } from '$lib/server/cloud/return-path';
-import { cameBack, markEntered } from '$lib/server/cloud/enter-bounce';
+import { Bounce, EntryKind, cameBack, markEntered } from '$lib/server/cloud/enter-bounce';
 import { firstAnswering } from '$lib/server/cloud/hosted';
 import { GUEST_PARAM } from '$lib/server/cloud/guest';
-import { VisitKind, visit, visitAsGuest, type Ended } from '$lib/server/cloud/visit';
+import { VisitKind, WaitMode, visit, visitAsGuest, type Ended } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { sendsToStudio } from '$lib/server/org-access';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
@@ -96,7 +96,8 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     secret,
     now: new Date(nowMs),
     tickets: relayTickets(),
-    hostOffline: url.searchParams.get(OFFLINE_PARAM) === OFFLINE_ON || bounced
+    hostOffline: url.searchParams.get(OFFLINE_PARAM) === OFFLINE_ON || bounced !== Bounce.None,
+    waitMode: bounced === Bounce.Waited ? WaitMode.Deny : WaitMode.Allow
   });
 
   if (outcome.kind === VisitKind.NotFound) {
@@ -109,7 +110,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     throw error(FORBIDDEN, 'You were removed from this session');
   }
   if (outcome.kind === VisitKind.Enter) {
-    markEntered(cookies, params.id, nowMs);
+    markEntered(cookies, params.id, nowMs, outcome.wait ? EntryKind.Wait : EntryKind.Normal);
     throw redirect(SEE_OTHER, outcome.url);
   }
 
@@ -120,7 +121,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
 
   const project = await cloudProjectOf(visitorDb(), params.id);
   if (project) {
-    throw redirect(SEE_OTHER, `${SANDBOX_PATH}/${project}`);
+    throw redirect(SEE_OTHER, `${SANDBOX_PATH}/${project}${bounced === Bounce.Waited ? '?problem=1' : ''}`);
   }
 
   return endedPage(params.id, outcome.ended);

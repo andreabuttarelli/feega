@@ -5,7 +5,7 @@ import { AdminOp, commandOf, type AdminCommand } from '../../packages/share-prot
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, WAIT_HEADER, WAIT_REPLY_HEADER, stunOf, type Env } from './env';
 import { reserveToken, takeToken, type Bucket } from '../../packages/share-protocol/src/bucket';
 import { guestAdmittable } from './guest-rate';
 import { FALLBACK_CAP_BYTES, FallbackMeter, THROTTLE_BYTES_PER_S, type FallbackUsage } from './fallback';
@@ -369,6 +369,9 @@ export class Session extends DurableObject<Env> {
     }
     const host = this.hostSocket();
     if (!host) {
+      if (kind === Admission.Request && request.headers.get(WAIT_HEADER) === '1') {
+        return { refusal: new Response(null, { status: HTTP_UNAVAILABLE, headers: { [WAIT_REPLY_HEADER]: '1' } }) };
+      }
       return { refusal: kind === Admission.Request && isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline') };
     }
     const people = await this.peopleLimit();

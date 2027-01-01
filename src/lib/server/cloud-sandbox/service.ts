@@ -330,6 +330,14 @@ export async function closeShare(deps: Deps, share: SharedSession | null): Promi
   await deps.shares.close(share.sid, deps.nowMs()).catch(() => undefined);
 }
 
+async function dropShare(deps: Deps, claimed: SandboxRow, share: SharedSession | null): Promise<void> {
+  if (share) {
+    await deps.store.patch(claimed.id, [SandboxState.Creating], { shareSessionId: null });
+  }
+
+  await closeShare(deps, share);
+}
+
 async function startMachine(deps: Deps, name: string): Promise<boolean> {
   try {
     await deps.provider.start(name);
@@ -864,7 +872,12 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const startAt = performance.now();
   const [startedRes, shareRes, envRes, savedRes, credRes] = await Promise.allSettled([
     timer.span('machineMs', () => startFitted(deps, row, input)),
-    timer.span('shareMs', () => sharedFor(deps, input)),
+    timer.span('shareMs', async () => {
+      const created = await sharedFor(deps, input);
+      await deps.store.patch(claimed.id, [SandboxState.Creating], { shareSessionId: created.sid });
+
+      return created;
+    }),
     timer.span('envMs', () => envInputsOf(deps, hostedOf(input))),
     deps.saved?.get(input.project.id) ?? Promise.resolve(null),
     timer.span('credentialTokenMs', () => issueCredential(deps, claimed))
@@ -874,7 +887,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const { running: started, size } = startedRes.status === 'fulfilled' ? startedRes.value : { running: false, size: row.size };
   const slept = target.asleep && size === row.size;
   if (!started) {
-    await closeShare(deps, share);
+    await dropShare(deps, claimed, share);
     console.log(JSON.stringify({ event: 'sandbox_reopen_times', slept, behind: false, inPlace: false, ok: false, reason: 'not_running', totalMs: msSince(t0), resumableMs, startMs }));
 
     return false;
@@ -885,7 +898,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   }
 
   const abort = async (stop: boolean, reason: string, extra: Record<string, number> = {}): Promise<false> => {
-    await closeShare(deps, share);
+    await dropShare(deps, claimed, share);
     if (stop) {
       await deps.provider.stop(name).catch(() => undefined);
     }
@@ -986,7 +999,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
 
     return true;
   } catch (error) {
-    await closeShare(deps, share);
+    await dropShare(deps, claimed, share);
     throw error;
   }
 }
@@ -1014,7 +1027,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
   const claimed = await timer.span('claimMs', () =>
     row
-      ? deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null })
+      ? deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null, shareSessionId: null })
       : deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs)
   );
   if (!claimed) {
@@ -1042,7 +1055,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     if (row) {
       const next = await successorOf(deps, row);
       if (!next) {
-        await deps.store.move(claimed.id, [SandboxState.Creating], row.state, { failedStage: row.failedStage, chargedMinutes: LEAST_BILLED_MINUTES, capStopAtMs: row.capStopAtMs });
+        await deps.store.move(claimed.id, [SandboxState.Creating], row.state, { failedStage: row.failedStage, chargedMinutes: LEAST_BILLED_MINUTES, capStopAtMs: row.capStopAtMs, shareSessionId: null });
 
         return refused(Refusal.UnsavedChanges);
       }
@@ -1050,7 +1063,12 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     }
 
     const old = row && KEEPS_DISK[row.provider] ? await takeOld(deps, row) : NO_PRIVATE;
-    const shareTask = timer.span('shareMs', () => sharedFor(deps, input));
+    const shareTask = timer.span('shareMs', async () => {
+      const created = await sharedFor(deps, input);
+      await deps.store.patch(claimed.id, [SandboxState.Creating], { shareSessionId: created.sid });
+
+      return created;
+    });
     const envInputsTask = timer.span('envMs', () => envInputsOf(deps, hostedOf(input)));
     const credTask = timer.span('credentialTokenMs', () => issueCredential(deps, claimed));
     shareTask.catch(() => undefined);
@@ -1067,7 +1085,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     } catch (error) {
       const [settledShare] = await Promise.allSettled([shareTask, envInputsTask, credTask]);
       if (settledShare.status === 'fulfilled') {
-        await closeShare(deps, settledShare.value);
+        await dropShare(deps, claimed, settledShare.value);
       }
       throw error;
     }
@@ -1121,7 +1139,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     );
     if (!moved) {
       await deps.provider.remove(name);
-      await closeShare(deps, share);
+      await dropShare(deps, claimed, share);
 
       return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
     }
@@ -1140,7 +1158,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     return opened(Outcome.Started, moved, share!.sid);
   } catch (error) {
-    await closeShare(deps, share);
+    await dropShare(deps, claimed, share);
     const now = await deps.store.byProject(input.project.id);
     if (made && now && STOPPED_BY_SOMEONE.has(now.state)) {
       return opened(Outcome.Busy, now);

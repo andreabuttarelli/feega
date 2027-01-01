@@ -22,13 +22,13 @@ export enum Sent {
   Again = 'again'
 }
 
-type Deps<Out, In> = { connect: () => SocketLike; after: (run: () => void, ms: number) => void; onState: (state: LinkState) => void; receipts?: Receipts<Out, In> };
+type Deps<Out, In> = { connect: () => SocketLike; after: (run: () => void, ms: number) => void; onState: (state: LinkState) => void; receipts?: Receipts<Out, In>; retryMs?: () => number | null };
 
 type Kept<Out> = { message: Out; id: string | null; sent: boolean };
 
 export const backoffMs = (attempt: number): number => Math.min(RECONNECT_BASE_MS * 2 ** attempt, RECONNECT_MAX_MS);
 
-export function reconnectingLink<Out, In>({ connect, after, onState, receipts }: Deps<Out, In>) {
+export function reconnectingLink<Out, In>({ connect, after, onState, receipts, retryMs }: Deps<Out, In>) {
   let kept: Kept<Out>[] = [];
   const handlers: ((message: In) => void)[] = [];
   let socket = connect();
@@ -82,7 +82,8 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
       watch(socket);
     };
     again = reconnect;
-    after(reconnect, backoffMs(attempt++));
+    const fixed = retryMs?.() ?? null;
+    after(reconnect, fixed !== null ? fixed : backoffMs(attempt++));
   }
 
   function watch(current: SocketLike) {

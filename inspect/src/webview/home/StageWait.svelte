@@ -1,11 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { StagePicture } from './home-bridge';
   import { cardsFor } from './stage-picture';
 
   const LINE_GAP_PX = 14;
   const LINE_ROOM_PX = 110;
 
-  let { line = null, picture = null, keyFor = () => '' }: { line?: string | null; picture?: StagePicture | null; keyFor?: (stage: { w: number; h: number }) => string } = $props();
+  let { children, line = null, picture = null, keyFor = () => '' }: { children?: Snippet; line?: string | null; picture?: StagePicture | null; keyFor?: (stage: { w: number; h: number }) => string } = $props();
   let width = $state(0);
   let height = $state(0);
 
@@ -20,6 +21,7 @@
     {#if cards.length === 0}<i aria-hidden="true"></i>{/if}
     <p role="status" data-testid="stage-wait-line" style:top={under === null ? null : `${under}px`}>{line}</p>
   {/if}
+  {@render children?.()}
 </div>
 
 <style>

@@ -6,6 +6,7 @@ import type { Session } from './session';
 export type Env = {
   SESSION: DurableObjectNamespace<Session>;
   BOARD: DurableObjectNamespace<BoardRoom>;
+  ASSETS?: Fetcher;
   RELAY_SIGNING_SECRET: string;
   RELAY_SIGNING_KID?: string;
   RELAY_SIGNING_SECRET_PREVIOUS?: string;
@@ -47,6 +48,8 @@ export const PERM_HEADER = 'x-feega-perm';
 export const CAP_HEADER = 'x-feega-cap';
 export const PEOPLE_HEADER = 'x-feega-people';
 export const ADMIN_HEADER = 'x-feega-admin';
+export const WAIT_HEADER = 'x-feega-wait';
+export const WAIT_REPLY_HEADER = 'x-feega-wait-reply';
 
 export enum Intent {
   Host = 'host',

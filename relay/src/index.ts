@@ -4,7 +4,8 @@ import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../..
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { P2pPath } from '../../packages/share-protocol/src/p2p';
 import { boardClaims } from './board-room';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, WAIT_HEADER, WAIT_REPLY_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { OPENING_HEADERS, OPENING_PATH, OPENING_TTL_S, freshNonce, isPanelPath, openingHtml, panelAsset } from './opening';
 import { LOADER_JS, WORKER_JS } from './generated/visitor-assets';
 import { BOARD_PROTOCOL } from '../../packages/share-protocol/src/board-room';
 import { commandOf } from '../../packages/share-protocol/src/admin';
@@ -187,8 +188,48 @@ async function peer(request: Request, sid: string, env: Env): Promise<Response> 
   return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: P2P_INTENTS[path], [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), [VISITOR_EXP_HEADER]: String(claims.exp * MS) }));
 }
 
+async function opening(request: Request, sid: string, env: Env): Promise<Response> {
+  const claims = await visitorOf(request, sid, env);
+  if (!claims) {
+    return text(HTTP_UNAUTHORIZED, 'sign in required');
+  }
+  if (!claims.wait) {
+    return text(HTTP_FORBIDDEN, 'opening status is not enabled');
+  }
+  if (request.method !== 'GET') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'get required');
+  }
+
+  const token = await signToken({ sid, role: claims.role, sub: claims.sub, org: claims.org, aud: Audience.Opening, exp: Math.floor(Date.now() / MS) + OPENING_TTL_S }, signingKeyOf(env));
+  const upstream = await fetch(`${env.WEB_ORIGIN}/api/cloud/opening`, { headers: { authorization: `Bearer ${token}` } });
+  const body = await upstream.text();
+
+  return new Response(body, { status: upstream.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+async function servePanel(request: Request, path: string, env: Env): Promise<Response> {
+  if (path === '/') {
+    return new Response(openingHtml(freshNonce()), { status: HTTP_OK, headers: OPENING_HEADERS });
+  }
+
+  const asset = panelAsset(path);
+  if (!asset || !env.ASSETS) {
+    return text(HTTP_NOT_FOUND, 'not found');
+  }
+
+  const found = await env.ASSETS.fetch(new Request(new URL(path, request.url)));
+  if (!found.ok) {
+    return text(HTTP_NOT_FOUND, 'not found');
+  }
+
+  return new Response(found.body, { status: HTTP_OK, headers: { 'content-type': asset.type, 'cache-control': asset.cache } });
+}
+
 async function visitor(request: Request, sid: string, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (path === OPENING_PATH) {
+    return opening(request, sid, env);
+  }
   if (path in SCRIPTS) {
     return script(request, sid, env);
   }
@@ -203,8 +244,13 @@ async function visitor(request: Request, sid: string, env: Env): Promise<Respons
   if (isUpgrade(request) && !fromOwnPage(request.headers.get('origin'), new URL(request.url).host)) {
     return text(HTTP_FORBIDDEN, 'foreign origin');
   }
+  const waitPanel = Boolean(claims.wait) && !isUpgrade(request) && request.method === 'GET' && isPanelPath(path);
   const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest };
-  const served = await stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Visitor, [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info) }));
+  const headers: Record<string, string> = { [INTENT_HEADER]: Intent.Visitor, [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), ...(waitPanel && { [WAIT_HEADER]: '1' }) };
+  const served = await stubOf(env, sid).fetch(internalRequest(request, headers));
+  if (waitPanel && served.headers.get(WAIT_REPLY_HEADER) === '1') {
+    return servePanel(request, path, env);
+  }
 
   return isUpgrade(request) ? served : withLoader(served);
 }

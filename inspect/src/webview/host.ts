@@ -11,6 +11,7 @@ import { requester } from './host-request';
 import { Copy, PANE_PARAM, paneVoice } from './page-pane';
 import type { ReportSummary } from '../host/report-nudge';
 import { hostIdOf, hostKeyOf } from './host-key';
+import { OPENING_RETRY_MS, opening } from './opening.svelte';
 import { sealedSocket } from './sealed-socket';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
@@ -53,6 +54,7 @@ function socketLink(): SocketLink {
       return hostKey ? sealedSocket(open, { hostKey, hostId: hostIdOf(location.host) }) : open();
     },
     after: (run, ms) => void setTimeout(run, ms),
+    retryMs: () => (opening.active && !opening.ready ? OPENING_RETRY_MS : null),
     onState: (state) => {
       document.body.setAttribute('data-host', state);
       stateHandlers.forEach((handlers) => handlers[state]?.());

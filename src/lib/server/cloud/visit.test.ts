@@ -405,3 +405,48 @@ describe('visit as a guest', () => {
     expect((await guest(fakeDb({ share_sessions: [] }))).kind).toBe(VisitKind.NotFound);
   });
 });
+
+describe('waiting for a Cloud project whose host has not connected yet', () => {
+  const members = [{ org_id: 'org-1', user_id: 'ada', role: 'developer' }];
+  const cloudSession = (over: Record<string, unknown> = {}) => session({ visibility: 'link', team_project_id: 'tp1', ...over });
+
+  it.each(['creating', 'installing', 'starting', 'running'])('issues a wait ticket to a member when the Cloud project is %s', async (state) => {
+    const db = fakeDb({ share_sessions: [cloudSession()], orgs_members: members, cloud_sandboxes: [{ project_id: 'tp1', state }] });
+
+    const out = await run(db, 'ada', '/', true);
+
+    expect(out.kind).toBe(VisitKind.Enter);
+    const token = new URL((out as { url: string }).url).searchParams.get('token')!;
+    expect(await verifyToken(token, SECRET, NOW.getTime())).toMatchObject({ check: TokenCheck.Valid, claims: { wait: true } });
+    expect((out as { wait?: true }).wait).toBe(true);
+  });
+
+  it.each(['stopped', 'failed', 'stopping', 'deleted'])('returns Ended when the Cloud project is %s', async (state) => {
+    const db = fakeDb({ share_sessions: [cloudSession()], orgs_members: members, cloud_sandboxes: [{ project_id: 'tp1', state }] });
+
+    expect((await run(db, 'ada', '/', true)).kind).toBe(VisitKind.Ended);
+  });
+
+  it('never issues a wait ticket to a guest', async () => {
+    const db = fakeDb({ share_sessions: [cloudSession()], orgs_members: members, cloud_sandboxes: [{ project_id: 'tp1', state: 'starting' }] });
+
+    expect((await run(db, 'stranger', '/', true)).kind).toBe(VisitKind.Ended);
+  });
+
+  it('still refuses a removed member when the Cloud project is starting', async () => {
+    const db = fakeDb({
+      share_sessions: [cloudSession()],
+      orgs_members: members,
+      share_members: [{ session_id: SID, org_id: 'org-1', user_id: 'ada', role: 'editor', removed_at: '2026-11-21T09:30:00Z' }],
+      cloud_sandboxes: [{ project_id: 'tp1', state: 'starting' }]
+    });
+
+    expect((await run(db, 'ada', '/', true)).kind).toBe(VisitKind.Removed);
+  });
+
+  it('returns Ended for a computer session that is offline', async () => {
+    const db = fakeDb({ share_sessions: [session()], orgs_members: members });
+
+    expect((await run(db, 'ada', '/', true)).kind).toBe(VisitKind.Ended);
+  });
+});

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { buildPanelAssets } from './scripts/build-panel.mjs';
 import { buildVisitorAssets } from './scripts/build-visitor.mjs';
 
 export function deployArgs(env) {
@@ -12,6 +13,7 @@ export function deployArgs(env) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   await buildVisitorAssets();
+  buildPanelAssets();
   const run = spawnSync('npx', deployArgs(process.env), { stdio: 'inherit' });
   process.exit(run.status ?? 1);
 }

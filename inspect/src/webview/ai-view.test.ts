@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip, groupsOf } from './ai-view';
+import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, Place, WAITS, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip, groupsOf } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -370,5 +370,14 @@ describe('the model list by maker', () => {
       ['Anthropic', ['a', 'b']],
       ['OpenAI', ['c']]
     ]);
+  });
+});
+
+describe('a message written while the project opens', () => {
+  it('waits instead of saying that no agent is installed', () => {
+    const block = sendBlock({ agent: null, detected: 0, state: AiState.Idle, place: Place.Opening });
+
+    expect(block).toBe(SendBlock.Opening);
+    expect(WAITS.has(block!)).toBe(true);
   });
 });

@@ -218,8 +218,14 @@
     tryingAgain = false;
   }
 
+  const staysForProblem = typeof location !== 'undefined' && new URLSearchParams(location.search).get('problem') === '1';
+
   $effect(() => {
-    if (dialogOpen) {
+    if (dialogOpen || staysForProblem) {
+      return;
+    }
+    if (data.member && status.sid && status.state && SERVER_STAGES.has(status.state)) {
+      enter(`/s/${status.sid}`);
       return;
     }
     enterEditor({ view, sid: status.sid, replace: enter });
