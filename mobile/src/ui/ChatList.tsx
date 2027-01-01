@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ageOf } from '../age';
 import { useApp } from '../app-state';
+import { KeptStatus, deleteKept, keptUuidOf } from '../cloud/kept-chats';
+import { keptUuidOfChat, mergeKept } from '../cloud/kept-list';
+import { useKeptGroups } from '../cloud/use-kept';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
 import { joinedSince } from '../state/joined';
@@ -22,6 +25,7 @@ import { PhoneChatRow } from './PhoneChatRow';
 import { RowInView, useRowsInView } from './on-screen';
 import { ProjectFace } from './ProjectFace';
 import { useLooks } from './use-looks';
+import { useProjectList } from './use-projects';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useSeen } from './use-seen';
@@ -31,6 +35,7 @@ import { useWork, useWorkActions } from './use-work';
 
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
+const DELETE_FAILED = 'Could not delete chat.';
 const FACE = 52;
 const ROW_MIN = 84;
 export const TIGHT_ROW = 68;
@@ -54,9 +59,12 @@ const labelOf = (row: HomeRow, unread: boolean): string => `${[row.thread.title,
 export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
   const spacing = gap === RowGap.Tight ? styles.tight : null;
   const transport = useTransport();
-  const { project } = useApp();
-  const [all, setAll] = useState<Thread[]>([]);
+  const { project, api } = useApp();
+  const { projects: listed } = useProjectList();
+  const { groups, refresh: refreshKept } = useKeptGroups(listed);
+  const [machine, setMachine] = useState<Thread[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const all = useMemo(() => mergeKept(machine, groups), [machine, groups]);
   const [typed, setTyped] = useState('');
   const [flow, setFlow] = useState<Flow>(begin);
   const [swiped, setSwiped] = useState<string | null>(null);
@@ -72,15 +80,16 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
 
   const read = useCallback(() => {
     void transport.proposals().then(setProposals, () => undefined);
+    void refreshKept();
 
     return transport.listThreads().then((threads) => {
       const fresh = joinedSince(known.current, threads);
       known.current = threads;
       rememberVoices(threads);
-      setAll(threads);
+      setMachine(threads);
       fresh && joined.current?.(fresh);
     }, () => undefined);
-  }, [transport]);
+  }, [transport, refreshKept]);
 
   useEffect(() => {
     void read();
@@ -104,7 +113,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
 
     try {
       await transport.rename(target.id, title);
-      setAll((current) => current.map((thread) => (thread.id === target.id ? { ...thread, title } : thread)));
+      setMachine((current) => current.map((thread) => (thread.id === target.id ? { ...thread, title } : thread)));
       close();
       setTimeout(read, SETTLE_MS);
     } catch (error) {
@@ -119,8 +128,25 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
     }
 
     try {
-      await transport.remove(id);
-      setAll((current) => current.filter((thread) => thread.id !== id));
+      const direct = keptUuidOf(id);
+      const keptId = direct ?? keptUuidOfChat(groups, id);
+      if (keptId) {
+        const client = api();
+        if (!client) {
+          throw new Error(DELETE_FAILED);
+        }
+
+        const reply = await deleteKept(client, keptId);
+        if (reply.status !== KeptStatus.Ok) {
+          throw new Error(DELETE_FAILED);
+        }
+      }
+
+      if (!direct) {
+        await transport.remove(id);
+        setMachine((current) => current.filter((thread) => thread.id !== id));
+      }
+
       close();
       setTimeout(read, SETTLE_MS);
     } catch (error) {

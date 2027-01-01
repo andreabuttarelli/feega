@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 import { cloudTarget } from './cloud/enter';
 import { projectLinkId } from './cloud/chat-id';
+import { clearWake } from './cloud/use-wake';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as Foreground } from 'react-native';
@@ -580,6 +581,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await Promise.all([...kept.current.values()].map(async (opened) => (await opened).snapshots.forget()));
         await clearDeviceFiles();
         await book.forgetAll();
+        await clearWake();
         await supabase.auth.signOut();
       }
     }),

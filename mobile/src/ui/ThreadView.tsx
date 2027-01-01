@@ -57,7 +57,10 @@ import { ChatPlace, CloudAccess, ComputerState, Route, routeOf } from '../state/
 import { hold, releaseHeld, sentAs, settleSent } from '../state/held-first';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
-import { projectOfChat } from '../cloud/chat-id';
+import { ownChatOf, projectChatId, projectOfChat } from '../cloud/chat-id';
+import { KeptCloud, cloudRowOf, keptCloudOf } from '../cloud/cloud-row';
+import { KeptStatus, getKept, keptUuidOf, listKept } from '../cloud/kept-chats';
+import { keptTurnsToItems, withKeptTurns } from '../cloud/kept-list';
 import { spaceOfChat } from '../cloud/personal';
 import { SpaceState, useSpace } from '../cloud/use-space';
 import { DirectOutcome, askDirect } from '../cloud/direct';
@@ -220,6 +223,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const drawn = useRef<string | null>(null);
   const carried = useRef<string | null>(null);
   const [typing, setTyping] = useState(false);
+  const [keptMachine, setKeptMachine] = useState<string | null>(null);
+  const keptUuid = id === NEW_CHAT ? null : keptUuidOf(leg.chat);
   const arriving = useSyncExternalStore(watchReplies, liveReplies, liveReplies);
   useEffect(() => {
     if (id === NEW_CHAT) {
@@ -232,7 +237,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     if (!same) {
       setItems([]);
       setLoaded(false);
-      transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
+      setKeptMachine(null);
+      !keptUuid && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
     }
 
     if (carried.current !== id) {
@@ -250,13 +256,95 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     }
 
     carried.current = null;
+    if (keptUuid) {
+      const client = api();
+      if (!client) {
+        setLoaded(true);
+
+        return;
+      }
+
+      let cancelled = false;
+      void getKept(client, keptUuid).then((reply) => {
+        if (cancelled) {
+          return;
+        }
+
+        if (reply.status === KeptStatus.Ok) {
+          const { chat, turns } = reply.data;
+          const updatedAt = Date.parse(chat.updatedAt) || 0;
+          const firstUser = turns.find((turn) => turn.role === 'user');
+          const keptInfo: Thread = {
+            id,
+            agent: chat.agentName || CLOUD_AGENT,
+            title: firstUser?.text ?? '',
+            last: '',
+            updatedAt,
+            createdAt: Date.parse(chat.createdAt) || updatedAt,
+            running: false,
+            project: project ?? ''
+          };
+          setKeptMachine(chat.machineChat);
+          setInfo(keptInfo);
+          onThread?.(keptInfo);
+          setItems(keptTurnsToItems(turns));
+        }
+
+        keepReplies(waitingMids());
+        setLoaded(true);
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    let cancelled = false;
+    const chatProject = projectOfChat(leg.chat);
+    let baseHistory: Item[] | null = null;
+    let keptTurns: Parameters<typeof withKeptTurns>[1] | null = null;
     transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), keepReplies(waitingMids()), setLoaded(true)));
+    transport.history(id).then((history) => {
+      if (cancelled) {
+        return;
+      }
 
-    return transport.watch(id, (event) => {
+      live = true;
+      baseHistory = withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid);
+      setItems(keptTurns ? withKeptTurns(baseHistory, keptTurns) : baseHistory);
+      keepReplies(waitingMids());
+      setLoaded(true);
+    });
+    if (CLOUD_CHATS && chatProject) {
+      const client = api();
+      if (client) {
+        void listKept(client, chatProject).then((listed) => {
+          if (cancelled || listed.status !== KeptStatus.Ok) {
+            return;
+          }
+
+          const row = listed.data.find((one) => one.machineChat && (one.machineChat === leg.chat || one.machineChat === id || projectChatId(chatProject, ownChatOf(one.machineChat)) === leg.chat));
+          if (!row) {
+            return;
+          }
+
+          void getKept(client, row.id).then((reply) => {
+            if (cancelled || reply.status !== KeptStatus.Ok) {
+              return;
+            }
+
+            keptTurns = reply.data.turns;
+            setItems((current) => withKeptTurns(current, reply.data.turns));
+            setLoaded(true);
+          });
+        });
+      }
+    }
+
+    const stopWatch = transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
         heard.current = true;
         setWorking(event.kind === EventKind.Working && event.working);
@@ -292,6 +380,11 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       unsent && takeBack.current();
       setItems((current) => applyEvent(current, unsent ? { kind: EventKind.Unsent, text: event.text } : event));
     });
+
+    return () => {
+      cancelled = true;
+      stopWatch();
+    };
   }, [transport, id, epoch]);
 
   const asking = items.findLast((item) => item.kind === ItemKind.Permission);
@@ -348,11 +441,17 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const lastSpace = useRef(own.space);
   lastSpace.current = own.space ?? lastSpace.current;
   const startSpace = own.space ?? (lastSpace.current && startsIn(wake, lastSpace.current.id) ? lastSpace.current : null);
-  const ownSpace = id === NEW_CHAT ? (project ? null : startSpace) : spaceOfChat(leg.chat, info);
-  const cloudProjectRow = projects.find((row) => row.name === home && row.where === Home.Cloud);
+  const ownSpace = id === NEW_CHAT
+    ? (project ? null : startSpace)
+    : keptUuid && own.space && projectOfChat(leg.chat) === own.space.id
+      ? own.space
+      : spaceOfChat(leg.chat, info);
+  const cloudProjectRow = cloudRowOf(projects, home, id === NEW_CHAT ? null : leg.chat);
+  const keptCloud = keptCloudOf(id === NEW_CHAT ? null : leg.chat, cloudProjectRow, ownSpace);
+  const keptWaiting = keptCloud === KeptCloud.Wait;
   const computerOnline = linked.some((link) => link.online);
   const startedInCloud = ownSpace !== null && (id !== NEW_CHAT || startsIn(wake, ownSpace.id));
-  const chatPlace = cloudProjectRow || startedInCloud
+  const chatPlace = cloudProjectRow || startedInCloud || keptCloud !== null
     ? ChatPlace.CloudProject
     : id === NEW_CHAT && !project
       ? ChatPlace.NewNoProject
@@ -532,6 +631,15 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   }, [id, cloud]);
 
   useEffect(() => {
+    const moved = keptUuid ? wake.movedTo(leg.chat) : undefined;
+    if (!moved) {
+      return;
+    }
+
+    opened(moved, project ?? '');
+  }, [leg.chat, keptUuid, cloud]);
+
+  useEffect(() => {
     id === NEW_CHAT && field.current?.focus();
   }, [id]);
 
@@ -587,6 +695,18 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       : (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
   const send = (text: string) => {
+    if (keptWaiting) {
+      if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
+        setConsenting(text);
+
+        return;
+      }
+
+      void deliver(text);
+
+      return Delivery.Kept;
+    }
+
     if (cloudRow || id !== NEW_CHAT || start === Start.Go || start === Start.Hold) {
       void sendNow(text);
 
@@ -640,6 +760,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   };
 
   const deliver = async (text: string) => {
+    if (keptWaiting) {
+      setDraft(text);
+      setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: WAIT_NOTE }));
+
+      return;
+    }
+
     const attach = attachOf(chips);
     const sent: Sent = { text, chips, photos: photos.photos };
     lastSent.current = sent;
@@ -667,7 +794,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         items
       });
       if (!canAnswer) {
-        void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now() });
+        void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now(), ...(keptUuid && { kept: keptUuid }), ...(keptMachine && { machineChat: keptMachine }) });
 
         return;
       }
@@ -689,7 +816,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
         return null;
       });
-      void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now() }, answer);
+      void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now(), ...(keptUuid && { kept: keptUuid }), ...(keptMachine && { machineChat: keptMachine }) }, answer);
 
       return;
     }
