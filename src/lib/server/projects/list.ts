@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isFresh } from '$lib/cloud/links';
-import { peopleOf, type Person } from '$lib/server/cloud/sessions';
+import { canSee, peopleOf, type Person, type Visibility } from '$lib/server/cloud/sessions';
 import type { Surface } from './store';
 
 export type PresenceLine = { userId: string; name: string; avatar: string | null; surface: Surface; device: string | null; since: string };
@@ -37,7 +37,7 @@ type ProjectRow = {
 
 type PresenceRow = { project_id: string; user_id: string; user_name: string; surface: Surface; device: string | null; since: string; last_seen_at: string };
 
-type SessionRow = { id: string; team_project_id: string; last_seen_at: string | null };
+type SessionRow = { id: string; team_project_id: string; last_seen_at: string | null; visibility: Visibility; host_user_id: string };
 
 type SandboxRow = { project_id: string; state: string };
 
@@ -88,7 +88,7 @@ function orderOf(a: ProjectEntry, b: ProjectEntry): number {
   return busy || activityOf(b) - activityOf(a);
 }
 
-export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = new Date()): Promise<ProjectEntry[]> {
+export async function projectsOf(orgId: string, userId: string, db: SupabaseClient, now: Date = new Date()): Promise<ProjectEntry[]> {
   const rows = await rowsOf<ProjectRow>('team_projects', db.from('team_projects').select('*').eq('org_id', orgId));
   const projects = rows.filter((row) => !row.personal_of);
   if (!projects.length) {
@@ -98,14 +98,14 @@ export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = 
   const ids = projects.map((project) => project.id);
   const [presence, sessions, sandboxes] = await Promise.all([
     rowsIn<PresenceRow>('project_presence', ids, (chunk) => db.from('project_presence').select('*').eq('org_id', orgId).in('project_id', chunk)),
-    rowsIn<SessionRow>('share_sessions', ids, (chunk) => db.from('share_sessions').select('id, team_project_id, last_seen_at').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', chunk)),
+    rowsIn<SessionRow>('share_sessions', ids, (chunk) => db.from('share_sessions').select('id, team_project_id, last_seen_at, visibility, host_user_id').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', chunk)),
     rowsIn<SandboxRow>('cloud_sandboxes', ids, (chunk) => db.from('cloud_sandboxes').select('project_id, state').eq('org_id', orgId).in('project_id', chunk))
   ]);
   const members = await rowsIn<MemberRow>('share_members', sessions.map((session) => session.id), (chunk) => db.from('share_members').select('session_id').in('session_id', chunk).is('removed_at', null));
   const known = [...new Set([...presence.map((row) => row.user_id), ...projects.flatMap((project) => (project.last_edited_by ? [project.last_edited_by] : []))])];
   const people = await peopleOf(db, known);
   const activeByProject = group(presence.filter((row) => isFresh(row.last_seen_at, now)), (row) => row.project_id);
-  const sessionsByProject = group(sessions.filter((session) => session.last_seen_at !== null), (session) => session.team_project_id);
+  const sessionsByProject = group(sessions.filter((session) => session.last_seen_at !== null && canSee(session, userId)), (session) => session.team_project_id);
   const sandboxByProject = new Map(sandboxes.map((row) => [row.project_id, row.state]));
   const viewersBySession = group(members, (member) => member.session_id);
 

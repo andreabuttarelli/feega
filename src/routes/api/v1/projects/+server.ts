@@ -11,12 +11,12 @@ export const GET: RequestHandler = async ({ request }) => {
     return opened.error;
   }
 
-  const { supabase, orgId } = opened.call;
+  const { supabase, user, orgId } = opened.call;
   const refusal = await refuseUnless(opened.call, Endpoint.ProjectsList);
   if (refusal) {
     return refusal;
   }
 
 
-  return json({ projects: await projectsOf(orgId, supabase) }, { status: Http.Ok });
+  return json({ projects: await projectsOf(orgId, user.id, supabase) }, { status: Http.Ok });
 };

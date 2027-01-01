@@ -98,13 +98,13 @@ export const GET: RequestHandler = async ({ request, url }) => {
     return opened.error;
   }
 
-  const { supabase, orgId } = opened.call;
+  const { supabase, user, orgId } = opened.call;
   const status = url.searchParams.get('status') ?? LIVE_STATUS;
   if (status !== LIVE_STATUS) {
     return reject('unsupported_status', Http.BadRequest);
   }
 
-  const sessions = await liveSessions(supabase, orgId, new Date());
+  const sessions = await liveSessions(supabase, orgId, user.id, new Date());
 
   return json({
     sessions: sessions.map(({ row, hostName }) => ({

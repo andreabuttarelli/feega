@@ -79,10 +79,17 @@ describe('liveSessions', () => {
       profiles: [{ id: HOST, name: 'Grace', email: 'g@x.co' }]
     });
 
-    const live = await liveSessions(db, ORG, NOW);
+    const live = await liveSessions(db, ORG, HOST, NOW);
 
     expect(live.map((entry) => entry.row.id)).toEqual(['aaaaaaaaaa']);
     expect(live[0].hostName).toBe('Grace');
+  });
+
+  it('shows a private session to its own person only', async () => {
+    const db = fakeDb({ share_sessions: [row({ visibility: Visibility.Own })], profiles: [] });
+
+    expect(await liveSessions(db, ORG, 'colleague', NOW)).toEqual([]);
+    expect(await liveSessions(db, ORG, HOST, NOW)).toHaveLength(1);
   });
 });
 

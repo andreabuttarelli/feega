@@ -1,8 +1,8 @@
 import { AskKind } from '../../../../packages/share-protocol/src/ask';
-import { Surface, ToolRefusal, type Asker, type LivePort, type Place, type ProjectInfo } from './ports';
+import { Surface, ToolRefusal, type Asker, type Caller, type LivePort, type Place, type ProjectInfo } from './ports';
 
 export type LiveDeps = {
-  places: (project: ProjectInfo) => Promise<Place[]>;
+  places: (project: ProjectInfo, caller: Caller) => Promise<Place[]>;
   askers: Record<Surface, Asker>;
 };
 
@@ -19,7 +19,7 @@ export function liveOf({ places, askers }: LiveDeps): LivePort {
   return {
     places,
     ask: async (project, caller, kind, args) => {
-      const candidates = (await places(project)).filter((place) => TAKES[place.surface](kind));
+      const candidates = (await places(project, caller)).filter((place) => TAKES[place.surface](kind));
       const failures: string[] = [];
 
       for (const place of candidates) {

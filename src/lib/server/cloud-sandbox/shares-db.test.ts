@@ -199,4 +199,16 @@ describe('who may enter the session of a project', () => {
 
     expect(db.tables.share_sessions.map((row) => row.visibility)).toEqual(['org', 'own']);
   });
+
+  it('is only its person for a team project living in a personal space', async () => {
+    const { db, shares } = setup();
+    db.tables.team_projects = [
+      { id: PROJECT, personal_of: null },
+      { id: 'mine', personal_of: 'ada' }
+    ];
+    const started = await shares.start({ orgId: ORG, hostId: 'ada', projectName: 'shop', projectId: PROJECT, spaceId: 'mine' }, NOW);
+
+    expect(started.own).toBe(true);
+    expect(db.tables.share_sessions[0]).toMatchObject({ visibility: 'own', team_project_id: PROJECT });
+  });
 });
