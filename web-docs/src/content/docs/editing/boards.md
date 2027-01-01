@@ -24,6 +24,8 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Doc | Markdown, shown as a document | Double-click to edit the markdown |
 | Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
 | Component | One component of your app with its variants side by side | Select a variant to edit its props, double-click to select elements inside |
+| Shape | A labelled shape, section container or table, in one of the board colours | Move and resize |
+| Connector | A straight or elbow line between two points or two items, following them when they move | Move and resize |
 
 Add an item from the bottom bar, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
@@ -181,7 +183,7 @@ Agents drive prototype boards with `feega_prototype` (`start`, `add`, `write`, `
 Agents work on boards through the `feega_boards` tool, with no editor needed for reading and writing:
 
 - `list` and `read` return the boards with every item, its position, size, author and content.
-- `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose, beside the items you name with `nextTo`, or under the existing items. A new item never lands on top of another one. `update` changes content or position. `remove` deletes items and their files.
+- `create` makes a board. `add` puts a text, doc, link, image, shape or connector on it, at a position you choose, beside the items you name with `nextTo`, or under the existing items. A new item never lands on top of another one. `update` changes content or position. `remove` deletes items and their files. A shape item stores its shape, title, text, fill and, for a table, rows; a connector stores its two ends, route, label and arrows, and an end may name an item id so the line follows it.
 - Each view's last picture and layers are kept in the project's cache outside git, so a board shows its views at once after a restart. Double-click a view's name, on the canvas or in the layers tree, to rename it.
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
