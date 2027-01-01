@@ -15,8 +15,8 @@ type Row = { text: string; actions: BannerAction[] };
 
 const FINISHED = 'Finished in its own copy';
 
-const LOOSE: Record<RunStatus, Row> = {
-  [RunStatus.Working]: { text: 'Working in its own copy', actions: [BannerAction.Follow] },
+const LOOSE: Record<RunStatus, Row | null> = {
+  [RunStatus.Working]: null,
   [RunStatus.Review]: { text: FINISHED, actions: [BannerAction.Follow, BannerAction.Apply] },
   [RunStatus.Conflict]: { text: FINISHED, actions: [BannerAction.Follow, BannerAction.Apply] },
   [RunStatus.Failed]: { text: 'Stopped in its own copy', actions: [BannerAction.Follow] },
@@ -35,7 +35,7 @@ const INSIDE: Record<RunStatus, BannerAction[]> = {
 
 const labelOf = (action: BannerAction, run: RunView): string => {
   const labels: Record<BannerAction, string> = {
-    [BannerAction.Follow]: run.status === RunStatus.Working ? 'Follow' : 'See it',
+    [BannerAction.Follow]: 'See it',
     [BannerAction.Back]: 'Go back',
     [BannerAction.Apply]: run.into ? `Bring into ${run.into}` : 'Apply'
   };
@@ -51,7 +51,12 @@ export const bannerOf = (run: RunView | null, entered: Entered | null): Banner |
   }
 
   const inside = entered?.run === run.id;
-  const { text, actions } = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
+  const row = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
+  if (!row) {
+    return null;
+  }
+
+  const { text, actions } = row;
 
   return { text: run.project ? `${text} · ${run.project}` : text, note: noteOf(run), buttons: actions.map((action) => ({ action, label: labelOf(action, run) })), main: actions.at(-1) ?? null };
 };
