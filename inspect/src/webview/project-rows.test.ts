@@ -13,7 +13,7 @@ describe('project rows', () => {
   });
 
   it('show the icon of the project when it has one, and a plain folder in the selector', () => {
-    expect(source('./SideRail.svelte')).toContain('src={project.icon}');
+    expect(source('./SideRail.svelte')).toContain('src={chat.icon}');
     expect(source('./ProjectMenu.svelte')).toContain('<Folder ');
   });
 });

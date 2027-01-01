@@ -60,7 +60,6 @@ const home: HomeBridge = {
 
 contextBridge.exposeInMainWorld('feegaDesktop', {
   home,
-  ownsRail: true,
   stretchesPages: true,
   usage: (percent) => ipcRenderer.send(Channel.Usage, percent),
   onLogoMenu: (handle) => on(Channel.LogoMenu, handle),
@@ -82,10 +81,11 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   desk: {
     state: (): Promise<DeskState> => ipcRenderer.invoke(Channel.Desk),
     onState: (handle: (state: DeskState) => void) => void ipcRenderer.on(Channel.Desk, (_event, state: DeskState) => handle(state)),
-    act: (act: DeskAct, key?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key),
+    act: (act: DeskAct, key?: string, chat?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key, chat),
     summary: (summary: DeskSummary) => void ipcRenderer.send(Channel.DeskSummary, summary),
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
-    onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text))
+    onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text)),
+    onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))
   },
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),

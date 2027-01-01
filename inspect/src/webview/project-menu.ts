@@ -13,9 +13,30 @@ export type MenuProject = { key: string; kind: ProjectKind; name: string; status
 
 export type CloudProject = { id: string; name: string };
 
+export enum ChatState {
+  Idle = 'idle',
+  Working = 'working',
+  Waiting = 'waiting'
+}
+
+export type DeskChat = {
+  project: string;
+  projectName: string;
+  icon: string | null;
+  chat: string;
+  title: string;
+  agent: string;
+  slug: string | null;
+  face: { shape: string; color: string; face: string } | null;
+  author?: string;
+  updatedAt: number;
+  state: ChatState;
+};
+
 export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
+  chats: DeskChat[];
   signedIn: boolean;
   fullScreen: boolean;
   platform: string;
@@ -50,7 +71,8 @@ export type DeskBridge = {
   foldersOnly?: true;
   state: () => Promise<DeskState>;
   onState: (handle: (state: DeskState) => void) => void;
-  act: (act: DeskAct, key?: string) => void;
+  act: (act: DeskAct, key?: string, chat?: string) => void;
+  onChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;

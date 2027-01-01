@@ -1,7 +1,9 @@
+import { basename } from 'node:path';
 import { mergeRecents, type EditorRecent } from './editor-recents';
-import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
+import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { allChats, type AllChat, type AllChatsProject } from '../../../inspect/src/host/chats/all-chats';
 import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
 
@@ -43,9 +45,30 @@ const recentProjects = (state: Desked): MenuProject[] => {
 
 const cloudProjects = (state: Desked): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string): DeskState => ({
+const liveState = (summary: DeskSummary): ChatState => {
+  if (summary.working) {
+    return ChatState.Working;
+  }
+
+  return summary.waiting > 0 ? ChatState.Waiting : ChatState.Idle;
+};
+
+export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, viewer?: string | null): AllChat[] => {
+  const open = new Set(state.tabs.map((tab) => tab.dir));
+  const projects: AllChatsProject[] = [
+    ...state.tabs.map((tab) => ({ key: tab.id, dir: tab.dir, name: tab.name, icon: projectIcon(tab.dir), state: liveState(summaries.get(tab.id) ?? IDLE) })),
+    ...state.recents
+      .filter((recent) => !open.has(recent.dir))
+      .map((recent) => ({ key: recent.dir, dir: recent.dir, name: recent.name ?? basename(recent.dir), icon: projectIcon(recent.dir), state: ChatState.Idle }))
+  ];
+
+  return allChats({ projects, viewer });
+};
+
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = []): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
+  chats,
   signedIn: state.email !== null,
   fullScreen: state.fullScreen,
   platform,

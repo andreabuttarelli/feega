@@ -101,6 +101,6 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
       return screen.call(call);
     },
-    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
+    home: { signedIn: screen.signedIn, userId: screen.userId, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
   };
 }

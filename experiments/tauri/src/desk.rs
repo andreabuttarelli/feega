@@ -107,13 +107,14 @@ pub fn desk_state<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>) -> Opt
 }
 
 #[tauri::command]
-pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String) {
+pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String, chat: Option<String>) {
     let again = desk.again.lock().unwrap().take();
     if let Some(again) = again {
         again();
         return;
     }
-    desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key }));
+    let chat = chat.filter(|value| !value.is_empty());
+    desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key, "chat": chat }));
 }
 
 #[tauri::command]

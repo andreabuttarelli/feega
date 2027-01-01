@@ -1,0 +1,199 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { ChatRow } from './chat-files';
+import type { FeegoLook } from '../../../../packages/faces/src';
+import { ChatState, type DeskChat } from '../../webview/project-menu';
+
+export { ChatState };
+
+export type AllChat = DeskChat;
+
+export type IndexedProject = { dir: string; chats: string; key: string };
+
+export type AllChatsProject = {
+  key?: string;
+  dir: string;
+  name?: string;
+  icon?: string | null;
+  state?: ChatState;
+  live?: ChatState;
+  closed?: boolean;
+  open?: boolean;
+  working?: boolean;
+  waiting?: number;
+};
+
+export type AllChatsOptions = {
+  viewer?: string | null;
+  me?: string | null;
+  owner?: string | null;
+  userId?: string | null;
+  viewerId?: string | null;
+  person?: string | null;
+  fallbackOwner?: string;
+  reader?: (project: IndexedProject) => ChatRow[];
+  limit?: number;
+};
+
+export type AllChatsInput =
+  | AllChatsProject[]
+  | (AllChatsOptions & {
+      projects?: AllChatsProject[];
+      open?: Array<string | AllChatsProject>;
+      recent?: Array<string | AllChatsProject>;
+    });
+
+type IndexRow = ChatRow & { face?: FeegoLook | null };
+
+const CHATS_DIR = join('.feega', 'chats');
+const INDEX_FILE = 'index.json';
+const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+const KEY_LENGTH = 16;
+export const CHAT_ROWS_LIMIT = 200;
+
+const real = (path: string): string | null => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+};
+
+const inside = (folder: string, name: string): string | null => {
+  const path = join(folder, name);
+
+  return real(path) === path ? path : null;
+};
+
+const textOf = (path: string | null): string | null => {
+  try {
+    return path === null ? null : readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
+
+const newestOf = (text: string, limit: number): ChatRow[] => {
+  try {
+    return Object.values(JSON.parse(text) as Record<string, IndexRow>)
+      .filter((row) => SAFE_ID.test(row.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, limit)
+      .map((row) => row as ChatRow & { face?: FeegoLook | null });
+  } catch {
+    return [];
+  }
+};
+
+export const chatsProject = (dir: string): IndexedProject | null => {
+  const root = real(dir);
+  const chats = root && inside(root, CHATS_DIR);
+
+  return root && chats ? { dir: root, chats, key: projectKey(root) } : null;
+};
+
+export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
+  const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
+
+  return (project: IndexedProject): ChatRow[] => {
+    if (real(project.dir) === null) {
+      return read.get(project.key)?.rows ?? [];
+    }
+    const path = inside(project.chats, INDEX_FILE);
+    if (!path) {
+      return [];
+    }
+
+    const { mtimeMs, size } = statSync(path);
+    const stamp = `${mtimeMs}:${size}`;
+    const known = read.get(project.key);
+    if (known?.stamp === stamp) {
+      return known.rows;
+    }
+
+    const rows = newestOf(textOf(path) ?? '', limit);
+    read.set(project.key, { stamp, rows });
+
+    return rows;
+  };
+};
+
+const sharedReader = indexReader();
+
+const asProject = (value: string | AllChatsProject, fallback: ChatState): AllChatsProject =>
+  typeof value === 'string' ? { key: value, dir: value, name: basename(value), icon: null, state: fallback } : value;
+
+const projectState = (project: AllChatsProject): ChatState => {
+  if (project.closed) {
+    return ChatState.Idle;
+  }
+  const given = project.state ?? project.live;
+  if (given !== undefined) {
+    return given;
+  }
+  if (project.working) {
+    return ChatState.Working;
+  }
+
+  return (project.waiting ?? 0) > 0 ? ChatState.Waiting : ChatState.Idle;
+};
+
+const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
+  if (Array.isArray(input)) {
+    return { projects: input, options };
+  }
+  const open = (input.open ?? []).map((one) => asProject(one, ChatState.Idle));
+  const recent = (input.recent ?? []).map((one) => asProject(one, ChatState.Idle));
+
+  return { projects: input.projects ?? [...open, ...recent], options: { ...input, ...options } };
+};
+
+const ownerOf = (options: AllChatsOptions): string | null | undefined =>
+  options.viewer ?? options.me ?? options.owner ?? options.userId ?? options.viewerId ?? options.person;
+
+const visibleTo = (row: ChatRow, owner: string | null | undefined, fallback: string | undefined): boolean => {
+  const author = (row as IndexRow).author ?? fallback;
+
+  return author === undefined || (owner !== null && owner !== undefined && author === owner);
+};
+
+export function allChats(input: AllChatsInput, extra: AllChatsOptions | string | null = {}): AllChat[] {
+  const settings = typeof extra === 'string' ? { viewer: extra } : (extra ?? {});
+  const { projects, options } = normalize(input, settings);
+  const reader = options.reader ?? sharedReader;
+  const owner = ownerOf(options);
+  const limit = options.limit ?? CHAT_ROWS_LIMIT;
+  const seen = new Set<string>();
+
+  return projects
+    .flatMap((project) => {
+      const key = project.key ?? project.dir;
+      const found = chatsProject(project.dir);
+      if (!found || seen.has(found.key)) {
+        return [];
+      }
+      seen.add(found.key);
+      const state = projectState(project);
+
+      return reader(found)
+        .filter((row) => !row.archived && visibleTo(row, owner, options.fallbackOwner))
+        .map((row): AllChat => ({
+          project: key,
+          projectName: project.name ?? basename(project.dir),
+          icon: project.icon ?? null,
+          chat: row.id,
+          title: row.title,
+          agent: row.agent,
+          slug: row.slug ?? null,
+          face: (row as IndexRow).face ?? null,
+          author: row.author,
+          updatedAt: row.updatedAt,
+          state
+        }));
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, limit);
+}

@@ -5,9 +5,9 @@
   import PeerAvatars from './PeerAvatars.svelte';
   import { Piece } from './shell-plan';
 
-  let { pieces, share, publish }: { pieces: Piece[]; share: Snippet; publish: Snippet } = $props();
+  let { pieces, share }: { pieces: Piece[]; share: Snippet } = $props();
 
-  const ACTIONS: Partial<Record<Piece, () => Snippet>> = { [Piece.Share]: () => share, [Piece.Publish]: () => publish };
+  const ACTIONS: Partial<Record<Piece, () => Snippet>> = { [Piece.Share]: () => share };
 </script>
 
 <div class="actions" data-testid="tab-actions">

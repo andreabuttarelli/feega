@@ -252,6 +252,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       return arrival(dir, root, lines);
     },
     signedIn: () => account.email() !== null,
+    userId: () => account.userId(),
     cloud: (): CloudProject[] => rows().filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
     refresh
   };

@@ -38,7 +38,7 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
-import { chatLayoutOn, deskState, homeView } from './desk';
+import { chatLayoutOn, deskChats, deskState, homeView } from './desk';
 import { editorSource } from './editor-recents';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { arrivalOf } from './arrival';
@@ -52,10 +52,11 @@ import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
-import { CHAT_LIGHTS, CHAT_RAIL_WIDTH, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
+import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import type { AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir, shippedDictation } from './cli-electron';
@@ -81,6 +82,8 @@ const RELOAD_CHOICE = 0;
 const WAIT_CHOICE = 1;
 const LAYER_CHECK_MS = 3000;
 const PROPOSAL_POLL_MS = 5000;
+const CHAT_PUSH_MS = 500;
+const CHAT_POLL_MS = 1000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
@@ -158,6 +161,7 @@ app.whenReady().then(() => {
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
+  const chatsByDir = new Map<string, string>();
   const heldForNew: string[] = [];
   const stages = stageStore(userData);
   const linesByDir = new Map<string, Line[]>();
@@ -166,6 +170,10 @@ app.whenReady().then(() => {
   const runtimeReady = new Promise<void>((resolve) => (runtimeFound = resolve));
   const chatNow = () => chatLayoutOn({ editor: editor.get() });
   let lastDesk = '';
+  let chatRows: AllChat[] = [];
+  let chatSig = '';
+  let chatAt = 0;
+  let chatTimer: ReturnType<typeof setTimeout> | undefined;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -218,8 +226,31 @@ app.whenReady().then(() => {
   });
   window.webContents.on('render-process-gone', () => window.webContents.reload());
 
+  const syncChats = (now: ReturnType<typeof state>, push: boolean): void => {
+    const next = deskChats(now, summaries, account.userId());
+    const sig = JSON.stringify(next);
+    if (sig === chatSig) {
+      return;
+    }
+    const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
+    if (wait > 0) {
+      chatTimer ??= setTimeout(() => {
+        chatTimer = undefined;
+        syncChats(state(), true);
+      }, wait);
+      return;
+    }
+    chatRows = next;
+    chatSig = sig;
+    chatAt = Date.now();
+    if (push) {
+      publish();
+    }
+  };
+
   const pushDesk = (now: ReturnType<typeof state>) => {
-    const desk = deskState(now, summaries, process.platform);
+    syncChats(now, false);
+    const desk = deskState(now, summaries, process.platform, chatRows);
     const signature = JSON.stringify(desk);
     if (signature === lastDesk) {
       return;
@@ -255,7 +286,7 @@ app.whenReady().then(() => {
   });
   const tabs = tabHost(window, publish, pids, {
     top: () => (chatNow() ? chatTop(process.platform, fullScreen.on()) : CHROME_HEIGHT),
-    left: () => (chatNow() ? CHAT_RAIL_WIDTH : 0),
+    left: () => 0,
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
@@ -415,6 +446,8 @@ app.whenReady().then(() => {
   });
   const announceTimer = setInterval(() => void announced(wakeDirs()).catch(() => undefined), PROPOSAL_POLL_MS);
   announceTimer.unref();
+  const chatPoll = setInterval(() => syncChats(state(), true), CHAT_POLL_MS);
+  chatPoll.unref();
   const TRAY_ACTS: Record<Act, (item: Item) => Promise<unknown> | void> = {
     [Act.Open]: (item) => openProposal(item.dir!),
     [Act.Discard]: (item) => discardProposal(item.dir!, item.id!),
@@ -579,7 +612,12 @@ app.whenReady().then(() => {
   ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
   ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
   ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
-  ipcMain.handle(Channel.Desk, () => deskState(state(), summaries, process.platform));
+  ipcMain.handle(Channel.Desk, () => {
+    const now = state();
+    syncChats(now, false);
+
+    return deskState(now, summaries, process.platform, chatRows);
+  });
   ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
     const id = tabs.tabOf(event.sender);
     if (!id) {
@@ -595,6 +633,11 @@ app.whenReady().then(() => {
     const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
     id && queuedAsks.delete(id);
     followsByDir.delete(dir);
+    const pendingChat = chatsByDir.get(dir);
+    if (pendingChat && id) {
+      chatsByDir.delete(dir);
+      setTimeout(() => tabs.send(id, Channel.OpenChat, pendingChat), 0);
+    }
 
     return asks;
   });
@@ -618,8 +661,16 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
-    [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
+  const DESK_ACTS: Record<DeskAct, (key: string, chat?: string) => unknown> = {
+    [DeskAct.Switch]: (key, chat) => {
+      if (tabs.list().some((tab) => tab.id === key)) {
+        tabs.activate(key);
+        chat && tabs.send(key, Channel.OpenChat, chat);
+        return undefined;
+      }
+      chat && chatsByDir.set(key, chat);
+      return openDir(key);
+    },
     [DeskAct.PickFolder]: () => pickFolder(),
     [DeskAct.OpenCloud]: (key) => {
       const found = projectById(key);
@@ -645,7 +696,7 @@ app.whenReady().then(() => {
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
     }
   };
-  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
+  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string) => DESK_ACTS[act]?.(key, chat));
   const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
     lines.length > 0 && linesByDir.set(dir, lines);
 
