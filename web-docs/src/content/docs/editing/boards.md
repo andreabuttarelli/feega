@@ -24,8 +24,8 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Doc | Markdown, shown as a document | Double-click to edit the markdown |
 | Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
 | Component | One component of your app with its variants side by side | Select a variant to edit its props, double-click to select elements inside |
-| Shape | A labelled shape, section container or table, in one of the board colours | Move and resize |
-| Connector | A straight or elbow line between two points or two items, following them when they move | Move and resize |
+| Shape | A labelled rounded box, section container or table, in one of the board colours | Double-click to edit the title and text; double-click a table cell to edit the grid |
+| Connector | A straight or elbow line between two points or two items, following them when they move | Double-click to edit the label |
 
 Add an item from the bottom bar, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
@@ -34,6 +34,16 @@ Feega reopens on the board you left, at the position and zoom you left it, in th
 A doc is named after its first heading. A new doc starts with a placeholder heading that is skipped once you write your own. Two app views that would get the same name are numbered ("Pricing · desktop 2").
 
 A new board's folder in `.feega/boards` follows its title until you add something to it. After that the folder keeps its name.
+
+## Shapes, connectors and sections
+
+The **Shapes** button in the bottom bar opens a grid with every shape in the registry: rectangle, circle, pill, diamond, hexagon, parallelogram, cylinder, horizontal cylinder, document, cloud, person, section and table, plus an elbow arrow and a straight line. Hover an icon for its name, or move through the grid with the arrow keys. Pick one, then click the board to drop it at its default size or drag to size it. `Esc` cancels. The new item is selected, ready to type.
+
+- **Shape text.** Double-click a shape to edit its title and text in place. Double-click a table to edit its cells; the toolbar above it adds and removes rows and columns. `Esc` or a click outside ends the edit. Typing in an item never triggers board shortcuts.
+- **Connectors.** Hover or select any item to see four small handles on its sides. Drag from one to another item to connect them, snapping to the nearest side; release on empty board to leave a free end there. Select a connector and drag either end handle to attach it to another item or move the free point. The line follows its items while they are dragged or resized. Click near a line (a 12 px hit area, not the whole box) to select it; double-click it to edit its label.
+- **Selection bar.** The small bar over the selection has the fill palette for shapes and, for connectors, elbow or straight routing and an arrow at the start and at the end. It works on several selected shapes at once.
+- **Sections.** A section draws behind the other items. Drag its title or border to move it with its contents; clicking or marquee-selecting inside it reaches the items on top instead of the section.
+- **Copies and deletes.** Duplicating or pasting connected shapes together keeps the copies connected to each other. Deleting a shape leaves its connectors with a free end where it was.
 
 ## Graphic frames
 
@@ -95,7 +105,7 @@ When your app is off and a React, Svelte or HTML graphic frame has no up to date
 
 ## Arranging items
 
-The bottom bar holds Talk and Ask, the board's tools (text, image, link, doc, app view, graphic frame, component), then undo, redo and Zoom to fit. When the window is narrow the least used tools move under the three dots, never into a second row. Select items and a small bar floats above the selection, below it when there is no room above. With two or more items it aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
+The bottom bar holds Talk and Ask, the board's tools (text, shapes, image, link, doc, app view, graphic frame, component), then undo, redo and Zoom to fit. When the window is narrow the least used tools move under the three dots, never into a second row. Select items and a small bar floats above the selection, below it when there is no room above. With two or more items it aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
 
 ## The layers tree
 
