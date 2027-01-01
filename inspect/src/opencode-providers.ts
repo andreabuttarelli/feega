@@ -30,7 +30,7 @@ export const OPENCODE_PROVIDERS: readonly OpenCodeProvider[] = [
   { id: 'vercel', label: 'Vercel AI Gateway', url: 'https://vercel.com/dashboard/ai-gateway', model: 'anthropic/claude-sonnet-5.5' },
   { id: 'cerebras', label: 'Cerebras', url: 'https://cloud.cerebras.ai', model: 'qwen-3.8-27b' },
   { id: 'togetherai', label: 'Together AI', url: 'https://api.together.ai/settings/api-keys', model: 'moonshotai/Kimi-K3.1-Pro' },
-  { id: 'fireworks-ai', label: 'Fireworks AI', url: 'https://fireworks.ai/account/api-keys', model: 'accounts/fireworks/models/kimi-k3p1-pro' },
+  { id: 'fireworks-ai', label: 'Fireworks AI', url: 'https://app.fireworks.ai/settings/users/api-keys', model: 'accounts/fireworks/models/kimi-k3p1-pro' },
   { id: 'cohere', label: 'Cohere', url: 'https://dashboard.cohere.com/api-keys', model: 'command-a-plus-05-2026' },
   { id: 'huggingface', label: 'Hugging Face', url: 'https://huggingface.co/settings/tokens', model: 'moonshotai/Kimi-K3.1-Pro' },
   { id: 'minimax', label: 'MiniMax', url: 'https://platform.minimax.io', model: 'MiniMax-M3.1-Flash' },
