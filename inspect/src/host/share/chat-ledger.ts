@@ -15,6 +15,8 @@ const isObject = (value: unknown): value is Wire => typeof value === 'object' &&
 
 export const ownerVisible = (owner: string | undefined, userId: string | null | undefined): boolean => owner === undefined || owner === userId;
 
+export const ownsChat = (author: string | null | undefined, reader: string | null | undefined, keeper?: string | null): boolean => (author ?? keeper) === (reader ?? keeper);
+
 const rowsOf = (value: unknown): Wire[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
 const keptByChat = (value: unknown, visible: Visible): Wire[] => rowsOf(value).filter((row) => visible(row.chat));

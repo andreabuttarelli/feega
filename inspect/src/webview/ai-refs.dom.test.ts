@@ -16,12 +16,14 @@ import { AiState, ToHost, ToView } from '../messages';
 import { ItemKind } from '../host/ai/transcript';
 import { RefType } from '../git-ref';
 import AiPanel from './AiPanel.svelte';
+import RefCard from './RefCard.svelte';
 import { ai } from './ai-state.svelte';
 import { refsHeard } from './git-refs.svelte';
 
-let mounted: ReturnType<typeof mount> | null = null;
+let mounted: ReturnType<typeof mount>[] = [];
+let cardRoot: ReturnType<typeof mount> | null = null;
 
-const open = () => {
+const open = (chats = 1) => {
   ai.agents = [{ id: 'claude', label: 'Claude Code', installed: true } as never];
   ai.agent = 'claude';
   ai.state = AiState.Ready;
@@ -29,7 +31,8 @@ const open = () => {
     { kind: ItemKind.User, text: 'check #123 <img src=x onerror=alert(1)> and #1', context: null },
     { kind: ItemKind.Agent, text: 'I fixed `main` in 9d68d06201 but #1 is something else <script>alert(2)</script>' }
   ];
-  mounted = mount(AiPanel, { target: document.body, props: { context: null, tohost: vi.fn(), capture: async () => null } });
+  mounted = Array.from({ length: chats }, () => mount(AiPanel, { target: document.body, props: { context: null, tohost: vi.fn(), capture: async () => null } }));
+  cardRoot = mount(RefCard, { target: document.body });
   flushSync();
 };
 
@@ -38,8 +41,10 @@ const found = { '#123': { type: RefType.Pull, title: 'Fix login' }, main: { type
 const card = (fork: string | null) => ({ token: '#123', type: RefType.Pull, title: 'Fix login', state: 'OPEN', author: 'ana', files: ['src/a.ts'], url: 'https://github.com/acme/site/pull/123', fork });
 
 afterEach(() => {
-  mounted && unmount(mounted);
-  mounted = null;
+  mounted.forEach((one) => unmount(one));
+  mounted = [];
+  cardRoot && unmount(cardRoot);
+  cardRoot = null;
   document.body.innerHTML = '';
   ai.items = [];
   ai.agent = null;
@@ -88,6 +93,22 @@ describe('references in the chat', () => {
     expect(document.querySelector('[data-testid=ref-author]')?.textContent).toContain('ana');
     expect(document.querySelector('[data-testid=ref-files]')?.textContent).toContain('src/a.ts');
     expect(document.querySelector<HTMLAnchorElement>('[data-testid=ref-github]')?.href).toBe('https://github.com/acme/site/pull/123');
+  });
+
+  it('opens one card with two chats open and keeps it when one closes', () => {
+    open(2);
+    refsHeard({ kind: ToView.GitRefs, found } as never);
+    flushSync();
+    (document.querySelectorAll('.user .ref-chip')[1] as HTMLElement).click();
+    refsHeard({ kind: ToView.GitRefCard, token: '#123', card: card(null) } as never);
+    flushSync();
+
+    expect(document.querySelectorAll('[data-testid=ref-card]').length).toBe(1);
+
+    unmount(mounted.pop()!);
+    flushSync();
+
+    expect(document.querySelectorAll('[data-testid=ref-card]').length).toBe(1);
   });
 
   it('asks before showing a pull request from a fork, and says why', () => {

@@ -244,7 +244,6 @@ import { appSwitch, plannedRoot } from './app-root';
 import type { Attached } from '../attachments';
 import type { Picture } from './ai/agent-session';
 import { NO_APP_NOTE } from './ai/no-app-note';
-import { ARTIFACT_NOTE } from './ai/artifact-note';
 import { phoneTip } from './ai/phone-tip';
 import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
@@ -253,7 +252,7 @@ import { shrinkPicture } from './phone/phone-shrink';
 import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
-import type { SavedProbes } from './ai/provider-probes';
+import { fileProbes } from './ai/helper-models';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
 import type { TreeSwitch } from './tree-switch';
@@ -279,7 +278,8 @@ import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host
 import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
-import { placeFiles } from './ai/attachment-files';
+import { placeFiles, removeAttachments } from './ai/attachment-files';
+import { chatAttachmentsDir, verifiedFile } from './chat-folder';
 import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
@@ -396,7 +396,7 @@ import { heldPages } from './page-holds';
 import { WhereField } from '../webview/editor-mode';
 
 const ADAPTER_DIR = 'feega-adapters';
-const CHAT_IMAGES_DIR = 'feega-chat-images';
+const CHAT_IMAGES_DIR = 'chat-images';
 const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const MEMORY_ASK_MS = 5 * 60_000;
@@ -886,7 +886,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records).catch((error) => platform.log(`Feega: chats not saved: ${error}`)) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
-    images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
+    removeAttachments: (dir, chat) => removeAttachments(dir, chat),
+    images: imageStore({ dir: platform.chatImagesDir ?? join(stateDirFor(root), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
@@ -903,7 +904,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
       ]);
 
-      return [brief, folder ? NO_APP_NOTE : null, ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
+      return [brief, folder ? NO_APP_NOTE : null, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
@@ -930,7 +931,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
     },
     loginStatus: runStatus,
-    models: { load: () => platform.stored<SavedProbes>(Stored.HelperModels) ?? { ready: {}, failed: {} }, save: (saved) => void platform.store(Stored.HelperModels, saved) },
+    models: platform.backupHome ? fileProbes(platform.backupHome) : undefined,
     helpers: {
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
@@ -983,6 +984,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
+  const attachedTo = (chat: string): string => chatAttachmentsDir(ai.projectOf(chat), chat);
   let repeated: string | null = null;
   let pageReady = false;
   const unheard: ViewMessage[] = [];
@@ -2087,6 +2089,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let accountEpoch = 0;
   let accountShown = '';
+  let accountKnown = false;
   let listedApps: AppFilter | null = null;
   let refreshListedApps = async () => {};
 
@@ -2100,7 +2103,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signedIn = state === AccountState.SignedIn;
     if (signedIn !== was) {
       ai.refreshProviders();
+      signedIn && accountKnown && void ai.signedIn();
     }
+    accountKnown = true;
     return post({ kind: ToView.Account, state, email, ...(userId && { userId }) });
   };
 
@@ -3436,7 +3441,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
+    [ToHost.Prefs]: (m) => {
+      const previous = platform.stored<Prefs>(Stored.Prefs);
+      const work = workOf(platform.stored(Stored.Work));
+      const { chatPanels: _panels, chatWindows: _windows, ...rest } = m.prefs;
+      const chatPanels = _panels ?? (work?.panels ? undefined : previous?.chatPanels);
+      const chatWindows = _windows ?? (work?.wins ? undefined : previous?.chatWindows);
+
+      return platform.store(Stored.Prefs, { ...rest, gitOpen: previous?.gitOpen, ...(chatPanels !== undefined && { chatPanels }), ...(chatWindows !== undefined && { chatWindows }) });
+    },
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveKeys]: async (m) => {
       const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
@@ -3721,10 +3734,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
-      const file = await showable(root, m.path);
+      const file = await showable(root, m.path, attachedTo(m.chat));
       file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
     },
-    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, attached: attachedTo(m.chat), path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -3742,7 +3755,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
-    [ToHost.AiList]: () => (ai.list(), prepareAgents(), runsNow?.show()),
+    [ToHost.AiList]: (m) => (ai.list(m.reason), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),
     [ToHost.ImportSession]: (m) => void chatImport.session(m, author?.userId),
@@ -3870,6 +3883,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title, author?.userId),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat, author?.userId),
+    [ToHost.AiArchive]: (m) => void ai.archive(m.chat, m.archived, author?.userId),
     [ToHost.AiRetry]: async (m) => {
       const userId = author?.userId;
       await checkpointsNow.make(CheckpointReason.BigTurn);
@@ -3970,7 +3984,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.owns(id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, {
+      root,
+      ownsChat: (id) => ai.present(id),
+      sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id),
+      decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id),
+      names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await verifiedFile(attachedTo(chat), path)) !== null,
+      offers: offersAgent
+    });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

@@ -64,7 +64,7 @@ Drop any file or folder on the message box, paste files from the clipboard, or d
 | What you attach | What the agent gets |
 |---|---|
 | PNG, JPG, WebP, GIF | The image itself |
-| PDF, text and code files | A copy in `.feega/attachments/<chat>/` (git-ignored), named in the message like an `@file` mention |
+| PDF, text and code files | A copy in Feega's folder for this project (`~/.feega/attachments/`), named in the message like an `@file` mention |
 | A file from the Explorer, an editor tab or Finder (desktop app) | Its path, relative to the project, with a chip showing the file name |
 | A folder | Its absolute path, so the agent explores it. Nothing is copied |
 | Binary or unknown types | A copy, with a note that it may not be readable |

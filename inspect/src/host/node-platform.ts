@@ -267,7 +267,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: dictationDirOf(env),
     dictationApp: env[DICTATION_APP_ENV],
-    backupHome: feegaHome(),
+    backupHome: feegaHome(env),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
     editJournalFile: join(stateDir, EDIT_JOURNAL_FILE),
     agents: () => machineAgents(),

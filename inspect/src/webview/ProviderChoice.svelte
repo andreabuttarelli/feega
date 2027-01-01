@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import type { AiCredits } from '../messages';
+  import { AiListReason, type AiCredits } from '../messages';
   import { CreditsLevel, FEEGA_AGENT, byPreference, creditsLineOf, needsSignIn } from './ai-view';
 
   const WELL_KNOWN = ['claude', 'codex', 'gemini', 'cursor', 'copilot'];
   const LINK = /^https?:/;
   const LOGO_PX = 20;
 
-  type Props = { agents: AcpAgent[]; credits: AiCredits | null; onPhone: boolean; glyph: Snippet<[string, string, number]>; onuse: (id: string) => void; onsignin: () => void; onbuy: () => void; onopen: (url: string) => void; oncopy: (text: string) => void; oncheck: () => void };
+  type Props = { agents: AcpAgent[]; credits: AiCredits | null; onPhone: boolean; glyph: Snippet<[string, string, number]>; onuse: (id: string) => void; onsignin: () => void; onbuy: () => void; onopen: (url: string) => void; oncopy: (text: string) => void; oncheck: (reason: AiListReason) => void };
 
   let { agents, credits, onPhone, glyph, onuse, onsignin, onbuy, onopen, oncopy, oncheck }: Props = $props();
 
@@ -42,7 +42,7 @@
   };
 </script>
 
-<svelte:window onfocus={oncheck} />
+<svelte:window onfocus={() => oncheck(AiListReason.Focus)} />
 
 <div class="providers" data-testid="provider-choice">
   <h2>who should I think with?</h2>
@@ -90,7 +90,7 @@
     </div>
     <div class="foot">
       {#if hidden}<button type="button" data-testid="provider-more" onclick={() => (more = true)}>more ({hidden})</button>{/if}
-      <button type="button" data-testid="provider-check" onclick={oncheck}>check again</button>
+      <button type="button" data-testid="provider-check" onclick={() => oncheck(AiListReason.Again)}>check again</button>
     </div>
   {/if}
 </div>

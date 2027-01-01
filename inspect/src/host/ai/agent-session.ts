@@ -85,6 +85,7 @@ export type AgentSession = {
   id: string;
   resumed: boolean;
   images: boolean;
+  directories?: boolean;
   working: boolean;
   seen: () => number;
   send: (prompt: string, images?: Picture[]) => Promise<void>;

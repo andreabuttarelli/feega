@@ -7,6 +7,7 @@ vi.mock('./desk-state.svelte', () => mockDesk);
 vi.mock('./host', () => ({ toHost: vi.fn() }));
 
 import SideRail from './SideRail.svelte';
+import { openChats } from './open-chats.svelte';
 import { ChatState, type DeskChat } from './project-menu';
 
 const SAVED = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
@@ -36,7 +37,7 @@ afterEach(() => {
 });
 
 const show = (chats: DeskChat[], open = true) => {
-  mounted = mount(SideRail, { target: document.body, props: { open, projects: [], chats, account: 'ada@x.test', team: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo } });
+  mounted = mount(SideRail, { target: document.body, props: { open, projects: [], chats, currentProject: 'shop', account: 'ada@x.test', team: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo } });
   flushSync();
 
   return [...document.querySelectorAll<HTMLButtonElement>('[data-testid=rail-chat]')];
@@ -82,5 +83,14 @@ describe('chat faces in the sidebar', () => {
     fire(row!, 'pointerenter');
 
     expect(living()).toHaveLength(0);
+  });
+
+  it('switches off the face of a chat already on the scene', () => {
+    const stop = openChats.hold(() => [{ chat: 'two', front: () => undefined }]);
+    const [, second] = show([chat('one', { updatedAt: 2 }), chat('two', { updatedAt: 1 })], false);
+
+    expect(second!.getAttribute('aria-disabled')).toBe('true');
+    expect(second!.textContent).toContain('open');
+    stop();
   });
 });

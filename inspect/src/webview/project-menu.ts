@@ -33,10 +33,13 @@ export type DeskChat = {
   icon: string | null;
   chat: string;
   title: string;
+  last?: string;
   agent: string;
   slug: string | null;
   face: { shape: string; color: string; face: string } | null;
   author?: string;
+  archived?: boolean;
+  open?: boolean;
   updatedAt: number;
   state: ChatState;
 };
@@ -77,7 +80,7 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[] };
 
 export type DeskBridge = {
   shell?: 'tauri';

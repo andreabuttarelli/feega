@@ -42,7 +42,7 @@ await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout
 const input = page.locator('[data-testid=ai-input]');
 await input.fill('park');
 await input.press('Enter');
-await page.locator('[data-testid=run-banner]').waitFor({ timeout: 15_000 });
+await page.locator('[data-testid=chat-footer-follow]').waitFor({ timeout: 15_000 });
 await page.waitForTimeout(Number(process.env.PREWAIT_MS ?? 0));
 
 const shots = process.env.SHOTS_DIR!;
@@ -50,7 +50,7 @@ const theme = process.env.SHOT_THEME ?? 'dark';
 const SWITCH_STILL_MS = 900;
 mkdirSync(shots, { recursive: true });
 
-await page.locator('[data-testid=run-banner-follow]').click();
+await page.locator('[data-testid=chat-footer-follow]').click();
 await page.waitForTimeout(SWITCH_STILL_MS);
 await page.screenshot({ scale: 'css', path: join(shots, `follow-${theme}.png`) });
 await page.locator('[data-testid=worktree-back]').waitFor({ timeout: FOLLOW_TIMEOUT_MS });
@@ -59,6 +59,6 @@ await page.waitForTimeout(HOLD_MS);
 await page.locator('[data-testid=worktree-back]').click();
 await page.waitForTimeout(SWITCH_STILL_MS);
 await page.screenshot({ scale: 'css', path: join(shots, `back-${theme}.png`) });
-await page.locator('[data-testid=run-banner-follow]').waitFor({ timeout: FOLLOW_TIMEOUT_MS });
+await page.locator('[data-testid=chat-footer-follow]').waitFor({ timeout: FOLLOW_TIMEOUT_MS });
 await panel.close();
 process.exit(0);

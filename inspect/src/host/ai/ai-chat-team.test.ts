@@ -23,6 +23,7 @@ import type { Alert } from './agent-alert';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
+const IDLE_MS = 60_000;
 const POLL_MS = 3000;
 const IMAGE_CAP_BYTES = 1024 * 1024;
 
@@ -80,7 +81,8 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
     images: imageStore({ dir: join(root, 'images'), maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [],
     agents: async () => members,
-    view: () => null
+    view: () => null,
+    idleMs: IDLE_MS
   });
   writeFileSync(join(root, 'a.txt'), 'x');
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];

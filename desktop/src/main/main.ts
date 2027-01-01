@@ -164,6 +164,7 @@ app.whenReady().then(() => {
   const tabAsks = tabRequests();
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
+  const chatTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
   const pendingChats = new Map<string, string>();
   const heldForNew: string[] = [];
@@ -327,15 +328,18 @@ app.whenReady().then(() => {
       dock.closed(id);
       askingTabs.delete(id);
       tabAsks.forget(id);
+      chatTabs.delete(id);
       lastDesk = '';
       watchOpen();
       refreshChats();
     },
     reloaded: (id) => {
+      chatTabs.delete(id);
       askingTabs.delete(id);
       tabAsks.park(id);
     },
     evicted: (id) => {
+      chatTabs.delete(id);
       askingTabs.delete(id);
       tabAsks.forget(id);
     },
@@ -695,7 +699,7 @@ app.whenReady().then(() => {
     }
     pendingChats.delete(key);
 
-    return chatExists(dir, chat) ? chat : null;
+    return chatExists(dir, chat, account.userId()) ? chat : null;
   };
   ipcMain.handle(Channel.TakeAsks, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -704,10 +708,6 @@ app.whenReady().then(() => {
     const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
     id && queuedAsks.delete(id);
     followsByDir.delete(dir);
-    const pendingChat = takePending(id);
-    if (pendingChat && id) {
-      setTimeout(() => tabs.send(id, Channel.OpenChat, pendingChat), 0);
-    }
 
     return asks;
   });
@@ -716,7 +716,7 @@ app.whenReady().then(() => {
     if (!id) {
       return null;
     }
-    askingTabs.add(id);
+    chatTabs.add(id);
 
     return takePending(id);
   });
@@ -779,7 +779,7 @@ app.whenReady().then(() => {
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
-        if (chat && !chatExists(tab.dir, chat)) {
+        if (chat && !chatExists(tab.dir, chat, account.userId())) {
           forgetChat(tab.id, chat);
           return undefined;
         }
@@ -787,7 +787,7 @@ app.whenReady().then(() => {
         if (!chat) {
           return undefined;
         }
-        if (askingTabs.has(key)) {
+        if (chatTabs.has(key)) {
           tabs.send(key, Channel.OpenChat, chat);
           return undefined;
         }
@@ -795,7 +795,7 @@ app.whenReady().then(() => {
         normalized && pendingChats.set(normalized, chat);
         return undefined;
       }
-      if (chat && !chatExists(key, chat)) {
+      if (chat && !chatExists(key, chat, account.userId())) {
         forgetChat(key, chat);
         return undefined;
       }

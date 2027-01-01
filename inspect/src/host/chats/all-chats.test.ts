@@ -21,7 +21,7 @@ vi.mock('node:fs', async (importOriginal) => {
 import { ToView } from '../../messages';
 import { localChatsOf } from '../../webview/local-chats';
 import { chatLedger } from '../share/chat-ledger';
-import { ChatState, allChats, type AllChatsProject } from './all-chats';
+import { ChatState, allChats, chatExists, type AllChatsProject } from './all-chats';
 
 const project = (name: string, over: Partial<AllChatsProject> = {}): AllChatsProject => {
   const dir = mkdtempSync(join(tmpdir(), `feega-${name}-`));
@@ -47,18 +47,20 @@ const writeIndex = (one: AllChatsProject, rows: Record<string, unknown>[]) => {
 };
 
 describe('all chats', () => {
-  it('lists open and closed projects newest first, and leaves archived chats out', () => {
+  it('lists open and closed projects newest first, marking only the person archive as archived', () => {
     const open = project('shop', { state: ChatState.Working });
     const closed = project('landing');
-    writeIndex(open, [chat('one', 10), chat('old', 5, { archived: true })]);
+    writeIndex(open, [chat('one', 10), chat('old', 5, { archived: true, archiveReason: 'cap' }), chat('hidden', 1, { archived: true, archiveReason: 'person' })]);
     writeIndex(closed, [chat('two', 20)]);
 
     const rows = allChats([open, closed]);
 
-    expect(rows.map((row) => row.chat)).toEqual(['two', 'one']);
-    expect(rows.map((row) => row.project)).toEqual(['landing', 'shop']);
+    expect(rows.map((row) => row.chat)).toEqual(['two', 'one', 'old', 'hidden']);
+    expect(rows.map((row) => row.project)).toEqual(['landing', 'shop', 'shop', 'shop']);
     expect(rows.find((row) => row.chat === 'one')?.state).toBe(ChatState.Working);
     expect(rows.find((row) => row.chat === 'two')?.state).toBe(ChatState.Idle);
+    expect(rows.find((row) => row.chat === 'old')?.archived).toBe(false);
+    expect(rows.find((row) => row.chat === 'hidden')?.archived).toBe(true);
   });
 
   it('never lists a chat of someone else on this computer', () => {
@@ -112,5 +114,31 @@ describe('all chats', () => {
     utimesSync(path, new Date(), new Date(Date.now() + 1000));
 
     expect(allChats([shared]).map((row) => row.chat)).toEqual(['two']);
+  });
+
+  it('lets an archived chat be opened from its project', () => {
+    const shared = project('open');
+    writeIndex(shared, [chat('hidden', 1, { archived: true, archiveReason: 'person' })]);
+
+    expect(chatExists(shared.dir, 'hidden')).toBe(true);
+  });
+
+  it('lets the keeper open only their own chats or the ones with no author', () => {
+    const shared = project('owned');
+    writeIndex(shared, [chat('mine', 30, { author: 'ada' }), chat('theirs', 40, { author: 'bo' }), chat('local', 20)]);
+
+    expect(chatExists(shared.dir, 'mine', 'ada')).toBe(true);
+    expect(chatExists(shared.dir, 'theirs', 'ada')).toBe(false);
+    expect(chatExists(shared.dir, 'local', 'ada')).toBe(true);
+    expect(chatExists(shared.dir, 'theirs')).toBe(false);
+  });
+
+  it('marks the chats a project has on the scene', () => {
+    const shared = project('scene', { scene: ['one'] });
+    writeIndex(shared, [chat('one', 10), chat('two', 5)]);
+    const rows = allChats([shared]);
+
+    expect(rows.find((row) => row.chat === 'one')?.open).toBe(true);
+    expect(rows.find((row) => row.chat === 'two')?.open).toBeUndefined();
   });
 });

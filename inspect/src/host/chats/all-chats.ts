@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { ChatRow } from './chat-files';
+import { isPersonArchived, type ChatRow } from './chat-files';
 import type { FeegoLook } from '../../../../packages/faces/src';
 import { ChatState, type DeskChat } from '../../webview/project-menu';
-import { ownerVisible } from '../share/chat-ledger';
+import { ownsChat } from '../share/chat-ledger';
 
 export { ChatState };
 
@@ -21,6 +21,7 @@ export type AllChatsProject = {
   live?: ChatState;
   closed?: boolean;
   open?: boolean;
+  scene?: readonly string[];
   working?: boolean;
   waiting?: number;
   indexed?: IndexedProject | null;
@@ -143,10 +144,10 @@ export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
 
 const sharedReader = indexReader();
 
-export const chatExists = (dir: string, chat: string): boolean => {
+export const chatExists = (dir: string, chat: string, keeper?: string | null): boolean => {
   const found = chatsProject(dir);
 
-  return Boolean(found && sharedReader(found).some((row) => row.id === chat && !row.archived));
+  return Boolean(found && sharedReader(found).some((row) => row.id === chat && ownsChat(row.author, undefined, keeper)));
 };
 
 const asProject = (value: string | AllChatsProject, fallback: ChatState): AllChatsProject =>
@@ -199,7 +200,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       const state = projectState(project);
 
       return reader(found)
-        .filter((row) => !row.archived && ownerVisible((row as IndexRow).author ?? options.fallbackOwner, owner))
+        .filter((row) => ownsChat((row as IndexRow).author, owner, options.fallbackOwner ?? owner))
         .map((row): AllChat => ({
           project: key,
           projectName: project.name ?? basename(project.dir),
@@ -210,6 +211,8 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
           slug: row.slug ?? null,
           face: (row as IndexRow).face ?? null,
           author: row.author,
+          archived: isPersonArchived(row),
+          ...(project.scene?.includes(row.id) && { open: true }),
           updatedAt: row.updatedAt,
           state
         }));
