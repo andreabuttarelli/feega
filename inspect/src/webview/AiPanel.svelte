@@ -1356,7 +1356,7 @@
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
-  {#if !phone}<BackgroundIndicator placement={Placement.Chat} />{/if}
+  {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
       <span class="upgrade-text">{upgradeLine.text}</span>

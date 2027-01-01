@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type TaskView, type ToolView } from './agent-session';
 import { FOREGROUND_COMMAND_MS, subagentTracker } from './subagents';
@@ -100,8 +101,8 @@ describe('commands that outlive their tool call', () => {
   it('stays listed until its process exits and never lists an MCP server', async () => {
     vi.useFakeTimers();
     const base: ProcessInfo[] = [
-      { pid: 1, parent: 0, command: 'agent' },
-      { pid: 10, parent: 1, command: 'node /ext/mcp.cjs' }
+      { pid: 1, parent: 0, age: 0, command: 'agent' },
+      { pid: 10, parent: 1, age: 0, command: 'node /ext/mcp.cjs' }
     ];
     let processes = [...base];
     const tracker = subagentTracker(Date.now);
@@ -118,7 +119,7 @@ describe('commands that outlive their tool call', () => {
 
     tracker.heard('c1', toolEvent(commandTool()));
     tracker.heard('c1', toolEvent(commandTool({ status: ToolStatus.Done })));
-    processes = [...base, { pid: 20, parent: 1, command: 'sleep 30' }];
+    processes = [...base, { pid: 20, parent: 1, age: 0, command: 'sleep 30' }];
     watch.tool(commandTool({ status: ToolStatus.Done }));
     await vi.advanceTimersByTimeAsync(0);
 
@@ -134,6 +135,35 @@ describe('commands that outlive their tool call', () => {
       ['cmd-1', TaskState.Done]
     ]);
     expect(tracker.commands()).toEqual([]);
+    watch.stop();
+  });
+});
+
+describe('a command left running with an ampersand', () => {
+  it('is listed while its real process lives, though the shell that started it is gone', async () => {
+    const seconds = `2.${process.pid}`;
+    const command = `cd / && nohup sleep ${seconds} > /dev/null 2>&1 & echo started`;
+    const tasks: TaskView[] = [];
+    const watch = taskWatch({ pid: process.pid, interval: 100, emit: (task) => void tasks.push(task) });
+
+    watch.tool(commandTool({ command }));
+    execFileSync('/bin/sh', ['-c', command], { stdio: 'ignore' });
+    watch.tool(commandTool({ command, status: ToolStatus.Done }));
+
+    await vi.waitFor(() => expect(tasks.map((task) => task.state)).toEqual([TaskState.Running]), { timeout: 1_500 });
+    await vi.waitFor(() => expect(tasks.map((task) => task.state)).toEqual([TaskState.Running, TaskState.Done]), { timeout: 4_000 });
+    watch.stop();
+  });
+
+  it('is not confused with the same command started earlier by someone else', async () => {
+    const tasks: TaskView[] = [];
+    const watch = taskWatch({ pid: 1_000, list: async () => [{ pid: 20, parent: 1, age: 900, command: 'sleep 30' }], emit: (task) => void tasks.push(task) });
+
+    watch.tool(commandTool());
+    watch.tool(commandTool({ status: ToolStatus.Done }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(tasks).toEqual([]);
     watch.stop();
   });
 });

@@ -1,9 +1,12 @@
-import { descendantsOf, processList, type ProcessInfo } from '../process-tree';
+import { descendantsOf, orphansSince, processList, type ProcessInfo } from '../process-tree';
 import { TaskKind, TaskState, ToolStatus, type TaskView, type ToolView } from './agent-session';
 import { commandTitle, firstLine } from './subagents';
 
 const POLL_MS = 2000;
-const COMMAND_SPLIT = /&&|\|\||;|\|/;
+const SPAWN_SLACK_S = 2;
+const COMMAND_SPLIT = /&&|\|\||[;|&\n]/;
+const REDIRECTION = /\d*>&\d|&?\d*>{1,2}\s*[^\s&;|]+|<\s*[^\s&;|]+/g;
+const LAUNCHER = /^(?:nohup|exec|time)\s+|^(?:\w+=\S*\s+)+/;
 const ENDED = new Set([ToolStatus.Done, ToolStatus.Failed]);
 
 export type TaskWatchDeps = {
@@ -13,13 +16,13 @@ export type TaskWatchDeps = {
   interval?: number;
 };
 
-type PendingTask = { id: string; command: string; title: string; background: boolean };
+type PendingTask = { id: string; command: string; title: string; background: boolean; since: number };
 
-type LiveTask = { id: string; command: string; title: string };
+type LiveTask = Omit<PendingTask, 'background'>;
 
 const normalize = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-const partsOf = (command: string): string[] => normalize(command).split(COMMAND_SPLIT).map((part) => part.trim()).filter(Boolean);
+const partsOf = (command: string): string[] => command.replace(REDIRECTION, ' ').split(COMMAND_SPLIT).map((part) => normalize(part).replace(LAUNCHER, '').replace(/["']/g, '')).filter(Boolean);
 
 const matches = (command: string, line: string): boolean => {
   const wanted = partsOf(command);
@@ -39,6 +42,7 @@ const titleOf = (tool: ToolView, command: string): string => {
 export function taskWatch({ pid, emit, list = processList, interval = POLL_MS }: TaskWatchDeps) {
   const pending = new Map<string, PendingTask>();
   const live = new Map<string, LiveTask>();
+  const started = new Map<string, number>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let busy = false;
   let again = false;
@@ -55,8 +59,9 @@ export function taskWatch({ pid, emit, list = processList, interval = POLL_MS }:
     }
     const descendants = descendantsOf(processes, pid);
     const used = new Set<number>();
+    const candidates = ({ since }: LiveTask) => [...descendants, ...orphansSince(processes, (Date.now() - since) / 1000 + SPAWN_SLACK_S)];
     for (const task of [...live.values()]) {
-      const found = firstMatching(task.command, descendants, used);
+      const found = firstMatching(task.command, candidates(task), used);
       if (found) {
         used.add(found.pid);
         continue;
@@ -65,14 +70,14 @@ export function taskWatch({ pid, emit, list = processList, interval = POLL_MS }:
       end(task);
     }
     for (const task of [...pending.values()]) {
-      const found = firstMatching(task.command, descendants, used);
+      const found = firstMatching(task.command, candidates(task), used);
       pending.delete(task.id);
       if (!found) {
         task.background && end(task);
         continue;
       }
       used.add(found.pid);
-      live.set(task.id, { id: task.id, command: task.command, title: task.title });
+      live.set(task.id, { id: task.id, command: task.command, title: task.title, since: task.since });
       emit({ id: task.id, kind: TaskKind.Command, title: task.title, status: firstLine(task.command), command: task.command, state: TaskState.Running });
     }
   };
@@ -113,14 +118,20 @@ export function taskWatch({ pid, emit, list = processList, interval = POLL_MS }:
 
   return {
     tool(tool: ToolView) {
-      if (stopped || !ENDED.has(tool.status)) {
+      if (stopped) {
         return;
       }
+      const since = started.get(tool.id) ?? Date.now();
+      if (!ENDED.has(tool.status)) {
+        started.set(tool.id, since);
+        return;
+      }
+      started.delete(tool.id);
       const command = tool.command ?? (tool.kind === 'execute' ? tool.title : undefined);
       if (!command || live.has(tool.id) || pending.has(tool.id)) {
         return;
       }
-      pending.set(tool.id, { id: tool.id, command, title: titleOf(tool, command), background: tool.background === true });
+      pending.set(tool.id, { id: tool.id, command, title: titleOf(tool, command), background: tool.background === true, since });
       void poll();
     },
     stop() {
@@ -131,6 +142,7 @@ export function taskWatch({ pid, emit, list = processList, interval = POLL_MS }:
       }
       pending.clear();
       live.clear();
+      started.clear();
     }
   };
 }
