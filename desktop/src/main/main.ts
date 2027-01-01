@@ -255,6 +255,18 @@ app.whenReady().then(() => {
     }
   }
 
+  const forgetChat = (project: string, chat: string) => {
+    const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
+    if (next.length === chatRows.length) {
+      refreshChats();
+      return;
+    }
+    chatRows = next;
+    chatSig = JSON.stringify(next);
+    chatAt = Date.now();
+    publish();
+  };
+
   const watcher = chatWatch(refreshChats);
 
   function watchOpen(): void {
@@ -271,6 +283,7 @@ app.whenReady().then(() => {
     for (const tab of now.tabs) {
       tabs.send(tab.id, Channel.Desk, desk);
     }
+    tabs.sendHome(Channel.Desk, desk);
   };
 
   const publish = () => {
@@ -711,6 +724,7 @@ app.whenReady().then(() => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
         if (chat && !chatExists(tab.dir, chat)) {
+          forgetChat(tab.id, chat);
           return undefined;
         }
         tabs.activate(key);
@@ -726,6 +740,7 @@ app.whenReady().then(() => {
         return undefined;
       }
       if (chat && !chatExists(key, chat)) {
+        forgetChat(key, chat);
         return undefined;
       }
       if (chat) {

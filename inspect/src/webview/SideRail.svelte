@@ -88,6 +88,17 @@
     shownChat = chat;
     picked = null;
   });
+
+  $effect(() => {
+    const mark = picked;
+    if (!mark) {
+      return;
+    }
+    if (list.some((chat) => chat.project === mark.project && chat.chat === mark.chat)) {
+      return;
+    }
+    picked = null;
+  });
   const projectNames = $derived([...new Set(list.map((chat) => chat.projectName).filter((name) => name !== ''))]);
   const filtered = $derived.by(() => {
     const needle = query.trim().toLowerCase();
@@ -333,7 +344,6 @@
   :global(.shell.desk-pc) .inner {
     position: relative;
     z-index: 1;
-    pointer-events: none;
   }
 
   :global(.shell.desk-pc .inner button),
@@ -341,7 +351,6 @@
   :global(.shell.desk-pc .inner label),
   :global(.shell.desk-pc .face-list),
   :global(.shell.desk-pc .chat-list) {
-    pointer-events: auto;
     -webkit-app-region: no-drag;
   }
 

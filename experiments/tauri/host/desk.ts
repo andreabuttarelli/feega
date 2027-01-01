@@ -222,6 +222,18 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   }
 
+  const forgetChat = (project: string, chat: string) => {
+    const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
+    if (next.length === chatRows.length) {
+      refreshChats();
+      return;
+    }
+    chatRows = next;
+    chatSig = JSON.stringify(next);
+    chatAt = Date.now();
+    tell();
+  };
+
   const watcher = chatWatch(refreshChats);
 
   function watchOpen(): void {
@@ -713,6 +725,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       const project = byLabel(key);
       if (project) {
         if (chat && !chatExists(project.dir, chat)) {
+          forgetChat(project.label, chat);
           return;
         }
         if (!chat) {
@@ -729,11 +742,12 @@ export function deskService({ store, platform, send, closed, start, home, access
         switchTo(project);
         return;
       }
+      if (chat && !chatExists(key, chat)) {
+        forgetChat(key, chat);
+        return;
+      }
       if (store.get().recents.some((recent) => recent.dir === key) && existsSync(key)) {
         if (chat) {
-          if (!chatExists(key, chat)) {
-            return;
-          }
           const normalized = keyOf(key);
           normalized && chatsByKey.set(normalized, chat);
         }

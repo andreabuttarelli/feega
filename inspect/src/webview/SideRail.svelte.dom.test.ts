@@ -82,4 +82,18 @@ describe('picking chats in the sidebar', () => {
     flushSync();
     expect(row('mine').getAttribute('aria-current')).toBe('true');
   });
+
+  it('drops a picked row that no longer exists and clears its mark', () => {
+    const props = show(vi.fn());
+    click(row('other'));
+    expect(row('other').getAttribute('aria-current')).toBe('true');
+
+    props.chats = [chat('shop', 'mine', 2)];
+    flushSync();
+    expect(document.querySelector('[data-testid=rail-chat][data-chat=other]')).toBeNull();
+
+    props.chats = [chat('shop', 'mine', 2), chat('blog', 'other', 1)];
+    flushSync();
+    expect(row('other').getAttribute('aria-current')).toBe('false');
+  });
 });

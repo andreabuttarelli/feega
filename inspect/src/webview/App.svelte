@@ -2743,7 +2743,7 @@ import { canvasSurface } from './canvas-surface';
 
   function railAct(act: DeskAct, key?: string, chat?: string) {
     if (act === DeskAct.Switch && chat) {
-      if (!deskBridge || !key || key === currentKey) {
+      if (!deskBridge || !key) {
         showChat(chat);
         return;
       }

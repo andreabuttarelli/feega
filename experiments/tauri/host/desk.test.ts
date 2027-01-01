@@ -877,6 +877,19 @@ describe('the chats in the sidebar', () => {
     expect(last(Order.Show)).toBeUndefined();
   });
 
+  it('drops a picked chat that disappeared from the index', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    writeChats(shop, []);
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    await settled();
+    const state = last(Order.State) as { state: { chats: unknown[] } };
+
+    expect(state.state.chats).toEqual([]);
+  });
+
   it('finds a wanted chat through a symlinked folder', async () => {
     writeChats(shop, ['one']);
     const link = join(data, 'shop-link');

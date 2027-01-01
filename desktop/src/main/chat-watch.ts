@@ -2,10 +2,12 @@ import { existsSync, realpathSync, watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 
 const SETTLE_MS = 500;
-const CHATS_DIR = join('.feega', 'chats');
+const FEEGA_DIR = '.feega';
+const CHATS_DIR = join(FEEGA_DIR, 'chats');
 const INDEX_FILE = 'index.json';
 
-type Watching = { watcher: FSWatcher; path: string };
+type Target = { path: string; name: string };
+type Watching = Target & { watcher: FSWatcher };
 
 const rootOf = (dir: string): string | null => {
   try {
@@ -15,18 +17,17 @@ const rootOf = (dir: string): string | null => {
   }
 };
 
-const watchPathOf = (root: string): string | null => {
+const targetOf = (root: string): Target => {
   const chats = join(root, CHATS_DIR);
-  const index = join(chats, INDEX_FILE);
-  if (existsSync(index)) {
-    return index;
-  }
   if (existsSync(chats)) {
-    return chats;
+    return { path: chats, name: INDEX_FILE };
   }
-  const feega = join(root, '.feega');
+  const feega = join(root, FEEGA_DIR);
+  if (existsSync(feega)) {
+    return { path: feega, name: 'chats' };
+  }
 
-  return existsSync(feega) ? feega : root;
+  return { path: root, name: FEEGA_DIR };
 };
 
 export function chatWatch(onChange: () => void) {
@@ -53,28 +54,38 @@ export function chatWatch(onChange: () => void) {
 
   function sync(next: string[]) {
     dirs = next;
-    const wanted = new Map<string, string>();
+    const wanted = new Map<string, Target>();
     for (const dir of next) {
       const root = rootOf(dir);
-      const path = root ? watchPathOf(root) : null;
-      if (path) {
-        wanted.set(path, path);
+      if (!root) {
+        continue;
       }
+      const target = targetOf(root);
+      wanted.set(target.path, target);
     }
     for (const watching of [...watchers.values()]) {
       if (!wanted.has(watching.path)) {
         close(watching);
       }
     }
-    for (const path of wanted.keys()) {
-      if (watchers.has(path)) {
+    for (const target of wanted.values()) {
+      if (watchers.has(target.path)) {
         continue;
       }
       try {
-        const watcher = watch(path, { persistent: false }, () => settle());
-        watcher.on('error', () => undefined);
+        const watcher = watch(target.path, { persistent: false }, (_event, name) => {
+          if (name !== target.name) {
+            return;
+          }
+          settle();
+        });
+        const watching = { ...target, watcher };
+        watcher.on('error', () => {
+          close(watching);
+          settle();
+        });
         watcher.unref?.();
-        watchers.set(path, { watcher, path });
+        watchers.set(target.path, watching);
       } catch {
         continue;
       }
