@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
-import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { WriteRoute } from '../proposals/chat-route';
@@ -1791,7 +1791,7 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
-  it('checks a signed out agent once, and once more after sign in', async () => {
+  it('starts a signed out agent once more when the window gets focus, even three times', async () => {
     const store = memoryProbes();
     const clock = { at: 0 };
     const first = setup({ flags: ['login'], ready: [AcpId.Claude], models: store, now: () => clock.at });
@@ -1800,15 +1800,17 @@ describe('connecting in the background', () => {
     await vi.waitFor(() => expect(store.saved().failed[AcpId.Claude]?.state).toBe('signed out'));
     first.chat.close();
     clock.at = 5 * 60 * 60 * 1000;
-    const second = setup({ ready: [AcpId.Claude], models: store, now: () => clock.at });
+    const second = setup({ flags: ['login'], ready: [AcpId.Claude], models: store, now: () => clock.at });
     const again = second.chat.hold(AcpId.Claude);
     await second.chat.choices(again);
 
     expect(second.launched).toEqual([]);
-    await second.chat.signedIn();
-    const out = await second.chat.choices(again);
+    second.chat.list(AiListReason.Focus);
+    await vi.waitFor(() => expect(store.saved().failed[AcpId.Claude]?.retried).toBe(true));
+    second.chat.list(AiListReason.Focus);
+    second.chat.list(AiListReason.Focus);
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
-    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Claude)?.models.length).toBeGreaterThan(0);
     expect(second.launched).toHaveLength(1);
     second.chat.close();
   });

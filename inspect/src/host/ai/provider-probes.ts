@@ -11,7 +11,8 @@ export enum ProbeWhy {
   Background = 'background',
   Picked = 'picked',
   Again = 'again',
-  SignedIn = 'signed-in'
+  SignedIn = 'signed-in',
+  Focus = 'focus'
 }
 
 export type ProbeOutcome = { configs: ConfigView[] } | { signedOut: true } | { error: string } | { busy: true } | { skipped: true };
@@ -40,13 +41,16 @@ type State = StoredState | 'none';
 
 type Rule = { kept: boolean; due: Record<ProbeWhy, boolean> };
 
-const NO_ANSWER: Rule = { kept: false, due: { [ProbeWhy.Background]: true, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false } };
+const NO_ANSWER: Rule = { kept: false, due: { [ProbeWhy.Background]: true, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false, [ProbeWhy.Focus]: false } };
+
+const RETRIED_ONCE: ReadonlySet<ProbeWhy> = new Set([ProbeWhy.SignedIn, ProbeWhy.Focus]);
+const VERSION_CHECKS: ReadonlySet<ProbeWhy> = new Set([ProbeWhy.Background, ProbeWhy.SignedIn]);
 
 const RULES: Record<State, Rule> = {
   none: NO_ANSWER,
-  [ProbeState.Ready]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: false, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false } },
-  [ProbeState.SignedOut]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true } },
-  [ProbeState.Failed]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true } }
+  [ProbeState.Ready]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: false, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false, [ProbeWhy.Focus]: false } },
+  [ProbeState.SignedOut]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true, [ProbeWhy.Focus]: true } },
+  [ProbeState.Failed]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true, [ProbeWhy.Focus]: false } }
 };
 
 const ABANDONED = 'did not start in time';
@@ -92,10 +96,10 @@ export function providerProbes(deps: ProbeDeps) {
     if (!kept) {
       return RULES.none.due[why];
     }
-    if (changedVersion(id, kept)) {
+    if (VERSION_CHECKS.has(why) && changedVersion(id, kept)) {
       return true;
     }
-    if (why === ProbeWhy.SignedIn && failed[id]?.retried) {
+    if (RETRIED_ONCE.has(why) && failed[id]?.retried) {
       return false;
     }
 
@@ -130,7 +134,7 @@ export function providerProbes(deps: ProbeDeps) {
       return;
     }
     const count = (failed[id]?.count ?? 0) + 1;
-    const retried = why === ProbeWhy.SignedIn ? ({ retried: true } as const) : {};
+    const retried = RETRIED_ONCE.has(why) ? ({ retried: true } as const) : {};
     const note = 'error' in outcome ? outcome.error : '';
     failed[id] = next === ProbeState.SignedOut ? { at: deps.now(), count, state: ProbeState.SignedOut, ...(version !== undefined && { version }), ...retried } : { at: deps.now(), count, state: ProbeState.Failed, note, ...(version !== undefined && { version }), ...retried };
     delete ready[id];

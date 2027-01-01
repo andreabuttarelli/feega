@@ -8,7 +8,7 @@ import type { DetachedRuns } from '../agent-runs/detached/client';
 import { statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
+import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { rememberAuthors } from '../chats/chat-files';
 import { AcpId, adapterOf, acpAgents, Billing, billingOf, launchOf, offered, opensPageOnStart, runnable, usesGateway, type AcpAgent } from './acp-agents';
@@ -90,6 +90,11 @@ const ABANDON_MS = 40000;
 const GIVE_UP_EARLY_MS = 2000;
 const PROBE_FRESH_MS = 10 * 60 * 1000;
 const WARM_DELAY_MS = 4000;
+const LIST_WHY: Record<AiListReason, ProbeWhy> = {
+  [AiListReason.Background]: ProbeWhy.Background,
+  [AiListReason.Focus]: ProbeWhy.Focus,
+  [AiListReason.Again]: ProbeWhy.Again
+};
 const NOT_USED_YET = 'open a chat with it once';
 const NO_BROWSER_ENV = { BROWSER: 'true', NO_BROWSER: 'true' };
 const NOT_SIGNED_IN = 'it did not start. Check that it is installed and signed in.';
@@ -2380,11 +2385,11 @@ export function aiChat(deps: AiChatDeps) {
   let warming = false;
 
   const warmUp = (why: ProbeWhy = ProbeWhy.Background) => {
-    if (warming && why !== ProbeWhy.Again) {
+    if (warming && why === ProbeWhy.Background) {
       return;
     }
     warming = true;
-    if (why === ProbeWhy.Again) {
+    if (why !== ProbeWhy.Background) {
       void probes.warm(probeIds(), why);
 
       return;
@@ -2951,17 +2956,17 @@ export function aiChat(deps: AiChatDeps) {
         postChats();
       }
     },
-    list: (why: ProbeWhy = ProbeWhy.Background) => {
+    list: (reason: AiListReason = AiListReason.Background) => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
       announceProviders();
       deps.reviewSkills?.();
-      warmUp(why);
+      warmUp(LIST_WHY[reason]);
       snapshot(current());
       postChats();
       postSubagents();
     },
-    signedIn: () => probes.signedIn(probeIds()),
+    signedIn: () => probes.signedIn([AcpId.Feega]),
     wake: (id?: string, author?: string) => {
       const open = ownChat(id, author);
       if (open) {

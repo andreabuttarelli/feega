@@ -254,7 +254,6 @@ import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
 import { fileProbes } from './ai/helper-models';
-import { ProbeWhy } from './ai/provider-probes';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
 import type { TreeSwitch } from './tree-switch';
@@ -3746,7 +3745,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
-    [ToHost.AiList]: (m) => (ai.list(m.check ? ProbeWhy.Again : ProbeWhy.Background), prepareAgents(), runsNow?.show()),
+    [ToHost.AiList]: (m) => (ai.list(m.reason), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),
     [ToHost.ImportSession]: (m) => void chatImport.session(m, author?.userId),

@@ -118,6 +118,41 @@ describe('provider probes', () => {
     expect(calls).toBe(2);
   });
 
+  it('starts a signed out agent once more on focus, not on every focus', async () => {
+    let calls = 0;
+    const { probes } = make(async () => (calls++, { signedOut: true }));
+    await probes.list(['x']);
+    await tick();
+    await probes.list(['x'], ProbeWhy.Focus);
+    await tick();
+    await probes.list(['x'], ProbeWhy.Focus);
+    await tick();
+    await probes.list(['x'], ProbeWhy.Focus);
+    await tick();
+
+    expect(calls).toBe(2);
+  });
+
+  it('never starts a ready or failed agent on focus, even after a CLI change', async () => {
+    let readyCalls = 0;
+    let version = '1';
+    const readyProbe = make(async () => (readyCalls++, { configs }), memoryStore(), { at: 0 }, { version: () => version });
+    await readyProbe.probes.list(['x']);
+    await tick();
+    version = '2';
+    await readyProbe.probes.list(['x'], ProbeWhy.Focus);
+    await tick();
+    let failedCalls = 0;
+    const failedProbe = make(async () => (failedCalls++, { error: 'boom' }));
+    await failedProbe.probes.list(['x']);
+    await tick();
+    await failedProbe.probes.list(['x'], ProbeWhy.Focus);
+    await tick();
+
+    expect(readyCalls).toBe(1);
+    expect(failedCalls).toBe(1);
+  });
+
   it('remembers a failure across a restart', async () => {
     const first = make(failing);
     await first.probes.list(['x']);
