@@ -346,11 +346,21 @@ export function deltaFetchLine({ repo, from, to, ticket, url, file }: { repo: st
 
 const CHATS_KEY = 'feegaInspect.aiChats';
 const STATE_ROOT = 'path.join(process.env.XDG_CACHE_HOME || path.join(process.env.FEEGA_HOME || require("os").homedir(), ".cache"), "feega")';
+const HOME_ROOT = 'path.join(process.env.FEEGA_HOME || require("os").homedir(), ".feega")';
 
 export const COLLECT_CHATS = String.raw`
 const fs = require("fs"), path = require("path");
 const root = ${STATE_ROOT};
+const home = ${HOME_ROOT};
 const names = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+const carried = (dir, base = dir, out = {}) => {
+  for (const name of names(dir)) {
+    const at = path.join(dir, name);
+    if (fs.statSync(at).isDirectory()) carried(at, base, out);
+    else out[path.relative(base, at).split(path.sep).join("/")] = fs.readFileSync(at).toString("base64");
+  }
+  return out;
+};
 const out = {};
 for (const key of names(root)) {
   const file = path.join(root, key, "state.json");
@@ -358,7 +368,7 @@ for (const key of names(root)) {
   const chats = JSON.parse(fs.readFileSync(file, "utf8"))["${CHATS_KEY}"];
   if (!Array.isArray(chats) || chats.length === 0) continue;
   const pictures = path.join(root, key, "chat-images");
-  out[key] = { chats, images: Object.fromEntries(names(pictures).map((name) => [name, fs.readFileSync(path.join(pictures, name)).toString("base64")])) };
+  out[key] = { chats, images: Object.fromEntries(names(pictures).map((name) => [name, fs.readFileSync(path.join(pictures, name)).toString("base64")])), attachments: carried(path.join(home, "attachments", key)), artifacts: carried(path.join(home, "artifacts", key)) };
 }
 const text = Object.keys(out).length === 0 ? "" : JSON.stringify(out);
 fs.rmSync(process.argv[1], { force: true });
@@ -370,7 +380,18 @@ const MERGE_CHATS = String.raw`
 const fs = require("fs"), path = require("path");
 const [carried, app] = process.argv.slice(1);
 const root = ${STATE_ROOT};
-for (const [key, { chats, images }] of Object.entries(JSON.parse(fs.readFileSync(carried, "utf8")))) {
+const home = ${HOME_ROOT};
+const put = (kind, key, entries) => {
+  const folder = path.join(home, kind, key);
+  for (const [name, base64] of Object.entries(entries || {})) {
+    const at = path.resolve(folder, name);
+    if (!at.startsWith(path.resolve(folder) + path.sep)) continue;
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.writeFileSync(at, Buffer.from(base64, "base64"));
+  }
+};
+for (const [key, { chats, images, attachments, artifacts }] of Object.entries(JSON.parse(fs.readFileSync(carried, "utf8")))) {
+  if (path.basename(key) !== key) continue;
   const dir = path.join(root, key), file = path.join(dir, "state.json");
   const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
   const have = state["${CHATS_KEY}"] || [];
@@ -378,6 +399,8 @@ for (const [key, { chats, images }] of Object.entries(JSON.parse(fs.readFileSync
   const added = chats.filter((chat) => !known.has(chat.id)).map(({ cwd, ...chat }) => (cwd && fs.existsSync(cwd) ? { ...chat, cwd } : chat));
   fs.mkdirSync(path.join(dir, "chat-images"), { recursive: true });
   for (const [name, base64] of Object.entries(images)) fs.writeFileSync(path.join(dir, "chat-images", path.basename(name)), Buffer.from(base64, "base64"));
+  put("attachments", key, attachments);
+  put("artifacts", key, artifacts);
   fs.writeFileSync(file, JSON.stringify({ ...state, ["${CHATS_KEY}"]: [...have, ...added] }, null, 2));
 }
 `;
