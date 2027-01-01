@@ -1741,6 +1741,21 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
+  it('checks the CLI when its version changes instead of reusing an old chat', async () => {
+    const store = memoryProbes();
+    store.save({ ready: { [AcpId.OpenCode]: { at: 1, configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'fresh', values: [{ id: 'fresh', name: 'Fresh', description: '' }] }], version: 'old' } }, failed: {} });
+    const old: ChatRecord = { id: 'old', agent: AcpId.OpenCode, title: 'Old', createdAt: 1, updatedAt: 2, sessionId: null, mode: null, modes: [], configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'ancient', values: [{ id: 'ancient', name: 'Ancient', description: '' }] }], chosen: {}, items: [] };
+    const t = setup({ models: store, saved: [old] });
+    await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+    await vi.waitFor(() => expect(store.saved().ready[AcpId.OpenCode]?.configs.find((config) => config.id === 'model')?.values.map((value) => value.id)).toContain('sonnet'));
+    const models = store.saved().ready[AcpId.OpenCode]?.configs.find((config) => config.id === 'model')?.values.map((value) => value.id) ?? [];
+
+    expect(t.launched).toHaveLength(1);
+    expect(models).not.toContain('ancient');
+    expect(models).toEqual(expect.arrayContaining(['sonnet', 'haiku']));
+    t.chat.close();
+  });
+
   it('starts no check when two delegations name the model of a ready provider', async () => {
     const store = memoryProbes();
     const first = setup({ models: store, ready: [AcpId.Claude] });

@@ -183,6 +183,7 @@ export function providerProbes(deps: ProbeDeps) {
 
   return {
     known: (id: string): boolean => Boolean(ready[id] ?? failed[id]),
+    hasReady: (id: string): boolean => Boolean(ready[id]),
     seed: (id: string, configs: ConfigView[]) => {
       const version = versionOf(id);
       const current = ready[id];

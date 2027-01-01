@@ -2223,9 +2223,11 @@ export function aiChat(deps: AiChatDeps) {
   const configsKnown = (agent: AcpId): ConfigView[] | undefined => latestKnown(agent)?.configs;
 
   async function probeRun(id: string): Promise<ProbeOutcome> {
-    const known = configsKnown(id as AcpId);
-    if (known) {
-      return { configs: known };
+    if (!probes.hasReady(id)) {
+      const known = configsKnown(id as AcpId);
+      if (known) {
+        return { configs: known };
+      }
     }
     const agent = acpAgents(deps.env()).find((each) => each.id === id);
     if (agent?.adapter && !deps.adapters.ready(agent.id)) {
