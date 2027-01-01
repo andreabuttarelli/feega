@@ -152,12 +152,69 @@ describe('a message to a project that is off', () => {
 });
 
 describe('a new chat in Cloud', () => {
-  it('runs on Feega, the only agent there', async () => {
+  it('runs on Feega by default', async () => {
     const asked: unknown[] = [];
 
     await startInCloud({ start: async (text, target, attach) => (asked.push([text, target, attach?.mid]), 'c1') }, 'hi', 'm1');
 
     expect(asked).toEqual([['hi', { provider: 'feega' }, 'm1']]);
+  });
+
+  it('uses the chosen account agent when given', async () => {
+    const asked: unknown[] = [];
+
+    await startInCloud({ start: async (text, target, attach) => (asked.push([text, target, attach?.mid]), 'c1') }, 'hi', 'm1', 'claude');
+
+    expect(asked).toEqual([['hi', { provider: 'claude' }, 'm1']]);
+  });
+
+  it('keeps the agent of the first waiting message for later messages of the same new chat', async () => {
+    const { wake, delivered } = rig();
+
+    await Promise.all([
+      wake.send('p1', { ...message('a'), agent: 'claude' }),
+      wake.send('p1', { ...message('b'), agent: 'codex' })
+    ]);
+
+    expect(delivered.map((one) => one.agent)).toEqual(['claude', 'claude']);
+  });
+
+  it('treats an older saved waiting message without agent as feega', async () => {
+    const store = memory();
+    store.text = JSON.stringify({ p1: [{ mid: 'old', text: 'hi', chat: null, at: 1 }] });
+    const { wake, delivered } = rig(async () => READY, store);
+
+    await wake.send('p1', { ...message('second'), agent: 'claude' });
+
+    expect(delivered.map((one) => [one.mid, one.agent])).toEqual([
+      ['old', undefined],
+      ['second', 'feega']
+    ]);
+  });
+
+  it('does not adopt direct replies when the waiting message uses an own account', async () => {
+    const adopted: Waiting[][] = [];
+    const delivered: Waiting[] = [];
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        adopted.push(messages);
+
+        return 'cloud-p1|c1';
+      },
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|c2';
+      }
+    });
+
+    await wake.send('p1', { ...message('a'), agent: 'claude', reply: 'unexpected' });
+
+    expect(adopted).toEqual([]);
+    expect(delivered.map((one) => [one.mid, one.agent])).toEqual([['a', 'claude']]);
   });
 });
 

@@ -23,7 +23,12 @@ export const consentNeeded = ({ provider, granted }: Need): boolean => !granted.
 
 export const agentNameOf = (provider: string): string => AGENTS[provider]?.name ?? provider;
 
-export function consentCopy(provider: string): ConsentCopy {
+export enum RunsOn {
+  Computer = 'computer',
+  Cloud = 'cloud'
+}
+
+export function consentCopy(provider: string, runsOn: RunsOn = RunsOn.Computer): ConsentCopy {
   if (provider === CLOUD) {
     return {
       title: 'Send your messages to Feega Cloud?',
@@ -39,8 +44,13 @@ export function consentCopy(provider: string): ConsentCopy {
     };
   }
 
+  const title = `Send your messages to ${agent.name}?`;
+  if (runsOn === RunsOn.Cloud) {
+    return { title, body: `Feega Cloud keeps this chat and sends your messages and pictures to ${agent.company} with your own ${agent.name} account.` };
+  }
+
   return {
-    title: `Send your messages to ${agent.name}?`,
+    title,
     body: `${agent.name} on your computer sends your messages and pictures to ${agent.company}. If it runs on Feega credits, they pass through Feega's servers first.`
   };
 }

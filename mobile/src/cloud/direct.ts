@@ -44,7 +44,11 @@ type SseEvent = {
   content_block?: { type?: string; name?: string };
 };
 
-const defaultSend: StreamFetch = async (url, init) => (await import('expo/fetch')).fetch(url, init);
+const defaultSend: StreamFetch = async (url, init) => {
+  const { fetch } = await import('expo/fetch');
+
+  return fetch(url, init);
+};
 
 const parseBlock = (lines: string[]): SseEvent | null => {
   let data = '';
