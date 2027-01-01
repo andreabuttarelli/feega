@@ -78,6 +78,12 @@ describe('the chat transcript', () => {
     expect(items).toEqual([{ kind: ItemKind.Error, text: 'the agent supervisor stopped' }]);
   });
 
+  it('drops a question nobody answered when the turn is stopped', () => {
+    const asked = heard([], { kind: AgentEventKind.Permission, id: 'p1', tool: { id: 't1', title: 'Run', status: ToolStatus.Pending } as ToolView, options: [] });
+
+    expect(heard(asked, { kind: AgentEventKind.Done, reason: 'cancelled' })).toEqual([{ kind: ItemKind.Note, text: 'Stopped' }]);
+  });
+
   it('notes a cancelled turn and ignores a normal end', () => {
     expect(heard([], { kind: AgentEventKind.Done, reason: 'end_turn' })).toEqual([]);
     expect(heard([], { kind: AgentEventKind.Done, reason: 'cancelled' })).toEqual([{ kind: ItemKind.Note, text: 'Stopped' }]);
