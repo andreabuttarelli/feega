@@ -2826,3 +2826,9 @@ trace `chat`, `request` and `slug` on the socket in the trial, and let one owner
 **Signal:** the server steps before the address take milliseconds, the page still shows it at
 four or five seconds, always the same number. **Move:** look at how often the page asks before
 looking at the server.
+
+## The editor is covered by "You are not connected" while the project opens
+
+**Signal:** every trial passes, but a picture taken three seconds after the editor appears shows the
+notice over everything and the message still in the field. **Move:** in a trial check what covers
+the screen during the whole wait, not only at the start and at the end.
