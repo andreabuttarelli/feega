@@ -335,3 +335,26 @@ describe('with credits on, no balance means no machine', async () => {
   });
 });
 
+describe('people at once in allowanceOf', async () => {
+  const { allowanceOf, PlanState, TrialMode, CreditsSwitch, PEOPLE_WITHOUT_TIER } = await import('./plan');
+  const { ENTITLEMENT_OF_PRICE } = await import('$lib/credit-plans');
+
+  it.each([
+    [20, 3],
+    [50, 5],
+    [100, 10]
+  ])('sets peopleAtOnce from the %i tier to %i on a credit plan', (price, people) => {
+    const allowance = allowanceOf(PlanState.CloudPaid, TrialMode.Paid, CreditsSwitch.On, ENTITLEMENT_OF_PRICE[price]);
+
+    expect(allowance.peopleAtOnce).toBe(people);
+  });
+
+  it('uses PEOPLE_WITHOUT_TIER for bypass, team, and free plans and keeps the max with a tier', () => {
+    expect(allowanceOf(PlanState.Bypass, TrialMode.Off).peopleAtOnce).toBe(PEOPLE_WITHOUT_TIER[PlanState.Bypass]);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off).peopleAtOnce).toBe(PEOPLE_WITHOUT_TIER[PlanState.TeamPaid]);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Paid, CreditsSwitch.On, ENTITLEMENT_OF_PRICE[20]).peopleAtOnce).toBe(PEOPLE_WITHOUT_TIER[PlanState.TeamPaid]);
+    expect(allowanceOf(PlanState.SoloFree, TrialMode.Off).peopleAtOnce).toBe(PEOPLE_WITHOUT_TIER[PlanState.SoloFree]);
+    expect(allowanceOf(PlanState.CloudPaid, TrialMode.Paid).peopleAtOnce).toBe(PEOPLE_WITHOUT_TIER[PlanState.CloudPaid]);
+  });
+});
+

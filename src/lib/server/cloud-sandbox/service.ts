@@ -4,7 +4,7 @@ import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
 import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, lastRunWipe, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
-import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
+import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type LiveSandbox, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
 import { deliverCredential } from './credential-delivery';
@@ -51,7 +51,7 @@ import { WipPlace } from './visibility';
 import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { MachineProjects } from './machine-projects';
 import { LEGACY_PLACE, pathsOf, type Place } from './places';
-import { isHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
+import { ACTIVE_STATES as HOSTED_ACTIVE, canHost, clearHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
 import { NeighbourScope, neighboursOf, type RepoReader } from './neighbours';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
@@ -100,6 +100,7 @@ export type Deps = {
   repoOf?: RepoReader;
   alone?: (orgId: string) => Promise<boolean>;
   personalSpace?: (orgId: string, userId: string) => Promise<string>;
+  personalIds?: (projectIds: string[]) => Promise<ReadonlySet<string>>;
   savePlace?: (row: SandboxRow, projectId: string, place: Place) => Promise<boolean>;
 };
 
@@ -228,6 +229,36 @@ export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null
   const { hit } = headroomOf({ caps: capsOf(deps.env), sessions, snapshotBytes, nowMs });
 
   return hit;
+}
+
+export async function personalIdsOf(deps: Deps, live: SandboxRow[]): Promise<ReadonlySet<string>> {
+  if (!deps.personalIds || live.length === 0) {
+    return new Set();
+  }
+
+  try {
+    return await deps.personalIds([...new Set(live.map((row) => row.projectId))]);
+  } catch {
+    return new Set();
+  }
+}
+
+async function hostedLiveOf(deps: Deps, input: OpenInput, live: SandboxRow[], personalIds: ReadonlySet<string>): Promise<LiveSandbox[]> {
+  if (input.personalOf || !deps.machineProjects) {
+    return [];
+  }
+
+  const own = live.filter((row) => row.createdBy === input.userId && row.orgId === input.orgId && personalIds.has(row.projectId));
+  if (own.length === 0) {
+    return [];
+  }
+
+  const lists = await Promise.all(own.map((machine) => deps.machineProjects!.list(machine.id)));
+
+  return lists
+    .flat()
+    .filter((proj) => HOSTED_ACTIVE.has(proj.state) && proj.projectId !== input.project.id)
+    .map((proj) => ({ createdBy: input.userId, orgId: input.orgId, projectId: proj.projectId }));
 }
 
 async function rivalsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promise<Rival[]> {
@@ -1028,7 +1059,7 @@ const lowercased = (input: OpenInput): OpenInput => ({ ...input, project: { ...i
 export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opened> {
   const input = lowercased(opening);
   if (oneMachineOn(deps.env) && !input.personalOf && deps.machineProjects && deps.alone && deps.personalSpace) {
-    if (await isHosted({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone, userId: input.userId, machineProjects: deps.machineProjects, personalSpace: deps.personalSpace })) {
+    if (await canHost({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone })) {
       return openHosted(deps as HostedDeps, input);
     }
   }
@@ -1060,13 +1091,20 @@ async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
     deps.store.userSessionsSince(input.userId, nowMs - DAY_WINDOW_MS - MAX_SESSION_MS),
     deps.store.pausedBy(input.userId, input.orgId)
   ]);
-  const facts: Facts = { account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs };
+  const personalIds = await personalIdsOf(deps, live);
+  const hostedLive = await hostedLiveOf(deps, input, live, personalIds);
+  const liveFacts: LiveSandbox[] = [
+    ...live.map((row) => ({ createdBy: row.createdBy, orgId: row.orgId, projectId: row.projectId, personal: personalIds.has(row.projectId) })),
+    ...hostedLive
+  ];
+  const facts: Facts = { account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live: liveFacts, sessions, paused, nowMs, personalOf: input.personalOf ?? null };
   const gate = gateOf(facts);
   if (gate.open) {
     return { rival: null };
   }
 
-  const swap = gate.why === Denial.LimitConcurrent ? swapOf(facts, await rivalsOf(deps, input, live)) : { takeover: Takeover.Refuse as const };
+  const projects = input.personalOf ? [] : live.filter((row) => !personalIds.has(row.projectId));
+  const swap = gate.why === Denial.LimitConcurrent ? swapOf(facts, await rivalsOf(deps, input, projects)) : { takeover: Takeover.Refuse as const };
   if (swap.takeover === Takeover.Refuse) {
     return { refusal: refused(gate.why, gate.retryAtMs, undefined, recapOf(facts)) };
   }
@@ -1190,6 +1228,11 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   const unusable = unwrap(unusableRes);
   if (unusable) {
     return unusable;
+  }
+
+  const cleared = input.personalOf ? null : await clearHosted(deps, input.project.id);
+  if (cleared) {
+    return cleared;
   }
 
   const swap = pass.rival ? await pause(deps, pass.rival) : null;

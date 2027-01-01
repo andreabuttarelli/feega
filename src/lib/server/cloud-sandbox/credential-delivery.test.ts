@@ -33,6 +33,7 @@ function fakeProjects(rows: MachineProjectRow[]): MachineProjects {
   return {
     find: async (sandboxId, projectId) => rows.find((one) => one.sandboxId === sandboxId && one.projectId === projectId) ?? null,
     list: async (sandboxId) => rows.filter((one) => one.sandboxId === sandboxId),
+    byProject: async (projectId) => rows.filter((one) => one.projectId === projectId),
     sharesOf: async () => [],
     claim: async () => null,
     move: async () => null

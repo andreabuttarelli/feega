@@ -1,3 +1,4 @@
+import { ENTITLEMENT_OF_PRICE } from '$lib/credit-plans';
 import type { MachineSize } from '$lib/machine-rates';
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
 import { leavesWindowAt, ranInMs, type Ran } from './time-ran';
@@ -14,15 +15,17 @@ export enum Denial {
 
 export const ELIGIBILITY = { minAccountAgeMs: 24 * HOUR_MS } as const;
 
-export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean; outOfCredits?: boolean; size?: MachineSize };
+const LOWEST_PEOPLE = ENTITLEMENT_OF_PRICE[20].people;
+
+export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean; outOfCredits?: boolean; size?: MachineSize; peopleAtOnce?: number };
 
 export type Account = { emailConfirmed: boolean; createdAtMs: number };
 
-export type LiveSandbox = { createdBy: string; orgId: string; projectId?: string };
+export type LiveSandbox = { createdBy: string; orgId: string; projectId?: string; personal?: boolean };
 
 export type Span = Ran & { projectId?: string };
 
-export type Facts = { account: Account; allowance: Allowance; userId: string; orgId: string; live: LiveSandbox[]; sessions: Span[]; paused: boolean; nowMs: number };
+export type Facts = { account: Account; allowance: Allowance; userId: string; orgId: string; live: LiveSandbox[]; sessions: Span[]; paused: boolean; nowMs: number; personalOf?: string | null };
 
 export type Gate = { open: true } | { open: false; why: Denial; retryAtMs: number | null };
 
@@ -30,7 +33,28 @@ export const insideDay = (span: Span, nowMs: number) => ranInMs(span, nowMs - DA
 
 export const usedMs = (sessions: Span[], nowMs: number) => sessions.reduce((sum, span) => sum + insideDay(span, nowMs), 0);
 
-const liveOf = ({ live, userId, orgId }: Facts) => ({ user: live.filter((one) => one.createdBy === userId).length, org: live.filter((one) => one.orgId === orgId).length });
+const liveOf = ({ live, userId, orgId }: Facts) => {
+  const projects = live.filter((one) => !one.personal);
+
+  return {
+    user: projects.filter((one) => one.createdBy === userId).length,
+    org: projects.filter((one) => one.orgId === orgId).length
+  };
+};
+
+function concurrentFull(facts: Facts): boolean {
+  if (facts.personalOf) {
+    const others = facts.live.filter(
+      (one) => one.orgId === facts.orgId && one.personal === true && one.createdBy !== facts.userId
+    ).length;
+
+    return others >= (facts.allowance.peopleAtOnce ?? LOWEST_PEOPLE);
+  }
+
+  const counts = liveOf(facts);
+
+  return counts.user >= facts.allowance.concurrentPerUser || counts.org >= facts.allowance.concurrentPerOrg;
+}
 
 function freesAt({ sessions, allowance, nowMs }: Facts): number | null {
   const limitMs = allowance.dailyHoursPerUser * HOUR_MS;
@@ -58,7 +82,7 @@ const RULES: { why: Denial; breaks: (facts: Facts) => boolean; retryAtMs: (facts
   { why: Denial.Paused, breaks: ({ paused }) => paused, retryAtMs: () => null },
   {
     why: Denial.LimitConcurrent,
-    breaks: (facts) => liveOf(facts).user >= facts.allowance.concurrentPerUser || liveOf(facts).org >= facts.allowance.concurrentPerOrg,
+    breaks: concurrentFull,
     retryAtMs: () => null
   },
   { why: Denial.LimitDaily, breaks: ({ sessions, allowance, nowMs }) => usedMs(sessions, nowMs) >= allowance.dailyHoursPerUser * HOUR_MS, retryAtMs: freesAt }
@@ -101,7 +125,7 @@ function withoutOne(facts: Facts): Facts {
 }
 
 export function swapOf(facts: Facts, rivals: Rival[]): Swap {
-  if (!rivals.length || !gateOf(withoutOne(facts)).open) {
+  if (facts.personalOf || !rivals.length || !gateOf(withoutOne(facts)).open) {
     return { takeover: Takeover.Refuse };
   }
 

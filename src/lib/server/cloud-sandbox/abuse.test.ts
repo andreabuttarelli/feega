@@ -196,3 +196,55 @@ describe('the daily hours of a machine that is reused', () => {
     expect(gateOf(facts({ allowance: PAID, sessions }))).toEqual({ open: false, why: Denial.LimitDaily, retryAtMs: NOW - 12 * HOUR + 24 * HOUR });
   });
 });
+
+describe('personal spaces and people at once', () => {
+  it('ignores live personal spaces when opening a dedicated project', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', personal: true },
+      { createdBy: 'bob', orgId: 'org', personal: true }
+    ];
+
+    expect(gateOf(facts({ allowance: FREE, live }))).toEqual({ open: true });
+  });
+
+  it('allows ten people on the 100 plan and refuses the eleventh personal space', () => {
+    const ten = Array.from({ length: 10 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+    const nine = ten.slice(0, 9);
+    const plan100 = { ...PAID, concurrentPerUser: 4, concurrentPerOrg: 5, peopleAtOnce: 10 };
+
+    expect(gateOf(facts({ allowance: plan100, userId: 'u9', personalOf: 'u9', live: nine }))).toEqual({ open: true });
+    expect(gateOf(facts({ allowance: plan100, userId: 'u10', personalOf: 'u10', live: ten }))).toMatchObject({ open: false, why: Denial.LimitConcurrent });
+  });
+
+  it('defaults missing peopleAtOnce to the lowest plan', () => {
+    const three = Array.from({ length: 3 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+
+    expect(gateOf(facts({ allowance: PAID, userId: 'u3', personalOf: 'u3', live: three }))).toMatchObject({ open: false, why: Denial.LimitConcurrent });
+  });
+
+  it('ignores own personal space and dedicated projects when checking people at once', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', personal: true },
+      { createdBy: 'bob', orgId: 'org', personal: false },
+      { createdBy: 'carol', orgId: 'org', personal: false },
+      { createdBy: 'dave', orgId: 'other', personal: true }
+    ];
+
+    expect(gateOf(facts({ allowance: { ...PAID, peopleAtOnce: 1 }, userId: 'ada', personalOf: 'ada', live }))).toEqual({ open: true });
+  });
+
+  it('still applies eligibility, pause, credits, and daily limits to personal spaces', () => {
+    expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false, outOfCredits: true }, personalOf: 'ada' }))).toMatchObject({ why: Denial.OutOfCredits });
+    expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false }, personalOf: 'ada' }))).toMatchObject({ why: Denial.NeedsPlan });
+    expect(gateOf(facts({ account: { emailConfirmed: false, createdAtMs: NOW - 48 * HOUR }, personalOf: 'ada' }))).toMatchObject({ why: Denial.EmailUnconfirmed });
+    expect(gateOf(facts({ account: { emailConfirmed: true, createdAtMs: NOW - HOUR }, personalOf: 'ada' }))).toMatchObject({ why: Denial.AccountTooNew });
+    expect(gateOf(facts({ paused: true, personalOf: 'ada' }))).toMatchObject({ why: Denial.Paused });
+    expect(gateOf(facts({ sessions: [{ startedAtMs: NOW - 5 * HOUR, stoppedAtMs: null }], personalOf: 'ada' }))).toMatchObject({ why: Denial.LimitDaily });
+  });
+
+  it('never swaps a rival to open a personal space', () => {
+    const live = Array.from({ length: 3 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', personalOf: 'ada', live }), [rival()])).toEqual({ takeover: Takeover.Refuse });
+  });
+});

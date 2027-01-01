@@ -4,6 +4,7 @@ import { Denial, ELIGIBILITY } from './abuse';
 import { Subject } from './anomaly';
 import { HOUR_MS } from './limits';
 import { sandboxStore } from './ledger-db';
+import type { MachineProjectRow, MachineProjects } from './machine-projects';
 import { SandboxState } from './states';
 import { Outcome, Refusal, nameOf, openSandbox, stopSandbox, type Deps, type OpenInput } from './service';
 import { fakeProvider } from './testing/fake-provider';
@@ -167,5 +168,72 @@ describe('opening a sandbox past the abuse gate', () => {
     await store.book({ providerSessionId: 'old', sandboxId: row.id, orgId: ORG, projectId: OTHER_PROJECT, startedAtMs: NOW - 10 * HOUR_MS, stoppedAtMs: NOW - 5 * HOUR_MS, stopReason: null, durationMs: 5 * HOUR_MS, activeCpuMs: 0, ingressBytes: 0, egressBytes: 0, costMicros: 1, costIsWorstCase: false, reconciledAtMs: NOW });
 
     expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Refused, why: Denial.LimitDaily, retryAtMs: NOW - 10 * HOUR_MS + 24 * HOUR_MS });
+  });
+
+  it('does not let a free chat awake take a project slot or get stopped for one', async () => {
+    const { deps, store } = setup();
+    const personal = '22222222-2222-4222-8222-222222222222';
+    deps.personalIds = async (ids) => new Set(ids.filter((id) => id === personal));
+
+    await openSandbox(deps, input({ project: { id: personal, name: 'Personal space', repo: `own/${personal}` }, personalOf: 'ada' }));
+    const opened = await openSandbox(deps, input());
+
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect((await store.byProject(personal))?.state).toBe(SandboxState.Installing);
+    expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Installing);
+  });
+
+  it('lets ten people on the 100 plan open their personal space and refuses the eleventh', async () => {
+    const { deps } = setup();
+    const personalSet = new Set<string>();
+    deps.personalIds = async (ids) => new Set(ids.filter((id) => personalSet.has(id)));
+    const plan100 = { concurrentPerUser: 4, concurrentPerOrg: 5, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true, peopleAtOnce: 10 };
+
+    for (let index = 0; index < 10; index += 1) {
+      const pid = `99999999-9999-4999-8999-${String(index).padStart(12, '0')}`;
+      personalSet.add(pid);
+      const opened = await openSandbox(deps, input({ userId: `u${index}`, project: { id: pid, name: 'Personal space', repo: `own/${pid}` }, allowance: plan100, personalOf: `u${index}` }));
+      expect(opened.outcome).toBe(Outcome.Started);
+    }
+
+    const eleventh = '99999999-9999-4999-8999-000000000010';
+    personalSet.add(eleventh);
+    const refused = await openSandbox(deps, input({ userId: 'u10', project: { id: eleventh, name: 'Personal space', repo: `own/${eleventh}` }, allowance: plan100, personalOf: 'u10' }));
+
+    expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Denial.LimitConcurrent });
+  });
+
+  it('counts active hosted projects when opening a dedicated project and refuses when no dedicated rival can stop', async () => {
+    const { deps, store } = setup();
+    const personal = '22222222-2222-4222-8222-222222222222';
+    deps.personalIds = async (ids) => new Set(ids.filter((id) => id === personal));
+    const machine = (await store.insert({ orgId: ORG, projectId: personal, providerName: 'fs-personal', region: 'fra1', repo: `own/${personal}`, shareSessionId: null, hostVersion: '0.5.9', createdBy: 'ada', baseSha: null }, NOW))!;
+    await store.move(machine.id, [SandboxState.Creating], SandboxState.Running, { startedAtMs: NOW });
+
+    const hostedRows: MachineProjectRow[] = [
+      { id: 'mp-1', sandboxId: machine.id, projectId: 'h1', orgId: ORG, state: SandboxState.Running, failedStage: null, baseSha: 'a', headSha: null, appDir: null, shareSessionId: null, port: 4702, createdBy: 'ada', createdAtMs: NOW, startedAtMs: NOW, stoppedAtMs: null, lastActivityAtMs: NOW },
+      { id: 'mp-2', sandboxId: machine.id, projectId: 'h2', orgId: ORG, state: SandboxState.Running, failedStage: null, baseSha: 'b', headSha: null, appDir: null, shareSessionId: null, port: 4703, createdBy: 'ada', createdAtMs: NOW, startedAtMs: NOW, stoppedAtMs: null, lastActivityAtMs: NOW }
+    ];
+    const projects: MachineProjects = {
+      find: async (sandboxId, projectId) => hostedRows.find((row) => row.sandboxId === sandboxId && row.projectId === projectId) ?? null,
+      list: async (sandboxId) => hostedRows.filter((row) => row.sandboxId === sandboxId),
+      byProject: async (projectId) => hostedRows.filter((row) => row.projectId === projectId),
+      sharesOf: async () => [],
+      claim: async () => null,
+      move: async () => null
+    };
+    deps.machineProjects = projects;
+    const plan20 = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true, peopleAtOnce: 3 };
+
+    expect(await openSandbox(deps, input({ allowance: plan20 }))).toMatchObject({ outcome: Outcome.Refused, why: Denial.LimitConcurrent });
+  });
+
+  it('treats personalIds read failure as no personal spaces', async () => {
+    const { deps } = setup();
+    deps.personalIds = async () => {
+      throw new Error('db down');
+    };
+
+    expect((await openSandbox(deps, input())).outcome).toBe(Outcome.Started);
   });
 });

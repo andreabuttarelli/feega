@@ -18,8 +18,8 @@ import { fakeProvider } from './testing/fake-provider';
 import { Fetched, realBox } from './testing/real-box';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 import {
-  MAX_HOSTED_PROJECTS,
   activityHosted,
+  canHost,
   diskStateProbe,
   isHosted,
   oneMachineOn,
@@ -113,9 +113,12 @@ function memoryProjects(clock: { nowMs: number } = { nowMs: NOW }): MachineProje
     return { ...row };
   };
 
+  const byProject = async (projectId: string): Promise<MachineProjectRow[]> =>
+    rows.filter((row) => row.projectId === projectId).map((row) => ({ ...row }));
+
   const sharesOf = async (projectId: string): Promise<string[]> => rows.filter((row) => row.projectId === projectId).flatMap((row) => row.shareSessionId ?? []);
 
-  return { find, list, sharesOf, claim, move };
+  return { find, list, byProject, sharesOf, claim, move };
 }
 
 function inputFor(id: string, name: string, over: Partial<OpenInput> = {}): OpenInput {
@@ -380,61 +383,88 @@ describe('hosted projects on the personal machine', () => {
     expect(restarts).toHaveLength(1);
   });
 
-  it('stops the least recently used running project when opening a fourth and refuses if unsaved', async () => {
-    expect(MAX_HOSTED_PROJECTS).toBe(3);
-
+  it('uses the plan allowance to stop the least recently used running project and refuses if unsaved', async () => {
+    const plan20 = { ...ROOMY_ALLOWANCE, concurrentPerUser: 2, peopleAtOnce: 3 };
     const { deps, machineProjects, clock, savedCalls, makePersonalRunning } = setup();
-    await openHosted(deps, inputFor(PROJ_A, 'a'));
+    await openHosted(deps, inputFor(PROJ_A, 'a', { allowance: plan20 }));
     const machine = await makePersonalRunning();
     clock.nowMs = NOW + 1_000;
-    await openHosted(deps, inputFor(PROJ_B, 'b'));
-    clock.nowMs = NOW + 2_000;
-    await openHosted(deps, inputFor(PROJ_C, 'c'));
+    await openHosted(deps, inputFor(PROJ_B, 'b', { allowance: plan20 }));
 
-    for (const pid of [PROJ_A, PROJ_B, PROJ_C]) {
+    for (const pid of [PROJ_A, PROJ_B]) {
       const row = (await machineProjects.find(machine.id, pid))!;
       await machineProjects.move(row.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: clock.nowMs, shareSessionId: `sid-${pid}` });
     }
 
-    await activityHosted(deps, { personalId: PERSONAL, projectId: PROJ_A, userId: 'ada' });
+    await activityHosted(deps, { personalId: PERSONAL, projectId: PROJ_B, userId: 'ada' });
     clock.nowMs = NOW + 5_000;
-    await activityHosted(deps, { personalId: PERSONAL, projectId: PROJ_C, userId: 'ada' });
 
-    const fourth = await openHosted(deps, inputFor(PROJ_D, 'd'));
+    const third = await openHosted(deps, inputFor(PROJ_C, 'c', { allowance: plan20 }));
 
-    expect(fourth.outcome).toBe(Outcome.Started);
-    expect(savedCalls.some((call) => call.projectId === PROJ_B)).toBe(true);
-    expect((await machineProjects.find(machine.id, PROJ_B))?.state).toBe(SandboxState.Stopped);
+    expect(third.outcome).toBe(Outcome.Started);
+    expect(savedCalls.some((call) => call.projectId === PROJ_A)).toBe(true);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Stopped);
 
     const blocked = setup(READY_ENV, { saveOk: () => false });
-    await openHosted(blocked.deps, inputFor(PROJ_A, 'a'));
+    await openHosted(blocked.deps, inputFor(PROJ_A, 'a', { allowance: plan20 }));
     const blockedMachine = await blocked.makePersonalRunning();
-    await openHosted(blocked.deps, inputFor(PROJ_B, 'b'));
-    await openHosted(blocked.deps, inputFor(PROJ_C, 'c'));
-    for (const pid of [PROJ_A, PROJ_B, PROJ_C]) {
+    await openHosted(blocked.deps, inputFor(PROJ_B, 'b', { allowance: plan20 }));
+    for (const pid of [PROJ_A, PROJ_B]) {
       const row = (await blocked.machineProjects.find(blockedMachine.id, pid))!;
       await blocked.machineProjects.move(row.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: `sid-${pid}` });
     }
 
-    const refused = await openHosted(blocked.deps, inputFor(PROJ_D, 'd'));
+    const refused = await openHosted(blocked.deps, inputFor(PROJ_C, 'c', { allowance: plan20 }));
 
     expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges });
   });
 
-  it('keeps at most three projects when two opens race with two active', async () => {
-    const { deps, machineProjects, makePersonalRunning } = setup();
-    await openHosted(deps, inputFor(PROJ_A, 'a'));
+  it('allows four hosted projects on the 100 plan and subtracts live dedicated machines', async () => {
+    const plan100 = { ...ROOMY_ALLOWANCE, concurrentPerUser: 4, peopleAtOnce: 10 };
+    const { deps, store, machineProjects, makePersonalRunning } = setup();
+    deps.personalIds = async (ids) => new Set(ids.filter((id) => id === PERSONAL));
+
+    await openHosted(deps, inputFor(PROJ_A, 'a', { allowance: plan100 }));
     const machine = await makePersonalRunning();
-    await openHosted(deps, inputFor(PROJ_B, 'b'));
+    await openHosted(deps, inputFor(PROJ_B, 'b', { allowance: plan100 }));
+    await openHosted(deps, inputFor(PROJ_C, 'c', { allowance: plan100 }));
+    const fourth = await openHosted(deps, inputFor(PROJ_D, 'd', { allowance: plan100 }));
+
+    expect(fourth.outcome).toBe(Outcome.Started);
+    const activeCount = (await machineProjects.list(machine.id)).filter((row) => row.state === SandboxState.Creating).length;
+    expect(activeCount).toBe(4);
+
+    const plan20 = { ...ROOMY_ALLOWANCE, concurrentPerUser: 2, peopleAtOnce: 3 };
+    const withDedicated = setup();
+    withDedicated.deps.personalIds = async (ids) => new Set(ids.filter((id) => id === PERSONAL));
+    await openHosted(withDedicated.deps, inputFor(PROJ_A, 'a', { allowance: plan20 }));
+    const dMachine = await withDedicated.makePersonalRunning();
+    const rowA = (await withDedicated.machineProjects.find(dMachine.id, PROJ_A))!;
+    await withDedicated.machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    await withDedicated.store.insert({ orgId: ORG, projectId: PROJ_D, providerName: 'fs-ded', region: 'fra1', repo: 'acme/d', shareSessionId: null, hostVersion: 'feega@0.5.9', createdBy: 'ada', baseSha: 'abc' }, NOW);
+
+    const second = await openHosted(withDedicated.deps, inputFor(PROJ_B, 'b', { allowance: plan20 }));
+
+    expect(second.outcome).toBe(Outcome.Started);
+    expect((await withDedicated.machineProjects.find(dMachine.id, PROJ_A))?.state).toBe(SandboxState.Stopped);
+    expect(await store.byProject(PROJ_D)).toBeNull();
+  });
+
+  it('keeps at most the plan limit when two opens race', async () => {
+    const plan50 = { ...ROOMY_ALLOWANCE, concurrentPerUser: 3, peopleAtOnce: 5 };
+    const { deps, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'a', { allowance: plan50 }));
+    const machine = await makePersonalRunning();
+    await openHosted(deps, inputFor(PROJ_B, 'b', { allowance: plan50 }));
 
     const [third, fourth] = await Promise.all([
-      openHosted(deps, inputFor(PROJ_C, 'c')),
-      openHosted(deps, inputFor(PROJ_D, 'd'))
+      openHosted(deps, inputFor(PROJ_C, 'c', { allowance: plan50 })),
+      openHosted(deps, inputFor(PROJ_D, 'd', { allowance: plan50 }))
     ]);
 
     const all = await machineProjects.list(machine.id);
     const active = all.filter((row) => row.state !== SandboxState.Stopped && row.state !== SandboxState.Failed && row.state !== SandboxState.Deleted);
-    expect(active.length).toBeLessThanOrEqual(MAX_HOSTED_PROJECTS);
+    expect(active.length).toBeLessThanOrEqual(3);
     expect([third.outcome, fourth.outcome].filter((outcome) => outcome === Outcome.Started)).toHaveLength(1);
     expect([third.outcome, fourth.outcome].filter((outcome) => outcome === Outcome.Refused)).toHaveLength(1);
   });
@@ -841,12 +871,20 @@ describe('hosted projects on the personal machine', () => {
     expect((await openHosted(deps, inputFor(PROJ_A, 'shop'))).outcome).toBe(Outcome.Started);
   });
 
-  it('keeps an already-listed project hosted when the team grows, only for its creator', async () => {
+  it('routes open to dedicated when the team grows, while creator keeps status until deleted', async () => {
     const { deps, store, machineProjects, makePersonalRunning } = setup(READY_ENV, { alone: false });
     await openHosted(deps, inputFor(PROJ_A, 'shop', { userId: 'ada' }));
-    await makePersonalRunning();
+    const machine = await makePersonalRunning();
+    const hostedRow = (await machineProjects.find(machine.id, PROJ_A))!;
 
-    const forAda = await isHosted({
+    const canHostAfterJoin = await canHost({
+      env: deps.env,
+      store,
+      projectId: PROJ_A,
+      orgId: ORG,
+      alone: async () => false
+    });
+    const statusForAda = await isHosted({
       env: deps.env,
       store,
       projectId: PROJ_A,
@@ -856,7 +894,7 @@ describe('hosted projects on the personal machine', () => {
       machineProjects,
       personalSpace: async () => PERSONAL
     });
-    const forColleague = await isHosted({
+    const statusForColleague = await isHosted({
       env: deps.env,
       store,
       projectId: PROJ_A,
@@ -867,9 +905,94 @@ describe('hosted projects on the personal machine', () => {
       personalSpace: async () => PERSONAL
     });
 
-    expect(forAda).toBe(true);
-    expect(forColleague).toBe(false);
-    expect((await machineProjects.list((await store.byProject(PERSONAL))!.id))).toHaveLength(1);
+    expect(canHostAfterJoin).toBe(false);
+    expect(statusForAda).toBe(true);
+    expect(statusForColleague).toBe(false);
+
+    await machineProjects.move(hostedRow.id, hostedRow.state, { state: SandboxState.Deleted });
+
+    const statusAfterDelete = await isHosted({
+      env: deps.env,
+      store,
+      projectId: PROJ_A,
+      orgId: ORG,
+      alone: async () => false,
+      userId: 'ada',
+      machineProjects,
+      personalSpace: async () => PERSONAL
+    });
+
+    expect(statusAfterDelete).toBe(false);
+  });
+
+  it('saves and stops a hosted copy before a colleague opens a dedicated machine', async () => {
+    const { deps, provider, store, machineProjects, savedCalls, makePersonalRunning } = setup(READY_ENV, { alone: false });
+    const order: string[] = [];
+    const origSave = deps.savePlace!;
+    deps.savePlace = async (row, projectId, place) => {
+      order.push(`save:${projectId}`);
+
+      return origSave(row, projectId, place);
+    };
+    const origCreate = provider.create.bind(provider);
+    provider.create = async (spec) => {
+      order.push(`create:${spec.name}`);
+
+      return origCreate(spec);
+    };
+
+    await openHosted(deps, inputFor(PROJ_A, 'shop', { userId: 'ada' }));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    order.length = 0;
+
+    const opened = await openSandbox(deps as Deps, inputFor(PROJ_A, 'shop', { userId: 'bob' }));
+
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect(savedCalls.some((call) => call.projectId === PROJ_A)).toBe(true);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Deleted);
+    expect(await store.byProject(PROJ_A)).not.toBeNull();
+    expect(order[0]).toBe(`save:${PROJ_A}`);
+    expect(order.findIndex((item) => item.startsWith('create:'))).toBeGreaterThan(0);
+  });
+
+  it('refuses move to dedicated when hosted copy cannot be saved and leaves it running', async () => {
+    const { deps, store, machineProjects, makePersonalRunning } = setup(READY_ENV, { alone: false, saveOk: () => false });
+    await openHosted(deps, inputFor(PROJ_A, 'shop', { userId: 'ada' }));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+
+    const refused = await openSandbox(deps as Deps, inputFor(PROJ_A, 'shop', { userId: 'bob' }));
+
+    expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges, rival: PROJ_A });
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Running);
+    expect(await store.byProject(PROJ_A)).toBeNull();
+  });
+
+  it('marks stopped hosted rows deleted and refuses failed rows on a running machine if unsaved', async () => {
+    const { deps, store, machineProjects, makePersonalRunning } = setup(READY_ENV, { alone: false, saveOk: () => false });
+    await openHosted(deps, inputFor(PROJ_A, 'shop', { userId: 'ada' }));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Stopped });
+
+    const opened = await openSandbox(deps as Deps, inputFor(PROJ_A, 'shop', { userId: 'bob' }));
+
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Deleted);
+    expect(await store.byProject(PROJ_A)).not.toBeNull();
+
+    await openHosted(deps, inputFor(PROJ_B, 'blog', { userId: 'ada' }));
+    const rowB = (await machineProjects.find(machine.id, PROJ_B))!;
+    await machineProjects.move(rowB.id, SandboxState.Creating, { state: SandboxState.Failed });
+
+    const refused = await openSandbox(deps as Deps, inputFor(PROJ_B, 'blog', { userId: 'bob' }));
+
+    expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges, rival: PROJ_B });
+    expect((await machineProjects.find(machine.id, PROJ_B))?.state).toBe(SandboxState.Failed);
+    expect(await store.byProject(PROJ_B)).toBeNull();
   });
 
   it('real-box: reopen keeps an edited file and detects empty vs incomplete folders', async () => {

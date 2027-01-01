@@ -68,6 +68,17 @@ export function sandboxDeps(): Deps | null {
     },
     alone: (orgId) => isAlone(db, orgId),
     personalSpace: (orgId, userId) => openPersonal(db, { orgId, userId }, new Date()),
+    personalIds: async (projectIds) => {
+      if (projectIds.length === 0) {
+        return new Set();
+      }
+      const { data, error } = await db.from('team_projects').select('id').in('id', projectIds).not('personal_of', 'is', null);
+      if (error) {
+        return new Set();
+      }
+
+      return new Set(((data ?? []) as { id: string }[]).map((row) => String(row.id)));
+    },
     spares: sparesDb(db),
     shares: sharesDb(db, secret, closeOnRelay, machineProjectsDb(db).sharesOf),
     env,

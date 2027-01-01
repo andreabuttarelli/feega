@@ -38,6 +38,7 @@ import {
   envRefusal,
   headroom,
   openSandbox,
+  personalIdsOf,
   refused,
   savedSummaryOf,
   secretsOf,
@@ -52,8 +53,6 @@ import {
   type Status
 } from './service';
 import { SandboxState } from './states';
-
-export const MAX_HOSTED_PROJECTS = 3;
 
 const ONE_MACHINE_ENV = 'CLOUD_ONE_MACHINE';
 const SWITCH_ON = '1';
@@ -72,7 +71,7 @@ const KILL_WAIT_QUARTER_SECONDS = 4;
 const BUILDING_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting]);
 const SERVING_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Running, SandboxState.Warning]);
 const EVICTABLE_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Running, SandboxState.Warning]);
-const ACTIVE_STATES: ReadonlySet<SandboxState> = new Set([
+export const ACTIVE_STATES: ReadonlySet<SandboxState> = new Set([
   SandboxState.Creating,
   SandboxState.Installing,
   SandboxState.Starting,
@@ -135,7 +134,18 @@ async function listedForUser(check: HostCheck): Promise<boolean> {
 
   const row = await check.machineProjects.find(machine.id, check.projectId);
 
-  return row !== null && row.createdBy === check.userId;
+  return row !== null && row.createdBy === check.userId && row.state !== SandboxState.Deleted;
+}
+
+export async function canHost(check: HostCheck): Promise<boolean> {
+  if (!oneMachineOn(check.env) || check.personalOf) {
+    return false;
+  }
+  if (await check.store.byProject(check.projectId)) {
+    return false;
+  }
+
+  return check.alone(check.orgId);
 }
 
 export async function isHosted(check: HostCheck): Promise<boolean> {
@@ -265,10 +275,20 @@ const byActivity = (a: MachineProjectRow, b: MachineProjectRow): number =>
 const byClaimOrder = (a: MachineProjectRow, b: MachineProjectRow): number =>
   a.createdAtMs - b.createdAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-async function evictOldest(deps: HostedDeps, machine: SandboxRow, projectId: string): Promise<Opened | null> {
+async function hostedRoom(deps: HostedDeps, input: OpenInput, personalId: string): Promise<number> {
+  const live = await deps.store.live();
+  const personal = await personalIdsOf(deps, live);
+  const dedicated = live.filter(
+    (row) => row.createdBy === input.userId && row.projectId !== personalId && !personal.has(row.projectId)
+  ).length;
+
+  return Math.max(1, input.allowance.concurrentPerUser - dedicated);
+}
+
+async function evictOldest(deps: HostedDeps, machine: SandboxRow, projectId: string, room: number): Promise<Opened | null> {
   const list = await deps.machineProjects.list(machine.id);
   const active = list.filter((item) => item.projectId !== projectId && ACTIVE_STATES.has(item.state));
-  if (active.length < MAX_HOSTED_PROJECTS) {
+  if (active.length < room) {
     return null;
   }
 
@@ -563,7 +583,8 @@ export async function openHosted(deps: HostedDeps, input: OpenInput): Promise<Op
     return { outcome: Outcome.Started, sid: existing.shareSessionId, state: existing.state };
   }
 
-  const evicted = await evictOldest(deps, machine, input.project.id);
+  const roomBefore = await hostedRoom(deps, input, personalId);
+  const evicted = await evictOldest(deps, machine, input.project.id, roomBefore);
   if (evicted) {
     return evicted;
   }
@@ -588,12 +609,18 @@ export async function openHosted(deps: HostedDeps, input: OpenInput): Promise<Op
     ? ((await deps.machineProjects.move(claimed.id, claimed.state, patch)) ?? claimed)
     : ((await deps.machineProjects.move(claimed.id, SandboxState.Creating, patch)) ?? claimed);
 
+  const room = await hostedRoom(deps, input, personalId);
   const all = await deps.machineProjects.list(machine.id);
   const active = all.filter((row) => ACTIVE_STATES.has(row.state)).sort(byClaimOrder);
-  if (active.length > MAX_HOSTED_PROJECTS && active.findIndex((row) => row.id === updated.id) >= MAX_HOSTED_PROJECTS) {
+  if (active.length > room && active.findIndex((row) => row.id === updated.id) >= room) {
     await deps.machineProjects.move(updated.id, updated.state, { state: SandboxState.Stopped, stoppedAtMs: nowMs });
 
     return refused(Refusal.NoMachines);
+  }
+  if (await deps.store.byProject(input.project.id)) {
+    await deps.machineProjects.move(updated.id, updated.state, { state: SandboxState.Deleted, stoppedAtMs: nowMs, shareSessionId: null });
+
+    return refused(Refusal.NotReady);
   }
 
   return { outcome: Outcome.Started, sid: updated.shareSessionId, state: updated.state };
@@ -764,6 +791,51 @@ export async function stopHosted(deps: HostedDeps, machine: SandboxRow, proj: Ma
   const stopping = await deps.machineProjects.move(proj.id, proj.state, { state: SandboxState.Stopping, stoppedAtMs: deps.nowMs() });
 
   return stopping ? finishStop(deps, machine, stopping) : StopResult.Unverified;
+}
+
+const dropHosted = (projects: MachineProjects, id: string, from: SandboxState, nowMs: number): Promise<MachineProjectRow | null> =>
+  projects.move(id, from, { state: SandboxState.Deleted, stoppedAtMs: nowMs, shareSessionId: null });
+
+export async function clearHosted(deps: Deps, projectId: string): Promise<Opened | null> {
+  if (!oneMachineOn(deps.env) || !deps.machineProjects) {
+    return null;
+  }
+
+  const rows = (await deps.machineProjects.byProject(projectId)).filter((row) => row.state !== SandboxState.Deleted);
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const live = await deps.store.live();
+  const liveById = new Map(live.map((row) => [row.id, row]));
+
+  for (const proj of rows) {
+    const machine = liveById.get(proj.sandboxId);
+    if (ACTIVE_STATES.has(proj.state) && machine) {
+      const stopped = await stopHosted(deps as HostedDeps, machine, proj, StopCause.Swap);
+      if (stopped === StopResult.Unsaved) {
+        return refused(Refusal.UnsavedChanges, null, proj.projectId);
+      }
+      if (stopped !== StopResult.Stopped) {
+        return refused(Refusal.NotReady);
+      }
+      if (!(await dropHosted(deps.machineProjects, proj.id, SandboxState.Stopped, deps.nowMs()))) {
+        return refused(Refusal.NotReady);
+      }
+      continue;
+    }
+    if (proj.state === SandboxState.Failed && machine && SERVING_STATES.has(machine.state)) {
+      const place = placeOf(proj.projectId, proj.port);
+      if (!deps.savePlace || !(await deps.savePlace(machine, proj.projectId, place))) {
+        return refused(Refusal.UnsavedChanges, null, proj.projectId);
+      }
+    }
+    if (!(await dropHosted(deps.machineProjects, proj.id, proj.state, deps.nowMs()))) {
+      return refused(Refusal.NotReady);
+    }
+  }
+
+  return null;
 }
 
 async function unstuck(deps: HostedDeps, machine: SandboxRow, proj: MachineProjectRow): Promise<MachineProjectRow> {

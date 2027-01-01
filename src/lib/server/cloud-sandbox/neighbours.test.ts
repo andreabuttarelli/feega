@@ -76,6 +76,7 @@ function fakeProjects(initial: MachineProjectRow[] = [], failList = false): Mach
       return rows.filter((one) => one.sandboxId === sandboxId);
     },
     sharesOf: async (projectId) => rows.filter((one) => one.projectId === projectId).flatMap((one) => one.shareSessionId ?? []),
+    byProject: async (projectId) => rows.filter((one) => one.projectId === projectId),
     claim: async () => null,
     move: async (id, fromState, patch) => {
       const idx = rows.findIndex((one) => one.id === id && one.state === fromState);
