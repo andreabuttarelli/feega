@@ -127,6 +127,31 @@ function drawShape(context: CanvasRenderingContext2D, item: Item, shape: ShapeCo
   }
 }
 
+const POINT = /[MLQ](-?[\d.]+) (-?[\d.]+)/g;
+const ARROW_LENGTH = 10;
+const ARROW_HALF = 4;
+
+function arrowAt(context: CanvasRenderingContext2D, tip: { x: number; y: number }, from: { x: number; y: number }): void {
+  const dx = tip.x - from.x;
+  const dy = tip.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return;
+  }
+  const ux = dx / length;
+  const uy = dy / length;
+  const base = { x: tip.x - ux * ARROW_LENGTH, y: tip.y - uy * ARROW_LENGTH };
+  context.save();
+  context.fillStyle = INK;
+  context.beginPath();
+  context.moveTo(tip.x, tip.y);
+  context.lineTo(base.x - uy * ARROW_HALF, base.y + ux * ARROW_HALF);
+  context.lineTo(base.x + uy * ARROW_HALF, base.y - ux * ARROW_HALF);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
 function drawConnector(context: CanvasRenderingContext2D, content: ConnectorContent, boxes: Record<string, Box>): void {
   const path = connectorPath(content, boxes);
   context.save();
@@ -134,6 +159,11 @@ function drawConnector(context: CanvasRenderingContext2D, content: ConnectorCont
   context.lineWidth = 2;
   context.stroke(new Path2D(path.d));
   context.restore();
+  const points = [...path.d.matchAll(POINT)].map((match) => ({ x: Number(match[1]), y: Number(match[2]) }));
+  if (points.length >= 2) {
+    content.endArrow && arrowAt(context, points[points.length - 1], points[points.length - 2]);
+    content.startArrow && arrowAt(context, points[0], points[1]);
+  }
   if (content.label !== '') {
     write(context, content.label, path.labelAt.x - 60, path.labelAt.y - BODY_PX, 120, BODY_PX * 2, SMALL_PX + 2, INK);
   }
@@ -221,8 +251,10 @@ export async function boardShot(board: Board | null, focus: string | null, frame
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
   const boxes: Record<string, Box> = Object.fromEntries(board.items.map((one) => [one.id, { x: one.x, y: one.y, w: one.w, h: one.h }]));
+  const isSection = (item: Item): boolean => item.kind === ItemKind.Shape && parseShape(item.content)?.shape === ShapeId.Section;
+  const ordered = [...items.filter(isSection), ...items.filter((one) => !isSection(one) && one.kind !== ItemKind.Connector), ...items.filter((one) => one.kind === ItemKind.Connector)];
   const painted: Painted[] = [];
-  for (const item of items) {
+  for (const item of ordered) {
     painted.push(await paint(context, item, frameShot, boxes));
   }
   if (painted.every((one) => one === Painted.Missing)) {

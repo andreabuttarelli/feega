@@ -43,6 +43,6 @@ export const VIEWS: Record<ItemKind, KindView> = {
   [ItemKind.View]: { view: BoardView, tag: 'section', editable: false, save: writeContent, name: (item) => item.name || viewName(item) },
   [ItemKind.Component]: { view: BoardComponent, tag: 'component', editable: false, save: writeContent, name: componentNameOf },
   [ItemKind.Doc]: { view: BoardDoc, tag: 'article', editable: true, save: writeContent, name: (item) => docName(item.content) },
-  [ItemKind.Shape]: { view: BoardShape, tag: 'figure', editable: false, save: writeContent, name: shapeName },
-  [ItemKind.Connector]: { view: BoardConnector, tag: 'path', editable: false, save: writeContent, name: connectorName }
+  [ItemKind.Shape]: { view: BoardShape, tag: 'figure', editable: true, save: writeContent, name: shapeName },
+  [ItemKind.Connector]: { view: BoardConnector, tag: 'path', editable: true, save: writeContent, name: connectorName }
 };

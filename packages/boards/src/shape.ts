@@ -50,7 +50,7 @@ export const MAX_SHAPE_CELL = 120;
 const SHAPES_BY_ID = new Set<string>(Object.values(ShapeId));
 const FILLS_BY_ID = new Set<string>(Object.values(FillId));
 const SECTION_TITLE_TOP = 32;
-const SECTION_RADIUS = 12;
+const CORNER_RADIUS = 12;
 const TEXT_PAD_X = 0.12;
 const TEXT_PAD_Y = 0.18;
 const WAVE = 0.86;
@@ -64,7 +64,14 @@ const round = (value: number): number => Math.round(value * 100) / 100;
 
 const p = (value: number): string => String(round(value));
 
-const rectPath = (w: number, h: number): string => `M0 0 H${p(w)} V${p(h)} H0 Z`;
+const roundedPath = (w: number, h: number, top: number): string => {
+  const r = Math.min(CORNER_RADIUS, w / 2, Math.max(0, h - top) / 2);
+  const arc = `A${p(r)} ${p(r)} 0 0 1`;
+
+  return `M${p(r)} ${p(top)} H${p(w - r)} ${arc} ${p(w)} ${p(top + r)} V${p(h - r)} ${arc} ${p(w - r)} ${p(h)} H${p(r)} ${arc} 0 ${p(h - r)} V${p(top + r)} ${arc} ${p(r)} ${p(top)} Z`;
+};
+
+const rectPath = (w: number, h: number): string => roundedPath(w, h, 0);
 
 const ellipsePath = (w: number, h: number): string => {
   const rx = w / 2;
@@ -92,15 +99,16 @@ const parallelogramPath = (w: number, h: number): string => {
 const cylinderPath = (w: number, h: number): string => {
   const ry = Math.min(h * CYLINDER_RY, w * 0.35);
   const rx = w / 2;
+  const arc = `A${p(rx)} ${p(ry)} 0 0 1`;
 
-  return `M0 ${p(ry)} V${p(h - ry)} A${p(rx)} ${p(ry)} 0 0 0 ${p(w)} ${p(h - ry)} V${p(ry)} Z M0 ${p(ry)} A${p(rx)} ${p(ry)} 0 0 1 ${p(w)} ${p(ry)} A${p(rx)} ${p(ry)} 0 0 1 0 ${p(ry)} Z`;
+  return `M0 ${p(ry)} ${arc} ${p(w)} ${p(ry)} V${p(h - ry)} ${arc} 0 ${p(h - ry)} Z M${p(w)} ${p(ry)} ${arc} 0 ${p(ry)}`;
 };
 
 const tubePath = (w: number, h: number): string => {
   const rx = Math.min(w * CYLINDER_RX, h * 0.35);
-  const ry = h / 2;
+  const arc = `A${p(rx)} ${p(h / 2)} 0 0 1`;
 
-  return `M${p(rx)} 0 H${p(w - rx)} A${p(rx)} ${p(ry)} 0 0 1 ${p(w - rx)} ${p(h)} H${p(rx)} A${p(rx)} ${p(ry)} 0 0 1 ${p(rx)} 0 Z M${p(w - rx)} 0 A${p(rx)} ${p(ry)} 0 0 1 ${p(w - rx)} ${p(h)}`;
+  return `M${p(rx)} 0 H${p(w - rx)} ${arc} ${p(w - rx)} ${p(h)} H${p(rx)} ${arc} ${p(rx)} 0 Z M${p(w - rx)} ${p(h)} ${arc} ${p(w - rx)} 0`;
 };
 
 const documentPath = (w: number, h: number): string => `M0 0 H${p(w)} V${p(h * WAVE)} C${p(w * 0.78)} ${p(h * 0.72)}, ${p(w * 0.68)} ${p(h)}, ${p(w * 0.5)} ${p(h * WAVE)} C${p(w * 0.32)} ${p(h * 0.72)}, ${p(w * 0.22)} ${p(h)}, 0 ${p(h * WAVE)} Z`;
@@ -117,12 +125,7 @@ const personPath = (w: number, h: number): string => {
 
 const sectionHeader = (h: number): number => Math.min(SECTION_TITLE_TOP, h * 0.25);
 
-const sectionPath = (w: number, h: number): string => {
-  const top = sectionHeader(h);
-  const r = Math.min(SECTION_RADIUS, w / 2, Math.max(0, h - top) / 2);
-
-  return `M${p(r)} ${p(top)} H${p(w - r)} A${p(r)} ${p(r)} 0 0 1 ${p(w)} ${p(top + r)} V${p(h - r)} A${p(r)} ${p(r)} 0 0 1 ${p(w - r)} ${p(h)} H${p(r)} A${p(r)} ${p(r)} 0 0 1 0 ${p(h - r)} V${p(top + r)} A${p(r)} ${p(r)} 0 0 1 ${p(r)} ${p(top)} Z`;
-};
+const sectionPath = (w: number, h: number): string => roundedPath(w, h, sectionHeader(h));
 
 const centeredText = (w: number, h: number): TextBox => ({ x: w * TEXT_PAD_X, y: h * TEXT_PAD_Y, w: w * (1 - TEXT_PAD_X * 2), h: h * (1 - TEXT_PAD_Y * 2) });
 
@@ -130,13 +133,13 @@ const sectionText = (w: number, h: number): TextBox => ({ x: 8, y: 0, w: Math.ma
 
 export const SHAPES: Record<ShapeId, ShapeSpec> = {
   [ShapeId.Rect]: { label: 'Rectangle', path: rectPath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
-  [ShapeId.Ellipse]: { label: 'Ellipse', path: ellipsePath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
+  [ShapeId.Ellipse]: { label: 'Circle', path: ellipsePath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
   [ShapeId.Pill]: { label: 'Pill', path: pillPath, defaultSize: { w: 180, h: 64 }, textBox: centeredText },
   [ShapeId.Diamond]: { label: 'Diamond', path: diamondPath, defaultSize: { w: 160, h: 120 }, textBox: centeredText },
   [ShapeId.Hexagon]: { label: 'Hexagon', path: hexagonPath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
   [ShapeId.Parallelogram]: { label: 'Parallelogram', path: parallelogramPath, defaultSize: { w: 180, h: 100 }, textBox: centeredText },
   [ShapeId.Cylinder]: { label: 'Cylinder', path: cylinderPath, defaultSize: { w: 140, h: 160 }, textBox: centeredText },
-  [ShapeId.Tube]: { label: 'Tube', path: tubePath, defaultSize: { w: 200, h: 120 }, textBox: centeredText },
+  [ShapeId.Tube]: { label: 'Horizontal cylinder', path: tubePath, defaultSize: { w: 200, h: 120 }, textBox: centeredText },
   [ShapeId.Document]: { label: 'Document', path: documentPath, defaultSize: { w: 160, h: 200 }, textBox: centeredText },
   [ShapeId.Cloud]: { label: 'Cloud', path: cloudPath, defaultSize: { w: 200, h: 130 }, textBox: centeredText },
   [ShapeId.Person]: { label: 'Person', path: personPath, defaultSize: { w: 120, h: 160 }, textBox: centeredText },
@@ -230,7 +233,7 @@ export function serializeShape(content: ShapeContent): string {
 }
 
 export function blankShape(shape: ShapeId = ShapeId.Rect): ShapeContent {
-  return { shape, title: '', text: '', fill: FillId.Grey, ...(shape === ShapeId.Table && { rows: [['', ''], ['', '']] }) };
+  return { shape, title: '', text: '', fill: shape === ShapeId.Section ? FillId.None : FillId.Grey, ...(shape === ShapeId.Table && { rows: [['', ''], ['', '']] }) };
 }
 
 export function sectionContents(items: (Box & { id: string })[], sectionId: string): string[] {
