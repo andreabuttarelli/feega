@@ -9,6 +9,7 @@ import { fetchAccount, Reach, type AccountReach } from './account';
 import { supabase } from './auth/supabase';
 import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
+import { AWAY_MS, Reachable, Search, reachableOf } from './cloud/away';
 import { forgetCloudAgent } from './state/cloud-agent';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
@@ -71,6 +72,7 @@ type AppState = {
   openChat: string | null;
   setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; state: LinkState; note: string; recovery: Recovery; paired: boolean }[];
+  away: boolean;
   project: string | null;
   setProject: (project: string | null) => void;
   api: () => Api | null;
@@ -135,6 +137,7 @@ const sleeper = (id: string) => (ms: number) =>
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
   const [settled, setSettled] = useState(false);
+  const [offlineLong, setOfflineLong] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [recovering, setRecovering] = useState(false);
@@ -517,6 +520,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     session || leaveRemote();
   }, [session]);
 
+  const computers = links.filter((link) => !isProject(link.connection)).map((link) => ({ online: (status[link.id]?.state ?? LinkState.Connected) === LinkState.Connected }));
+  const search = settled ? Search.Done : Search.Running;
+  const soonAway = session !== null && reachableOf(computers, search, 0) === Reachable.Unsure;
+  const away = session !== null && reachableOf(computers, search, offlineLong ? AWAY_MS : 0) === Reachable.Nothing;
+
+  useEffect(() => {
+    if (!soonAway) {
+      setOfflineLong(false);
+      return;
+    }
+
+    const timer = setTimeout(() => setOfflineLong(true), AWAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [soonAway]);
+
   const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source), undefined, lastCards.current) : null), [links]);
   const transport = useMemo<Transport>(() => (hub ? (ONE_CHAT ? new TrailTransport(hub, book) : hub) : emptyTransport), [hub]);
 
@@ -539,6 +558,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
         return { id: link.id, label: apart[link.id], online: now.state === LinkState.Connected, state: now.state, note: now.note, recovery: recoveryOf(link.connection.kind), paired: isLan(link.connection) };
       }),
+      away,
       project,
       setProject,
       api,
@@ -565,7 +585,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, settled, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, settled, away, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

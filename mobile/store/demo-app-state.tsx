@@ -107,6 +107,7 @@ const transport: Transport = ONE_CHAT ? new TrailTransport(rawTransport, book) :
 type State = {
   phase: Phase;
   settled: boolean;
+  away: boolean;
   onboarded: boolean;
   session: Session | null;
   recovering: boolean;
@@ -146,6 +147,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     () => ({
       phase: Phase.Ready,
       settled: true,
+      away: unlinked() || cloudOnly() || off(),
       onboarded,
       session,
       recovering: false,

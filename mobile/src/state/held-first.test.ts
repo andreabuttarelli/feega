@@ -4,7 +4,7 @@ const saved = new Map<string, string>();
 
 vi.mock('../persisted', () => ({ persisted: { get: async (key: string) => saved.get(key) ?? null, set: async (key: string, value: string) => void saved.set(key, value) } }));
 
-const { hold, heldNow, sendHeld, sentAs } = await import('./held-first');
+const { hold, heldNow, releaseHeld, sendHeld, sentAs } = await import('./held-first');
 
 const message = { text: 'bigger title', mid: 'm1', at: 1 };
 
@@ -43,5 +43,22 @@ describe('a first message waiting for the computer', () => {
     await going;
 
     expect(heldNow().late).toMatchObject({ text: 'second', mid: 'l2' });
+  });
+
+  it('is handed over once, and never while it is leaving', async () => {
+    await hold('moved', message);
+    const released = await Promise.all([releaseHeld('moved'), releaseHeld('moved')]);
+
+    expect(released).toEqual([message, null]);
+    expect(heldNow().moved).toBeUndefined();
+
+    let arrive = (_chat: string) => undefined as void;
+    await hold('leaving', message);
+    const going = sendHeld((project) => (project === 'leaving' ? new Promise<string>((done) => (arrive = done)) : Promise.reject(new Error('off'))));
+    await new Promise((done) => setTimeout(done));
+
+    expect(await releaseHeld('leaving')).toBeNull();
+    arrive('h|9');
+    await going;
   });
 });

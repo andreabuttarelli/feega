@@ -51,6 +51,20 @@ export async function hold(project: string, message: Held): Promise<void> {
   await save();
 }
 
+export async function releaseHeld(project: string): Promise<Held | null> {
+  await loadHeld();
+  const message = held[project];
+  if (!message || sending.has(project)) {
+    return null;
+  }
+
+  const { [project]: _released, ...rest } = held;
+  publish(rest);
+  await save();
+
+  return message;
+}
+
 export async function sendHeld(start: (project: string, message: Held) => Promise<string>): Promise<void> {
   await loadHeld();
   await Promise.all(

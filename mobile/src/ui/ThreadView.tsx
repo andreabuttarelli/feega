@@ -56,7 +56,7 @@ import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
 import { activeAgent, chatProviderOf, chooseCloudAgent, cloudAgentState, cloudStartLine, watchCloudAgent } from '../state/cloud-agent';
-import { hold, sentAs, settleSent } from '../state/held-first';
+import { hold, releaseHeld, sentAs, settleSent } from '../state/held-first';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
@@ -64,7 +64,7 @@ import { spaceOfChat } from '../cloud/personal';
 import { SpaceState, useSpace } from '../cloud/use-space';
 import { DirectOutcome, allAnswered, askDirect, type DirectTurn } from '../cloud/direct';
 import { clearReplies, dropReply, liveReplies, showReply, watchReplies } from '../cloud/live-replies';
-import { CLOUD_AGENT, queuedAgent } from '../cloud/wake';
+import { CLOUD_AGENT, queuedAgent, startsIn } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
@@ -349,7 +349,10 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
   const home = leg.project ?? project ?? info?.project ?? recallVoice(leg.chat)?.project;
   const own = useSpace();
-  const ownSpace = id === NEW_CHAT ? (project ? null : own.space) : spaceOfChat(leg.chat, info);
+  const lastSpace = useRef(own.space);
+  lastSpace.current = own.space ?? lastSpace.current;
+  const startSpace = own.space ?? (lastSpace.current && startsIn(wake, lastSpace.current.id) ? lastSpace.current : null);
+  const ownSpace = id === NEW_CHAT ? (project ? null : startSpace) : spaceOfChat(leg.chat, info);
   const cloudRow = CLOUD_CHATS ? (ownSpace ?? projects.find((row) => row.name === home && row.where === Home.Cloud)) : undefined;
   const cloud = useWake(cloudRow ?? null);
   const opened = (created: string, startedIn?: string) => {
@@ -600,6 +603,25 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
     await deliver(text);
   };
+
+  useEffect(() => {
+    if (id !== NEW_CHAT || !ownSpace || !waitingFirst) {
+      return;
+    }
+
+    void releaseHeld(place).then((message) => {
+      if (!message) {
+        return;
+      }
+      if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
+        setDraft([message.text, draftNow.current].filter(Boolean).join('\n'));
+
+        return;
+      }
+
+      void deliver(message.text);
+    });
+  }, [id, place, ownSpace?.id, waitingFirst?.mid]);
 
   const allowAi = () => {
     const text = consenting;

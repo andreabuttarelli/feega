@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Clock, Cpu, Search, X } from 'lucide-react-native';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
@@ -76,6 +76,7 @@ function ChatsScreen() {
   const models = useSyncExternalStore(watchModels, lastModels, lastModels);
   const savedCloudAgent = useSyncExternalStore(watchCloudAgent, cloudAgentState, cloudAgentState);
   const [pickingCloud, setPickingCloud] = useState(false);
+  useEffect(() => void (own.space || setPickingCloud(false)), [own.space]);
   const [connecting, setConnecting] = useState<string | null>(null);
   const { settled, drop } = useSettled();
   const [joined, setJoined] = useState<Thread | null>(null);

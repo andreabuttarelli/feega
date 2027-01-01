@@ -243,3 +243,5 @@ export function wakeOf({ store, open, enter, deliver, adopt, pause = realPause }
     }
   };
 }
+
+export const startsIn = (wake: Pick<ReturnType<typeof wakeOf>, 'of' | 'sentAs'>, project: string): boolean => wake.sentAs(project) !== undefined || wake.of(project).waiting.some((one) => one.chat === null);
