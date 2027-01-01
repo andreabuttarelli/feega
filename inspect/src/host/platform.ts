@@ -63,7 +63,8 @@ export enum Stored {
   Team = 'feegaInspect.team',
   FigmaTokens = 'feegaInspect.figmaTokens',
   Work = 'feegaInspect.work',
-  TurnLog = 'feegaInspect.turnLog'
+  TurnLog = 'feegaInspect.turnLog',
+  CloudNewer = 'feegaInspect.cloudNewer'
 }
 
 import type { EditTrees } from './edit-destination/trees';
