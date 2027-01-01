@@ -1,13 +1,14 @@
-import { APP_DIR, MACHINE_MADE_FILE } from './bootstrap';
 import { Clashed, type Clash } from './clash';
+import { LEGACY_PLACE, pathsOf, type Place } from './places';
 
-export const UPDATE_OLD_ARCHIVE = '/vercel/update-old.tgz';
-export const UPDATE_NEW_ARCHIVE = '/vercel/update-new.tgz';
-export const UPDATE_OLD_SHAS = '/vercel/update-old-shas.json';
+const LEGACY_PATHS = pathsOf(LEGACY_PLACE);
+
+export const UPDATE_OLD_ARCHIVE = LEGACY_PATHS.updateOldArchive;
+export const UPDATE_NEW_ARCHIVE = LEGACY_PATHS.updateNewArchive;
+export const UPDATE_OLD_SHAS = LEGACY_PATHS.updateOldShas;
 export const UPDATE_FETCH_FAILED = 3;
-export const UPDATE_DELTA_FILE = '/vercel/update-delta.json';
+export const UPDATE_DELTA_FILE = LEGACY_PATHS.updateDelta;
 
-const UPDATE_DIR = '/vercel/update';
 const REPORT_PREFIX = 'feega-update:';
 const FOLDER = /^(\.|[A-Za-z0-9._@-]+(\/[A-Za-z0-9._@-]+)*)$/;
 
@@ -129,48 +130,54 @@ for (const file of delta.files) {
 fs.writeFileSync(beforeFile, JSON.stringify(delta.before));
 `;
 
-export function deltaScript({ fetchDelta }: { fetchDelta: string }): string {
+export function deltaScript({ fetchDelta }: { fetchDelta: string }, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `rm -rf ${UPDATE_DIR}`,
-    `mkdir -p ${UPDATE_DIR}/new`,
-    `if ! ( ${fetchDelta} ); then rm -rf ${UPDATE_DIR} ${UPDATE_DELTA_FILE}; exit ${UPDATE_FETCH_FAILED}; fi`,
+    `rm -rf ${p.updateDir}`,
+    `mkdir -p ${p.updateDir}/new`,
+    `if ! ( ${fetchDelta} ); then rm -rf ${p.updateDir} ${p.updateDelta}; exit ${UPDATE_FETCH_FAILED}; fi`,
     'set -e',
-    `node -e '${UNPACK}' ${UPDATE_DELTA_FILE} ${UPDATE_DIR}/new ${UPDATE_DIR}/before.json`,
-    `rm -f ${UPDATE_DELTA_FILE}`,
-    `node -e '${MERGE}' ${UPDATE_DIR}/before.json ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
-    `rm -rf ${UPDATE_DIR}`
+    `node -e '${UNPACK}' ${p.updateDelta} ${p.updateDir}/new ${p.updateDir}/before.json`,
+    `rm -f ${p.updateDelta}`,
+    `node -e '${MERGE}' ${p.updateDir}/before.json ${p.updateDir}/new ${p.app} ${p.machineMade}`,
+    `rm -rf ${p.updateDir}`
   ].join('\n');
 }
 
-export function treeUpdateScript({ fetchNew }: { fetchNew: string }): string {
+export function treeUpdateScript({ fetchNew }: { fetchNew: string }, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `rm -rf ${UPDATE_DIR}`,
-    `mkdir -p ${UPDATE_DIR}/new`,
-    `if ! ( ${fetchNew} ); then rm -rf ${UPDATE_DIR} ${UPDATE_NEW_ARCHIVE} ${UPDATE_OLD_SHAS}; exit ${UPDATE_FETCH_FAILED}; fi`,
+    `rm -rf ${p.updateDir}`,
+    `mkdir -p ${p.updateDir}/new`,
+    `if ! ( ${fetchNew} ); then rm -rf ${p.updateDir} ${p.updateNewArchive} ${p.updateOldShas}; exit ${UPDATE_FETCH_FAILED}; fi`,
     'set -e',
-    `tar xzf ${UPDATE_NEW_ARCHIVE} --strip-components=1 -C ${UPDATE_DIR}/new`,
-    `rm -f ${UPDATE_NEW_ARCHIVE}`,
-    `node -e '${MERGE}' ${UPDATE_OLD_SHAS} ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
-    `rm -rf ${UPDATE_DIR} ${UPDATE_OLD_SHAS}`
+    `tar xzf ${p.updateNewArchive} --strip-components=1 -C ${p.updateDir}/new`,
+    `rm -f ${p.updateNewArchive}`,
+    `node -e '${MERGE}' ${p.updateOldShas} ${p.updateDir}/new ${p.app} ${p.machineMade}`,
+    `rm -rf ${p.updateDir} ${p.updateOldShas}`
   ].join('\n');
 }
 
-export function updateScript({ fetchOld, fetchNew }: Fetching): string {
+export function updateScript({ fetchOld, fetchNew }: Fetching, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `rm -rf ${UPDATE_DIR}`,
-    `mkdir -p ${UPDATE_DIR}/old ${UPDATE_DIR}/new`,
+    `rm -rf ${p.updateDir}`,
+    `mkdir -p ${p.updateDir}/old ${p.updateDir}/new`,
     `( ${fetchOld} ) & OLD_JOB=$!`,
     `( ${fetchNew} ) & NEW_JOB=$!`,
     'FAILED=',
     'wait $OLD_JOB || FAILED=1',
     'wait $NEW_JOB || FAILED=1',
-    `if [ -n "$FAILED" ]; then rm -rf ${UPDATE_DIR} ${UPDATE_OLD_ARCHIVE} ${UPDATE_NEW_ARCHIVE}; exit ${UPDATE_FETCH_FAILED}; fi`,
+    `if [ -n "$FAILED" ]; then rm -rf ${p.updateDir} ${p.updateOldArchive} ${p.updateNewArchive}; exit ${UPDATE_FETCH_FAILED}; fi`,
     'set -e',
-    `tar xzf ${UPDATE_OLD_ARCHIVE} --strip-components=1 -C ${UPDATE_DIR}/old`,
-    `tar xzf ${UPDATE_NEW_ARCHIVE} --strip-components=1 -C ${UPDATE_DIR}/new`,
-    `rm -f ${UPDATE_OLD_ARCHIVE} ${UPDATE_NEW_ARCHIVE}`,
-    `node -e '${MERGE}' ${UPDATE_DIR}/old ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
-    `rm -rf ${UPDATE_DIR}`
+    `tar xzf ${p.updateOldArchive} --strip-components=1 -C ${p.updateDir}/old`,
+    `tar xzf ${p.updateNewArchive} --strip-components=1 -C ${p.updateDir}/new`,
+    `rm -f ${p.updateOldArchive} ${p.updateNewArchive}`,
+    `node -e '${MERGE}' ${p.updateDir}/old ${p.updateDir}/new ${p.app} ${p.machineMade}`,
+    `rm -rf ${p.updateDir}`
   ].join('\n');
 }
 
@@ -191,13 +198,13 @@ export const behindClash = (): Clash => ({ path: '', copy: null, what: Clashed.B
 
 const NPM_INSTALL = 'npm install --no-audit --no-fund --loglevel=error';
 
-function installIn(dir: string): string {
+function installIn(dir: string, place: Place): string {
   if (!FOLDER.test(dir)) {
     throw new Error(`update: install folder is not plain: ${dir}`);
   }
 
   return [
-    `cd ${APP_DIR}/${dir}`,
+    `cd ${pathsOf(place).app}/${dir}`,
     'if [ -f pnpm-lock.yaml ]; then pnpm install --reporter=append-only',
     'elif [ -f yarn.lock ]; then yarn install --non-interactive --silent --ignore-engines',
     'elif [ -f bun.lock ] || [ -f bun.lockb ]; then bun install',
@@ -206,4 +213,4 @@ function installIn(dir: string): string {
   ].join('\n').replace('\n|| true', ' || true');
 }
 
-export const reinstallScript = (dirs: string[]): string => dirs.map((dir) => `( ${installIn(dir)} )`).join('\n');
+export const reinstallScript = (dirs: string[], place: Place = LEGACY_PLACE): string => dirs.map((dir) => `( ${installIn(dir, place)} )`).join('\n');

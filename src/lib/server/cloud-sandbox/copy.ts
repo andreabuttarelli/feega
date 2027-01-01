@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { APP_DIR, CopyKind, filesGuard } from './bootstrap';
+import { CopyKind, filesGuard } from './bootstrap';
+import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { collectChanges, heldBySize, type Few, type Missing, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
@@ -13,7 +14,6 @@ export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 export const COPY_MAX_BYTES = 100_000_000;
 export const COPY_CHUNK_CHARS = 340_000;
 
-const ARCHIVE_FILE = '/tmp/feega-copy.tgz';
 const LINK_TTL_S = 7 * 24 * 60 * 60;
 const SECRET_PATHS = '(^|/)\\.env(\\.[^/]+)?$|\\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)$';
 
@@ -90,8 +90,6 @@ export async function storedCopyOf(store: CopyStore, where: { orgId: string; pro
   return newest;
 }
 
-const LIST_FILE = '/tmp/feega-copy.list';
-const HELD_FILE = '/tmp/feega-copy.held';
 
 const ENV_EXAMPLES = '(^|/)\\.env\\.([^/]+\\.)?(example|sample|template|dist)$';
 const HELD_MARK = {
@@ -113,9 +111,9 @@ export function addScript(adding: Adding): string {
   return adding === Adding.Strict ? `${add} || { echo ${NOT_ADDED}; exit 0; }` : `${add} || true`;
 }
 
-const heldLines = (): string[] => [
+const heldLines = (heldFile: string): string[] => [
   `{ git -c core.quotepath=off ls-files; git -c core.quotepath=off ls-files -o -i --exclude-standard --directory; } | { grep -E '${SECRET_PATHS}' || true; } | { grep -vE '${ENV_EXAMPLES}' || true; } | sed -E -e '/(^|\\/)\\.env/s/^/${HELD_MARK[HeldReason.EnvFile]}/' -e '/^${HELD_MARK[HeldReason.EnvFile]}/!s/^/${HELD_MARK[HeldReason.KeyFile]}/'`,
-  `sed 's/^/${HELD_MARK[HeldReason.Content]}/' ${HELD_FILE}`
+  `sed 's/^/${HELD_MARK[HeldReason.Content]}/' ${heldFile}`
 ];
 
 function heldOf(output: string): Held[] {
@@ -126,19 +124,22 @@ function heldOf(output: string): Held[] {
   });
 }
 
-const buildScript = (adding: Adding): string =>
-  [
-    `${filesGuard()} || exit 0`,
-    `cd ${APP_DIR}`,
+const buildScript = (adding: Adding, place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return [
+    `${filesGuard(place)} || exit 0`,
+    `cd ${p.app}`,
     addScript(adding),
-    `git -c core.quotepath=off ls-files | grep -vE '${SECRET_PATHS}' > ${LIST_FILE} || true`,
-    `git -c core.quotepath=off ls-files | grep -E '${ENV_EXAMPLES}' >> ${LIST_FILE} || true`,
-    `tr '\\n' '\\0' < ${LIST_FILE} | xargs -0 grep -lIE -e '${SECRET_CONTENT_ERE}' > ${HELD_FILE} 2> /dev/null || true`,
-    `{ grep -vxFf ${HELD_FILE} ${LIST_FILE} || true; } | tar czf ${ARCHIVE_FILE} -T -`,
-    ...heldLines(),
-    `rm -f ${LIST_FILE} ${HELD_FILE}`,
-    `stat -c %s ${ARCHIVE_FILE}`
+    `git -c core.quotepath=off ls-files | grep -vE '${SECRET_PATHS}' > ${p.copyList} || true`,
+    `git -c core.quotepath=off ls-files | grep -E '${ENV_EXAMPLES}' >> ${p.copyList} || true`,
+    `tr '\\n' '\\0' < ${p.copyList} | xargs -0 grep -lIE -e '${SECRET_CONTENT_ERE}' > ${p.copyHeld} 2> /dev/null || true`,
+    `{ grep -vxFf ${p.copyHeld} ${p.copyList} || true; } | tar czf ${p.copyArchive} -T -`,
+    ...heldLines(p.copyHeld),
+    `rm -f ${p.copyList} ${p.copyHeld}`,
+    `stat -c %s ${p.copyArchive}`
   ].join('\n');
+};
 
 const chunkScript = (file: string, index: number): string => `base64 -w0 ${file} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
 
@@ -156,13 +157,13 @@ export async function readBase64(run: Run, file: string): Promise<string> {
   }
 }
 
-async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk & Required<Pick<CopyAsk, 'delta'>>): Promise<CopyResult | null> {
+async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk & Required<Pick<CopyAsk, 'delta'>>, place: Place): Promise<CopyResult | null> {
   const base = await delta.gh.baseEntries(delta.repo, delta.baseSha).catch(() => null);
   if (!base) {
     return null;
   }
 
-  const { changes, tooBig, missing } = await collectChanges(run, base, delta.few);
+  const { changes, tooBig, missing } = await collectChanges(run, base, delta.few, place);
   if (missing) {
     return { ok: false, message: 'Most files are gone on the machine.', missing };
   }
@@ -182,15 +183,15 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
   return { ok: true, path, bytes: bytes.length, expiresAtMs: nowMs + COPY_TTL_MS, held: [...held, ...heldBySize(tooBig)] };
 }
 
-export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
+export async function copyOut(ask: CopyAsk, place: Place = LEGACY_PLACE): Promise<CopyResult> {
   const { run, store, orgId, projectId, nowMs } = ask;
   try {
-    const small = ask.delta ? await deltaOut({ ...ask, delta: ask.delta }) : null;
+    const small = ask.delta ? await deltaOut({ ...ask, delta: ask.delta }, place) : null;
     if (small) {
       return small;
     }
 
-    const built = (await run(buildScript(ask.adding ?? Adding.Loose))).trim();
+    const built = (await run(buildScript(ask.adding ?? Adding.Loose, place))).trim();
     const bytes = Number(built.split('\n').at(-1));
     if (!Number.isFinite(bytes) || bytes <= 0) {
       return failed('The copy could not be built in the machine.');
@@ -199,8 +200,8 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
       return failed(`The copy would be ${Math.round(bytes / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`, true);
     }
 
-    const archive = Buffer.from(await readBase64(run, ARCHIVE_FILE), 'base64');
-    await run(`rm -f ${ARCHIVE_FILE}`);
+    const archive = Buffer.from(await readBase64(run, pathsOf(place).copyArchive), 'base64');
+    await run(`rm -f ${pathsOf(place).copyArchive}`);
     const path = `${orgId}/${projectId}/${nowMs}${TREE_SUFFIX}`;
     await store.put(path, archive);
     if (!(await isStored(store, path))) {

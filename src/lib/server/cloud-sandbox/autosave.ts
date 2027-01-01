@@ -1,4 +1,5 @@
-import { APP_DIR, NOT_FETCHED, filesGuard } from './bootstrap';
+import { NOT_FETCHED, filesGuard } from './bootstrap';
+import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { Few, collectChanges, heldBySize, type Run } from './collect';
 import type { Clash } from './clash';
 import { Adding, NOT_ADDED, addScript, copyOut, type CopyStore } from './copy';
@@ -113,7 +114,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-export const treeScript = (adding = Adding.Loose): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, addScript(adding), 'git write-tree'].join('\n');
+export const treeScript = (adding = Adding.Loose, place: Place = LEGACY_PLACE): string => [`${filesGuard(place)} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${pathsOf(place).app}`, addScript(adding), 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
