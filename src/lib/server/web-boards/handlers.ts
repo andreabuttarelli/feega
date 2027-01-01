@@ -51,7 +51,7 @@ type Reading = (opened: Opened, event: RequestEvent) => Promise<Response>;
 
 type Writing = (ask: Saving, event: RequestEvent, body: Record<string, unknown>) => Promise<Response>;
 
-async function snapshotOf({ orgId, repo, branch }: OpenedProject['project']): Promise<Snapshot> {
+export async function snapshotOf({ orgId, repo, branch }: OpenedProject['project']): Promise<Snapshot> {
   if (!repo || !REPO.test(repo)) {
     throw new BoardsRefused(BoardsRefusal.NoConnection);
   }
