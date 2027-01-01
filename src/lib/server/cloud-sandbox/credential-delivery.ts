@@ -15,14 +15,17 @@ export type HostedCredential = { projectId: string; place: Place };
 
 export type Delivering = Pick<Deps, 'provider'> & { machineProjects?: MachineProjects } & { credential?: (row: SandboxRow, projectId?: string) => Promise<{ token: string; expiresAtMs: number }> };
 
+export const credentialBodyOf = (issued: { token: string; expiresAtMs: number }): string =>
+  JSON.stringify({ token: issued.token, expires_at: Math.floor(issued.expiresAtMs / MS_PER_SECOND) });
+
 export async function deliverCredential(deps: Delivering, row: SandboxRow, hosted?: HostedCredential): Promise<boolean> {
   if (!deps.credential) {
     return false;
   }
 
   const file = pathsOf(hosted?.place ?? LEGACY_PLACE).credential;
-  const { token, expiresAtMs } = await deps.credential(row, hosted?.projectId);
-  await deps.provider.write(row.providerName, file, encoder.encode(JSON.stringify({ token, expires_at: Math.floor(expiresAtMs / MS_PER_SECOND) })));
+  const issued = await deps.credential(row, hosted?.projectId);
+  await deps.provider.write(row.providerName, file, encoder.encode(credentialBodyOf(issued)));
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', `chmod 600 ${file}`] });
 
   return true;

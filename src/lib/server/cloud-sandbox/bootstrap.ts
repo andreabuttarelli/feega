@@ -20,6 +20,18 @@ export enum Stage {
 export const ADAPTER_DIR = '/vercel/feega-adapters';
 
 export const CREDENTIAL_FILE = LEGACY_PATHS.credential;
+export const CREDENTIAL_BODY_ENV = 'FEEGA_CREDENTIAL_BODY';
+
+export function credentialWriteLines(place: Place = LEGACY_PLACE): string[] {
+  const p = pathsOf(place);
+
+  return [
+    `if [ -n "\${${CREDENTIAL_BODY_ENV}:-}" ]; then`,
+    `  (umask 077 && printf '%s' "$${CREDENTIAL_BODY_ENV}" > ${p.credential} && chmod 600 ${p.credential})`,
+    'fi',
+    `unset ${CREDENTIAL_BODY_ENV}`
+  ];
+}
 
 export const STAGE_FILE = LEGACY_PATHS.stage;
 export const BASELINE_FILE = LEGACY_PATHS.baseline;
@@ -597,6 +609,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
   return [
     'set -e',
     ...makeRoot(place),
+    ...credentialWriteLines(place),
     `exec >> ${p.bootLog} 2>&1`,
     `last_error() { grep -v '^[[:space:]]*$' ${p.bootLog} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     `host_line() { { grep -h 'feega:' ${p.log} || tail -n 3 ${p.log}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
