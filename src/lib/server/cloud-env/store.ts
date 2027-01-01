@@ -47,11 +47,29 @@ export async function removeEnv(db: SupabaseClient, projectId: string, name: str
   }
 }
 
-export async function envOf(db: SupabaseClient, projectId: string): Promise<Record<string, string>> {
-  const { data, error } = await db.rpc(Fn.Values, { p_project: projectId });
-  if (error) {
-    throw new EnvProblem(EnvProblemKind.Unreadable);
-  }
+const READS = 3;
+const READ_PAUSE_MS = 250;
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+const PASSING_CLASSES = ['08', '40', '53', '55', '57'];
 
-  return Object.fromEntries(((data ?? []) as { name: string; value: string }[]).map((row) => [row.name, row.value]));
+const isPassing = (code: string | undefined): boolean => !code || !SQLSTATE.test(code) || PASSING_CLASSES.includes(code.slice(0, 2));
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function envOf(db: SupabaseClient, projectId: string, wait: (ms: number) => Promise<void> = pause): Promise<Record<string, string>> {
+  for (let read = 1; ; read += 1) {
+    const { data, error } = await db.rpc(Fn.Values, { p_project: projectId });
+    if (!error) {
+      return Object.fromEntries(((data ?? []) as { name: string; value: string }[]).map((row) => [row.name, row.value]));
+    }
+
+    const passing = isPassing(error.code);
+    if (passing && read < READS) {
+      await wait(READ_PAUSE_MS * read);
+      continue;
+    }
+
+    console.error(JSON.stringify({ event: 'cloud_env_read_failed', projectId, code: error.code || null, reads: read }));
+    throw passing ? new Error('env: read failed') : new EnvProblem(EnvProblemKind.Unreadable);
+  }
 }
