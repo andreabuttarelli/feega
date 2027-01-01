@@ -1851,6 +1851,29 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
+  it('does not start an agent that opens its sign-in page when its CLI was updated', async () => {
+    const store = memoryProbes();
+    const configs = [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'kept', values: [{ id: 'kept', name: 'Kept', description: '' }] }];
+    store.save({ ready: { [AcpId.Grok]: { at: 1, configs, version: 'old' } }, failed: {} });
+    const t = setup({ models: store });
+    const held = t.chat.hold(AcpId.Grok);
+    await t.chat.choices(held);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const out = await t.chat.choices(held);
+
+    expect(t.launched.filter((launch) => launch.command.endsWith('grok'))).toEqual([]);
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.models.map((m) => m.id)).toEqual(['kept']);
+    t.chat.close();
+  });
+
+  it('says that an agent whose adapter is not downloaded needs a first chat', async () => {
+    const t = setup({ models: memoryProbes() });
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Claude)?.unknown).toBe('open a chat with it once');
+    t.chat.close();
+  });
+
   it('says why the models of an agent that opens its sign-in page are not known before its first use', async () => {
     const t = setup();
 

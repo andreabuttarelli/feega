@@ -2222,6 +2222,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const configsKnown = (agent: AcpId): ConfigView[] | undefined => latestKnown(agent)?.configs;
 
+  const lacksAdapter = (id: AcpId): boolean => adapterOf(id) !== null && !deps.adapters.ready(id);
+
   async function probeRun(id: string): Promise<ProbeOutcome> {
     if (!probes.hasReady(id)) {
       const known = configsKnown(id as AcpId);
@@ -2229,8 +2231,7 @@ export function aiChat(deps: AiChatDeps) {
         return { configs: known };
       }
     }
-    const agent = acpAgents(deps.env()).find((each) => each.id === id);
-    if (agent?.adapter && !deps.adapters.ready(agent.id)) {
+    if (opensPageOnStart(id as AcpId) || lacksAdapter(id as AcpId)) {
       return { skipped: true };
     }
     if (userLive().length >= MAX_LIVE - 1) {
@@ -2338,7 +2339,7 @@ export function aiChat(deps: AiChatDeps) {
       return { ...base, unknown: entry.note ?? 'its check failed', checked: checkedAgo(entry.ageMs) };
     }
     if (entry.state === ProbeState.Starting) {
-      return { ...base, unknown: 'still starting, ask again' };
+      return { ...base, unknown: lacksAdapter(base.provider as AcpId) ? NOT_USED_YET : 'still starting, ask again' };
     }
     const model = entry.configs.find((config) => config.category === ConfigCategory.Model);
     const effort = entry.configs.find((config) => config.category === ConfigCategory.Effort);
