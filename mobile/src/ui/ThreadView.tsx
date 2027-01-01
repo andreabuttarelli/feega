@@ -41,6 +41,7 @@ import { RunsOn, consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
 import { AccountsSheet } from './AccountsSheet';
 import { CloudAgentSheet } from './CloudAgentSheet';
+import { SHEET_SETTLE_MS } from './Sheet';
 import { AiConsentSheet } from './AiConsentSheet';
 import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
@@ -123,7 +124,6 @@ const SENDING = 'Sending…';
 const WAITING_FACE = 28;
 const COMPUTER_OFF = 'Goes when Feega is open on your computer.';
 const WAIT_NOTE = 'Still getting ready. Try again in a moment.';
-const SHEET_SETTLE_MS = 450;
 
 type Sent = { text: string; chips: Context[]; photos: Photo[] };
 
@@ -193,7 +193,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [pickingProject, setPickingProject] = useState(false);
   const [picking, setPicking] = useState(false);
   const [pickingCloud, setPickingCloud] = useState(false);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { roster, ready } = useRoster();
@@ -859,11 +859,11 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         accounts={savedCloudAgent.accounts}
         selected={chosenCloudAgent}
         onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
-        onConnect={() => (setPickingCloud(false), setTimeout(() => setConnecting(true), SHEET_SETTLE_MS))}
+        onConnect={(agent) => (setPickingCloud(false), setTimeout(() => setConnecting(agent), SHEET_SETTLE_MS))}
         onClose={() => setPickingCloud(false)}
       />
     ) : null}
-    {connecting && ownSpace ? <AccountsSheet space={ownSpace} onClose={() => setConnecting(false)} /> : null}
+    {connecting && ownSpace ? <AccountsSheet space={ownSpace} start={connecting} onClose={() => setConnecting(null)} /> : null}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
     {shooting && <CameraScreen onUse={(uri) => (setShooting(false), void photos.addShot(uri))} onClose={() => setShooting(false)} />}

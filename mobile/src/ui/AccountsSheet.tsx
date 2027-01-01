@@ -8,7 +8,7 @@ import { Result, openCloud, realClock } from '../cloud/open';
 import type { Space } from '../cloud/personal';
 import { seenPlans } from '../state/cloud-agent';
 import { color, face, font, radius, space, type } from '../theme';
-import { PlanAct, type PlanRow, type Transport } from '../transport/types';
+import { PlanAct, PlanState, type PlanRow, type Transport } from '../transport/types';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize, TitleCase } from './Sheet';
 import { SheetGroup, SheetNote } from './SheetRow';
@@ -27,7 +27,7 @@ const GETTING_READY = 'Getting ready';
 const FIRST_LIST_MS = 15_000;
 const LEAD = 'Connect once. Feega does not save your sign in details.';
 
-type Props = { space: Space; onClose: () => void };
+type Props = { space: Space; start?: string; onClose: () => void };
 
 type Send = (act: PlanAct, agent: string, value?: string) => void;
 
@@ -130,7 +130,7 @@ function AccountCard({ view, send }: CardProps) {
   );
 }
 
-export function AccountsSheet({ space, onClose }: Props) {
+export function AccountsSheet({ space, start, onClose }: Props) {
   const { api, enterProject } = useApp();
   const [phase, setPhase] = useState<SheetPhase>(SheetPhase.Opening);
   const [failure, setFailure] = useState(OPEN_FAILED);
@@ -138,6 +138,7 @@ export function AccountsSheet({ space, onClose }: Props) {
   const [attempt, setAttempt] = useState(0);
   const rowsRef = useRef<PlanRow[]>([]);
   const transportRef = useRef<Transport | null>(null);
+  const startedRef = useRef(false);
 
   useEffect(() => {
     const client = api();
@@ -197,6 +198,13 @@ export function AccountsSheet({ space, onClose }: Props) {
           rowsRef.current = next;
           setRows(next);
           void seenPlans(next);
+          if (start && !startedRef.current) {
+            startedRef.current = true;
+            const target = next.find((row) => row.agent === start);
+            if (target?.state === PlanState.Out) {
+              transport.plan?.(PlanAct.Start, start);
+            }
+          }
           setPhase(SheetPhase.Ready);
         });
       } catch {
