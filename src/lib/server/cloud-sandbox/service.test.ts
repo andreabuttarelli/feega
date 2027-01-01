@@ -11,7 +11,9 @@ import { Denial } from './abuse';
 import { NoRoom, ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
+import { CREDENTIAL_BODY_ENV } from './bootstrap';
 import { CREDENTIAL_FILE } from './credential-delivery';
+import type { Command } from './provider';
 import { Standing } from '../spend/global-cap';
 import { AlertKind } from '../spend/owner-alert';
 import { fakeProvider } from './testing/fake-provider';
@@ -234,9 +236,12 @@ describe('opening a sandbox', () => {
 
     await openSandbox(deps, input());
 
-    const ops = provider.calls.map((call) => `${call.op}:${call.args === CREDENTIAL_FILE ? 'credential' : ''}`);
-    expect(ops).toContain('write:credential');
-    expect(ops.indexOf('write:credential')).toBeLessThan(ops.findLastIndex((op) => op.startsWith('run:')));
+    expect(provider.calls.some((call) => call.op === 'write' && call.args === CREDENTIAL_FILE)).toBe(false);
+    const boot = provider.calls.find((call) => call.op === 'run')?.args as Command;
+    expect(boot.env?.[CREDENTIAL_BODY_ENV]).toBeDefined();
+    expect((boot.args ?? []).join(' ')).not.toContain('fmc_');
+    expect((boot.args ?? []).join(' ')).toContain(CREDENTIAL_FILE);
+    expect((boot.args ?? []).join(' ')).toContain(`unset ${CREDENTIAL_BODY_ENV}`);
   });
 
   it('writes no credential while credits are off', async () => {
@@ -245,6 +250,8 @@ describe('opening a sandbox', () => {
     await openSandbox(deps, input());
 
     expect(provider.calls.some((call) => call.op === 'write' && call.args === CREDENTIAL_FILE)).toBe(false);
+    const boot = provider.calls.find((call) => call.op === 'run')?.args as Command;
+    expect(boot.env?.[CREDENTIAL_BODY_ENV]).toBeUndefined();
   });
 
   it('tells the owner when a team cap refuses an open', async () => {
@@ -2501,7 +2508,33 @@ describe('waking an asleep machine in place', () => {
     expect(body.hostToken).not.toContain('sid1');
   });
 
-  it('runs web edits, update, billing record and credential delivery before rejoin in order', async () => {
+  it('closes the new share when the credential fails on a wake', async () => {
+    const { deps } = await asleep();
+    const opened: string[] = [];
+    const closed: string[] = [];
+    const { start, close } = deps.shares;
+    deps.shares.start = async (...args) => {
+      const share = await start(...args);
+      opened.push(share.sid);
+
+      return share;
+    };
+    deps.shares.close = async (...args) => {
+      closed.push(args[0]);
+
+      return close(...args);
+    };
+    deps.credential = async () => {
+      throw new Error('cred down');
+    };
+
+    await expect(openSandbox(deps, input())).rejects.toThrow();
+
+    expect(opened).toHaveLength(1);
+    expect(closed).toContain(opened[0]);
+  });
+
+  it('mints the credential early and runs update, billing record and rejoin in order', async () => {
     const { deps, provider } = await asleep();
     const order: string[] = [];
     deps.credential = async () => (order.push('credential'), { token: 't', expiresAtMs: NOW + HOURS });
@@ -2528,7 +2561,7 @@ describe('waking an asleep machine in place', () => {
 
     await openSandbox(deps, input({ sha: MOVED }));
 
-    expect(order).toEqual(['update', 'book', 'credential', 'rejoin']);
+    expect(order).toEqual(['credential', 'update', 'book', 'rejoin']);
   });
 
   it('restarts when the update needs an install', async () => {
