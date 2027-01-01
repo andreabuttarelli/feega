@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import type { ColourPick, Palette } from '../messages';
@@ -11,7 +12,7 @@
 
 <Popover.Root>
   <Popover.Trigger class="colour-swatch" aria-label={label} title={label}>
-    <span style={`background: ${value}`}></span>
+    <span style={`background: ${paintValue(value)}`}></span>
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="fill-popover" {...beside()} sideOffset={8} collisionPadding={8}>

@@ -1,6 +1,7 @@
 import { colourOf } from '@feega/live-edit/token-colour';
 import { Kind } from '@feega/live-edit/design-kind';
 import type { DesignItem } from '../messages';
+import { paintValue } from './css-value';
 
 export enum Layout {
   Cards = 'cards',
@@ -36,7 +37,7 @@ const swatch = (_: DesignItem, value: string, height: number) => {
   return `width:100%;height:${height}px;background:${fill}`;
 };
 
-const part = (item: DesignItem, name: string) => item.parts?.[name];
+const part = (item: DesignItem, name: string) => paintValue(item.parts?.[name] ?? '');
 const sized = (size: string) => `font-size:clamp(${MIN_SAMPLE_PX}px,${size},${MAX_SAMPLE_PX}px)`;
 
 const typeStyle = (item: DesignItem, value: string) => {
@@ -62,4 +63,4 @@ export const layoutOf = (kind: Kind) => LOOKS[kind].layout;
 
 export const sampleTextOf = (kind: Kind) => LOOKS[kind].text;
 
-export const sampleStyleOf = (item: DesignItem, value: string, height: number) => LOOKS[item.kind].style(item, value, height);
+export const sampleStyleOf = (item: DesignItem, value: string, height: number) => LOOKS[item.kind].style(item, paintValue(value), height);

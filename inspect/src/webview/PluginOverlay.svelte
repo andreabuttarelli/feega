@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import { HandlePhase } from '@feega/plugin-api/protocol';
   import type { Pick } from '../messages';
   import type { Plugins } from './plugins.svelte';
@@ -55,7 +56,7 @@
     data-testid="plugin-handle"
     data-handle={place.handle.id}
     aria-label={`Move point ${place.handle.id}`}
-    style={`left:${(picked.rect.x + place.handle.x * picked.rect.width) * scale}px;top:${(picked.rect.y + place.handle.y * picked.rect.height) * scale}px;background:${place.handle.color}`}
+    style={`left:${(picked.rect.x + place.handle.x * picked.rect.width) * scale}px;top:${(picked.rect.y + place.handle.y * picked.rect.height) * scale}px;background:${paintValue(place.handle.color)}`}
     onpointerdown={(e) => press(place, e)}
     onpointermove={(e) => move(place, e)}
     onpointerup={(e) => release(place, e)}

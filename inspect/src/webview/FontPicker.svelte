@@ -3,6 +3,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { FontChoice } from '../messages';
   import { loadGoogleFonts, previewUrl, type GoogleFont } from './fonts';
+  import { quotedFont } from './font-css';
 
   const MAX_SHOWN = 60;
 
@@ -55,19 +56,19 @@
       {#if inProject.length}
         <div class="group-label">In this project</div>
         {#each inProject as name (name)}
-          <Combobox.Item class="font-item" value={name} label={name}><span style={`font-family: '${name}'`}>{name}</span></Combobox.Item>
+          <Combobox.Item class="font-item" value={name} label={name}><span style={`font-family: ${quotedFont(name)}`}>{name}</span></Combobox.Item>
         {/each}
       {/if}
       {#if installed.length}
         <div class="group-label">Installed</div>
         {#each installed as name (name)}
-          <Combobox.Item class="font-item" value={name} label={name}><span style={`font-family: '${name}'`}>{name}</span></Combobox.Item>
+          <Combobox.Item class="font-item" value={name} label={name}><span style={`font-family: ${quotedFont(name)}`}>{name}</span></Combobox.Item>
         {/each}
       {/if}
       <div class="group-label">Google Fonts</div>
       {#each google as f (f.family)}
         <Combobox.Item class="font-item" value={f.family} label={f.family}>
-          <span style={`font-family: '${f.family}', ${f.category}`}>{f.family}</span>
+          <span style={`font-family: ${quotedFont(f.family)}, ${f.category}`}>{f.family}</span>
           <span class="category">{f.category}</span>
         </Combobox.Item>
       {/each}
