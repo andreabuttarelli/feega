@@ -88,7 +88,7 @@ export type AgentFiles = {
   write: (path: string, content: string) => Promise<void>;
 };
 
-export type Launch = { command: string; args: string[]; env?: Record<string, string>; cleanEnv?: true };
+export type Launch = { command: string; args: string[]; env?: Record<string, string> };
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 

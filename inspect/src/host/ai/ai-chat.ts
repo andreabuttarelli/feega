@@ -11,7 +11,7 @@ import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Send
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
-import { openCodeEnv, openCodeModelOf, ownOpenCodeEnv } from './opencode-config';
+import { openCodeEnv, openCodeModelOf } from './opencode-config';
 import { MODEL_CONFIG, NO_MARKS, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
@@ -46,7 +46,6 @@ import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer }
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
 import { childEnvOf } from '../child-env';
-import { cleanEnv } from './plan-login';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -166,8 +165,6 @@ function refusalFor(agent: AcpAgent, env: AgentEnv): string {
 
   return !offered(env, agent.id) ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
 }
-
-const usesOwnPlan = (env: AgentEnv, id: AcpId): boolean => !usesGateway(id) && env.onlyFeega === true && env.ownPlans?.includes(id) === true;
 
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
@@ -1008,11 +1005,7 @@ export function aiChat(deps: AiChatDeps) {
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
     const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
     if (!usesGateway(id)) {
-      if (!usesOwnPlan(deps.env(), id)) {
-        return launch;
-      }
-
-      return { ...launch, cleanEnv: true, ...(id === AcpId.OpenCode && { env: { ...launch.env, ...ownOpenCodeEnv(childEnvOf(process.env)) } }) };
+      return launch;
     }
     if (!(await deps.gateway?.())) {
       return null;
@@ -1160,7 +1153,17 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ home: deps.root(), ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    const env = deps.env();
+    deps.store.load().forEach(({ working, ...record }) => {
+      if (working && !record.delegated) {
+        cutOff.add(record.id);
+      }
+      const chat = chatOf({ home: deps.root(), ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false);
+      if (env.onlyFeega === true && !offered(env, chat.record.agent)) {
+        moveToFeega(chat);
+      }
+      chats.set(record.id, chat);
+    });
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     active = rows()[0]?.id ?? null;
   }
@@ -1224,7 +1227,8 @@ export function aiChat(deps: AiChatDeps) {
 
   async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
     const chat = created(agent, null);
-    Object.assign(chat.record, { title, items, sessionId: null, forkOf: session, handoff: session === null ? from : null });
+    const fork = chat.record.agent === agent ? session : null;
+    Object.assign(chat.record, { title, items, sessionId: null, forkOf: fork, handoff: fork === null ? from : null });
     active = fromPhone(request) ? active : chat.record.id;
     snapshot(chat, request);
     await connect(chat);
@@ -2136,11 +2140,7 @@ export function aiChat(deps: AiChatDeps) {
     return deps.adapters.ready(agent.id) ? deps.adapters.launch(agent.id) : null;
   };
 
-  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => {
-    const base = usesOwnPlan(deps.env(), agent.id) ? cleanEnv(childEnvOf(process.env)) : childEnvOf(process.env);
-
-    return { ...base, ...ownLaunch(agent)?.env };
-  };
+  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => ({ ...childEnvOf(process.env), ...ownLaunch(agent)?.env });
 
   const billings = new Map<AcpId, { billing: Billing; at: number }>();
 
@@ -2151,9 +2151,7 @@ export function aiChat(deps: AiChatDeps) {
     if (known && deps.now() - known.at < BILLING_TTL_MS) {
       return known.billing;
     }
-    const env = deps.env();
-    const statusEnv = usesOwnPlan(env, agent.id) ? cleanEnv(childEnvOf(process.env)) : undefined;
-    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus, statusEnv) : false);
+    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus) : false);
     const billing = byUse ? Billing.ByUse : Billing.Subscription;
     billings.set(agent.id, { billing, at: deps.now() });
 
@@ -2364,22 +2362,9 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.stopped?.(chat.record.id);
   }
 
-  async function endPlanAgents(agents: string[]) {
-    load();
-    const own = [...chats.values()].filter((chat) => agents.includes(chat.record.agent) && !usesGateway(chat.record.agent));
-    for (const chat of own) {
-      chat.openAbort?.abort();
-    }
-    await Promise.all(own.map((chat) => chat.live?.cancel()));
-    await Promise.all(own.map(untilOpened));
-    await Promise.all(own.map(endAgent));
-    for (const { record } of own) {
-      const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;
-      Object.assign(record, { agent: AcpId.Feega, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: {}, updatedAt: deps.now(), ...(record.items.length && { handoff: earlier }) });
-    }
-    persist();
-    own.forEach((chat) => (snapshot(chat), state(chat)));
-    announceProviders();
+  function moveToFeega({ record }: Chat): void {
+    const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;
+    Object.assign(record, { agent: AcpId.Feega, sessionId: null, forkOf: null, mode: null, modes: [], configs: [], usage: null, chosen: {}, updatedAt: deps.now(), ...(record.items.length && { handoff: earlier }) });
   }
 
   async function nameOf(chat: string): Promise<string | null> {
@@ -2761,7 +2746,6 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
-    endPlanAgents,
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string): boolean => (load(), chats.has(id)),

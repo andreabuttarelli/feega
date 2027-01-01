@@ -160,43 +160,13 @@ describe('a new chat in Cloud', () => {
     expect(asked).toEqual([['hi', { provider: 'feega' }, 'm1']]);
   });
 
-  it('uses the chosen account agent when given', async () => {
-    const asked: unknown[] = [];
-
-    await startInCloud({ start: async (text, target, attach) => (asked.push([text, target, attach?.mid]), 'c1') }, 'hi', 'm1', 'claude');
-
-    expect(asked).toEqual([['hi', { provider: 'claude' }, 'm1']]);
-  });
-
-  it('keeps the agent of the first waiting message for later messages of the same new chat', async () => {
-    const { wake, delivered } = rig();
-
-    await Promise.all([
-      wake.send('p1', { ...message('a'), agent: 'claude' }),
-      wake.send('p1', { ...message('b'), agent: 'codex' })
-    ]);
-
-    expect(delivered.map((one) => one.agent)).toEqual(['claude', 'claude']);
-  });
-
-  it('treats an older saved waiting message without agent as feega', async () => {
+  it('adopts a saved waiting message with an old agent as Feega', async () => {
     const store = memory();
-    store.text = JSON.stringify({ p1: [{ mid: 'old', text: 'hi', chat: null, at: 1 }] });
-    const { wake, delivered } = rig(async () => READY, store);
-
-    await wake.send('p1', { ...message('second'), agent: 'claude' });
-
-    expect(delivered.map((one) => [one.mid, one.agent])).toEqual([
-      ['old', undefined],
-      ['second', 'feega']
-    ]);
-  });
-
-  it('does not adopt direct replies when the waiting message uses an own account', async () => {
+    store.text = JSON.stringify({ p1: [{ mid: 'old', text: 'hi', chat: null, at: 1, agent: 'claude', reply: 'saved-reply' }] });
     const adopted: Waiting[][] = [];
     const delivered: Waiting[] = [];
     const wake = wakeOf({
-      store: memory(),
+      store,
       open: async () => READY,
       enter: async () => undefined,
       adopt: async (_project, messages) => {
@@ -211,10 +181,13 @@ describe('a new chat in Cloud', () => {
       }
     });
 
-    await wake.send('p1', { ...message('a'), agent: 'claude', reply: 'unexpected' });
+    await wake.load();
+    await wake.retry('p1');
 
-    expect(adopted).toEqual([]);
-    expect(delivered.map((one) => [one.mid, one.agent])).toEqual([['a', 'claude']]);
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0]).toMatchObject([{ mid: 'old', reply: 'saved-reply' }]);
+    expect(delivered).toEqual([]);
+    expect(wake.of('p1').waiting).toEqual([]);
   });
 });
 

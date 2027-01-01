@@ -44,3 +44,9 @@ there. `cloud_machine_projects` lists the other projects on it. `CLOUD_ONE_MACHI
 1. One machine for chats and AI accounts, woken when the app opens, with the direct answer.
 2. The person's own projects as folders in the same machine. Old machines stay until checked.
 3. Shared projects as copies that exchange changes. Until then they keep a machine of their own.
+
+## Update, 2027-01-01
+
+Own AI accounts left Feega Cloud. One rule applies: the agent works where the project is.
+On the person's computer their own Claude Code, Codex or OpenCode answers.
+In Feega Cloud only Feega's AI answers, paid with the credits of the project's team.

@@ -1,7 +1,7 @@
 import { Result, type Outcome } from './open';
 import type { Transport } from '../transport/types';
 
-export type Waiting = { mid: string; text: string; chat: string | null; at: number; reply?: string; agent?: string };
+export type Waiting = { mid: string; text: string; chat: string | null; at: number; reply?: string };
 
 export type WakeStore = { load: () => Promise<string | null>; save: (text: string) => Promise<unknown> };
 
@@ -31,17 +31,7 @@ const realPause = (ms: number): Promise<unknown> => new Promise((resolve) => set
 export const CLOUD_AGENT = 'feega';
 const EMPTY: Wake = { waiting: [], phase: Phase.Idle, line: '' };
 
-export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string, agent: string = CLOUD_AGENT): Promise<string> => transport.start(text, { provider: agent }, { context: null, files: [], mid });
-
-export const queuedAgent = (waiting: Waiting[], message: Waiting): string => {
-  if (message.chat !== null) {
-    return message.agent ?? CLOUD_AGENT;
-  }
-
-  const first = waiting.find((one) => one.chat === null);
-
-  return first ? (first.agent ?? CLOUD_AGENT) : (message.agent ?? CLOUD_AGENT);
-};
+export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string): Promise<string> => transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid });
 
 const plain = (line: string): string => (!line || HIDDEN_WORDS.test(line) ? RETRY_LINE : line);
 
@@ -49,7 +39,7 @@ const leadingReplied = (list: Waiting[]): Waiting[] => {
   const group: Waiting[] = [];
 
   for (const one of list) {
-    if (one.reply === undefined || one.chat !== null || (one.agent ?? CLOUD_AGENT) !== CLOUD_AGENT) {
+    if (one.reply === undefined || one.chat !== null) {
       break;
     }
 
@@ -169,7 +159,7 @@ export function wakeOf({ store, open, enter, deliver, adopt, pause = realPause }
         continue;
       }
 
-      if (adopt && (head.agent ?? CLOUD_AGENT) === CLOUD_AGENT && !made.get(project) && head.chat === null && head.reply !== undefined) {
+      if (adopt && !made.get(project) && head.chat === null && head.reply !== undefined) {
         const nextPending = leadingPending(of(project).waiting, answering);
         if (nextPending) {
           await nextPending;
@@ -224,10 +214,9 @@ export function wakeOf({ store, open, enter, deliver, adopt, pause = realPause }
     },
     async send(project: string, message: Waiting, answer?: Promise<string | null>): Promise<void> {
       await load();
-      const queued = message.chat === null ? { ...message, agent: queuedAgent(of(project).waiting, message) } : message;
-      set(project, { waiting: [...of(project).waiting, queued], ...(running.has(project) && { phase: Phase.Waking }) });
+      set(project, { waiting: [...of(project).waiting, message], ...(running.has(project) && { phase: Phase.Waking }) });
       if (answer) {
-        track(project, queued.mid, answer);
+        track(project, message.mid, answer);
       }
       await save();
       await run(project);

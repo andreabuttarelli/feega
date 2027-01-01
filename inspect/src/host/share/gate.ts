@@ -130,8 +130,7 @@ const AGENT_MESSAGES: ReadonlySet<string> = new Set([
   ToHost.DictateStart,
   ToHost.TalkStart,
   ToHost.ImportSession,
-  ToHost.ImportText,
-  ToHost.PlanStart
+  ToHost.ImportText
 ]);
 
 export const isAgentMessage = (kind: unknown): boolean => typeof kind === 'string' && AGENT_MESSAGES.has(kind);

@@ -14,4 +14,4 @@ export const CLOUD_LINE = 'Your agents work with your computer off, AI included.
 
 export const DEVICE_LINE = 'Your agents work while your computer is on.';
 
-export const trialLine = (hours: number): string => `Free trial: ${hours} hours, with your own Claude or Codex.`;
+export const trialLine = (hours: number): string => `Free trial: ${hours} hours, with Feega AI included.`;

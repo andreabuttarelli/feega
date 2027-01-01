@@ -34,7 +34,7 @@ export function NewChatSheet({ selected, onPick, onManage, onClose }: Props) {
       {ready && !failed && everyone.length === 0 ? <Text style={styles.empty}>No agent is installed on your computer yet.</Text> : null}
       {team.length > 0 ? <SheetLabel text="Your team" /> : null}
       {team.map(rowOf)}
-      {providers.length > 0 ? <SheetLabel text="Agents on your computer" /> : null}
+      {providers.length > 0 ? <SheetLabel text="On your computer" /> : null}
       {providers.map(rowOf)}
       {ready && shown.length === 0 && everyone.length > 0 ? <Text style={styles.empty}>Nothing matches.</Text> : null}
       <View style={styles.foot}>

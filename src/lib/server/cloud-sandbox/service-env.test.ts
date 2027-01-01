@@ -107,26 +107,12 @@ describe('project env vars reach the sandbox', () => {
     expect(JSON.stringify(shareCalls)).not.toContain('s3cr3t');
   });
 
-  it('allows own plans only for an org with one person, whatever the project vars say', async () => {
-    const seen = async (ownPlans?: Deps['ownPlans']) => {
-      const { deps, provider } = setup({ FEEGA_OWN_PLANS: 'claude' });
-      await openSandbox({ ...deps, ...(ownPlans && { ownPlans }) }, input());
-
-      return runs(provider)[0].env.FEEGA_OWN_PLANS;
-    };
-
-    expect(await seen(async () => 'codex')).toBe('codex');
-    expect(await seen(async () => '0')).toBe('0');
-    expect(await seen(async () => Promise.reject(new Error('down')))).toBe('0');
-    expect(await seen()).toBe('0');
-  });
-
   it('boots a project with no vars exactly as before', async () => {
     const { deps, provider } = setup({});
 
     await openSandbox(deps, input());
 
-    expect(Object.keys(runs(provider)[0].env).sort()).toEqual(['FEEGA_ADAPTER_DIR', 'FEEGA_CLOUD_PROJECT', 'FEEGA_ENV_PRINT', 'FEEGA_HOST', 'FEEGA_MACHINE_CREDENTIAL', 'FEEGA_OWN_PLANS', 'FEEGA_SHARE_EXPIRES_AT', 'FEEGA_SHARE_HOST_TOKEN', 'FEEGA_SHARE_SID', 'FEEGA_SHARE_URL']);
+    expect(Object.keys(runs(provider)[0].env).sort()).toEqual(['FEEGA_ADAPTER_DIR', 'FEEGA_CLOUD_PROJECT', 'FEEGA_ENV_PRINT', 'FEEGA_HOST', 'FEEGA_MACHINE_CREDENTIAL', 'FEEGA_SHARE_EXPIRES_AT', 'FEEGA_SHARE_HOST_TOKEN', 'FEEGA_SHARE_SID', 'FEEGA_SHARE_URL']);
   });
 });
 

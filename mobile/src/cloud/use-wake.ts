@@ -34,7 +34,7 @@ export const wake = wakeOf({
 
     return made;
   },
-  deliver: async (projectId, { chat, text, mid, agent }) => {
+  deliver: async (projectId, { chat, text, mid }) => {
     const transport = entered.get(projectId)!;
     if (chat) {
       await transport.send(ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat), text, { context: null, files: [], mid });
@@ -42,14 +42,14 @@ export const wake = wakeOf({
       return chat;
     }
 
-    const made = projectChatId(projectId, await startInCloud(transport, text, mid, agent ?? CLOUD_AGENT));
+    const made = projectChatId(projectId, await startInCloud(transport, text, mid));
     rememberFirst(made, text, mid);
 
     return made;
   }
 });
 
-export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, attach: Attach, agent: string = CLOUD_AGENT): Promise<string> => {
+export const startThere = async ({ id, name }: { id: string; name: string }, { api, enterProject }: Omit<Reach, 'names'>, text: string, attach: Attach): Promise<string> => {
   const client = api();
   if (!client) {
     throw new Error('signed out');
@@ -64,7 +64,7 @@ export const startThere = async ({ id, name }: { id: string; name: string }, { a
   const transport = await enterProject(id, name);
   entered.set(id, transport);
 
-  return projectChatId(id, await transport.start(text, { provider: agent }, attach));
+  return projectChatId(id, await transport.start(text, { provider: CLOUD_AGENT }, attach));
 };
 
 export function useWarmSpace(): void {
