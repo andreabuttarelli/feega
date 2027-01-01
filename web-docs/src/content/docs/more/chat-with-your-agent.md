@@ -61,6 +61,8 @@ Feega talks to agents over the [Agent Client Protocol](https://agentclientprotoc
 
 The **model** menu includes search by model name or id, cached instant loading, and progressive pagination (30 models at a time with **show more** and scroll-to-load for long lists such as OpenCode). The **reasoning** menu stays visible even while models load; agents that do not expose a model list settle to **default** (`managed by <agent>`).
 
+Under the prompt a quiet row shows the provider, model and reasoning the chat uses; click one to open its menu on that page. It updates as soon as you pick another value.
+
 | Agent | Started as |
 | --- | --- |
 | Claude Code | `@agentclientprotocol/claude-agent-acp` (adapter) |
