@@ -244,7 +244,6 @@ import { appSwitch, plannedRoot } from './app-root';
 import type { Attached } from '../attachments';
 import type { Picture } from './ai/agent-session';
 import { NO_APP_NOTE } from './ai/no-app-note';
-import { artifactNote } from './ai/artifact-note';
 import { phoneTip } from './ai/phone-tip';
 import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
@@ -280,7 +279,7 @@ import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { placeFiles, removeAttachments } from './ai/attachment-files';
-import { artifactsDir, chatAttachmentFile } from './chat-folder';
+import { chatAttachmentFile } from './chat-folder';
 import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
@@ -900,14 +899,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         return inFreeSpace ? CLOUD_FREE_NOTE : FREE_NOTE;
       }
 
-      const artifacts = artifactsDir(root);
       const [brief, tip] = await Promise.all([
         workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
-        phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices }),
-        mkdir(artifacts, { recursive: true }).catch(() => undefined)
+        phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
       ]);
 
-      return [brief, folder ? NO_APP_NOTE : null, artifactNote(root, artifacts), checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
+      return [brief, folder ? NO_APP_NOTE : null, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),

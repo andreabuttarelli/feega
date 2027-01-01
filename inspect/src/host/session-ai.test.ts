@@ -295,6 +295,21 @@ describe('the AI panel in the session', () => {
   });
 
 
+  it('sends an agent that cannot take extra folders to the git-ignored project folder for artifacts', async () => {
+    const { send, dir, sent, session } = setup(['/bin/opencode'], true, ['nodirs']);
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+    await eventually(() => sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
+
+    const reply = sent.flatMap((m) => (m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Text ? [m.event.text] : [])).join('');
+    const local = join(dir, '.feega', 'artifacts');
+    expect(reply).toContain(local);
+    expect(reply).toContain('git-ignored');
+    expect(readFileSync(join(local, '.gitignore'), 'utf8')).toContain('*');
+    await session.stop();
+  });
+
   it('does not greet a person whose project started from a request, even after a reload', async () => {
     const { send, dir, events, sent, session } = setup();
     writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });

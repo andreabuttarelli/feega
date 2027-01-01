@@ -1,6 +1,6 @@
 import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { aiChat, LIVE_CHATS, MAX_LIVE, StartKind, type ChatRecord, type AiChatDe
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles, removeAttachments } from './attachment-files';
-import { chatAttachmentsDir } from '../chat-folder';
+import { artifactsDir, chatAttachmentsDir } from '../chat-folder';
 import type { Adapters } from './adapters';
 import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type Launch, type OpenAgent } from './agent-session';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
@@ -594,14 +594,34 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
-  it('adds the other projects of the workspace to the agent session', async () => {
+  it('gives the agent the other projects and the chat folders, created before it opens', async () => {
     const t = setup({ projects: ['/work/landing'] });
 
     await t.chat.start(AcpId.OpenCode);
     await t.chat.send('dirs', null);
     await done(t, 1);
 
-    expect(JSON.parse(said(t))).toEqual(['/work/landing']);
+    const id = t.rows()[0]!.id;
+    const folders = [chatAttachmentsDir(t.root, id), artifactsDir(t.root)];
+    expect(JSON.parse(said(t))).toEqual(['/work/landing', ...folders.map((folder) => realpathSync(folder))]);
+    expect(folders.every((folder) => existsSync(folder))).toBe(true);
+    t.chat.close();
+  });
+
+  it('lets the agent read an attachment and write an artifact through the files methods', async () => {
+    const t = setup({ policy: Policy.Auto });
+    await t.chat.start(AcpId.OpenCode);
+    const id = t.rows()[0]!.id;
+    const [mention] = await placeFiles({ root: t.root, chat: id, files: [{ name: 'note.txt', data: Buffer.from('hello').toString('base64') }] });
+    const artifact = join(artifactsDir(t.root), 'made.txt');
+
+    await t.chat.send(`read ${mention!.slice(1)}`, null);
+    await done(t, 1);
+    expect(said(t)).toContain('hello');
+
+    await t.chat.send(`write ${artifact}`, null);
+    await done(t, 2);
+    expect(readFileSync(artifact, 'utf8')).toBe('written by the agent\n');
     t.chat.close();
   });
 

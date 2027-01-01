@@ -3,6 +3,8 @@ import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC
 import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
+import { artifactNote, ArtifactPlace } from './artifact-note';
+import { artifactsDir, chatAttachmentsDir, ensureLocalArtifacts } from '../chat-folder';
 import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -640,6 +642,22 @@ export function aiChat(deps: AiChatDeps) {
   const homeOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.record.home ?? deps.root();
   const projectOf = (chat: Chat): string => chat.record.cwd ?? chat.record.home ?? deps.root();
 
+  const foldersOf = (chat: Chat): string[] => {
+    const project = projectOf(chat);
+
+    return [chatAttachmentsDir(project, chat.record.id), artifactsDir(project)];
+  };
+
+  const artifactNoteOf = async (chat: Chat): Promise<string> => {
+    const project = projectOf(chat);
+    if (chat.live?.directories === true) {
+      return artifactNote(artifactsDir(project), ArtifactPlace.Outside);
+    }
+    const local = await ensureLocalArtifacts(project);
+
+    return artifactNote(local, ArtifactPlace.Project);
+  };
+
   const elsewhere = (chat: Chat): boolean => rootOf(chat) !== deps.root();
 
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
@@ -648,16 +666,18 @@ export function aiChat(deps: AiChatDeps) {
 
   const files = (chat: Chat, label: () => string, watch: () => TurnWatch | null): AgentFiles => ({
     read: async (path, from, count) => {
-      const { root, rel } = placed([...worktreesOf(chat), ...(await otherProjects())], path);
+      const { root, rel } = placed([...worktreesOf(chat), ...(await otherProjects()), ...foldersOf(chat)], path);
 
       return slice((await deps.propose?.read(chat.record.id, rel)) ?? (await readFile(`${root}/${rel}`, 'utf8')), from, count);
     },
     write: async (path, content) => {
-      const { root, rel } = placed(worktreesOf(chat), path);
-      if (!workdirOf(chat) && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
+      const roots = worktreesOf(chat);
+      const { root, rel } = placed([...roots, ...foldersOf(chat)], path);
+      const own = roots.includes(root);
+      if (!workdirOf(chat) && own && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
         return;
       }
-      if (workdirOf(chat) || elsewhere(chat)) {
+      if (workdirOf(chat) || elsewhere(chat) || !own) {
         await mkdir(dirname(join(root, rel)), { recursive: true });
         await writeFile(join(root, rel), content);
       } else {
@@ -1094,9 +1114,11 @@ export function aiChat(deps: AiChatDeps) {
       const { tokens } = resolveCompaction(effectiveSetting(deps.compact?.get() ?? NO_COMPACT, agent.id, record.compact), limit);
       const cwd = rootOf(chat);
       const resume = (record.sessionIn ?? cwd) === cwd ? record.sessionId : null;
+      const folders = foldersOf(chat);
+      await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
-        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       if (starting.signal.aborted) {
         session.stop();
         return false;
@@ -1632,6 +1654,7 @@ export function aiChat(deps: AiChatDeps) {
 
     const starting = record.handoff || !introduced(record.items);
     const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
+    const note = starting && deps.workspace ? await artifactNoteOf(chat) : null;
     const skills = starting ? await deps.skills?.(record.agent, rootOf(chat)) : null;
     if (record.handoff) {
       await deps.archive?.save(metaOf(record), record.items).catch(() => undefined);
@@ -1642,7 +1665,7 @@ export function aiChat(deps: AiChatDeps) {
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, memory, standing, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, standing, workspace, note, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
