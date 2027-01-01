@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { rememberAuthors } from '../chats/chat-files';
-import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
+import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, opensPageOnStart, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
 import { MODEL_CONFIG, NO_MARKS, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
@@ -2300,7 +2300,9 @@ export function aiChat(deps: AiChatDeps) {
     return { ...base, checked: checkedAgo(entry.ageMs), modelConfig: model?.id ?? null, effortConfig: effort?.id ?? null, models: model?.values ?? [], efforts: effort?.values ?? [] };
   };
 
-  const worthProbing = (base: Offer, parent: AcpId, wanted?: string): boolean => (wanted ? isOffer(base, wanted) : base.allowed || base.provider === parent);
+  const probeable = (base: Offer): boolean => !opensPageOnStart(base.provider as AcpId);
+
+  const worthProbing = (base: Offer, parent: AcpId, wanted?: string): boolean => probeable(base) && (wanted ? isOffer(base, wanted) : base.allowed || base.provider === parent);
 
   const probable = (): AcpAgent[] => acpAgents(deps.env()).filter((agent) => agent.installed);
 
@@ -2332,7 +2334,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     warming = true;
     setTimeout(() => {
-      const ids = probable().map(offerNow).filter((base) => base.allowed).map((base) => base.provider);
+      const ids = probable().map(offerNow).filter((base) => base.allowed && probeable(base)).map((base) => base.provider);
       void probes.warm(ids);
     }, WARM_DELAY_MS).unref();
   };

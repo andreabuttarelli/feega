@@ -1669,6 +1669,23 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
+  it('does not start in the background an agent that opens its sign-in page just by starting', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+
+    await t.chat.choices(held);
+    await vi.waitFor(
+      async () => {
+        const out = await t.chat.choices(held);
+        expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
+      },
+      { timeout: WAIT_MS }
+    );
+
+    expect(t.launched.map((launch) => launch.command)).not.toContain('grok');
+    t.chat.close();
+  });
+
   it('connects the open chat on the first sign of intent, so the first send finds it ready', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
