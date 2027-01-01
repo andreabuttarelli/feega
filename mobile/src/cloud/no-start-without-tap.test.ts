@@ -27,11 +27,15 @@ describe('a Cloud machine starts only from a tap', () => {
 
   it('shows the accounts sheet only after its row is pressed', () => {
     const settings = readFileSync(join(ROOT, 'app/settings.tsx'), 'utf8');
+    const thread = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
 
-    expect(using('<AccountsSheet')).toEqual(['app/settings.tsx']);
+    expect(using('<AccountsSheet').sort()).toEqual(['app/settings.tsx', 'src/ui/ThreadView.tsx']);
     expect(settings).toContain('[accounts, setAccounts] = useState(false)');
     expect(settings).toContain('onPress={() => setAccounts(true)}');
     expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
+    expect(thread).toContain('[connecting, setConnecting] = useState(false)');
+    expect(thread).toContain('onConnect={() => (setPickingCloud(false), setConnecting(true))}');
+    expect(thread).toMatch(/\{connecting && ownSpace \? <AccountsSheet/);
   });
 
   it('starts one from a chat only when a message is sent or sent again', () => {

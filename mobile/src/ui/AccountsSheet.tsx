@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { Result, openCloud, realClock } from '../cloud/open';
 import type { Space } from '../cloud/personal';
+import { seenPlans } from '../state/cloud-agent';
 import { color, face, font, radius, space, type } from '../theme';
 import { PlanAct, type PlanRow, type Transport } from '../transport/types';
 import { Button, ButtonLook } from './Button';
@@ -195,6 +196,7 @@ export function AccountsSheet({ space, onClose }: Props) {
 
           rowsRef.current = next;
           setRows(next);
+          void seenPlans(next);
           setPhase(SheetPhase.Ready);
         });
       } catch {

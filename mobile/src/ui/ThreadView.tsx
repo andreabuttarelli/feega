@@ -37,8 +37,10 @@ import { useMove, type Moving } from './use-move';
 import { EventKind, ItemKind, NO_PROJECT, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { TAP, color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
-import { consentNeeded } from '../state/ai-consent';
+import { RunsOn, consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
+import { AccountsSheet } from './AccountsSheet';
+import { CloudAgentSheet } from './CloudAgentSheet';
 import { AiConsentSheet } from './AiConsentSheet';
 import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
@@ -51,6 +53,7 @@ import { UpgradeLine } from './UpgradeLine';
 import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
+import { activeAgent, chatProviderOf, chooseCloudAgent, cloudAgentState, cloudStartLine, watchCloudAgent } from '../state/cloud-agent';
 import { hold, sentAs, settleSent } from '../state/held-first';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
@@ -58,7 +61,7 @@ import { projectOfChat } from '../cloud/chat-id';
 import { spaceOfChat } from '../cloud/personal';
 import { SpaceState, useSpace } from '../cloud/use-space';
 import { DirectOutcome, allAnswered, askDirect, type DirectTurn } from '../cloud/direct';
-import { CLOUD_AGENT } from '../cloud/wake';
+import { CLOUD_AGENT, queuedAgent } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
@@ -188,6 +191,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [picked, setTarget] = useState<Choice | null>(null);
   const [pickingProject, setPickingProject] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pickingCloud, setPickingCloud] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { roster, ready } = useRoster();
@@ -198,6 +203,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const lead = useMemo(() => leadOf(roster.team, roster.providers, known, project), [roster, known, project]);
   const target = picked ?? (id === NEW_CHAT ? lead : null);
   const models = useSyncExternalStore(watchModels, lastModels, lastModels);
+  const savedCloudAgent = useSyncExternalStore(watchCloudAgent, cloudAgentState, cloudAgentState);
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
   const dragging = useRef(false);
@@ -543,7 +549,10 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const moveTarget = target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) });
   const providerIn = (name: string): string => (CLOUD_CHATS && projects.some((row) => row.name === name && row.where === Home.Cloud) ? CLOUD_AGENT : (moveTarget?.provider ?? ''));
 
-  const startLine = modelLine(cloudRow ? CLOUD_AGENT : (target?.target.provider ?? ''), roster.providers, models);
+  const ownCloud = Boolean(cloudRow && ownSpace && cloudRow.id === ownSpace.id);
+  const chosenCloudAgent = ownCloud ? activeAgent(savedCloudAgent) : CLOUD_AGENT;
+  const queuedCloudAgent = cloudRow ? queuedAgent(cloud?.waiting ?? [], { mid: '', text: '', chat: null, at: 0, agent: chosenCloudAgent }) : CLOUD_AGENT;
+  const startLine = ownCloud ? cloudStartLine(savedCloudAgent, roster.providers, models) : modelLine(cloudRow ? CLOUD_AGENT : (target?.target.provider ?? ''), roster.providers, models);
   const choosingStart = id === NEW_CHAT && !waitingFirst && !unsent?.length && items.length === 0 && writing === Writing.Now;
 
   const move = useMove<Moving>(id, {
@@ -558,7 +567,14 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     onUnsent: giveBack
   });
 
-  const chatProvider = move.bound ? providerIn(move.target) : ((id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '');
+  const chatProvider = chatProviderOf({
+    bound: move.bound,
+    moveProvider: move.bound ? providerIn(move.target) : '',
+    cloudAgent: cloudRow ? queuedCloudAgent : null,
+    isNew: id === NEW_CHAT,
+    targetProvider: target?.target.provider ?? '',
+    infoAgent: info?.agent ?? ''
+  });
 
   const send = (text: string) => {
     if (cloudRow || id !== NEW_CHAT || start === Start.Go || start === Start.Hold) {
@@ -611,7 +627,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         ownSpace !== null &&
         cloudRow.id === ownSpace.id &&
         targetId === null &&
-        (target?.target.provider ?? CLOUD_AGENT) === CLOUD_AGENT &&
+        chosenCloudAgent === CLOUD_AGENT &&
         attach.files.length === 0 &&
         attach.context === null &&
         sent.photos.length === 0 &&
@@ -619,7 +635,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         !projectOpen(ownSpace.id) &&
         allAnswered(wake.of(ownSpace.id).waiting);
       if (!directAllowed) {
-        void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now() });
+        void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now(), ...(targetId === null && { agent: chosenCloudAgent }) });
 
         return;
       }
@@ -647,7 +663,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
         return null;
       });
-      void wake.send(cloudRow.id, { mid, text, chat: null, at: Date.now() }, answer);
+      void wake.send(cloudRow.id, { mid, text, chat: null, at: Date.now(), agent: CLOUD_AGENT }, answer);
 
       return;
     }
@@ -774,7 +790,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
-      {choosingStart ? <StartChips project={project} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={() => setPicking(true)} /> : null}
+      {choosingStart ? <StartChips project={project} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={() => (ownCloud ? setPickingCloud(true) : setPicking(true))} /> : null}
       {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
@@ -841,7 +857,17 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         onClose={() => setSwitching(false)}
       />
     )}
-    {consenting !== null && <AiConsentSheet provider={chatProvider} onAllow={allowAi} onDecline={declineAi} />}
+    {consenting !== null && <AiConsentSheet provider={chatProvider} runsOn={cloudRow ? RunsOn.Cloud : RunsOn.Computer} onAllow={allowAi} onDecline={declineAi} />}
+    {pickingCloud && ownCloud ? (
+      <CloudAgentSheet
+        accounts={savedCloudAgent.accounts}
+        selected={chosenCloudAgent}
+        onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
+        onConnect={() => (setPickingCloud(false), setTimeout(() => setConnecting(true), SHEET_SETTLE_MS))}
+        onClose={() => setPickingCloud(false)}
+      />
+    ) : null}
+    {connecting && ownSpace ? <AccountsSheet space={ownSpace} onClose={() => setConnecting(false)} /> : null}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
     {shooting && <CameraScreen onUse={(uri) => (setShooting(false), void photos.addShot(uri))} onClose={() => setShooting(false)} />}
