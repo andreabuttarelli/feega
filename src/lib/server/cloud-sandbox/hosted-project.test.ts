@@ -1,14 +1,33 @@
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import { memorySaved, emptySaved } from './autosave';
 import { memoryCopies } from './copy';
+import { STUCK_MS } from './limits';
 import { sandboxStore, type SandboxRow } from './ledger-db';
 import { type MachineProjectPatch, type MachineProjectRow, type MachineProjects } from './machine-projects';
 import { placeOf, pathsOf, type Place } from './places';
-import { Outcome, Refusal, StopResult, openSandbox, type Deps, type OpenInput } from './service';
+import { Outcome, Refusal, StopCause, StopResult, openSandbox, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
+import { Fetched, realBox } from './testing/real-box';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
-import { MAX_HOSTED_PROJECTS, activityHosted, isHosted, oneMachineOn, openHosted, statusHosted, stopHosted, type HostedDeps } from './hosted-project';
+import {
+  MAX_HOSTED_PROJECTS,
+  activityHosted,
+  diskStateProbe,
+  isHosted,
+  oneMachineOn,
+  openHosted,
+  statusHosted,
+  stopHostScript,
+  stopHosted,
+  type HostedDeps
+} from './hosted-project';
 
 const NOW = Date.UTC(2027, 0, 1, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -28,23 +47,26 @@ const READY_ENV = {
   CLOUD_ONE_MACHINE: '1'
 };
 
-function memoryProjects(): MachineProjects {
+function memoryProjects(clock: { nowMs: number } = { nowMs: NOW }): MachineProjects {
   const rows: MachineProjectRow[] = [];
   let seq = 0;
 
-  const find = async (sandboxId: string, projectId: string): Promise<MachineProjectRow | null> =>
-    rows.find((row) => row.sandboxId === sandboxId && row.projectId === projectId) ?? null;
+  const find = async (sandboxId: string, projectId: string): Promise<MachineProjectRow | null> => {
+    const found = rows.find((row) => row.sandboxId === sandboxId && row.projectId === projectId);
+
+    return found ? { ...found } : null;
+  };
 
   const list = async (sandboxId: string): Promise<MachineProjectRow[]> =>
-    rows.filter((row) => row.sandboxId === sandboxId).sort((a, b) => a.port - b.port);
+    rows.filter((row) => row.sandboxId === sandboxId).sort((a, b) => a.port - b.port).map((row) => ({ ...row }));
 
   const claim = async (sandboxId: string, projectId: string, orgId: string, userId: string): Promise<MachineProjectRow | null> => {
-    const existing = await find(sandboxId, projectId);
+    const existing = rows.find((row) => row.sandboxId === sandboxId && row.projectId === projectId);
     if (existing) {
-      return existing;
+      return { ...existing };
     }
 
-    const used = new Set((await list(sandboxId)).map((row) => row.port));
+    const used = new Set(rows.filter((row) => row.sandboxId === sandboxId).map((row) => row.port));
     let port: number | null = null;
     for (let candidate = FIRST_HOSTED_PORT; candidate <= 4799; candidate += 1) {
       if (!used.has(candidate)) {
@@ -64,19 +86,19 @@ function memoryProjects(): MachineProjects {
       orgId,
       state: SandboxState.Creating,
       failedStage: null,
-      baseSha: null,
+      baseSha: null, headSha: null,
       appDir: null,
       shareSessionId: null,
       port,
       createdBy: userId,
-      createdAtMs: NOW,
+      createdAtMs: clock.nowMs,
       startedAtMs: null,
       stoppedAtMs: null,
       lastActivityAtMs: null
     };
     rows.push(row);
 
-    return row;
+    return { ...row };
   };
 
   const move = async (id: string, fromState: SandboxState, patch: MachineProjectPatch): Promise<MachineProjectRow | null> => {
@@ -106,25 +128,37 @@ function inputFor(id: string, name: string, over: Partial<OpenInput> = {}): Open
   };
 }
 
-function setup(env: Record<string, string | undefined> = READY_ENV, options: { alone?: boolean; saveOk?: (projectId: string) => boolean } = {}) {
+type SetupOptions = {
+  alone?: boolean;
+  saveOk?: (projectId: string) => boolean;
+  projectEnv?: (projectId: string) => Promise<Record<string, string>>;
+};
+
+function setup(env: Record<string, string | undefined> = READY_ENV, options: SetupOptions = {}) {
   const provider = fakeProvider(NOW);
   const db = fakeDb({}, { unique: UNIQUE });
   const store = sandboxStore(db);
-  const machineProjects = memoryProjects();
   const clock = { nowMs: NOW };
+  const machineProjects = memoryProjects(clock);
+  const saved = memorySaved();
+  const copies = memoryCopies();
   const touched: string[] = [];
   const closed: string[] = [];
-  const started: { projectId: string; projectName: string }[] = [];
+  const endedSids = new Set<string>();
+  const expiredSids = new Set<string>();
+  const closedSids = new Set<string>();
+  const started: { projectId: string; projectName: string; sid: string }[] = [];
   const savedCalls: { row: SandboxRow; projectId: string; place: Place }[] = [];
 
   const deps: HostedDeps = {
     provider,
     store,
-    copies: memoryCopies(),
+    saved,
+    copies,
     env,
     nowMs: () => clock.nowMs,
     host: { spec: 'feega@0.5.9' },
-    projectEnv: async () => ({}),
+    projectEnv: options.projectEnv ?? (async () => ({})),
     region: 'fra1',
     machineProjects,
     alone: async () => options.alone ?? true,
@@ -137,15 +171,24 @@ function setup(env: Record<string, string | undefined> = READY_ENV, options: { a
     shares: {
       hosting: async () => null,
       visitors: async () => 0,
-      session: async (sid) => ({ sid, url: `https://${sid}.feega.cloud`, expiresAtMs: clock.nowMs + 3_600_000, ended: false }),
+      session: async (sid) => ({
+        sid,
+        url: `https://${sid}.feega.cloud`,
+        expiresAtMs: expiredSids.has(sid) ? clock.nowMs - 1_000 : clock.nowMs + 3_600_000,
+        ended: endedSids.has(sid)
+      }),
+      closed: async (sid) => closedSids.has(sid),
       start: async (request) => {
-        started.push({ projectId: request.projectId, projectName: request.projectName });
-        const sid = `sid${started.length}`;
+        const sid = `sid${started.length + 1}`;
+        started.push({ projectId: request.projectId, projectName: request.projectName, sid });
 
         return { sid, url: `https://${sid}.feega.cloud`, expiresAtMs: clock.nowMs + 3_600_000, ended: false };
       },
       touch: async (sid) => void touched.push(sid),
-      close: async (sid) => void closed.push(sid),
+      close: async (sid) => {
+        closed.push(sid);
+        endedSids.add(sid);
+      },
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
@@ -153,12 +196,33 @@ function setup(env: Record<string, string | undefined> = READY_ENV, options: { a
   const makePersonalRunning = async () => {
     const machine = (await store.byProject(PERSONAL))!;
     provider.setStage(machine.providerName, 'ready');
-    await store.move(machine.id, [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { startedAtMs: clock.nowMs });
+    await store.move(machine.id, [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { startedAtMs: clock.nowMs, shareSessionId: 'sid-personal' });
 
     return (await store.byProject(PERSONAL))!;
   };
 
-  return { deps, provider, store, machineProjects, clock, touched, closed, started, savedCalls, makePersonalRunning };
+  const answerDisk = (place: Place, state: 'complete' | 'empty' | 'incomplete') => {
+    provider.answer(diskStateProbe(place), { exitCode: 0, stdout: `${state}\n`, stderr: '' });
+  };
+
+  return {
+    deps,
+    provider,
+    store,
+    saved,
+    copies,
+    machineProjects,
+    clock,
+    touched,
+    closed,
+    endedSids,
+    expiredSids,
+    closedSids,
+    started,
+    savedCalls,
+    makePersonalRunning,
+    answerDisk
+  };
 }
 
 describe('hosted projects on the personal machine', () => {
@@ -199,7 +263,7 @@ describe('hosted projects on the personal machine', () => {
   });
 
   it('gives two projects two folders, two ports, two shares and creates one machine', async () => {
-    const { deps, provider, store, machineProjects, started, makePersonalRunning } = setup();
+    const { deps, provider, store, machineProjects, started, makePersonalRunning, answerDisk } = setup();
 
     const first = await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const second = await openHosted(deps, inputFor(PROJ_B, 'blog'));
@@ -212,6 +276,8 @@ describe('hosted projects on the personal machine', () => {
     const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
     const rowB = (await machineProjects.find(machine.id, PROJ_B))!;
     expect(rowA.port).not.toBe(rowB.port);
+    answerDisk(placeOf(PROJ_A, rowA.port), 'empty');
+    answerDisk(placeOf(PROJ_B, rowB.port), 'empty');
 
     await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
     await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_B, name: 'blog', repo: 'acme/blog' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
@@ -227,9 +293,11 @@ describe('hosted projects on the personal machine', () => {
   });
 
   it('starts a project only once when two status calls race', async () => {
-    const { deps, machineProjects, started, makePersonalRunning } = setup();
+    const { deps, machineProjects, started, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    answerDisk(placeOf(PROJ_A, rowA.port), 'empty');
     const moveSpy = vi.spyOn(machineProjects, 'move');
 
     await Promise.all([
@@ -242,7 +310,7 @@ describe('hosted projects on the personal machine', () => {
   });
 
   it('does not fail the machine or another project when one project fails', async () => {
-    const { deps, provider, store, machineProjects, makePersonalRunning } = setup();
+    const { deps, provider, store, machineProjects, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     await openHosted(deps, inputFor(PROJ_B, 'blog'));
     const machine = await makePersonalRunning();
@@ -250,6 +318,8 @@ describe('hosted projects on the personal machine', () => {
     const rowB = (await machineProjects.find(machine.id, PROJ_B))!;
     const placeA = placeOf(PROJ_A, rowA.port);
     const placeB = placeOf(PROJ_B, rowB.port);
+    answerDisk(placeA, 'empty');
+    answerDisk(placeB, 'empty');
 
     provider.answer(pathsOf(placeA).stage, { exitCode: 0, stdout: 'failed:start:boom\n', stderr: '' });
     provider.answer(pathsOf(placeB).stage, { exitCode: 0, stdout: 'ready\n', stderr: '' });
@@ -265,12 +335,13 @@ describe('hosted projects on the personal machine', () => {
     expect((await store.byProject(PERSONAL))?.state).toBe(SandboxState.Running);
   });
 
-  it('restarts the host when the machine woke up after sleep', async () => {
-    const { deps, provider, store, machineProjects, clock, makePersonalRunning } = setup();
+  it('restarts the host when the machine woke up after sleep and wipes stale stage', async () => {
+    const { deps, provider, store, machineProjects, clock, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const machine = await makePersonalRunning();
     const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
     const placeA = placeOf(PROJ_A, rowA.port);
+    answerDisk(placeA, 'complete');
 
     await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
     clock.nowMs = NOW + 60_000;
@@ -279,12 +350,34 @@ describe('hosted projects on the personal machine', () => {
     const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
 
     const restarts = provider.calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes(pathsOf(placeA).pid) && JSON.stringify(call.args).includes('--port'));
-    expect(status.state).toBe(SandboxState.Running);
+    expect(status.state).toBe(SandboxState.Starting);
     expect(restarts.length).toBeGreaterThan(0);
-    expect((await machineProjects.find(machine.id, PROJ_A))?.startedAtMs).toBe(clock.nowMs);
+    expect(JSON.stringify(restarts[0].args)).toContain(pathsOf(placeA).stage);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Starting);
   });
 
-  it('stops the least recently used project when opening a fourth and refuses if unsaved', async () => {
+  it('claims wake only once when two status calls race after sleep', async () => {
+    const { deps, provider, store, machineProjects, clock, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    answerDisk(placeA, 'complete');
+
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+
+    await Promise.all([
+      statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' }),
+      statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' })
+    ]);
+
+    const restarts = provider.calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes(pathsOf(placeA).pid) && JSON.stringify(call.args).includes('--port'));
+    expect(restarts).toHaveLength(1);
+  });
+
+  it('stops the least recently used running project when opening a fourth and refuses if unsaved', async () => {
     expect(MAX_HOSTED_PROJECTS).toBe(3);
 
     const { deps, machineProjects, clock, savedCalls, makePersonalRunning } = setup();
@@ -294,6 +387,11 @@ describe('hosted projects on the personal machine', () => {
     await openHosted(deps, inputFor(PROJ_B, 'b'));
     clock.nowMs = NOW + 2_000;
     await openHosted(deps, inputFor(PROJ_C, 'c'));
+
+    for (const pid of [PROJ_A, PROJ_B, PROJ_C]) {
+      const row = (await machineProjects.find(machine.id, pid))!;
+      await machineProjects.move(row.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: clock.nowMs, shareSessionId: `sid-${pid}` });
+    }
 
     await activityHosted(deps, { personalId: PERSONAL, projectId: PROJ_A, userId: 'ada' });
     clock.nowMs = NOW + 5_000;
@@ -307,15 +405,38 @@ describe('hosted projects on the personal machine', () => {
 
     const blocked = setup(READY_ENV, { saveOk: () => false });
     await openHosted(blocked.deps, inputFor(PROJ_A, 'a'));
+    const blockedMachine = await blocked.makePersonalRunning();
     await openHosted(blocked.deps, inputFor(PROJ_B, 'b'));
     await openHosted(blocked.deps, inputFor(PROJ_C, 'c'));
+    for (const pid of [PROJ_A, PROJ_B, PROJ_C]) {
+      const row = (await blocked.machineProjects.find(blockedMachine.id, pid))!;
+      await blocked.machineProjects.move(row.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: `sid-${pid}` });
+    }
 
     const refused = await openHosted(blocked.deps, inputFor(PROJ_D, 'd'));
 
     expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges });
   });
 
-  it('refuses to stop when save says not saved and never stops the machine', async () => {
+  it('keeps at most three projects when two opens race with two active', async () => {
+    const { deps, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'a'));
+    const machine = await makePersonalRunning();
+    await openHosted(deps, inputFor(PROJ_B, 'b'));
+
+    const [third, fourth] = await Promise.all([
+      openHosted(deps, inputFor(PROJ_C, 'c')),
+      openHosted(deps, inputFor(PROJ_D, 'd'))
+    ]);
+
+    const all = await machineProjects.list(machine.id);
+    const active = all.filter((row) => row.state !== SandboxState.Stopped && row.state !== SandboxState.Failed && row.state !== SandboxState.Deleted);
+    expect(active.length).toBeLessThanOrEqual(MAX_HOSTED_PROJECTS);
+    expect([third.outcome, fourth.outcome].filter((outcome) => outcome === Outcome.Started)).toHaveLength(1);
+    expect([third.outcome, fourth.outcome].filter((outcome) => outcome === Outcome.Refused)).toHaveLength(1);
+  });
+
+  it('refuses to stop when save says not saved and allows confirmed discard', async () => {
     const { deps, provider, machineProjects, makePersonalRunning } = setup(READY_ENV, { saveOk: () => false });
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const machine = await makePersonalRunning();
@@ -326,5 +447,378 @@ describe('hosted projects on the personal machine', () => {
     expect(result).toBe(StopResult.Unsaved);
     expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Creating);
     expect(provider.calls.filter((call) => call.op === 'stop')).toHaveLength(0);
+
+    const discarded = await stopHosted(deps, machine, rowA, StopCause.Confirmed);
+
+    expect(discarded).toBe(StopResult.Stopped);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Stopped);
+  });
+
+  it('moves to Failed instead of staying Stopping when stop fails', async () => {
+    const { deps, provider, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    const running = (await machineProjects.find(machine.id, PROJ_A))!;
+
+    provider.answer(stopHostScript(placeA), { exitCode: 1, stdout: '', stderr: 'boom' });
+    const origRun = provider.run.bind(provider);
+    provider.run = async (name, cmd) => {
+      if ((cmd.args ?? []).join(' ').includes('feega.pid')) {
+        throw new Error('ssh down');
+      }
+
+      return origRun(name, cmd);
+    };
+
+    const result = await stopHosted(deps, machine, running);
+
+    expect(result).toBe(StopResult.Unverified);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Failed);
+  });
+
+  it('reopens with hostRestart and never bootstrapScript when disk files are complete', async () => {
+    const { deps, provider, machineProjects, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    answerDisk(placeA, 'complete');
+
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    const runs = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(runs.some((cmd) => cmd.includes('--port') && cmd.includes(pathsOf(placeA).pid))).toBe(true);
+    expect(runs.some((cmd) => cmd.includes('tar xzf') && cmd.includes(pathsOf(placeA).repoArchive))).toBe(false);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Starting);
+  });
+
+  it('restores saved copy through startingFrom when disk folder is empty', async () => {
+    const { deps, provider, saved, copies, machineProjects, makePersonalRunning, answerDisk } = setup();
+    const copyPath = `${ORG}/${PROJ_A}/copy.tgz`;
+    await copies.put(copyPath, new Uint8Array([1, 2, 3]));
+    await saved.put(PROJ_A, {
+      ...emptySaved(ORG, 'abc1234', NOW),
+      copy: { path: copyPath, expiresAtMs: NOW + 86_400_000 }
+    });
+
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    answerDisk(placeA, 'empty');
+
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    const runs = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    const boot = runs.find((cmd) => cmd.includes(pathsOf(placeA).repoArchive)) ?? '';
+    expect(boot).toContain(pathsOf(placeA).restoreDir);
+    expect(boot).toContain(`rm -f ${pathsOf(placeA).stage} ${pathsOf(placeA).log} ${pathsOf(placeA).pid} ${pathsOf(placeA).marks}`);
+  });
+
+  it('leaves project in Creating when disk cannot be read', async () => {
+    const { deps, provider, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    provider.answer(diskStateProbe(placeA), { exitCode: 1, stdout: '', stderr: 'io error' });
+
+    const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(status.state).toBe(SandboxState.Creating);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Creating);
+  });
+
+  it('fails without overwriting when folder holds incomplete files', async () => {
+    const { deps, provider, machineProjects, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    answerDisk(placeA, 'incomplete');
+
+    const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(status.state).toBe(SandboxState.Failed);
+    expect(status.failedReason).toContain('Incomplete');
+    const runs = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(runs.some((cmd) => cmd.includes('tar xzf') && cmd.includes(placeA.root))).toBe(false);
+  });
+
+  it('keeps the commit its files came from when the project moved on', async () => {
+    const { deps, machineProjects, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const first = (await machineProjects.find(machine.id, PROJ_A))!;
+    answerDisk(placeOf(PROJ_A, first.port), 'complete');
+    await machineProjects.move(first.id, SandboxState.Creating, { state: SandboxState.Stopped });
+
+    await openHosted(deps, { ...inputFor(PROJ_A, 'shop'), sha: 'def5678' });
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: null });
+
+    expect(await machineProjects.find(machine.id, PROJ_A)).toMatchObject({ baseSha: 'abc1234', headSha: 'def5678', state: SandboxState.Starting });
+  });
+
+  it('fetches the newest commit when the folder is empty', async () => {
+    const { deps, machineProjects, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const first = (await machineProjects.find(machine.id, PROJ_A))!;
+    answerDisk(placeOf(PROJ_A, first.port), 'empty');
+    await machineProjects.move(first.id, SandboxState.Creating, { state: SandboxState.Stopped });
+
+    await openHosted(deps, { ...inputFor(PROJ_A, 'shop'), sha: 'def5678' });
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: null });
+
+    expect(await machineProjects.find(machine.id, PROJ_A)).toMatchObject({ baseSha: 'def5678', state: SandboxState.Installing });
+  });
+
+  it('does not say stopped when the program is still running', async () => {
+    const { deps, provider, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const row = (await machineProjects.find(machine.id, PROJ_A))!;
+    provider.answer(stopHostScript(placeOf(PROJ_A, row.port)), { exitCode: 1, stdout: '', stderr: '' });
+
+    expect(await stopHosted(deps, machine, row, StopCause.Confirmed)).toBe(StopResult.Unverified);
+    expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Failed);
+  });
+
+  it('reports machine state when machine is stopped, stopping, or deleted', async () => {
+    const { deps, store, machineProjects, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Stopped, { stoppedAtMs: NOW });
+    const stopped = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+    expect(stopped.state).toBe(SandboxState.Stopped);
+    expect(stopped.readiness).toBeNull();
+
+    await store.move(machine.id, [SandboxState.Stopped], SandboxState.Stopping, {});
+    const stopping = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+    expect(stopping.state).toBe(SandboxState.Stopping);
+  });
+
+  it('renews ended or expired shares in openHosted and statusHosted', async () => {
+    const { deps, machineProjects, expiredSids, endedSids, closed, started, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    answerDisk(placeOf(PROJ_A, rowA.port), 'complete');
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-old' });
+
+    expiredSids.add('sid-old');
+    const reopened = await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    expect(reopened.outcome).toBe(Outcome.Started);
+    expect(reopened).not.toMatchObject({ sid: 'sid-old' });
+    expect(closed).toContain('sid-old');
+
+    const latest = (await machineProjects.find(machine.id, PROJ_A))!;
+    await machineProjects.move(latest.id, SandboxState.Starting, { state: SandboxState.Running, startedAtMs: NOW });
+    endedSids.add(latest.shareSessionId!);
+    const countBefore = started.length;
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+    expect(started.length).toBe(countBefore + 1);
+  });
+
+  it('stops the run and closes the share when advanceHosted times out', async () => {
+    const { deps, provider, machineProjects, clock, closed, makePersonalRunning } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Installing, startedAtMs: NOW, shareSessionId: 'sid-timeout' });
+    provider.answer(pathsOf(placeA).stage, { exitCode: 0, stdout: 'installing\n', stderr: '' });
+
+    clock.nowMs = NOW + STUCK_MS + 1_000;
+    const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(status.state).toBe(SandboxState.Failed);
+    expect(closed).toContain('sid-timeout');
+  });
+
+  it('returns saved summary and redacts secrets in statusHosted', async () => {
+    const secret = 'super-secret-value-123';
+    const { deps, provider, saved, machineProjects, makePersonalRunning } = setup(READY_ENV, {
+      projectEnv: async () => ({ API_KEY: secret })
+    });
+    await saved.put(PROJ_A, { ...emptySaved(ORG, 'abc1234', NOW), autosave: { ...emptySaved(ORG, 'abc1234', NOW).autosave, savedAtMs: NOW } });
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
+    const placeA = placeOf(PROJ_A, rowA.port);
+    await machineProjects.move(rowA.id, SandboxState.Creating, { state: SandboxState.Running, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    provider.answer(pathsOf(placeA).log, { exitCode: 0, stdout: `down:failed with ${secret}\n`, stderr: '' });
+
+    const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(status.saved).not.toBeNull();
+    expect(status.saved?.savedAtMs).toBe(NOW);
+    expect(status.app?.reason ?? '').not.toContain(secret);
+  });
+
+  it('refuses target project before opening or claiming when sha is missing or env unreadable', async () => {
+    const { deps, provider, store } = setup();
+    const noSha = await openHosted(deps, inputFor(PROJ_A, 'shop', { sha: null }));
+    expect(noSha).toMatchObject({ outcome: Outcome.Refused, why: Refusal.NoCommit });
+    expect(await store.byProject(PERSONAL)).toBeNull();
+    expect(provider.calls.filter((call) => call.op === 'create')).toHaveLength(0);
+
+    const badEnv = setup(READY_ENV, {
+      projectEnv: async () => {
+        throw new EnvProblem(EnvProblemKind.Unreadable, 'API_KEY');
+      }
+    });
+    const refusedEnv = await openHosted(badEnv.deps, inputFor(PROJ_A, 'shop'));
+    expect(refusedEnv).toMatchObject({ outcome: Outcome.Refused, why: Refusal.EnvUnreadable });
+    expect(await badEnv.store.byProject(PERSONAL)).toBeNull();
+  });
+
+  it('keeps an already-listed project hosted when the team grows, only for its creator', async () => {
+    const { deps, store, machineProjects, makePersonalRunning } = setup(READY_ENV, { alone: false });
+    await openHosted(deps, inputFor(PROJ_A, 'shop', { userId: 'ada' }));
+    await makePersonalRunning();
+
+    const forAda = await isHosted({
+      env: deps.env,
+      store,
+      projectId: PROJ_A,
+      orgId: ORG,
+      alone: async () => false,
+      userId: 'ada',
+      machineProjects,
+      personalSpace: async () => PERSONAL
+    });
+    const forColleague = await isHosted({
+      env: deps.env,
+      store,
+      projectId: PROJ_A,
+      orgId: ORG,
+      alone: async () => false,
+      userId: 'bob',
+      machineProjects,
+      personalSpace: async () => PERSONAL
+    });
+
+    expect(forAda).toBe(true);
+    expect(forColleague).toBe(false);
+    expect((await machineProjects.list((await store.byProject(PERSONAL))!.id))).toHaveLength(1);
+  });
+
+  it('real-box: reopen keeps an edited file and detects empty vs incomplete folders', async () => {
+    const box = realBox(Fetched.Whole);
+    try {
+      box.write('src/page.tsx', 'edited by user');
+      const place = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+      const p = pathsOf(place);
+      const root = join(box.app, '..');
+      const projectRoot = join(root, 'projects', PROJ_A);
+      mkdirSync(join(projectRoot, 'app'), { recursive: true });
+      writeFileSync(join(projectRoot, 'app', 'page.tsx'), 'edited by user');
+      writeFileSync(join(projectRoot, '.feega-files'), '');
+
+      const complete = (await box.run(diskStateProbe(place))).trim();
+      expect(complete).toBe('complete');
+      expect(readFileSync(join(projectRoot, 'app', 'page.tsx'), 'utf8')).toBe('edited by user');
+
+      rmSync(join(projectRoot, '.feega-files'));
+      const incomplete = (await box.run(diskStateProbe(place))).trim();
+      expect(incomplete).toBe('incomplete');
+
+      rmSync(join(projectRoot, 'app', 'page.tsx'));
+      const empty = (await box.run(diskStateProbe(place))).trim();
+      expect(empty).toBe('empty');
+      expect(existsSync(p.app)).toBe(false);
+    } finally {
+      box.discard();
+    }
+  });
+
+  it('real-box: stop of one leaves the other process alive', async () => {
+    const box = realBox(Fetched.Nothing);
+    const root = join(box.app, '..');
+    const placeA = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+    const placeB = placeOf(PROJ_B, FIRST_HOSTED_PORT + 1);
+    const appA = join(root, 'projects', PROJ_A, 'app');
+    const appB = join(root, 'projects', PROJ_B, 'app');
+    mkdirSync(appA, { recursive: true });
+    mkdirSync(appB, { recursive: true });
+    const procA = spawn('node', ['-e', 'setInterval(() => {}, 1000)', appA], { stdio: 'ignore' });
+    const procB = spawn('node', ['-e', 'setInterval(() => {}, 1000)', appB], { stdio: 'ignore' });
+    try {
+      writeFileSync(join(root, 'projects', PROJ_A, 'feega.pid'), String(procA.pid));
+      writeFileSync(join(root, 'projects', PROJ_B, 'feega.pid'), String(procB.pid));
+
+      const ended = once(procA, 'exit');
+      await box.run(stopHostScript(placeA));
+      await ended;
+
+      expect(procA.signalCode).toBe('SIGTERM');
+      expect(() => process.kill(procB.pid!, 0)).not.toThrow();
+    } finally {
+      try {
+        procA.kill('SIGKILL');
+      } catch {}
+      try {
+        procB.kill('SIGKILL');
+      } catch {}
+      box.discard();
+    }
+  });
+
+  it('real-box: reopening one project spares another that took its old process number', async () => {
+    const box = realBox(Fetched.Nothing);
+    const root = join(box.app, '..');
+    const placeA = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+    const { deps, provider, machineProjects, makePersonalRunning, answerDisk } = setup();
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    answerDisk(placeA, 'complete');
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    const restart = scripts.find((cmd) => cmd.includes('--port') && cmd.includes(pathsOf(placeA).pid)) ?? '';
+
+    expect((await machineProjects.find(machine.id, PROJ_A))?.port).toBe(FIRST_HOSTED_PORT);
+    expect(restart.indexOf('command -v ps')).toBeGreaterThan(-1);
+    expect(restart.indexOf('command -v ps')).toBeLessThan(restart.indexOf('mark begin'));
+
+    mkdirSync(join(root, 'projects', PROJ_A, 'app'), { recursive: true });
+    const other = spawn('node', ['-e', 'setInterval(() => {}, 1000)', join(root, 'projects', PROJ_B, 'app')], { stdio: 'ignore' });
+    try {
+      writeFileSync(join(root, 'projects', PROJ_A, 'feega.pid'), String(other.pid));
+      await box.run(stopHostScript(placeA));
+      expect(other.exitCode).toBeNull();
+      expect(() => process.kill(other.pid!, 0)).not.toThrow();
+      expect(existsSync(join(root, 'projects', PROJ_A, 'feega.pid'))).toBe(false);
+    } finally {
+      other.kill('SIGKILL');
+      box.discard();
+    }
+  });
+
+  it('real-box: a stale pid does not kill a stranger', async () => {
+    const box = realBox(Fetched.Nothing);
+    const root = join(box.app, '..');
+    const placeA = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+    mkdirSync(join(root, 'projects', PROJ_A, 'app'), { recursive: true });
+    const stranger = spawn('node', ['-e', 'setInterval(() => {}, 1000)', 'unrelated-stranger'], { stdio: 'ignore' });
+    try {
+      writeFileSync(join(root, 'projects', PROJ_A, 'feega.pid'), String(stranger.pid));
+
+      await box.run(stopHostScript(placeA));
+
+      expect(() => process.kill(stranger.pid!, 0)).not.toThrow();
+      expect(existsSync(join(root, 'projects', PROJ_A, 'feega.pid'))).toBe(false);
+    } finally {
+      try {
+        stranger.kill('SIGKILL');
+      } catch {}
+      box.discard();
+    }
   });
 });

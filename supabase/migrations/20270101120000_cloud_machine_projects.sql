@@ -12,6 +12,7 @@ create table if not exists public.cloud_machine_projects (
     check (state in ('creating', 'installing', 'starting', 'running', 'warning', 'stopping', 'stopped', 'failed', 'deleted')),
   failed_stage text check (char_length(failed_stage) <= 60),
   base_sha text check (char_length(base_sha) <= 64),
+  head_sha text check (char_length(head_sha) <= 64),
   app_dir text check (char_length(app_dir) <= 200),
   share_session_id text references public.share_sessions (id) on delete set null,
   port integer not null check (port between 4702 and 4799),

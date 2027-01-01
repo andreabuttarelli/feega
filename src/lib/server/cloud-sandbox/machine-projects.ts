@@ -9,6 +9,7 @@ export type MachineProjectRow = {
   state: SandboxState;
   failedStage: string | null;
   baseSha: string | null;
+  headSha: string | null;
   appDir: string | null;
   shareSessionId: string | null;
   port: number;
@@ -23,6 +24,7 @@ export type MachineProjectPatch = Partial<{
   state: SandboxState;
   failedStage: string | null;
   baseSha: string | null;
+  headSha: string | null;
   appDir: string | null;
   shareSessionId: string | null;
   startedAtMs: number | null;
@@ -50,6 +52,7 @@ const COLUMNS: Record<keyof MachineProjectPatch, string> = {
   state: 'state',
   failedStage: 'failed_stage',
   baseSha: 'base_sha',
+  headSha: 'head_sha',
   appDir: 'app_dir',
   shareSessionId: 'share_session_id',
   startedAtMs: 'started_at',
@@ -78,6 +81,7 @@ function rowOf(raw: Raw): MachineProjectRow {
     state: raw.state as SandboxState,
     failedStage: text(raw.failed_stage),
     baseSha: text(raw.base_sha),
+    headSha: text(raw.head_sha),
     appDir: text(raw.app_dir),
     shareSessionId: text(raw.share_session_id),
     port: raw.port as number,

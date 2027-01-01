@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, lastRunWipe, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -50,7 +50,7 @@ import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { MachineProjects } from './machine-projects';
-import type { Place } from './places';
+import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { isHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
@@ -101,7 +101,7 @@ export type Deps = {
   savePlace?: (row: SandboxRow, projectId: string, place: Place) => Promise<boolean>;
 };
 
-type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; kind: CopyKind; oldSha: string | null } | null };
+export type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; kind: CopyKind; oldSha: string | null } | null };
 
 export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null; personalOf?: string | null };
 
@@ -195,7 +195,7 @@ const machinesOf = (deps: Deps): MachineDeps => ({ provider: deps.provider, save
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
-const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string, recap?: Recap): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }), ...(recap && { recap }) });
+export const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string, recap?: Recap): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }), ...(recap && { recap }) });
 
 const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Started => ({ outcome, sid, state: row?.state ?? null });
 
@@ -346,7 +346,7 @@ export const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'pr
 
 type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput, useSpare = false): Promise<void> {
+export async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput, useSpare = false, place: Place = LEGACY_PLACE): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
   const appHint = appHintOf(input.project.name);
@@ -361,8 +361,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     ? { ...env, [ASSIGN_BODY_ENV]: JSON.stringify({ env: { ...env, ...(appHint && { FEEGA_APP_HINT: appHint }), ...(input.appDir && { FEEGA_APP: input.appDir }) } }) }
     : env;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint, archive, restore, useSpare })], env: runEnv, detached: true });
-  await watchSettling(deps, name, env);
+  const wipe = place === LEGACY_PLACE ? '' : `${lastRunWipe(place)} ${pathsOf(place).marks}\n`;
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', `${wipe}${bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint, archive, restore, useSpare }, place)}`], env: runEnv, detached: true });
+  if (place === LEGACY_PLACE) {
+    await watchSettling(deps, name, env);
+  }
 }
 
 const WEB_ORIGIN = 'https://oh.feega.app';
@@ -958,7 +961,7 @@ const lowercased = (input: OpenInput): OpenInput => ({ ...input, project: { ...i
 export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opened> {
   const input = lowercased(opening);
   if (oneMachineOn(deps.env) && !input.personalOf && deps.machineProjects && deps.alone && deps.personalSpace) {
-    if (await isHosted({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone })) {
+    if (await isHosted({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone, userId: input.userId, machineProjects: deps.machineProjects, personalSpace: deps.personalSpace })) {
       return openHosted(deps as HostedDeps, input);
     }
   }
@@ -1392,9 +1395,9 @@ async function varsOf(deps: Deps, projectId: string): Promise<Record<string, str
   }
 }
 
-const secretsOf = async (deps: Deps, projectId: string): Promise<string[]> => Object.values(await varsOf(deps, projectId));
+export const secretsOf = async (deps: Deps, projectId: string): Promise<string[]> => Object.values(await varsOf(deps, projectId));
 
-async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null> {
+export async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null> {
   try {
     await deps.projectEnv(projectId);
 
@@ -1407,7 +1410,7 @@ async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null>
   }
 }
 
-async function shown(deps: Deps, projectId: string, app: AppStatus | null): Promise<AppStatus | null> {
+export async function shown(deps: Deps, projectId: string, app: AppStatus | null): Promise<AppStatus | null> {
   if (!app || (!app.reason && !app.output && !app.env.length && !app.named.length)) {
     return app;
   }
@@ -1524,7 +1527,7 @@ function heldSentence(held: Held[]): string[] {
   return [`Not saved, only on this machine: ${names}${more}.`];
 }
 
-async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
+export async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
   const saved = await deps.saved?.get(row.projectId);
   if (!saved) {
     return null;

@@ -50,7 +50,7 @@ async function hostedFor(found: Known): Promise<{ deps: HostedDeps; personalId: 
   if (!deps.machineProjects || !deps.alone || !deps.personalSpace) {
     return null;
   }
-  if (!(await isHosted({ env: deps.env, store: deps.store, projectId: project.id, orgId: project.orgId, personalOf: project.personalOf, alone: deps.alone }))) {
+  if (!(await isHosted({ env: deps.env, store: deps.store, projectId: project.id, orgId: project.orgId, personalOf: project.personalOf, alone: deps.alone, userId, machineProjects: deps.machineProjects, personalSpace: deps.personalSpace }))) {
     return null;
   }
 
@@ -331,7 +331,7 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   if (hosted) {
     const machine = await hosted.deps.store.byProject(hosted.personalId);
     const proj = machine ? await hosted.deps.machineProjects.find(machine.id, found.project.id) : null;
-    const stopped = machine && proj ? await stopHosted(hosted.deps, machine, proj) : StopResult.Stopped;
+    const stopped = machine && proj ? await stopHosted(hosted.deps, machine, proj, body.discard === true ? StopCause.Confirmed : StopCause.User) : StopResult.Stopped;
     const failure = STOP_FAILURE[stopped];
 
     return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
