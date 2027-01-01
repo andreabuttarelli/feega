@@ -126,7 +126,7 @@ function changeInto(store: ChatState, { epoch, change }: Extract<ViewMessage, { 
 
 const mine = (store: ChatState, chat: string | undefined): boolean => (store === ai ? chat === undefined || chat === ai.chat : chat !== undefined && chat === store.chat);
 
-const owners = (): ChatState[] => [ai, ...columns];
+const owners = (): ChatState[] => [...new Set([ai, ...columns])];
 
 export function aiHeard(message: ViewMessage) {
   if (message.kind === ToView.AiAgents) {

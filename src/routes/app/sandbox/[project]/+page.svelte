@@ -13,7 +13,7 @@
   import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, startsByItself, staysAsleep } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
-  import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Ask, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
@@ -325,7 +325,7 @@
   });
 
   $effect(() => {
-    const timer = setInterval(poll, pollMsOf(status.state));
+    const timer = setInterval(poll, pollMsOf(status.state, opening ? Ask.Opening : Ask.Steady));
 
     return () => clearInterval(timer);
   });

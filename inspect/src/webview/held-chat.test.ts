@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { AgentEventKind } from '../host/ai/agent-session';
 import { AiState, ToView, type ViewMessage } from '../messages';
-import { aiHeard, chatState, claim, hold, release } from './ai-state.svelte';
+import { ai, aiHeard, chatState, claim, hold, release } from './ai-state.svelte';
 
 const snapshot = (chat: string, request: string) => ({ kind: ToView.AiChat, chat, request, state: AiState.Ready, items: [], modes: [], mode: null, configs: [] }) as unknown as ViewMessage;
 
@@ -31,5 +32,12 @@ describe('a chat that holds its messages', () => {
     aiHeard(snapshot('empty', late));
 
     expect(store.chat).toBe('moved');
+  });
+
+  it('hears each event once when the message came from the only chat of the phone', () => {
+    aiHeard(snapshot('phone', claim(ai)));
+    aiHeard({ kind: ToView.AiEvent, chat: 'phone', event: { kind: AgentEventKind.Text, text: 'hello' } } as unknown as ViewMessage);
+
+    expect(ai.items).toMatchObject([{ text: 'hello' }]);
   });
 });
