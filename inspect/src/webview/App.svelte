@@ -587,6 +587,7 @@ import { canvasSurface } from './canvas-surface';
   import GitCommit from './GitCommit.svelte';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
+  import RefCard from './RefCard.svelte';
   import { aiDraft as draftHere } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
   import { frameworkName } from '@feega/dev-run/run-plan';
@@ -9278,6 +9279,7 @@ import { canvasSurface } from './canvas-surface';
 {#if sessionEnded && (cutOff.cut === Cut.None || cutOff.cut === Cut.Over)}<SessionEnded />{/if}
 <CutOff />
 <LostEdits lost={wayBack?.lost ?? []} />
+<RefCard />
 
 
 {#if phone}
