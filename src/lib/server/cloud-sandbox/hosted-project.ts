@@ -1,5 +1,6 @@
 import { MINUTE_MS } from '$lib/machine-rates';
 import { hide } from '../cloud-env/redact';
+import { Denial } from './abuse';
 import {
   Stage,
   appHintOf,
@@ -17,13 +18,15 @@ import {
 } from './bootstrap';
 import { availabilityOf, Availability } from './config';
 import { deliverCredential } from './credential-delivery';
+import { Disk, takeDisk } from './disk-take';
 import { warningIn } from './lease';
 import { CREDITS_GRACE_MS, STUCK_MS } from './limits';
 import type { SandboxRow, SandboxStore } from './ledger-db';
 import type { MachineProjectRow, MachineProjects } from './machine-projects';
 import { EMPTY_TREE, isOwnRepo, ownRepoOf } from './own-files';
 import { makeRoot, pathsOf, placeOf, type Place } from './places';
-import { NotRunning } from './provider';
+import { NotRunning, RunState } from './provider';
+import { ReconcileAction } from './reconcile';
 import {
   Outcome,
   Readiness,
@@ -37,6 +40,7 @@ import {
   envOf,
   envRefusal,
   headroom,
+  noteReconcile,
   openSandbox,
   personalIdsOf,
   refused,
@@ -46,6 +50,7 @@ import {
   shown,
   startingFrom,
   statusOf,
+  unsavedOf,
   type Deps,
   type OpenInput,
   type Opened,
@@ -149,7 +154,7 @@ export async function canHost(check: HostCheck): Promise<boolean> {
 }
 
 export async function isHosted(check: HostCheck): Promise<boolean> {
-  if (!oneMachineOn(check.env) || check.personalOf) {
+  if (check.personalOf) {
     return false;
   }
   if (await check.store.byProject(check.projectId)) {
@@ -159,7 +164,7 @@ export async function isHosted(check: HostCheck): Promise<boolean> {
     return true;
   }
 
-  return check.alone(check.orgId);
+  return oneMachineOn(check.env) && check.alone(check.orgId);
 }
 
 const emptyStatus = (state: SandboxState | null = null, sid: string | null = null): Status => ({
@@ -282,28 +287,34 @@ async function hostedRoom(deps: HostedDeps, input: OpenInput, personalId: string
     (row) => row.createdBy === input.userId && row.projectId !== personalId && !personal.has(row.projectId)
   ).length;
 
-  return Math.max(1, input.allowance.concurrentPerUser - dedicated);
+  return Math.max(0, input.allowance.concurrentPerUser - dedicated);
 }
 
 async function evictOldest(deps: HostedDeps, machine: SandboxRow, projectId: string, room: number): Promise<Opened | null> {
+  if (room <= 0) {
+    return refused(Denial.LimitConcurrent);
+  }
+
   const list = await deps.machineProjects.list(machine.id);
   const active = list.filter((item) => item.projectId !== projectId && ACTIVE_STATES.has(item.state));
-  if (active.length < room) {
+  const toStop = active.length - (room - 1);
+  if (toStop <= 0) {
     return null;
   }
 
   const evictable = active.filter((item) => EVICTABLE_STATES.has(item.state)).sort(byActivity);
-  if (evictable.length === 0) {
+  if (evictable.length < toStop) {
     return refused(Refusal.NoMachines);
   }
 
-  const oldest = evictable[0];
-  const stopped = await stopHosted(deps, machine, oldest, StopCause.Swap);
-  if (stopped === StopResult.Unsaved) {
-    return refused(Refusal.UnsavedChanges, undefined, oldest.projectId);
-  }
-  if (stopped !== StopResult.Stopped) {
-    return refused(Refusal.NotReady);
+  for (const oldest of evictable.slice(0, toStop)) {
+    const stopped = await stopHosted(deps, machine, oldest, StopCause.Swap);
+    if (stopped === StopResult.Unsaved) {
+      return refused(Refusal.UnsavedChanges, undefined, oldest.projectId);
+    }
+    if (stopped !== StopResult.Stopped) {
+      return refused(Refusal.NotReady);
+    }
   }
 
   return null;
@@ -610,6 +621,11 @@ export async function openHosted(deps: HostedDeps, input: OpenInput): Promise<Op
     : ((await deps.machineProjects.move(claimed.id, SandboxState.Creating, patch)) ?? claimed);
 
   const room = await hostedRoom(deps, input, personalId);
+  if (room <= 0) {
+    await deps.machineProjects.move(updated.id, updated.state, { state: SandboxState.Stopped, stoppedAtMs: nowMs });
+
+    return refused(Denial.LimitConcurrent);
+  }
   const all = await deps.machineProjects.list(machine.id);
   const active = all.filter((row) => ACTIVE_STATES.has(row.state)).sort(byClaimOrder);
   if (active.length > room && active.findIndex((row) => row.id === updated.id) >= room) {
@@ -617,7 +633,8 @@ export async function openHosted(deps: HostedDeps, input: OpenInput): Promise<Op
 
     return refused(Refusal.NoMachines);
   }
-  if (await deps.store.byProject(input.project.id)) {
+  const stillHostable = await canHost({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone });
+  if (!stillHostable) {
     await deps.machineProjects.move(updated.id, updated.state, { state: SandboxState.Deleted, stoppedAtMs: nowMs, shareSessionId: null });
 
     return refused(Refusal.NotReady);
@@ -780,12 +797,19 @@ export async function activityHosted(deps: HostedDeps, input: { personalId: stri
   return activity(deps, { projectId: input.personalId, userId: input.userId });
 }
 
+async function placeSaved(deps: HostedDeps, machine: SandboxRow, proj: MachineProjectRow, place: Place): Promise<boolean> {
+  if (deps.savePlace) {
+    return deps.savePlace(machine, proj.projectId, place);
+  }
+
+  return (await unsavedOf(deps, machine, place)) === 0;
+}
+
 export async function stopHosted(deps: HostedDeps, machine: SandboxRow, proj: MachineProjectRow, cause: StopCause = StopCause.User): Promise<StopResult> {
   const place = placeOf(proj.projectId, proj.port);
-  if (cause !== StopCause.Confirmed) {
-    if (!deps.savePlace || !(await deps.savePlace(machine, proj.projectId, place))) {
-      return StopResult.Unsaved;
-    }
+  const saveNeeded = cause !== StopCause.Confirmed && proj.baseSha !== null;
+  if (saveNeeded && !(await placeSaved(deps, machine, proj, place))) {
+    return StopResult.Unsaved;
   }
 
   const stopping = await deps.machineProjects.move(proj.id, proj.state, { state: SandboxState.Stopping, stoppedAtMs: deps.nowMs() });
@@ -796,8 +820,40 @@ export async function stopHosted(deps: HostedDeps, machine: SandboxRow, proj: Ma
 const dropHosted = (projects: MachineProjects, id: string, from: SandboxState, nowMs: number): Promise<MachineProjectRow | null> =>
   projects.move(id, from, { state: SandboxState.Deleted, stoppedAtMs: nowMs, shareSessionId: null });
 
+async function closeProjectShare(deps: Deps, sid: string | null): Promise<void> {
+  if (sid) {
+    await deps.shares.close(sid, deps.nowMs()).catch(() => undefined);
+  }
+}
+
+async function clearStoppedRow(deps: Deps, machine: SandboxRow, proj: MachineProjectRow): Promise<Opened | null> {
+  const view = await deps.provider.view(machine.providerName);
+  if (view.state === RunState.Missing) {
+    await closeProjectShare(deps, proj.shareSessionId);
+    await noteReconcile(deps, ReconcileAction.Close, { row: machine, providerName: machine.providerName }, `hosted project ${proj.projectId} cleared because machine is missing`);
+
+    return null;
+  }
+  if (proj.baseSha === null) {
+    await closeProjectShare(deps, proj.shareSessionId);
+
+    return null;
+  }
+
+  const repo = (await deps.repoOf?.(proj.projectId)) ?? ownRepoOf(proj.projectId);
+  const machines = { provider: deps.provider, saved: deps.saved, copies: deps.copies, nowMs: deps.nowMs, github: deps.github ?? (async () => null) };
+  const taken = await takeDisk(machines, { row: machine, projectId: proj.projectId, repo, baseSha: proj.baseSha, place: placeOf(proj.projectId, proj.port) });
+  if (taken.disk !== Disk.Stored) {
+    return refused(Refusal.UnsavedChanges, null, proj.projectId);
+  }
+
+  await closeProjectShare(deps, proj.shareSessionId);
+
+  return null;
+}
+
 export async function clearHosted(deps: Deps, projectId: string): Promise<Opened | null> {
-  if (!oneMachineOn(deps.env) || !deps.machineProjects) {
+  if (!deps.machineProjects) {
     return null;
   }
 
@@ -826,8 +882,21 @@ export async function clearHosted(deps: Deps, projectId: string): Promise<Opened
     }
     if (proj.state === SandboxState.Failed && machine && SERVING_STATES.has(machine.state)) {
       const place = placeOf(proj.projectId, proj.port);
-      if (!deps.savePlace || !(await deps.savePlace(machine, proj.projectId, place))) {
+      if (proj.baseSha !== null && !(await placeSaved(deps as HostedDeps, machine, proj, place))) {
         return refused(Refusal.UnsavedChanges, null, proj.projectId);
+      }
+      if (proj.baseSha === null) {
+        await stopPlaceRun(deps as HostedDeps, machine, place, proj.shareSessionId).catch(() => undefined);
+      } else {
+        await closeProjectShare(deps, proj.shareSessionId);
+      }
+    } else if (ACTIVE_STATES.has(proj.state) || proj.state === SandboxState.Failed) {
+      const stoppedMachine = machine ?? (await deps.store.byId(proj.sandboxId));
+      if (stoppedMachine) {
+        const error = await clearStoppedRow(deps, stoppedMachine, proj);
+        if (error) {
+          return error;
+        }
       }
     }
     if (!(await dropHosted(deps.machineProjects, proj.id, proj.state, deps.nowMs()))) {

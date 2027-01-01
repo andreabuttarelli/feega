@@ -987,6 +987,15 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
   let made = false;
   try {
+    if (!input.personalOf && (!row || row.state === SandboxState.Deleted)) {
+      const cleared = await clearHosted(deps, input.project.id);
+      if (cleared) {
+        await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Deleted, { stoppedAtMs: nowMs });
+
+        return cleared;
+      }
+    }
+
     if (row && (await resumed(deps, row, claimed, input))) {
       const current = await deps.store.byProject(input.project.id);
 
@@ -1233,14 +1242,14 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return unusable;
   }
 
-  const cleared = input.personalOf ? null : await clearHosted(deps, input.project.id);
-  if (cleared) {
-    return cleared;
-  }
-
   const swap = pass.rival ? await pause(deps, pass.rival) : null;
   if (swap?.stopped === StopResult.Unsaved) {
     return refused(Refusal.UnsavedChanges, null, swap.projectId);
+  }
+
+  const cleared = input.personalOf ? null : await clearHosted(deps, input.project.id);
+  if (cleared) {
+    return cleared;
   }
 
   const paused = swap?.projectId ?? null;

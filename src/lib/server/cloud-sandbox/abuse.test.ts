@@ -243,8 +243,35 @@ describe('personal spaces and people at once', () => {
   });
 
   it('never swaps a rival to open a personal space', () => {
-    const live = Array.from({ length: 3 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: 'p1', personal: false },
+      { createdBy: 'u1', orgId: 'org', personal: true },
+      { createdBy: 'u2', orgId: 'org', personal: true },
+      { createdBy: 'u3', orgId: 'org', personal: true }
+    ];
 
-    expect(swapOf(facts({ allowance: PAID, userId: 'ada', personalOf: 'ada', live }), [rival()])).toEqual({ takeover: Takeover.Refuse });
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', personalOf: 'ada', live }), [rival({ projectId: 'p1' })])).toEqual({ takeover: Takeover.Refuse });
+  });
+
+  it('removes the rival that would be stopped, never a personal space, when checking a swap', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: 'personal-a', personal: true },
+      { createdBy: 'ada', orgId: 'org', projectId: 'ded-a', personal: false },
+      { createdBy: 'ada', orgId: 'org', projectId: 'hosted-q', personal: false }
+    ];
+    const ded = rival({ id: 'r-ded', projectId: 'ded-a' });
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', live }), [ded])).toEqual({ takeover: Takeover.Stop, rival: ded });
+  });
+
+  it('checks the rival that would actually be stopped instead of the first row', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: 'p1', personal: false },
+      { createdBy: 'ada', orgId: 'org', projectId: 'p2', personal: false }
+    ];
+    const older = rival({ id: 'r-old', projectId: 'p1', startedAtMs: NOW - 2 * HOUR });
+    const missing = rival({ id: 'r-other', projectId: 'p3', startedAtMs: NOW - 3 * HOUR });
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', live }), [older, missing])).toEqual({ takeover: Takeover.Refuse });
   });
 });

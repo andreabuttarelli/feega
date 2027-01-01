@@ -69,6 +69,7 @@ export type SessionRecord = {
 export type Unchanged = { deadlineAtMs: number | null };
 
 export interface SandboxStore {
+  byId(id: string): Promise<SandboxRow | null>;
   byProject(projectId: string): Promise<SandboxRow | null>;
   byShare(sid: string): Promise<SandboxRow | null>;
   insert(row: NewSandbox, nowMs: number): Promise<SandboxRow | null>;
@@ -244,6 +245,8 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
   };
 
   return {
+    byId: (id) => one(sandboxes().select('*').eq('id', id).maybeSingle()),
+
     byProject: (projectId) => one(sandboxes().select('*').eq('project_id', projectId).maybeSingle()),
 
     byShare: (sid) => one(sandboxes().select('*').eq('share_session_id', sid).maybeSingle()),

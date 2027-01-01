@@ -136,7 +136,16 @@ export function machineProjectsDb(db: SupabaseClient): MachineProjects {
     return (data ?? []) as Raw[];
   };
 
-  const find = (sandboxId: string, projectId: string) => one(table().select('*').eq('sandbox_id', sandboxId).eq('project_id', projectId).maybeSingle());
+  const find = async (sandboxId: string, projectId: string): Promise<MachineProjectRow | null> => {
+    const { data, error } = await table().select('*').eq('sandbox_id', sandboxId).eq('project_id', projectId).maybeSingle();
+    if (TABLE_MISSING.has(error?.code)) {
+      return null;
+    }
+    check(error);
+    const first = (Array.isArray(data) ? data[0] : data) as Raw | null | undefined;
+
+    return first ? rowOf(first) : null;
+  };
 
   const list = async (sandboxId: string): Promise<MachineProjectRow[]> => {
     const rows = await many(table().select('*').eq('sandbox_id', sandboxId));

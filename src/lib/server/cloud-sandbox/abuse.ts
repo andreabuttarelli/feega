@@ -118,18 +118,26 @@ const PRIORITY: Record<Takeover.Stop | Takeover.Ask, number> = { [Takeover.Stop]
 
 const takeoverOf = (rival: Rival) => TAKEOVER_OF[rival.visitors > 0 ? Occupancy.Visited : Occupancy.Empty];
 
-function withoutOne(facts: Facts): Facts {
-  const at = facts.live.findIndex((one) => one.createdBy === facts.userId);
+function withoutOne(facts: Facts, rival: Rival): Facts {
+  const at = facts.live.findIndex(
+    (one) => !one.personal && one.createdBy === facts.userId && (one.projectId !== undefined ? one.projectId === rival.projectId : true)
+  );
+  if (at === -1) {
+    return facts;
+  }
 
   return { ...facts, live: facts.live.filter((_, index) => index !== at) };
 }
 
 export function swapOf(facts: Facts, rivals: Rival[]): Swap {
-  if (facts.personalOf || !rivals.length || !gateOf(withoutOne(facts)).open) {
+  if (facts.personalOf || !rivals.length) {
     return { takeover: Takeover.Refuse };
   }
 
   const [first] = [...rivals].sort((a, b) => PRIORITY[takeoverOf(a)] - PRIORITY[takeoverOf(b)] || a.startedAtMs - b.startedAtMs);
+  if (!gateOf(withoutOne(facts, first)).open) {
+    return { takeover: Takeover.Refuse };
+  }
 
   return { takeover: takeoverOf(first), rival: first };
 }

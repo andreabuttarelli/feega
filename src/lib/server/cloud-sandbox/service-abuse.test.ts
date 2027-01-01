@@ -229,11 +229,19 @@ describe('opening a sandbox past the abuse gate', () => {
   });
 
   it('treats personalIds read failure as no personal spaces', async () => {
-    const { deps } = setup();
+    const { deps, store } = setup();
+    let called = false;
+    const personal = '22222222-2222-4222-8222-222222222222';
+    const machine = (await store.insert({ orgId: ORG, projectId: personal, providerName: 'fs-personal', region: 'fra1', repo: `own/${personal}`, shareSessionId: null, hostVersion: '0.5.9', createdBy: 'ada', baseSha: null }, NOW))!;
+    await store.move(machine.id, [SandboxState.Creating], SandboxState.Running, { startedAtMs: NOW });
     deps.personalIds = async () => {
+      called = true;
       throw new Error('db down');
     };
 
-    expect((await openSandbox(deps, input())).outcome).toBe(Outcome.Started);
+    const result = await openSandbox(deps, input({ allowance: FREE }));
+
+    expect(called).toBe(true);
+    expect(result).toMatchObject({ outcome: Outcome.Started, paused: personal });
   });
 });
