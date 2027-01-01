@@ -1776,10 +1776,12 @@ import { canvasSurface } from './canvas-surface';
   }
 
   let workTabs = $state<WorkTab[]>(SHELL.tabs.map((kind) => newTab(kind, null, TABS[kind].label)));
-  let workTab = $state(workTabs[0].id);
+  let workTab = $state(workTabs[0]?.id ?? '');
   let closedTabs = $state<WorkTab[]>([]);
+  let closedAll = $state(false);
   let layout = $state.raw<ViewLayout>(freshLayout(workTab));
   let viewRoom = $state.raw<Room>({ w: window.innerWidth, h: window.innerHeight });
+  const noTabs = $derived(closedAll && workTabs.length === 0);
   const tabIds = $derived(workTabs.map((tab) => tab.id));
   const fullLayout = $derived(settled(layout, tabIds, workTab));
   const groupNow = $derived(openGroup(fullLayout));
@@ -2077,12 +2079,17 @@ import { canvasSurface } from './canvas-surface';
     if (gone.length === 0) {
       return;
     }
-    const fallback = pagesShown() ? SideTab.Page : SideTab.Boards;
-    const left = rest.length > 0 ? rest : [newTab(fallback, null, fallback)];
-    const next = left[Math.min(workTabs.indexOf(gone[0]), left.length - 1)].id;
-    layout = ids.reduce((now, id) => closedTab(now, id, next), fullLayout);
-    workTabs = left;
+    const next = rest.length > 0 ? rest[Math.min(workTabs.indexOf(gone[0]), rest.length - 1)].id : '';
+    const remaining = ids.reduce((now, id) => closedTab(now, id, next), fullLayout);
+    layout = rest.length > 0 ? remaining : { ...remaining, shown: '' };
+    workTabs = rest;
     closedTabs = gone.reduce(tabRemembered, closedTabs);
+    if (rest.length === 0) {
+      workTab = '';
+      closedAll = true;
+      sideTab = SideTab.Page;
+      openBoard(null);
+    }
     followLead(layout.shown);
   }
 
@@ -2133,7 +2140,11 @@ import { canvasSurface } from './canvas-surface';
       workBack = null;
       closedTabs = closedTabs.filter((tab) => !lostTab(tab));
       const kept = workTabs.filter((tab) => !lostTab(tab));
-      workTabs = kept.length > 0 ? kept : fromRequest ? [] : [boardTabOf(blankBoard())];
+      workTabs = kept.length > 0 ? kept : fromRequest || closedAll ? [] : [boardTabOf(blankBoard())];
+      if (workTabs.length === 0) {
+        workTab = '';
+        return;
+      }
       sideTab = SideTab.Boards;
       const next = workTabs.find((tab) => tab.id === workTab) ?? workTabs.at(-1);
       next && activateWork(next);
@@ -2143,7 +2154,7 @@ import { canvasSurface } from './canvas-surface';
   let firstBoardShown = false;
 
   $effect(() => {
-    if (!fromRequest || !chatLayout || pagesShown() || firstBoardShown) {
+    if (!fromRequest || !chatLayout || pagesShown() || firstBoardShown || closedAll) {
       return;
     }
     if (workTabs.some((tab) => tab.kind === SideTab.Boards && tab.arg !== null && !lostTab(tab))) {
@@ -2171,6 +2182,9 @@ import { canvasSurface } from './canvas-surface';
     const home = newTab(SideTab.Page, '/', labelOfRoute('/').toLowerCase());
     const kept = workTabs.filter((tab) => tab.id !== blank);
     if (kept.length === 0) {
+      if (closedAll) {
+        return;
+      }
       workTabs = [home];
       activateWork(home);
       return;
@@ -2263,6 +2277,12 @@ import { canvasSurface } from './canvas-surface';
       workTab = saved.active;
       layout = savedLayout(saved.layout) ?? layout;
       restoreBar(saved.bar);
+      if (saved.tabs.length === 0) {
+        closedAll = true;
+        firstBoardShown = true;
+        return;
+      }
+      closedAll = false;
       const here = saved.tabs.find((tab) => tab.id === saved.active);
       if (here?.kind === SideTab.Boards) {
         sideTab = here.kind;
@@ -2288,6 +2308,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function placedHere(route: string | undefined): boolean {
+    if (noTabs || !tabOf(workTab)) {
+      return false;
+    }
     const live = paneNow.state?.live ?? [workTab, ...framed];
     const pages = live.map((id) => tabOf(id)).filter((tab) => tab?.kind === SideTab.Page) as WorkTab[];
 
@@ -2684,23 +2707,40 @@ import { canvasSurface } from './canvas-surface';
   function resumeWork(work: WorkMemory | null) {
     resumedWidth = work?.chatWidth ?? null;
     if (!work) {
+      if (workTabs.length > 0) {
+        return;
+      }
+      const fresh = SHELL.tabs.map((kind) => newTab(kind, null, TABS[kind].label));
+      workTabs = fresh;
+      workTab = fresh[0].id;
+      layout = freshLayout(workTab, fullLayout.chat);
+      closedAll = false;
       return;
     }
     wide = work.wide;
     chatWidth = work.chatWidth ?? chatWidth;
     shownLocale = work.locale;
     seedCameras(work.cameras);
-    const here = work.tabs?.tabs.find((tab) => tab.id === work.tabs!.active);
-    if (!work.tabs || !here) {
+    if (!work.tabs) {
       return;
     }
     workTabs = work.tabs.tabs;
     closedTabs = work.tabs.closed;
-    workTab = here.id;
+    workTab = work.tabs.active;
     keptTitles = Object.fromEntries(workTabs.flatMap((tab) => (tab.kind === SideTab.Page && tab.arg ? [[tab.arg, tab.title]] : [])));
     layout = work.layout ?? layout;
     restoreBar(work.bar);
+    const here = workTabs.find((tab) => tab.id === workTab) ?? null;
     workBack = here;
+    if (!here) {
+      closedAll = workTabs.length === 0;
+      if (closedAll) {
+        firstBoardShown = true;
+        sideTab = SideTab.Page;
+      }
+      return;
+    }
+    closedAll = false;
     if (here.kind === SideTab.Page) {
       pageFocus = here.arg ?? pageFocus;
       route = here.arg ?? route;
@@ -3076,6 +3116,7 @@ import { canvasSurface } from './canvas-surface';
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
   const chatAlone = $derived(atHome && home.talked && !product.flow);
+  const chatSolo = $derived(chatAlone || noTabs);
   const projectDrawn = $derived(drawsProject(home.place));
 
   $effect(() => {
@@ -7423,7 +7464,7 @@ import { canvasSurface } from './canvas-surface';
   });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
-  const boardUp = $derived(boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
+  const boardUp = $derived(!noTabs && boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
   $effect.pre(() => {
     pageHeightShown = shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas;
   });
@@ -7436,7 +7477,7 @@ import { canvasSurface } from './canvas-surface';
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
   const slim = $derived(row.topBar === TopBar.Git || (bare && shown !== ViewKind.PagesCanvas));
   const beside = $derived(besideOf(shown));
-  const canvasUp = $derived(shown === ViewKind.PagesCanvas && !boardUp && active !== SwitchMode.Boards);
+  const canvasUp = $derived(!noTabs && shown === ViewKind.PagesCanvas && !boardUp && active !== SwitchMode.Boards);
   let heldFocus = $state<string | null>(null);
   let heldProject = '';
   $effect.pre(() => {
@@ -8885,7 +8926,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null}
-  <ChatColumn {barred} alone={chatAlone} floating={wide && !chatAlone} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
@@ -8960,7 +9001,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}>{#if openingProblem}{@render openingStopped(openingProblem)}{:else}<StageWait line={url ? LOADING_LINE.toLowerCase() : waitingForHost ? boot.stepLine : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}</div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
-    {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
+    {#if workTabs.length === 0 && !noTabs}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
     {#if sideTab === SideTab.Studio && !studio.editing}
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><AreaBoundary><TabView /></AreaBoundary></div>
@@ -9048,7 +9089,7 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} account={account.state} onpair={() => toHost({ kind: ToHost.PairShow })} onsignin={() => toHost({ kind: ToHost.SignIn })} summon={phoneSummon} bare={true} />{/if}
-<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatAlone} alone={chatAlone} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
+<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatSolo} alone={chatSolo} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
   {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}
