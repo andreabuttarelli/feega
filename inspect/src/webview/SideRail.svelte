@@ -67,6 +67,8 @@
   let query = $state('');
   let limit = $state(PAGE_ROWS);
   let picked = $state<{ project: string; chat: string } | null>(null);
+  let shownProject = currentProject;
+  let shownChat = currentChat;
   let calm = $state(false);
   let hovered = $state<string | null>(null);
   let focused = $state<string | null>(null);
@@ -75,6 +77,17 @@
   const stateChats = $derived(desk.state?.chats ?? []);
   const list = $derived([...(chats ?? stateChats)].sort((a, b) => b.updatedAt - a.updatedAt));
   const currentKey = $derived(projects.find((project) => project.current)?.key ?? currentProject);
+
+  $effect(() => {
+    const project = currentKey;
+    const chat = currentChat;
+    if (project === shownProject && chat === shownChat) {
+      return;
+    }
+    shownProject = project;
+    shownChat = chat;
+    picked = null;
+  });
   const projectNames = $derived([...new Set(list.map((chat) => chat.projectName).filter((name) => name !== ''))]);
   const filtered = $derived.by(() => {
     const needle = query.trim().toLowerCase();
@@ -181,6 +194,7 @@
 
 <Tooltip.Provider delayDuration={400}>
   <nav class="rail" class:open aria-label="Chats" data-testid="side-rail">
+    <div class="drag-top" aria-hidden="true"></div>
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
 
@@ -288,6 +302,7 @@
 
 <style>
   .rail {
+    position: relative;
     flex: none;
     width: 52px;
     height: 100%;
@@ -298,6 +313,36 @@
 
   .rail.open {
     width: 288px;
+  }
+
+  .drag-top {
+    display: none;
+  }
+
+  :global(.shell.desk-pc) .drag-top {
+    display: block;
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 40px;
+    -webkit-app-region: drag;
+  }
+
+  :global(.shell.desk-pc) .inner {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  :global(.shell.desk-pc .inner button),
+  :global(.shell.desk-pc .inner input),
+  :global(.shell.desk-pc .inner label),
+  :global(.shell.desk-pc .face-list),
+  :global(.shell.desk-pc .chat-list) {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
   }
 
   .inner {

@@ -26,7 +26,7 @@ export type Channels = Record<string, (...args: never[]) => unknown>;
 
 export type HomeDeps = {
   store: ReturnType<typeof settingsStore>;
-  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare'>;
+  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'takeChat'>;
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
   editors: () => EditorRecent[];
@@ -84,9 +84,18 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
     return homeView(now, editors());
   };
 
+  const published = new Map<string, string>();
   const publish = () => {
     const label = desk.spare();
-    label && void view().then((state) => push(label, 'state', state));
+    label &&
+      void view().then((state) => {
+        const sig = JSON.stringify(state);
+        if (published.get(label) === sig) {
+          return;
+        }
+        published.set(label, sig);
+        push(label, 'state', state);
+      });
   };
 
   const refresh = async () => {
@@ -153,9 +162,14 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       const asks = [...(queued.get(label) ?? []), ...(followsByDir.get(dir) ?? [])];
       queued.delete(label);
       followsByDir.delete(dir);
+      const pending = desk.takeChat(label);
+      if (pending) {
+        push(label, 'open-chat', pending);
+      }
 
       return asks;
     },
+    takeChat: (label) => desk.takeChat(label),
     chooseAgent: (_label, agent: string) => {
       store.chooseAgent(agent);
       publish();

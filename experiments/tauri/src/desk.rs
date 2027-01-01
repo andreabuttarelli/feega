@@ -207,7 +207,7 @@ fn screen(app: &AppHandle, said: Value) -> tauri::Result<()> {
     if app.get_webview_window(LAUNCH).is_none() {
         launch_window(app)?;
     }
-    let mut state = json!({ "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false });
+    let mut state = json!({ "projects": [], "cloud": [], "chats": [], "railOpen": false, "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false });
     if let (Some(state), Value::Object(said)) = (state.as_object_mut(), said) {
         state.extend(said);
     }

@@ -53,7 +53,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
   const screen = homeService({
     store,
-    desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare() },
+    desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare(), takeChat: (label) => desk().takeChat(label) },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
     documents,

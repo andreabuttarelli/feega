@@ -13,6 +13,8 @@ type Filter = (message: Wire, visible: Visible) => Wire | null;
 
 const isObject = (value: unknown): value is Wire => typeof value === 'object' && value !== null;
 
+export const ownerVisible = (owner: string | undefined, userId: string | null | undefined): boolean => owner === undefined || owner === userId;
+
 const rowsOf = (value: unknown): Wire[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
 const keptByChat = (value: unknown, visible: Visible): Wire[] => rowsOf(value).filter((row) => visible(row.chat));
@@ -82,7 +84,7 @@ export function chatLedger(options: ChatLedgerOptions = {}) {
       }
       const owner = author ?? seenAuthors.get(chat) ?? fallbackOwner;
 
-      return owner === undefined || owner === userId;
+      return ownerVisible(owner, userId);
     };
 
   const filters: Record<string, Filter> = {

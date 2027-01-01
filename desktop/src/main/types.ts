@@ -132,6 +132,7 @@ export enum Channel {
   DeskAct = 'desk-act',
   DeskSummary = 'desk-summary',
   TakeAsks = 'take-asks',
+  TakeChat = 'take-chat',
   QueueAsk = 'queue-ask',
   PushAsk = 'push-ask',
   ForgetRecent = 'forget-recent',

@@ -21,7 +21,7 @@ describe('viewForVisitor', () => {
   it('tells a visitor who they are, never who the host is', () => {
     const out = viewForVisitor(asText({ kind: ToView.Account, state: 'signed-out', email: 'host@x.com' }), ORIGIN, ADA, WEB);
 
-    expect(JSON.parse(out.text!)).toEqual({ kind: ToView.Account, state: 'signed-in', email: 'Ada', visitor: { role: 'editor', kind: 'member', url: `${WEB}/app/settings/profile` } });
+    expect(JSON.parse(out.text!)).toEqual({ kind: ToView.Account, state: 'signed-in', email: 'Ada', userId: 'ada', visitor: { role: 'editor', kind: 'member', url: `${WEB}/app/settings/profile` } });
     expect(out.text).not.toContain('host@x.com');
   });
 
@@ -36,7 +36,7 @@ describe('viewForVisitor', () => {
     const guest = { userId: 'guest:abc', name: 'Guest', role: 'viewer' as const };
     const out = viewForVisitor(asText({ kind: ToView.Account, state: 'signed-in', email: 'host@x.com' }), ORIGIN, guest, WEB);
 
-    expect(JSON.parse(out.text!)).toEqual({ kind: ToView.Account, state: 'signed-out', email: 'Guest', visitor: { role: 'viewer', kind: 'guest', url: `${WEB}/s/abcdefghij` } });
+    expect(JSON.parse(out.text!)).toEqual({ kind: ToView.Account, state: 'signed-out', email: 'Guest', userId: 'guest:abc', visitor: { role: 'viewer', kind: 'guest', url: `${WEB}/s/abcdefghij` } });
   });
 
   it('shows a viewer as a viewer', () => {

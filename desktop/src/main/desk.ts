@@ -3,7 +3,7 @@ import { mergeRecents, type EditorRecent } from './editor-recents';
 import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { allChats, type AllChat, type AllChatsProject } from '../../../inspect/src/host/chats/all-chats';
+import { allChats, chatsProject, type AllChat, type AllChatsProject, type IndexedProject } from '../../../inspect/src/host/chats/all-chats';
 import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
 
@@ -53,22 +53,47 @@ const liveState = (summary: DeskSummary): ChatState => {
   return summary.waiting > 0 ? ChatState.Waiting : ChatState.Idle;
 };
 
+type ResolvedProject = { dir: string; icon: string | null; indexed: IndexedProject | null };
+
+const resolvedProjects = new Map<string, ResolvedProject>();
+
+const resolvedOf = (dir: string): ResolvedProject => {
+  const known = resolvedProjects.get(dir);
+  if (known && known.indexed !== null) {
+    return known;
+  }
+  const indexed = chatsProject(dir);
+  const found = known ? { ...known, dir: indexed?.dir ?? known.dir, indexed } : { dir: indexed?.dir ?? dir, icon: projectIcon(dir), indexed };
+  resolvedProjects.set(dir, found);
+
+  return found;
+};
+
 export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, viewer?: string | null): AllChat[] => {
   const open = new Set(state.tabs.map((tab) => tab.dir));
   const projects: AllChatsProject[] = [
-    ...state.tabs.map((tab) => ({ key: tab.id, dir: tab.dir, name: tab.name, icon: projectIcon(tab.dir), state: liveState(summaries.get(tab.id) ?? IDLE) })),
+    ...state.tabs.map((tab) => {
+      const found = resolvedOf(tab.dir);
+
+      return { key: tab.id, dir: found.dir, name: tab.name, icon: found.icon, state: liveState(summaries.get(tab.id) ?? IDLE), indexed: found.indexed };
+    }),
     ...state.recents
       .filter((recent) => !open.has(recent.dir))
-      .map((recent) => ({ key: recent.dir, dir: recent.dir, name: recent.name ?? basename(recent.dir), icon: projectIcon(recent.dir), state: ChatState.Idle }))
+      .map((recent) => {
+        const found = resolvedOf(recent.dir);
+
+        return { key: recent.dir, dir: found.dir, name: recent.name ?? basename(recent.dir), icon: found.icon, state: ChatState.Idle, indexed: found.indexed };
+      })
   ];
 
   return allChats({ projects, viewer });
 };
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = []): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   chats,
+  railOpen,
   signedIn: state.email !== null,
   fullScreen: state.fullScreen,
   platform,

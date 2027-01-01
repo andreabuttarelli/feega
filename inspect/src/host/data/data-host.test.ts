@@ -89,7 +89,7 @@ describe('dataHost', () => {
       const urls: string[] = [];
       const posted: ViewMessage[] = [];
       const pg: PgPort = { run: async (url) => (urls.push(url), { rows: [{ id: 1, published: true }], count: 1 }) };
-      const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg, http: async () => ({ status: 200, text: '[]' }) });
+      const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg, http: async () => ({ status: 200, text: '[]' }), writes: async () => Decision.Auto, collections: async () => [] });
       await host.handle({ kind: ToHost.DataRun, id: 'a' } as never);
       expect(urls).toEqual(['postgres://u:cloudpw987654@db/app']);
       expect(results(posted)[0].rows).toEqual([{ id: 1, published: true }]);
@@ -103,7 +103,7 @@ describe('dataHost', () => {
       const root = await project({ [`${VIEWS}/a.json`]: testimonials });
       const posted: ViewMessage[] = [];
       const failing: PgPort = { run: async () => Promise.reject(new Error('refused postgres://u:cloudpw987654@db/app')) };
-      const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg: failing, http: async () => ({ status: 200, text: '[]' }) });
+      const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg: failing, http: async () => ({ status: 200, text: '[]' }), writes: async () => Decision.Auto, collections: async () => [] });
       await host.handle({ kind: ToHost.DataRun, id: 'a' } as never);
       expect(results(posted)[0].error).toBe('refused ***');
     });
@@ -121,7 +121,7 @@ describe('dataHost', () => {
     const root = await project({ '.env': 'DATABASE_URL=postgres://u:hunter2hunter2@localhost/db', [`${VIEWS}/a.json`]: testimonials });
     const { posted } = rig(root);
     const failing: PgPort = { run: async () => Promise.reject(new Error('connect ECONNREFUSED postgres://u:hunter2hunter2@localhost/db')) };
-    const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg: failing, http: async () => ({ status: 200, text: '[]' }), writes: async () => Decision.Auto });
+    const host = dataHost({ root: () => root, fence: () => root, appUrl: () => null, post: (m) => void posted.push(m), pg: failing, http: async () => ({ status: 200, text: '[]' }), writes: async () => Decision.Auto, collections: async () => [] });
     await host.handle({ kind: ToHost.DataRun, id: 'a' } as never);
     expect(results(posted)[0].error).toBe('connect ECONNREFUSED ***');
   });

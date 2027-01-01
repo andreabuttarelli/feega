@@ -31,6 +31,7 @@
       act: (act, key = '', chat = '') => void invoke('desk_act', { act, key, chat }),
       summary: ({ working, waiting, editing = false }) => void invoke('desk_summary', { working, waiting, editing }),
       takeAsks: () => call('takeAsks'),
+      takeChat: () => call('takeChat'),
       onAsk: on('ask'),
       onChat: on('open-chat')
     }

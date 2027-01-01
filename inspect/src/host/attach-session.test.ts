@@ -129,12 +129,12 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
     session.stop();
 
     const kinds = sent.map((m) => (m.kind === ToView.Server ? m.state : m.kind));
-    const app = sent.find((m) => m.kind === ToView.App);
+    const app = sent.find((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App);
     const running = sent.find((m) => m.kind === ToView.Server && m.state === ServerState.Running);
     expect(kinds.indexOf(ToView.App)).toBeGreaterThan(kinds.indexOf(ServerState.Starting));
     expect(kinds.indexOf(ToView.App)).toBeLessThan(kinds.indexOf(ServerState.Running));
-    expect(app && 'url' in app && app.url).toBe(running && 'info' in running && running.info?.url);
-    expect(app && 'url' in app && new URL(app.url).port).toBe(String(running && 'info' in running && running.info?.port));
+    expect(app?.url).toBe(running && 'info' in running && running.info?.url);
+    expect(app && new URL(app.url).port).toBe(String(running && 'info' in running && running.info?.port));
   });
 
   it.each([['astro'], ['nuxt']])('does not attach to a %s dev server and starts its own, without asking', async (dependency) => {

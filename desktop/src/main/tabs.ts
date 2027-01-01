@@ -1,8 +1,8 @@
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
-import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
+import { dirKey } from '../../../inspect/src/host/chats/all-chats';
 import { idleWatch, roomFor } from './behind';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { projectRootAt } from './app-tree';
@@ -491,7 +491,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return null;
   };
 
-  const keyOf = (dir: string) => (existsSync(dir) ? projectKey(realpathSync(dir)) : null);
+  const keyOf = (dir: string) => (existsSync(dir) ? dirKey(dir) : null);
 
   const starting = new Map<string, Promise<void>>();
 
