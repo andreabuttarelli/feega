@@ -2169,7 +2169,7 @@ describe('adopting a conversation from the phone', () => {
       [{ role: 'user', text: 'Next', mid: 'm2' }, { role: 'agent', text: 'Sure.' }],
       'phone-2',
       undefined,
-      other
+      other ?? undefined
     );
 
     expect(fromUnknown).not.toBe('missing-chat');
