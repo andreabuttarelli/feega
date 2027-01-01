@@ -119,8 +119,8 @@
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import { opening as boot } from './opening.svelte';
-  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { placeNow } from './opening.svelte';
+  import { BLOCK_MESSAGES, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -330,7 +330,7 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: boot.active && ai.agents.length === 0 ? Place.Opening : Place.Open });
+  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: placeNow(ai.agentsHeard) });
   const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? blockNow() : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
@@ -1397,7 +1397,7 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
-    {#if block && !choosing && (block !== SendBlock.Opening || waitingText !== null)}
+    {#if block && !choosing && (!WAITS.has(block) || block === SendBlock.Connecting || waitingText !== null)}
       <div class="block" class:low={WAITS.has(block)} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}

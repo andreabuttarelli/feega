@@ -20,6 +20,7 @@
   type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; capStopsAtMs?: number | null; stoppedByCap?: boolean; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
+  const RUNNING = 'running';
   const JOINED = 'joined';
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
 
@@ -184,7 +185,7 @@
   });
 
   $effect(() => {
-    if (status.state === 'running' && settled) {
+    if (status.state === RUNNING && settled) {
       untrack(() => ((startedHere = false), (spent = NONE_SPENT), (reopens = 0)));
     }
   });
@@ -199,6 +200,7 @@
     return () => clearTimeout(timer);
   });
 
+  let staysForProblem = $state(typeof location !== 'undefined' && new URLSearchParams(location.search).get('problem') === '1');
   let previousState: string | null = null;
 
   $effect(() => {
@@ -206,6 +208,9 @@
     untrack(() => {
       if (reopensAfterStop({ was: previousState, now, member: data.member })) {
         void open();
+      }
+      if (previousState && previousState !== RUNNING && now === RUNNING) {
+        staysForProblem = false;
       }
       previousState = now;
     });
@@ -217,8 +222,6 @@
     await open();
     tryingAgain = false;
   }
-
-  const staysForProblem = typeof location !== 'undefined' && new URLSearchParams(location.search).get('problem') === '1';
 
   $effect(() => {
     if (dialogOpen || staysForProblem) {
@@ -274,6 +277,7 @@
   }
 
   async function choose(app: string) {
+    staysForProblem = false;
     const response = await post('app', data.project, { app }).catch(() => null);
     if (response?.ok) {
       status = { ...status, app: { state: 'starting', reason: null } };
@@ -282,12 +286,14 @@
   }
 
   async function stopThenOpen(projectId: string) {
+    staysForProblem = false;
     await post('stop', projectId);
     await open();
     await poll();
   }
 
   async function act(action: Action) {
+    staysForProblem = false;
     if (action === Action.Swap && view.swap) {
       await post('stop', view.swap.projectId);
       await open();

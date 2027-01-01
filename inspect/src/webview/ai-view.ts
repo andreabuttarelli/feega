@@ -73,6 +73,7 @@ export const startingAgent = (wanted: string, agents: AcpAgent[]): string => {
 
 export enum SendBlock {
   Opening = 'opening',
+  Stopped = 'stopped',
   NoAgent = 'no-agent',
   Choose = 'choose',
   Connecting = 'connecting',
@@ -81,6 +82,7 @@ export enum SendBlock {
 
 export const BLOCK_MESSAGES: Record<SendBlock, string> = {
   [SendBlock.Opening]: 'Your message goes as soon as the project is open.',
+  [SendBlock.Stopped]: 'This project is not open yet. Your message stays here until it is.',
   [SendBlock.NoAgent]: 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat',
   [SendBlock.Choose]: 'Choose an agent to send this message.',
   [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.',
@@ -91,14 +93,18 @@ type SendContext = { agent: string | null; detected: number; state: AiState; cre
 
 export enum Place {
   Open = 'open',
-  Opening = 'opening'
+  Opening = 'opening',
+  Stopped = 'stopped'
 }
 
-export const WAITS: ReadonlySet<SendBlock> = new Set([SendBlock.Opening, SendBlock.Connecting]);
+export const WAITS: ReadonlySet<SendBlock> = new Set([SendBlock.Opening, SendBlock.Stopped, SendBlock.Connecting]);
 
 export const sendBlock = ({ agent, detected, state, credits, place }: SendContext): SendBlock | null => {
   if (place === Place.Opening) {
     return SendBlock.Opening;
+  }
+  if (place === Place.Stopped) {
+    return SendBlock.Stopped;
   }
   if (agent === null) {
     return detected > 0 ? SendBlock.Choose : SendBlock.NoAgent;

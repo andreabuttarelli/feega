@@ -380,4 +380,11 @@ describe('a message written while the project opens', () => {
     expect(block).toBe(SendBlock.Opening);
     expect(WAITS.has(block!)).toBe(true);
   });
+
+  it('stays in the field and says so when the project cannot open', () => {
+    const block = sendBlock({ agent: null, detected: 0, state: AiState.Idle, place: Place.Stopped });
+
+    expect(block).toBe(SendBlock.Stopped);
+    expect(WAITS.has(block!)).toBe(true);
+  });
 });

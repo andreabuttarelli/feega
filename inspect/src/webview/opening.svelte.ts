@@ -1,3 +1,4 @@
+import { Place } from './ai-view';
 import { LABEL, StepState, type Step } from '../../../packages/opening-progress/src';
 
 export const OPENING_PATH = '/__feega/opening';
@@ -106,4 +107,12 @@ export function startOpening(): () => void {
   timer = setInterval(() => void pollOnce(), OPENING_POLL_MS);
 
   return stopPolling;
+}
+
+export function placeNow(agentsHeard: boolean): Place {
+  if (!opening.active || agentsHeard) {
+    return Place.Open;
+  }
+
+  return opening.problem && !opening.ready ? Place.Stopped : Place.Opening;
 }
