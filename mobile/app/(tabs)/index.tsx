@@ -60,7 +60,7 @@ export default function Chats() {
 
 function ChatsScreen() {
   const { nav } = useLayout();
-  const { openChat, project, setProject } = useApp();
+  const { away, openChat, project, setProject } = useApp();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const { waiting, dismissTrouble } = useDeck();
@@ -76,7 +76,7 @@ function ChatsScreen() {
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
   const cloudLine = modelLine(CLOUD_AGENT, roster.providers, models);
-  const showCloudChip = own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
+  const showCloudChip = away && own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
 
   const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [

@@ -350,6 +350,20 @@ describe('an unreachable computer', () => {
     expect(chat).toBe('new|new');
   });
 
+  it('starts a chat on the chosen computer, and never on another when that one is off', async () => {
+    const first = fake([], []);
+    const second = fake([], []);
+    const sources = (reachable: boolean) => [
+      { id: 'studio', label: 'Studio', transport: first.transport },
+      { id: 'old', label: 'Old', reachable, transport: second.transport }
+    ];
+
+    expect(await new Hub(sources(true)).start('hi', { provider: 'claude', computer: 'old' })).toBe('old|new');
+    await expect(new Hub(sources(false)).start('hi', { provider: 'claude', computer: 'old' })).rejects.toThrow('off');
+    await expect(new Hub(sources(true)).start('hi', { provider: 'claude', computer: 'unlinked' })).rejects.toThrow('off');
+    expect(first.calls).toEqual([]);
+  });
+
   it('still answers for the first computer when none works', async () => {
     const gone = fake([], []);
     await new Hub([{ id: 'old', label: 'Mac', reachable: false, transport: gone.transport }]).setPolicy('edits');
