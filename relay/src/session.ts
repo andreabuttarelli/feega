@@ -5,12 +5,12 @@ import { AdminOp, commandOf, type AdminCommand } from '../../packages/share-prot
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, WAIT_HEADER, WAIT_REPLY_HEADER, stunOf, type Env } from './env';
 import { reserveToken, takeToken, type Bucket } from '../../packages/share-protocol/src/bucket';
 import { guestAdmittable } from './guest-rate';
 import { FALLBACK_CAP_BYTES, FallbackMeter, THROTTLE_BYTES_PER_S, type FallbackUsage } from './fallback';
 import { refusalOf } from '../../packages/share-protocol/src/guards';
-import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_PEERS_PER_USER, MAX_PENDING_OFFERS, MAX_QUEUED_PER_VISITOR, MAX_QUEUED_REQUESTS, MAX_RESPONSE_BYTES, MAX_VISITORS, MEMBER_REQUESTS_PER_SECOND, MEMBER_REQUEST_BURST, MESSAGES_PER_SECOND, MESSAGE_BURST, OFFERS_PER_SECOND, OFFER_BURST, QUEUE_TIMEOUT_MS, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
+import { Deadline, MAX_BODY_BYTES, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_PEERS_PER_USER, MAX_PENDING_OFFERS, MAX_QUEUED_PER_VISITOR, MAX_QUEUED_REQUESTS, MAX_RESPONSE_BYTES, MAX_VISITORS, maxGuestsOf, MEMBER_REQUESTS_PER_SECOND, MEMBER_REQUEST_BURST, MESSAGES_PER_SECOND, MESSAGE_BURST, OFFERS_PER_SECOND, OFFER_BURST, QUEUE_TIMEOUT_MS, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
 import { Offers } from './offers';
 import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';
 import { WaitQueue } from './queue';
@@ -60,7 +60,8 @@ enum Key {
   Perm = 'perm',
   Fallback = 'fallback',
   Cap = 'fallbackCap',
-  Peers = 'peers'
+  Peers = 'peers',
+  People = 'people'
 }
 
 enum Admission {
@@ -302,6 +303,8 @@ export class Session extends DurableObject<Env> {
     await this.ctx.storage.put(Key.HostSub, request.headers.get(HOST_SUB_HEADER) ?? '');
     await this.ctx.storage.put(Key.Perm, request.headers.get(PERM_HEADER) === '1');
     const cap = Number(request.headers.get(CAP_HEADER));
+    const people = Number(request.headers.get(PEOPLE_HEADER));
+    await this.ctx.storage.put(Key.People, people > 0 ? people : MAX_VISITORS);
     if (cap > 0) {
       await this.ctx.storage.put(Key.Cap, cap);
       this.fallback.withCap(cap);
@@ -366,12 +369,14 @@ export class Session extends DurableObject<Env> {
     }
     const host = this.hostSocket();
     if (!host) {
+      if (kind === Admission.Request && request.headers.get(WAIT_HEADER) === '1') {
+        return { refusal: new Response(null, { status: HTTP_UNAVAILABLE, headers: { [WAIT_REPLY_HEADER]: '1' } }) };
+      }
       return { refusal: kind === Admission.Request && isPageVisit(request.headers) ? Response.redirect(offlineUrl(this.env.WEB_ORIGIN, request.headers.get(SID_HEADER) ?? ''), HTTP_FOUND) : failure(HTTP_UNAVAILABLE, 'the host is offline') };
     }
-    const here = await this.occupants();
-    const full = here.length >= MAX_VISITORS || (isGuest(visitor.userId) && here.filter(isGuest).length >= MAX_GUESTS);
-    if (full && !here.includes(visitor.userId)) {
-      return { refusal: failure(HTTP_UNAVAILABLE, 'this session is full') };
+    const people = await this.peopleLimit();
+    if (await this.isFullFor(visitor.userId, people)) {
+      return { refusal: failure(HTTP_UNAVAILABLE, `this project is full: ${people} collaborators can be here at once`) };
     }
     return { visitor, host };
   }
@@ -633,6 +638,20 @@ export class Session extends DurableObject<Env> {
     const now = Date.now();
 
     return Object.fromEntries(Object.entries(held).filter(([, grant]) => grant.expMs > now));
+  }
+
+  private async peopleLimit(): Promise<number> {
+    return (await this.ctx.storage.get<number>(Key.People)) ?? MAX_VISITORS;
+  }
+
+  private async isFullFor(userId: string, people: number): Promise<boolean> {
+    const owner = await this.ctx.storage.get<string>(Key.HostSub);
+    const here = (await this.occupants()).filter((id) => id !== owner);
+    if (userId === owner || here.includes(userId)) {
+      return false;
+    }
+
+    return here.length >= people || (isGuest(userId) && here.filter(isGuest).length >= maxGuestsOf(people));
   }
 
   private async occupants(): Promise<string[]> {

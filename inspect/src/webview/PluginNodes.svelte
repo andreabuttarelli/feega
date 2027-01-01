@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import { Control, type UiNode } from '@feega/plugin-api/protocol';
   import type { Palette } from '../messages';
   import ColourSwatch from './ColourSwatch.svelte';
@@ -54,7 +55,7 @@
     <div class="list" role="radiogroup" aria-label={node.label} data-control={node.id}>
       {#each node.items as item (item.id)}
         <button type="button" role="radio" aria-checked={item.id === node.selected} class:on={item.id === node.selected} data-item={item.id} onclick={() => onsend(plugin, id, node.id, item.id, false)}>
-          {#if item.swatch}<span class="swatch" style={`background:${item.swatch}`}></span>{/if}{item.label}
+          {#if item.swatch}<span class="swatch" style={`background:${paintValue(item.swatch)}`}></span>{/if}{item.label}
         </button>
       {/each}
     </div>
@@ -66,7 +67,7 @@
     <div class="grid" role="radiogroup" aria-label={node.label} data-control={node.id}>
       {#each node.items as item (item.id)}
         <button type="button" role="radio" aria-checked={item.id === node.selected} aria-label={item.label} title={item.label} class:on={item.id === node.selected} data-item={item.id} onclick={() => onsend(plugin, id, node.id, item.id, false)}>
-          {#if item.image}<span class="glyph" style={`mask-image:${maskOf(item.image)}`}></span>{:else if item.swatch}<span class="tile" style={`background:${item.swatch}`}></span>{/if}
+          {#if item.image}<span class="glyph" style={`mask-image:${maskOf(item.image)}`}></span>{:else if item.swatch}<span class="tile" style={`background:${paintValue(item.swatch)}`}></span>{/if}
         </button>
       {/each}
     </div>

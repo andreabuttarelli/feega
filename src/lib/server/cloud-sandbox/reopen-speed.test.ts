@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MachineSize } from '$lib/machine-rates';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { Outcome, Refusal, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
-import { ProviderKind, RunState } from './provider';
+import { NoRoom, ProviderKind, RunState } from './provider';
 import { fakeProvider } from './testing/fake-provider';
 import { freshAutosave, memorySaved } from './autosave';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
-import { HOST_FILE_MISSING, REOPEN_FILES_PREFIX, REOPEN_HOST_PREFIX, ReopenHost, parseReopenQuick, reopenQuickScript } from './bootstrap';
+import { HOST_FILE_MISSING, REJOIN_BODY_ENV, REOPEN_FILES_PREFIX, REOPEN_HOST_PREFIX, ReopenHost, parseReopenQuick, reopenQuickScript } from './bootstrap';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -164,6 +165,53 @@ describe('reopening a project in fewer provider calls', () => {
     expect(await opening).toMatchObject({ outcome: Outcome.Started });
   });
 
+  it.each([
+    [MachineSize.TwoCpuFourGb, MachineSize.FourCpuSixteenGb],
+    [MachineSize.FourCpuSixteenGb, MachineSize.TwoCpuFourGb]
+  ])('moves a machine from %s to the %s of the plan, keeps its disk and restarts the editor', async (from, to) => {
+    const { deps, provider, store, name, row } = await stoppedMachine({ asleep: true });
+    deps.kind = ProviderKind.Agent37;
+    await store.patch(row.id, [row.state], { provider: ProviderKind.Agent37, size: from });
+
+    await openSandbox(deps, input({ allowance: { ...input().allowance, size: to } }));
+
+    expect(provider.calls.filter((call) => call.op === 'resize')).toEqual([{ op: 'resize', name, args: to }]);
+    expect(provider.calls.some((call) => call.op === 'create')).toBe(false);
+    expect((await store.byProject(PROJECT))!.size).toBe(to);
+    expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes(REJOIN_BODY_ENV))).toBe(false);
+  });
+
+  it('saves the size of the machine that started when a larger new one is refused', async () => {
+    const { deps, provider, store } = await stoppedMachine();
+    deps.kind = ProviderKind.Agent37;
+    provider.failStart();
+    const make = provider.create.bind(provider);
+    provider.create = async (spec) => {
+      if (spec.size !== MachineSize.TwoCpuFourGb) {
+        throw new NoRoom();
+      }
+
+      return make(spec);
+    };
+
+    const opened = await openSandbox(deps, input({ allowance: { ...input().allowance, size: MachineSize.FourCpuSixteenGb } }));
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect((await store.byProject(PROJECT))!.size).toBe(MachineSize.TwoCpuFourGb);
+  });
+
+  it('keeps the machine and its old price when the size cannot change', async () => {
+    const { deps, provider, store, row } = await stoppedMachine();
+    deps.kind = ProviderKind.Agent37;
+    await store.patch(row.id, [row.state], { provider: ProviderKind.Agent37 });
+    provider.failResize();
+
+    const opened = await openSandbox(deps, input({ allowance: { ...input().allowance, size: MachineSize.FourCpuSixteenGb } }));
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect((await store.byProject(PROJECT))!.size).toBe(MachineSize.TwoCpuFourGb);
+  });
+
   it('closes the newly opened share when start fails', async () => {
     const { deps, provider, closed, started } = await stoppedMachine();
     provider.failStart();
@@ -244,5 +292,43 @@ describe('reopening a project in fewer provider calls', () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('the answer that says the editor is ready', () => {
+  it('leaves before the timing is written down', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    const held: (() => Promise<void>)[] = [];
+    const ran = vi.spyOn(world.provider, 'run');
+
+    const status = await statusOf({ ...world.deps, later: async (work) => void held.push(work) }, { projectId: PROJECT });
+
+    expect(status.state).toBe(SandboxState.Running);
+    expect(held).toHaveLength(1);
+    const answered = ran.mock.calls.length;
+    await held[0]();
+    expect(ran.mock.calls.length).toBeGreaterThan(answered);
+  });
+
+  it('reads the app and the progress together while it opens', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const run = world.provider.run.bind(world.provider);
+    let open = 0;
+    let most = 0;
+    vi.spyOn(world.provider, 'run').mockImplementation(async (...args) => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open -= 1;
+
+      return run(...args);
+    });
+
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    expect(most).toBe(2);
   });
 });

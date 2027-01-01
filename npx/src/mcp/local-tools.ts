@@ -26,6 +26,7 @@ import { prototypeTools } from './prototype-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
+import { otherProjectTools } from './other-project-tools';
 import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
 import { neverTools } from './never-tools';
@@ -56,23 +57,23 @@ type ShotAsk = Ask & { selection?: boolean; canvas?: CanvasTarget; focus?: strin
 type LinkAsk = Ask & { mode?: LinkMode };
 
 export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = EDITOR_ANSWER_MS }: LocalDeps): Record<string, Tool> {
-  async function answer(path: string, want: Want, body?: unknown): Promise<Record<string, unknown>> {
+  async function answer(path: string, want: Want, body?: unknown, timeoutMs: number = editorMs): Promise<Record<string, unknown>> {
     const editor = editorFor(registry.list(), want);
     if (!editor) {
       throw new Error(missingText(registry.list()));
     }
     const headers = { authorization: `Bearer ${editor.token}` };
-    const signal = AbortSignal.timeout(editorMs);
+    const signal = AbortSignal.timeout(timeoutMs);
     const request = body === undefined ? { headers, signal } : { method: 'POST', headers, body: JSON.stringify(body), signal };
     let reply: Awaited<ReturnType<typeof fetch>>;
     try {
       reply = await send(`http://127.0.0.1:${editor.port}${path}`, request);
     } catch {
       if (signal.aborted) {
-        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is running; this request did not finish in time. Try again.`);
+        throw new Error(`Feega did not answer within ${Math.round(timeoutMs / 1000)} s (${path.split('?')[0]}). The editor is running; this request did not finish in time. Try again.`);
       }
       registry.drop(editor);
-      return answer(path, want, body);
+      return answer(path, want, body, timeoutMs);
     }
     const read = (await reply.json()) as Record<string, unknown>;
     if (reply.ok === false && typeof read.error === 'string') {
@@ -180,7 +181,8 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
-    ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...worktreeTools((path, project, body, timeoutMs) => answer(path, wantOf({ project }), body, timeoutMs), chat),
+    ...otherProjectTools((path, project, body, timeoutMs) => answer(path, wantOf({ project }), body, timeoutMs), chat),
     ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...neverTools({ ask: (path, project, body) => answer(path, wantOf({ project }), body), hasEditor: (project) => editorFor(registry.list(), wantOf({ project })) !== null, cwd }),

@@ -9,6 +9,7 @@ import { dbNotifyStore } from '$lib/server/cloud/notify-db';
 import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
 import { relayKey } from '$lib/server/cloud/relay-key';
+import { peopleClaimOf } from '$lib/server/cloud/people-limit';
 import { Audience, signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
 import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
@@ -20,7 +21,7 @@ import { isProjectId } from '$lib/server/projects/validate';
 const PROJECT_NAME_MAX_CHARS = 200;
 const REPO_MAX_CHARS = 200;
 const VISITOR_ROLES: readonly string[] = ['viewer', 'editor'];
-const VISIBILITIES: readonly string[] = Object.values(Visibility);
+const VISIBILITIES: readonly string[] = [Visibility.Link, Visibility.Org];
 const MS_PER_SECOND = 1000;
 const LIVE_STATUS = 'live';
 
@@ -81,7 +82,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
   const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project && binding === Binding.Bound ? project.id : null, now: new Date() });
   const hostToken = await signToken(
-    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND), aud: Audience.Host },
+    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND), aud: Audience.Host, ...(await peopleClaimOf(supabase, orgId)) },
     secret
   );
 
@@ -97,13 +98,13 @@ export const GET: RequestHandler = async ({ request, url }) => {
     return opened.error;
   }
 
-  const { supabase, orgId } = opened.call;
+  const { supabase, user, orgId } = opened.call;
   const status = url.searchParams.get('status') ?? LIVE_STATUS;
   if (status !== LIVE_STATUS) {
     return reject('unsupported_status', Http.BadRequest);
   }
 
-  const sessions = await liveSessions(supabase, orgId, new Date());
+  const sessions = await liveSessions(supabase, orgId, user.id, new Date());
 
   return json({
     sessions: sessions.map(({ row, hostName }) => ({

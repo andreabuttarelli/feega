@@ -1,17 +1,22 @@
 import { router } from 'expo-router';
-import { Clock, Plus, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { Clock, Cpu, Search, X } from 'lucide-react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
+import { SpaceState, useSpace } from '../../src/cloud/use-space';
 import { Column, Nav } from '../../src/layout';
 import { barLift, listInset } from '../../src/state/float-bar';
+import { lastModels, watchModels } from '../../src/state/last-models';
+import { modelLine } from '../../src/state/new-chat';
 import { TABLET_HOME } from '../../src/state/tablet-home';
+import { CLOUD_AGENT } from '../../src/cloud/wake';
 import type { Thread } from '../../src/transport/types';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
+import { AskBar } from '../../src/ui/AskBar';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
@@ -28,14 +33,16 @@ import { NoticeButton } from '../../src/ui/NoticeButton';
 import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
+import { StartChip } from '../../src/ui/StartChip';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
 import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { ThreadView } from '../../src/ui/ThreadView';
+import { useRoster } from '../../src/ui/use-crew';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
-import { recentProject, useTeam } from '../../src/ui/use-team';
+import { useTeam } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
@@ -62,9 +69,14 @@ function ChatsScreen() {
   const room = useRoom();
   const [above, setAbove] = useState(0);
   const { speak } = useTeam();
+  const own = useSpace();
+  const { roster } = useRoster();
+  const models = useSyncExternalStore(watchModels, lastModels, lastModels);
   const [joined, setJoined] = useState<Thread | null>(null);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
+  const cloudLine = modelLine(CLOUD_AGENT, roster.providers, models);
+  const showCloudChip = own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
 
   const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [
@@ -89,7 +101,6 @@ function ChatsScreen() {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
-  const here = project ?? recentProject();
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
@@ -100,9 +111,9 @@ function ChatsScreen() {
         </HeaderAction>
       ]
     : [
-        <HeaderAction key="new" label="New chat" onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new', ...(here && { project: here }) } })}>
+        <HeaderAction key="search" label="Search chats" onPress={() => setSearching(true)}>
           <Round>
-            <Plus size={ICON} color={color.text} />
+            <Search size={ICON} color={color.text} />
           </Round>
         </HeaderAction>
       ];
@@ -135,9 +146,8 @@ function ChatsScreen() {
             <EdgeFade />
           </View>
         </Centered>
-        {over ? null : (
+        {over ? null : searching ? (
           <FloatingBar
-            lead={searching ? null : <ConnectButton />}
             above={
               <>
                 <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
@@ -149,7 +159,26 @@ function ChatsScreen() {
             value={query}
             onChange={setQuery}
             onFocus={() => setSearching(true)}
+            autoFocus
             placeholder="Search chats"
+          />
+        ) : (
+          <AskBar
+            lead={<ConnectButton />}
+            above={
+              <>
+                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <UndoPill />
+                {showCloudChip ? (
+                  <View style={styles.start}>
+                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. In Cloud, Feega answers`} />
+                  </View>
+                ) : null}
+              </>
+            }
+            onAbove={setAbove}
+            lift={barLift(room)}
+            onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new' } })}
           />
         )}
       </View>
@@ -171,5 +200,6 @@ const styles = StyleSheet.create({
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
   heading: { flexDirection: 'row' },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
-  chipText: { ...type.label, color: color.text, maxWidth: 220 }
+  chipText: { ...type.label, color: color.text, maxWidth: 220 },
+  start: { alignSelf: 'flex-start' }
 });

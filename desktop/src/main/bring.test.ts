@@ -195,13 +195,9 @@ describe('a project started from a message', () => {
     expect(existsSync(join(dir, 'package.json'))).toBe(true);
   });
 
-  it('opens a repository that is here as it is, and refuses a folder that is not one', async () => {
-    const source = join(root, 'source');
-
-    expect(await start({ kind: BringKind.Local, dir: source, first: null })).toEqual({ ok: true, dir: source });
-    expect(await start({ kind: BringKind.Local, dir: source, first: message('hi') }, { isOpen: () => true })).toMatchObject({ ok: false, reason: expect.stringContaining('open already') });
-    expect(readFirstRequest(source)).toBeNull();
-    expect(await start({ kind: BringKind.Local, dir: folder, first: message('hi') })).toMatchObject({ ok: false, reason: expect.stringContaining('not a repository') });
+  it('does not send a message to a project that is open already', async () => {
+    expect(await start({ ...clone(), first: message('hi') } as BringAsk, { isOpen: () => true })).toMatchObject({ ok: false, reason: expect.stringContaining('open already') });
+    expect(readFirstRequest(join(folder, 'shop'))).toBeNull();
   });
 });
 

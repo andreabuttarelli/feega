@@ -3,6 +3,7 @@
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import type { AgentDef } from '../agents/agent-def';
   import { AgentState, stateOf } from '../agents/agent-state';
+  import { shownDefName } from './chat-face';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
   import RailTip from './RailTip.svelte';
@@ -30,21 +31,21 @@
   {:else}
     <button type="button" class="open" data-nav data-testid="agent-menu-open" onclick={onopen}>
       <span class="face"><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={AVATAR_PX} badge={Badge.Hidden} /></span>
-      <span class="name">{def.name}</span>
+      <span class="name">{shownDefName(def)}</span>
       {#if waiting}<span class="ask-dot" title="Waiting for your answer"></span>{/if}
       <span class="role">{def.role}</span>
     </button>
     <span class="controls">
       <span class="slot">
         <RailTip label={eyeTip} side="bottom">
-          <button type="button" class="eye" class:quiet-ctl={shown || off} disabled={off} aria-label="{eyeTip}: {def.name}" data-testid="agent-eye" onclick={() => ontoggle(Toggle.Eye)}>
+          <button type="button" class="eye" class:quiet-ctl={shown || off} disabled={off} aria-label="{eyeTip}: {shownDefName(def)}" data-testid="agent-eye" onclick={() => ontoggle(Toggle.Eye)}>
             {#if shown || off}<Eye size={14} />{:else}<EyeOff size={14} />{/if}
           </button>
         </RailTip>
       </span>
       <span class="slot">
         <RailTip label={powerTip} side="bottom">
-          <button type="button" class="power" class:quiet-ctl={!off} role="switch" aria-checked={!off} aria-label="{powerTip}: {def.name}" data-testid="agent-power" onclick={() => ontoggle(Toggle.Power)}>
+          <button type="button" class="power" class:quiet-ctl={!off} role="switch" aria-checked={!off} aria-label="{powerTip}: {shownDefName(def)}" data-testid="agent-power" onclick={() => ontoggle(Toggle.Power)}>
             <span class="track"><span class="thumb"></span></span>
           </button>
         </RailTip>

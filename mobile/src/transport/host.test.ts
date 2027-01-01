@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HostTransport, type HostLink } from './host';
 import { Outbox } from './outbox';
 import { EventKind, ItemKind, ProposalState, Route, ToolState, Unreachable, Verdict, type ThreadEvent } from './types';
@@ -460,6 +460,90 @@ describe('starting a chat from the phone', () => {
 
     expect(await pending).toBe('new-1');
     expect(sent[1]).toEqual({ kind: 'ai-send', text: 'make it blue', context: null, images: [], chat: 'new-1' });
+  });
+
+  it('adopts a direct conversation through ai-adopt and returns the chat id', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items);
+    const asked = sent[0];
+
+    expect(asked).toMatchObject({ kind: 'ai-adopt', agent: 'feega', items });
+    expect(asked.request).toBeTruthy();
+    hear({ kind: 'ai-chat', request: asked.request, chat: 'adopted-1', items: [] });
+
+    expect(await pending).toBe('adopted-1');
+  });
+
+  it('asks again before falling back, so a slow host never ends up with two chats', async () => {
+    vi.useFakeTimers();
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items);
+    await vi.advanceTimersByTimeAsync(5000);
+    const asked = sent.filter((msg) => msg.kind === 'ai-adopt');
+    hear({ kind: 'ai-chat', request: asked[1].request, chat: 'adopted-1', items: [] });
+
+    expect(await pending).toBe('adopted-1');
+    expect(asked).toHaveLength(2);
+    expect(sent.some((msg) => msg.kind === 'ai-start')).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('falls back to start and send when an older host refuses ai-adopt', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' },
+      { role: 'user' as const, text: 'second', mid: 'm2' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items);
+    hear({ kind: 'message-refused', of: 'ai-adopt' });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const started = sent.find((msg) => msg.kind === 'ai-start');
+    expect(started).toMatchObject({ kind: 'ai-start', agent: 'feega' });
+    hear({ kind: 'ai-chat', request: started!.request, chat: 'fallback-1', items: [] });
+
+    expect(await pending).toBe('fallback-1');
+    expect(sent.filter((msg) => msg.kind === 'ai-send')).toEqual([
+      { kind: 'ai-send', text: 'hi', context: null, images: [], chat: 'fallback-1', mid: 'm1' },
+      { kind: 'ai-send', text: 'second', context: null, images: [], chat: 'fallback-1', mid: 'm2' }
+    ]);
+  });
+
+  it('sends chat on ai-adopt when adopting into an existing chat', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items, 'existing-1');
+    const asked = sent[0];
+
+    expect(asked).toMatchObject({ kind: 'ai-adopt', agent: 'feega', items, chat: 'existing-1' });
+    hear({ kind: 'ai-chat', request: asked.request, chat: 'existing-1', items: [] });
+
+    expect(await pending).toBe('existing-1');
+  });
+
+  it('never asks an answered message again when an existing chat cannot take it', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items, 'existing-1');
+    hear({ kind: 'message-refused', of: 'ai-adopt' });
+
+    await expect(pending).rejects.toThrow('not in the chat yet');
+    expect(sent.some((msg) => msg.kind === 'ai-start' || msg.kind === 'ai-send')).toBe(false);
   });
 });
 

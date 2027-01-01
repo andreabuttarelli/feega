@@ -70,7 +70,8 @@ const sumOf = (run: Row, side: 'added' | 'removed'): number | null => {
 };
 
 export function cardOfRun(run: Row): Proposal {
-  const about = run.summary || run.prompt;
+  const said = run.summary || run.prompt;
+  const about = run.project ? `In ${run.project}. ${said}` : said;
 
   return {
     id: run.id,
@@ -80,7 +81,7 @@ export function cardOfRun(run: Row): Proposal {
     added: sumOf(run, 'added'),
     removed: sumOf(run, 'removed'),
     agent: run.agent,
-    title: firstLine(run.prompt || about, TITLE_MAX),
+    title: firstLine(run.prompt || said, TITLE_MAX),
     route: '',
     summary: about,
     paths: run.files.map((file: Row) => file.path),

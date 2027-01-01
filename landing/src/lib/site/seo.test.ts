@@ -147,7 +147,7 @@ describe('llms surfaces', () => {
       expect(text).not.toMatch(/Desktop app: coming soon/);
       expect(text).toMatch(/Feega Cloud Starter €20 or \$20 a month/);
       expect(text).toMatch(/come with every Feega Cloud plan/);
-      expect(text).toMatch(/unlimited editors/);
+      expect(text).toMatch(/unlimited seats/);
       expect(text).not.toMatch(/Feega Teams|per editor|free trial/);
       expect(text).not.toMatch(/coming soon/i);
       expect(text).not.toMatch(/\.dmg|desktop-latest/);

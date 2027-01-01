@@ -15,6 +15,7 @@ import {
   CardKind,
   type Pictures,
   type FileView,
+  type AdoptItem,
   type Attach,
   type BoardRef,
   type ChatSetup,
@@ -159,7 +160,7 @@ const TEAM: TeamAgent[] = [
 ];
 
 const PROVIDERS = [
-  { id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g @anthropic-ai/claude-code' },
+  { id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g @anthropic-ai/claude-code', model: 'Opus 5.6' },
   { id: 'codex', label: 'Codex', installed: true, install: 'npm i -g @openai/codex' },
   { id: 'gemini', label: 'Gemini CLI', installed: true, install: 'npm i -g @google/gemini-cli' },
   { id: 'opencode', label: 'OpenCode', installed: false, install: 'npm i -g opencode-ai' }
@@ -253,8 +254,8 @@ const REPLY_STEPS: ThreadEvent[] = [
 ];
 
 const ROUTINES: Routine[] = [
-  { id: 'morning-check', name: 'Morning check', enabled: true, trigger: 'every day at 09:00', agent: 'Feego', prompt: 'Look for broken pages and offer a fix for each one.', model: 'default', next: null, runsToday: 1, runsPerDay: 3, needsHost: false, history: [{ at: '2026-12-29T09:00:00.000Z', outcome: 'ok', note: 'No broken pages.' }], running: false },
-  { id: 'copy-review', name: 'Copy review', enabled: false, trigger: 'every Friday at 17:00', agent: 'Feego', prompt: 'Read the new pages and suggest shorter copy.', model: 'default', next: null, runsToday: 0, runsPerDay: 1, needsHost: false, history: [], running: false }
+  { id: 'morning-check', name: 'Morning check', enabled: true, trigger: 'every day at 09:00', agent: 'Agent', prompt: 'Look for broken pages and offer a fix for each one.', model: 'default', next: null, runsToday: 1, runsPerDay: 3, needsHost: false, history: [{ at: '2026-12-29T09:00:00.000Z', outcome: 'ok', note: 'No broken pages.' }], running: false },
+  { id: 'copy-review', name: 'Copy review', enabled: false, trigger: 'every Friday at 17:00', agent: 'Agent', prompt: 'Read the new pages and suggest shorter copy.', model: 'default', next: null, runsToday: 0, runsPerDay: 1, needsHost: false, history: [], running: false }
 ];
 
 export class FixtureTransport implements Transport {
@@ -359,6 +360,10 @@ export class FixtureTransport implements Transport {
   async start(text: string, _target?: StartTarget, attach?: Attach): Promise<string> {
     await this.send('pricing', text, attach);
 
+    return 'pricing';
+  }
+
+  async adopt(_agent: string, _items: AdoptItem[]): Promise<string> {
     return 'pricing';
   }
 

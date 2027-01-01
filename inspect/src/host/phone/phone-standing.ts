@@ -28,6 +28,8 @@ const PHONE_WRITES: Partial<Record<SettingKey, (value: unknown) => boolean>> = {
 };
 
 const MAX_TEXT = 100_000;
+const MAX_ADOPT_ITEMS = 40;
+const MAX_ADOPT_TEXT = 200_000;
 const MAX_CONTEXT = 20_000;
 const MAX_TITLE = 200;
 const MAX_FILES = 10;
@@ -190,6 +192,41 @@ const neverAdd: Said = (message) => (isShort(message.text, NEVER_AGAIN_MAX_CHARS
 
 const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
 
+const adoptItem = (item: unknown): Wire | null => {
+  if (typeof item !== 'object' || item === null) {
+    return null;
+  }
+  const row = item as Wire;
+  if (!isShort(row.text, MAX_TEXT)) {
+    return null;
+  }
+  if (row.role === 'user') {
+    return isId(row.mid) ? { role: row.role, text: row.text, mid: row.mid } : null;
+  }
+
+  return row.role === 'agent' ? { role: row.role, text: row.text } : null;
+};
+
+const aiAdopt: Said = (message) => {
+  const items = message.items;
+  if (!isOneOf(AcpId, message.agent) || !isShort(message.request, MAX_ID) || !Array.isArray(items) || items.length < 1 || items.length > MAX_ADOPT_ITEMS) {
+    return null;
+  }
+  if (message.chat !== undefined && !isId(message.chat)) {
+    return null;
+  }
+  const kept = items.map(adoptItem);
+  if (kept.some((item) => item === null)) {
+    return null;
+  }
+  const rows = kept as Wire[];
+  if (rows[0].role !== 'user' || rows.reduce((sum, item) => sum + String(item.text).length, 0) > MAX_ADOPT_TEXT) {
+    return null;
+  }
+
+  return { kind: message.kind, agent: message.agent, request: message.request, items: rows, ...(message.chat !== undefined && { chat: message.chat }) };
+};
+
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
 
 const LOOK_FIELDS = ['shape', 'color', 'face'];
@@ -253,6 +290,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
     'ai-start': textFields(['agent'], ['slug', 'request', 'project']),
+    'ai-adopt': aiAdopt,
     'ai-open': openChat,
     'ai-send': named,
     'ai-switch': switchAgent,

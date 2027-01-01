@@ -1,8 +1,9 @@
 export { MAX_BODY_BYTES, MAX_MESSAGE_BYTES, MAX_OPEN_REQUESTS, MESSAGE_BURST, MESSAGES_PER_SECOND, REQUEST_BURST, REQUESTS_PER_SECOND } from '../../packages/share-protocol/src/limits';
 
 export const MAX_VISITORS = 10;
-export const SEATS_FOR_MEMBERS = 3;
-export const MAX_GUESTS = MAX_VISITORS - SEATS_FOR_MEMBERS;
+const MEMBER_SHARE = 0.3;
+export const maxGuestsOf = (people: number) => people - Math.floor(people * MEMBER_SHARE);
+export const MAX_GUESTS = maxGuestsOf(MAX_VISITORS);
 export const GUEST_ADMITS_PER_MINUTE = 30;
 export const MAX_BOARD_SEATS = 12;
 export const MAX_BOARD_SEATS_PER_USER = 4;

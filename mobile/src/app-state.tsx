@@ -9,12 +9,16 @@ import { fetchAccount, Reach, type AccountReach } from './account';
 import { supabase } from './auth/supabase';
 import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
+import { AWAY_MS, Reachable, Search, reachableOf } from './cloud/away';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { connectOwnComputer, leftComputers } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
+import { ONE_CHAT } from './state/one-chat';
+import { book, loadBook } from './transport/trail-book';
+import { TrailTransport } from './transport/trail-transport';
 import { sameHost } from './transport/same-computer';
 import type { HostTransport } from './transport/host';
 import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
@@ -56,6 +60,7 @@ const NOT_OWNER = 'Chat from outside needs this computer to belong to this accou
 
 type AppState = {
   phase: Phase;
+  settled: boolean;
   onboarded: boolean;
   session: Session | null;
   recovering: boolean;
@@ -66,12 +71,14 @@ type AppState = {
   openChat: string | null;
   setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; state: LinkState; note: string; recovery: Recovery; paired: boolean }[];
+  away: boolean;
   project: string | null;
   setProject: (project: string | null) => void;
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<unknown>;
   enterProject: (projectId: string, name: string) => Promise<Transport>;
+  projectOpen: (projectId: string) => boolean;
   reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   pairWithCode: (text: string) => Promise<void>;
@@ -128,6 +135,8 @@ const sleeper = (id: string) => (ms: number) =>
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
+  const [settled, setSettled] = useState(false);
+  const [offlineLong, setOfflineLong] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [recovering, setRecovering] = useState(false);
@@ -356,6 +365,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [use]
   );
 
+  const projectOpen = useCallback((projectId: string): boolean => linksNow.current.some((link) => link.id === projectLinkId(projectId) && link.host !== null), []);
+
   const joinOwnComputer = async () => {
     const current = api();
     if (!current || joining.current || linksNow.current.some((link) => link.host && !isProject(link.connection))) {
@@ -397,6 +408,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      ONE_CHAT && (await loadBook());
       setOnboarded((await persisted.get(ONBOARDED_KEY)) === '1');
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
       const computers = saved.filter(isLan);
@@ -426,17 +438,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!session || links.some((link) => !isLan(link.connection))) {
+    if (!session) {
+      setSettled(false);
       return;
     }
 
-    (async () => {
+    if (links.some((link) => !isLan(link.connection))) {
+      setSettled(true);
+      return;
+    }
+
+    void (async () => {
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
       const [projects, computers] = [true, false].map((wanted) => saved.filter((connection) => !isLan(connection) && isProject(connection) === wanted));
       await Promise.allSettled(projects.map((connection) => hold(connection)));
       const reached = await Promise.allSettled(computers.map((connection) => use(connection)));
       reached.some((result) => result.status === 'fulfilled') || (await latestJoin.current());
-    })();
+    })().finally(() => setSettled(true));
   }, [session]);
 
   const leaveRemote = useCallback(() => {
@@ -501,17 +519,35 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     session || leaveRemote();
   }, [session]);
 
+  const computers = links.filter((link) => !isProject(link.connection)).map((link) => ({ online: (status[link.id]?.state ?? LinkState.Connected) === LinkState.Connected }));
+  const search = settled ? Search.Done : Search.Running;
+  const soonAway = session !== null && reachableOf(computers, search, 0) === Reachable.Unsure;
+  const away = session !== null && reachableOf(computers, search, offlineLong ? AWAY_MS : 0) === Reachable.Nothing;
+
+  useEffect(() => {
+    if (!soonAway) {
+      setOfflineLong(false);
+      return;
+    }
+
+    const timer = setTimeout(() => setOfflineLong(true), AWAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [soonAway]);
+
   const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source), undefined, lastCards.current) : null), [links]);
+  const transport = useMemo<Transport>(() => (hub ? (ONE_CHAT ? new TrailTransport(hub, book) : hub) : emptyTransport), [hub]);
 
   const value = useMemo<AppState>(
     () => ({
       phase,
+      settled,
       onboarded,
       session,
       recovering,
       recovered: () => setRecovering(false),
       account,
-      transport: hub ?? emptyTransport,
+      transport,
       connected: hub !== null,
       openChat,
       setOpenChat,
@@ -521,6 +557,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
         return { id: link.id, label: apart[link.id], online: now.state === LinkState.Connected, state: now.state, note: now.note, recovery: recoveryOf(link.connection.kind), paired: isLan(link.connection) };
       }),
+      away,
       project,
       setProject,
       api,
@@ -530,6 +567,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       },
       use,
       enterProject,
+      projectOpen,
       reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       pairWithCode,
@@ -541,10 +579,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await remember(staying);
         await Promise.all([...kept.current.values()].map(async (opened) => (await opened).snapshots.forget()));
         await clearDeviceFiles();
+        await book.forgetAll();
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, settled, away, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

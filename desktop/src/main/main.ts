@@ -7,7 +7,7 @@ import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
 import { proposalAlerts } from './proposal-alerts';
-import { proposalTargetOf } from '../../../inspect/src/host/wake/proposal-link';
+import { NOT_OPENED_HERE, knownProposal, proposalTargetOf, type ProposalTarget } from '../../../inspect/src/host/wake/proposal-link';
 import { wakeSettingsWindow } from './wake-window';
 import { changeSettings, discardProposal, wakeView } from './wake-data';
 import { desktopReport, fileNudgeRecords } from './desktop-report';
@@ -58,13 +58,14 @@ import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
-import { bundledDir } from './cli-electron';
+import { bundledDir, shippedDictation } from './cli-electron';
 import { httpAccountProjects } from './account-projects';
 import { OpenStep, requestStep } from './open-plan';
 import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
+import { agentNow } from './new-project/agent-default';
 import { agentChoices, moreAgents } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
 import { registerDesignRead } from './new-project/design-read';
@@ -127,6 +128,7 @@ app.whenReady().then(() => {
   process.env.FEEGA_DOCUMENTS && app.setPath('documents', process.env.FEEGA_DOCUMENTS);
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
+  const agentHere = () => agentNow(settings.get(), process.env);
   const editor = editorSettings(editorSettingsPath(userData));
   if (settings.legacyTelemetryOff()) {
     editor.adoptTelemetryOff();
@@ -192,7 +194,7 @@ app.whenReady().then(() => {
     documents: app.getPath('documents'),
     fullScreen: fullScreen.on(),
     editor: editor.get(),
-    agent: settings.get().agent,
+    agent: agentHere(),
     agents: agentChoices(),
     moreAgents: moreAgents()
   });
@@ -266,7 +268,7 @@ app.whenReady().then(() => {
         const lines = linesByDir.get(dir) ?? [];
         linesByDir.delete(dir);
 
-        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
+        return arrivalOf({ dir, root, lines, agent: agentHere(), env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
       },
       runtime: () => runtimeReady,
       settled: () => stages.settled()
@@ -378,6 +380,15 @@ app.whenReady().then(() => {
   const showWakeSettings = wakeSettingsWindow(Date.now);
   const pauseAll = (pause: 'resume' | '1h' | 'tomorrow') => Promise.all(wakeDirs().map((dir) => changeSettings(dir, { pause }, Date.now())));
   const openProposal = (dir: string) => (focusWindow(), openDir(dir));
+  const openLinked = (target: ProposalTarget) => {
+    const dir = knownProposal(target, [...wakeDirs(), ...settings.get().recents.map((one) => one.dir)]);
+    if (dir) {
+      openProposal(dir);
+      return;
+    }
+    focusWindow();
+    void dialog.showMessageBox(window, { type: 'info', message: 'Feega did not open this folder', detail: `${target.dir}\n\n${NOT_OPENED_HERE}` });
+  };
   const announced = proposalAlerts({
     enabled: () => editor.get()[SettingKey.Notifications] === true,
     notify: (text, click) => {
@@ -513,7 +524,7 @@ app.whenReady().then(() => {
       openDir(plan.dir);
       return;
     }
-    const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: 'Clone it to open it here.', buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
+    const asked = await dialog.showMessageBox(window, { type: 'question', message: `${repo} is not on this computer`, detail: CLONE_RUNS_CODE, buttons: ['Clone', 'Cancel'], defaultId: 0, cancelId: 1 });
     if (asked.response === 0) {
       await cloneRepo(repo);
     }
@@ -592,7 +603,6 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  let beforeNew: string | null = null;
   const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
     [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
     [DeskAct.PickFolder]: () => pickFolder(),
@@ -615,9 +625,7 @@ app.whenReady().then(() => {
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
     [DeskAct.CancelSignIn]: () => account.cancel(),
     [DeskAct.SignOut]: () => signOut(),
-    [DeskAct.Back]: () => beforeNew !== null && tabs.list().some((tab) => tab.id === beforeNew) && tabs.activate(beforeNew),
     [DeskAct.NewProduct]: () => {
-      beforeNew = tabs.active();
       tabs.activate(null);
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
     }
@@ -693,7 +701,12 @@ app.whenReady().then(() => {
     openDir(out.dir);
   });
   newProjectHost({
-    preferred: () => settings.get().agent,
+    preferred: agentHere,
+    dictationApp: shippedDictation(),
+    sayVoice: (message, from) => {
+      const { sender } = from as IpcMainInvokeEvent;
+      !sender.isDestroyed() && sender.send(Channel.HomeVoice, message);
+    },
     env: cliEnv(process.env, { editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }, userData),
     catalog: () => catalogAt(bundledDir()),
     open: (dir) => {
@@ -744,6 +757,7 @@ app.whenReady().then(() => {
     publish();
   });
   ipcMain.handle(Channel.LogoMenu, () => tabs.sendActive(Channel.LogoMenu));
+  ipcMain.handle(Channel.PhoneMenu, () => (tabs.active() === null ? tabs.sendHome(Channel.PhoneMenu) : tabs.sendActive(Channel.PhoneMenu)));
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());
@@ -780,7 +794,7 @@ app.whenReady().then(() => {
   deliverLink = (url) => {
     const proposal = proposalTargetOf(url);
     if (proposal) {
-      openProposal(proposal.dir);
+      openLinked(proposal);
       return;
     }
     const open = openRequestOf(url);

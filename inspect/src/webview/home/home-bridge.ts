@@ -1,5 +1,6 @@
 import type { ImportSource } from '../import-sources';
 import type { DesignRead } from '../../../../packages/home-ui/src/new-project/design-importer';
+import type { ToHost, ViewMessage } from '../../messages';
 import type { FirstChat } from '../first-chat.svelte';
 import type { HostBridge } from './product/new-project-ports';
 
@@ -38,9 +39,11 @@ export type HomeView = {
 
 export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
 
-export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void; freeFolder: (parent: string, text: string) => Promise<string> };
+export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void };
 
 export type DesignSource = `${ImportSource}`;
+
+export type VoiceAsk = ToHost.DictateProbe | ToHost.DictateStart | ToHost.DictateStop | ToHost.VoiceAccept;
 
 export type HomeBridge = {
   landing: () => Landing;
@@ -55,6 +58,8 @@ export type HomeBridge = {
   forget: (dir: string) => void;
   ask: (text: string, brief: unknown) => Promise<AskOutcome>;
   chooseAgent: (id: string) => void;
+  voice: (ask: VoiceAsk) => void;
+  onVoice: (handle: (message: ViewMessage) => void) => void;
   signInAgent: () => Promise<boolean>;
   signIn: () => void;
   cloud: () => void;

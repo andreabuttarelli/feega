@@ -6,6 +6,7 @@ import type { Artifact } from '../../state/artifacts';
 export type RowEnv = {
   chat: string;
   cwd: string | undefined;
+  who?: string;
   pictures: Artifact[];
   detail: ChatDetail;
   lastKey: string;

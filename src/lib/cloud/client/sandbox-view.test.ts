@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, enterEditor, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { Action, Ask, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, enterEditor, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
 import { AUTO_RETRIES, Failure, NONE_SPENT, reopensAfterStop, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
@@ -84,6 +84,11 @@ describe('a machine that is still stopping when the person comes back', () => {
 
   it('says it saves the last changes then opens, never paused, with no tap for a member', () => {
     expect(viewOf(stopping)).toEqual({ phase: Phase.Opening, message: 'saving your last changes, then opening', action: Action.None });
+  });
+
+  it.each([null, 'stopped'])('asks often for the address of the editor while an open from %s is on its way', (state) => {
+    expect(pollMsOf(state, Ask.Opening)).toBeLessThan(pollMsOf('starting'));
+    expect(pollMsOf(state)).toBeGreaterThan(pollMsOf('starting'));
   });
 
   it('polls as fast as the other steps', () => {

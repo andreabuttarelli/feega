@@ -1,3 +1,5 @@
+export const NO_PROJECT = '~none';
+
 const nameOf = (folder: string): string => folder.split('/').filter(Boolean).at(-1) ?? '';
 
 export function projectDirOf(project: string | undefined, roots: string[]): string | undefined {
@@ -16,7 +18,11 @@ export enum Where {
 
 export type Placing = { kind: Where.Root } | { kind: Where.Folder; folder: string } | { kind: Where.Refused; project: string };
 
-export function whereOf(project: string | undefined, roots: string[]): Placing {
+export function whereOf(project: string | undefined, roots: string[], free?: () => string): Placing {
+  if (project === NO_PROJECT && free) {
+    return { kind: Where.Folder, folder: free() };
+  }
+
   if (!project) {
     return { kind: Where.Root };
   }

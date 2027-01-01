@@ -20,7 +20,6 @@
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
-  import KeyRound from '@lucide/svelte/icons/key-round';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -74,8 +73,6 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
-  import PlanLogin from './PlanLogin.svelte';
-  import { PlanState } from '../plan-login';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -122,7 +119,9 @@
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import { BLOCK_MESSAGES, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { placeNow } from './opening.svelte';
+  import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -322,23 +321,7 @@
   const SIGN_IN_TAG = 'sign in';
   const offered = $derived(choosable(ai.agents, ai.creditsHeard ? ai.credits : undefined));
   const missing = $derived(ai.agents.filter((a) => !offered.includes(a)));
-  const hasPlans = $derived(ai.plans.length > 0);
-  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
-  let planLoginOpen = $state(false);
-  let joining = $state<string | null>(null);
-  const openPlanLogin = () => {
-    menu = false;
-    planLoginOpen = true;
-  };
-
-  $effect(() => {
-    const agent = joining;
-    if (agent === null || !available.some((one) => one.id === agent) || !ai.plans.some((row) => row.agent === agent && row.state === PlanState.In)) {
-      return;
-    }
-    joining = null;
-    untrack(() => pick(agent));
-  });
+  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
 
   $effect(() => {
     if (panelOpen) {
@@ -348,22 +331,37 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
+  const openingChat = $derived(openingChatOf(store));
+  const placeOf = () => {
+    const place = placeNow(ai.agentsHeard);
+
+    return place === Place.Open && openingChat.view.holding ? Place.Opening : place;
+  };
+  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: placeOf() });
+  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits || openingChat.view.waiting ? blockNow() : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
   const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
   const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
   const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
   let waitingText = $state<string | null>(null);
+  let waitsForChat = $state(false);
+
+  $effect(() => {
+    if (openingChat.view.active && ai.agentsHeard) {
+      untrack(() => openingChat.connect({ agent: (store.agent ?? FEEGA_AGENT) as AcpId, slug: slug ?? undefined, host }));
+    }
+  });
 
   $effect(() => {
     if (waitingText !== null && waitingText !== text) {
       waitingText = null;
     }
-    if (waitingText === null || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    if (waitingText === null || choosing || blockNow() || (waitsForChat && store.chat === null)) {
       return;
     }
     waitingText = null;
+    waitsForChat = false;
     untrack(send);
   });
   const choose = (id: string) => {
@@ -388,7 +386,7 @@
 
     return asked?.kind === ItemKind.User && asked.setup === true;
   });
-  const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
+  const thinking = $derived((isThinking(busy, store.items) || openingChat.view.thinking) && !rules.activity);
   const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
@@ -590,13 +588,15 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [offered.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), tag: one.installed ? undefined : SIGN_IN_TAG, on: one.id === store.agent, run: one.installed ? () => pick(one.id) : closing(() => use(one)) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [offered.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), tag: one.installed ? undefined : SIGN_IN_TAG, on: one.id === store.agent, run: one.installed ? () => pick(one.id) : closing(() => use(one)) }))] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ]
     ];
   });
+
+  const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
 
   const chooseFace = (look: FeegoLook) => {
     const chat = chatLook ? store.chat : null;
@@ -635,6 +635,9 @@
 
     autoPicked = true;
     store.agent = id;
+    if (untrack(() => openingChat.view.holding)) {
+      return;
+    }
     const opening = slug ? latestOf(openChats.free(ai.chats, store.chat), slug) : undefined;
     if (opening) {
       tohost({ kind: ToHost.AiOpen, chat: opening.id });
@@ -728,15 +731,29 @@
     if (!question) {
       return;
     }
-    if (home?.send(question)) {
+    if (home?.send(question, { images: pictures, files })) {
+      if (home.fresh) {
+        pasted.clear();
+        pictures = [];
+        files = [];
+      }
       text = '';
       attempted = false;
       return;
     }
     attempted = true;
-    const blocked = sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits });
+    const blocked = blockNow();
     if (blocked) {
-      waitingText = blocked === SendBlock.Connecting ? text : null;
+      if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
+        openingChat.ask(question);
+        text = '';
+        pasted.clear();
+        refusals = [];
+        attempted = false;
+        return;
+      }
+      waitingText = WAITS.has(blocked) ? text : null;
+      waitsForChat = blocked === SendBlock.Opening;
       return;
     }
     const mid = crypto.randomUUID();
@@ -978,9 +995,6 @@
     if (side) {
       return;
     }
-    if (ai.plans.length === 0) {
-      tohost({ kind: ToHost.PlansList });
-    }
     voiceTalk.bind({
       tohost,
       send: (spoken) => ((text = spoken), send()),
@@ -1091,7 +1105,7 @@
 
 {#snippet addRows()}
   <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+    <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
   </div>
 {/snippet}
 
@@ -1267,7 +1281,7 @@
             </div>
             {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
           {:else if phone}
-            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
+            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs, title)}</span></div>
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
           {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
@@ -1350,7 +1364,7 @@
       {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
     </span>
   {/if}
-  <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+  <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
@@ -1410,8 +1424,8 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
-    {#if block && !choosing}
-      <div class="block" class:low={block === SendBlock.Connecting} role="status" data-testid="ai-block" data-block={block}>
+    {#if block && !choosing && (!WAITS.has(block) || block === SendBlock.Connecting || waitingText !== null || openingChat.view.waiting)}
+      <div class="block" class:low={WAITS.has(block)} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
           <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
@@ -1533,7 +1547,7 @@
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
-              {#if missing.length && !hasPlans}
+              {#if missing.length}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
                   <div class="agent-option off" data-testid="ai-agent-missing">
@@ -1542,11 +1556,6 @@
                     <code class="install" title={agent.install}>Install</code>
                   </div>
                 {/each}
-              {/if}
-              {#if hasPlans}
-                <button type="button" class="agent-option" data-testid="ai-own-plan" onclick={openPlanLogin}>
-                  Use your own plan
-                </button>
               {/if}
             </Popover.Content>
           </Popover.Portal>
@@ -1635,7 +1644,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu || home}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
@@ -1647,7 +1656,7 @@
       {:else if more && feegoMenu}
         <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+          <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}
@@ -1692,17 +1701,6 @@
 
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
-{/if}
-
-{#if planLoginOpen}
-  <PlanLogin
-    rows={ai.plans}
-    onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
-    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
-    oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
-    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
-    onclose={() => (planLoginOpen = false)}
-  />
 {/if}
 
 {#snippet makerMark(maker: string)}

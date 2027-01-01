@@ -1,6 +1,6 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { abbreviations } from '../../../inspect/src/webview/project-menu';
-import { ICON_USER, LOGO_FEEGA, ringIcon } from './launch-icons';
+import { ICON_PHONE, ICON_USER, LOGO_FEEGA, ringIcon } from './launch-icons';
 import { NodeStatus, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
 export enum Situation {
@@ -18,6 +18,7 @@ export type LaunchPorts = {
   switchTab: (tab: string) => void;
   home: () => void;
   account: () => void;
+  phone: () => void;
   logo: () => void;
 };
 
@@ -58,9 +59,10 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
     return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, testid: 'rail-project', on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
   });
   const add = state.tabs.length > 0 ? [el('button', { class: `add${state.active === null ? ' on' : ''}`, text: '+', testid: 'rail-add', title: 'projects and new project', on: ports.home })] : [];
+  const phone = el('button', { class: 'me phone', title: 'Feega on your iPhone', testid: 'rail-phone', html: ICON_PHONE, on: ports.phone });
   const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'account and settings', testid: 'rail-account', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: ports.account });
 
-  return el('nav', { class: 'launch-rail' }, el('button', { class: 'logo', title: 'Feega menu', testid: 'rail-logo', html: LOGO_FEEGA, on: ports.logo }), el('div', { class: 'tiles' }, ...tiles, ...add), ...usageRing(state.usage), face);
+  return el('nav', { class: 'launch-rail' }, el('button', { class: 'logo', title: 'Feega menu', testid: 'rail-logo', html: LOGO_FEEGA, on: ports.logo }), el('div', { class: 'tiles' }, ...tiles, ...add), ...usageRing(state.usage), phone, face);
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {

@@ -14,13 +14,13 @@ export enum AskSize {
 
 type Ask = { id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string };
 
-type Props = { ask: Ask; cwd?: string; size: AskSize; onAnswer: (id: string, option: string) => void; onMore: () => void };
+type Props = { ask: Ask; cwd?: string; who?: string; size: AskSize; onAnswer: (id: string, option: string) => void; onMore: () => void };
 
 const BODY_SHARE = 0.3;
 const COMPACT_TITLE_LINES = 2;
 const BUTTON_MIN = 44;
 
-export function AskCard({ ask, cwd, size, onAnswer, onMore }: Props) {
+export function AskCard({ ask, cwd, who, size, onAnswer, onMore }: Props) {
   const { height } = useWindowDimensions();
   const title = relativeTo(cwd, toolWords(ask.title));
   const allow = ask.options.find((option) => option.allows);
@@ -31,7 +31,7 @@ export function AskCard({ ask, cwd, size, onAnswer, onMore }: Props) {
     <View style={styles.card} accessibilityRole="alert">
       <View style={styles.head}>
         <ShieldQuestion size={14} color={color.primary} />
-        <Text style={styles.label}>Feego asks to</Text>
+        <Text style={styles.label}>{who ? `${who} asks to` : 'Your agent asks to'}</Text>
       </View>
       {ask.reason && <Text style={styles.label}>{ask.reason}</Text>}
       {compact ? (

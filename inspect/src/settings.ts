@@ -226,7 +226,7 @@ export const SETTINGS: SettingRow[] = [
   {
     key: SettingKey.Layout, group: SettingGroup.General,
     label: 'Window layout',
-    hint: 'Chat puts one chat with Feego and the live page side by side. Classic is the editor as it was before. Also npx feega --layout=classic.',
+    hint: 'Chat puts one chat with your agent and the live page side by side. Classic is the editor as it was before. Also npx feega --layout=classic.',
     fallback: LayoutChoice.Chat,
     choices: [
       { value: LayoutChoice.Chat, label: 'Chat' },

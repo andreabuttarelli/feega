@@ -176,7 +176,8 @@
         }
       ],
       ["expo-notifications", { "enableRemoteNotifications": false }],
-      "./plugins/android-cleartext"
+      "./plugins/android-cleartext",
+      "./plugins/android-self-update"
     ],
     "experiments": {
       "typedRoutes": false

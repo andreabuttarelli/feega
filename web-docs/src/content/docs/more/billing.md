@@ -9,7 +9,7 @@ The subscription lives in **Settings > Billing** at [oh.feega.app](https://oh.fe
 
 ## What you pay for
 
-Feega Cloud plans are Starter €20, Plus €50 and Max €100 a month, or the same numbers in dollars. One price covers the whole team, with no seats and monthly billing only. Every plan includes sharing: live links, real-time collaboration, comments, roles and unlimited editors, with editors and viewers included. It also gives AI credits, projects that run in the cloud shared by the team, and the Pro library. The local editor stays free for one person. Prices exclude tax.
+Feega Cloud plans are Starter €20, Plus €50 and Max €100 a month, or the same numbers in dollars. One price covers the whole team, with unlimited seats and monthly billing only. Every plan includes sharing: live links, real-time collaboration, comments and roles, with editors and viewers included. It also gives AI credits, projects that run in the cloud shared by the team, and the Pro library. The local editor stays free for one person. Prices exclude tax.
 
 ## Who sells Feega Cloud
 

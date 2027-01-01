@@ -7,7 +7,7 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
-  import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
+  import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
@@ -25,8 +25,6 @@
     dragged: number | null;
     resumed: number | null;
     widthKey: string | null;
-    panel: boolean;
-    panelPx: number;
     page: Snippet;
     pageHidden: boolean;
     projectDrawn: boolean;
@@ -44,16 +42,32 @@
     dialogs: Snippet;
     bar?: Snippet;
     floating: boolean;
+    alone?: boolean;
     floatKey: string;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
   let unlockDrag: (() => void) | null = null;
   let stopGesture: (() => void) | null = null;
+
+  const PART_MS = 460;
+  let parting = $state(false);
+  let wasAlone = untrack(() => alone);
+
+  $effect.pre(() => {
+    if (alone === wasAlone) {
+      return;
+    }
+    wasAlone = alone;
+    parting = true;
+    const id = setTimeout(() => (parting = false), PART_MS);
+
+    return () => clearTimeout(id);
+  });
 
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
@@ -109,8 +123,7 @@
   let settling = $state(false);
 
   const areaOf = (): Rect => ({ x: 0, y: barPx, w: shell?.clientWidth ?? 1200, h: (shell?.clientHeight ?? 800) - barPx });
-  const raised = $derived(floating && panel);
-  const shown = $derived(raised ? raisedRect(float, areaOf()) : shownRect(float));
+  const shown = $derived(shownRect(float));
 
   $effect(() => {
     const at = floating ? shell?.getBoundingClientRect() : undefined;
@@ -352,6 +365,9 @@
     if (!target.closest(HEAD_DRAG) || (target.closest(NOT_DRAG) && !target.closest(GRIP))) {
       return;
     }
+    if (alone) {
+      return;
+    }
     if (!floating) {
       liftChat(event);
       return;
@@ -371,7 +387,7 @@
   }
 
   $effect(() => {
-    floatBar.on = floating && (!float.shrunk || raised);
+    floatBar.on = floating && !float.shrunk;
     floatBar.onback = onback;
 
     return () => (floatBar.on = false);
@@ -390,7 +406,7 @@
 
   let column: HTMLElement | null = null;
   onMount(() => {
-    const open = () => float.shrunk && !raised && shrink();
+    const open = () => float.shrunk && shrink();
     const watch = new MutationObserver(open);
     column = shell?.querySelector('.chat-column') ?? null;
     column?.addEventListener('focusin', open);
@@ -417,15 +433,15 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
   {@render zone(Zone.Column)}
   {#if floating}
-    <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
-      {#if !float.shrunk || raised}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
-      {#if float.shrunk && !raised}
+    <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk ? '' : undefined}>
+      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
+      {#if float.shrunk}
         <div class="float-actions">
           <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
           <button type="button" aria-label="Open chat" data-testid="float-shrink" onclick={shrink}><Maximize2 size={14} /></button>
@@ -607,6 +623,11 @@
     background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
   }
 
+  .parting > .chat-divider {
+    pointer-events: none;
+    background: none;
+  }
+
   .chat-page {
     position: absolute;
     inset: 0;
@@ -629,6 +650,41 @@
     height: 480px;
   }
 
+  .chat-shell.alone {
+    grid-template-columns: 100% minmax(0, 1fr);
+  }
+
+  .chat-shell.alone.chat-right {
+    grid-template-columns: minmax(0, 1fr) 100%;
+  }
+
+  .chat-shell.alone > :global(.chat-column) {
+    margin-right: var(--sh-gap);
+  }
+
+  .chat-shell.alone :global(.chat-column .head-slot) {
+    cursor: default;
+  }
+
+  .alone > :global(.view-area),
+  .parting > :global(.view-area) {
+    --beside: calc(2 * var(--pad));
+    justify-self: start;
+    width: calc(var(--room) - var(--beside) - var(--dock-l, 0px) - var(--dock-r, 0px));
+  }
+
+  .alone.chat-right > :global(.view-area),
+  .parting.chat-right > :global(.view-area) {
+    --beside: calc(var(--rail-gap) + var(--sh-gap));
+    justify-self: end;
+  }
+
+  .alone > :global(.view-area) {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .alone > .chat-divider,
   .floating .chat-divider {
     display: none;
   }
@@ -743,6 +799,16 @@
   }
 
   @media not (prefers-reduced-motion: reduce) {
+    .parting,
+    .parting > :global(.chat-column),
+    .parting > :global(.view-area) {
+      transition:
+        grid-template-columns 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        margin 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 300ms ease,
+        visibility 300ms;
+    }
+
     .settling :global(.chat-column) {
       animation: settle 240ms cubic-bezier(0.16, 1, 0.3, 1);
     }

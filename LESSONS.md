@@ -2647,8 +2647,11 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## An agent turn sat on "Working..." for twenty minutes with no spend
 **Signal:** the chat shows "Working..." or "Running a command", the Gateway total stops moving, no event arrives, no error. **Cause:** `session.send` was awaited with no limit, so a silent agent (a command that never returns, a dead stream) held the turn forever. **Move:** `sendWatched` (`ai-chat.ts`) runs `stallGuard` (`stall-guard.ts`): 60 s without an event posts "Still working on: ...", 180 s restarts the session once in the same chat with the same prompt, a second silence ends in "Feega got stuck. Try again.". A tool still running gets 10 more minutes, a pending permission never counts. Test: `ai-chat-stall.test.ts` with a fake agent that goes silent.
-## Agent37 sleeps an idle machine on its own timer, whatever the lease says
-**Signal:** a Cloud machine with a person working in the editor goes to `sleeping` about five minutes after it was made, the row says `provider already stopped it`, and `provider.extend` ran. **Cause:** work done through the relay moves no bytes on the instance URLs, and the `exec true` that `extend` ran did not postpone the sleep on a real machine, so the `idle_timeout_seconds` set at create (300, the minimum) decided, not our lease. **Move:** create the instance with `AGENT37_IDLE_SECONDS` (half an hour: past the reaper's idle window, so the reaper decides, and short enough that Agent37 still sleeps a machine if the reaper never runs), make `extend` set it too for machines made before. Prove a lease change against one real machine with a real clock.
+## Agent37 sleeps a machine five minutes after the last command
+**Signal:** a Cloud machine goes to `sleeping` while a person works in the editor, the row says `provider already stopped it`. **Cause:** work done through the relay moves no bytes on the instance URLs, so only commands count. Measured on a real machine: a command every minute keeps it awake, and it sleeps five to six minutes after the last one. **Move:** keep `AGENT37_IDLE_SECONDS` (half an hour) past the reaper's idle window, so the reaper decides, and short enough that Agent37 still sleeps a machine the reaper missed. Prove a lease change against one real machine with a real clock.
+
+## check:touched says exit 0 and has failed tests
+**Signal:** `AiPanel.menu.dom.test.ts` fails with `localStorage.clear is not a function`, or a pipe reports `exit 0` while a line says `FAILED`. **Cause:** Node's own web storage shadows the DOM one, and a pipe returns the exit code of its last command. **Move:** run it with `NODE_OPTIONS=--no-experimental-webstorage` and read the `FAILED` lines, never the exit code of a pipe.
 
 ## The reaper deleted a machine because no row knew it
 **Signal:** a Cloud machine is gone from Agent37 with no `remove_*` record, or a `remove_orphan` record names a box that was a person's; the landing machine of 2026-12-23 vanished with its disk. **Cause:** a tagged box with no row was deleted at once (a row written late, a project re-created, an id changed), and any untagged box of the account older than an hour was removed as a leftover. **Move:** a box no row knows is only stopped after fifteen minutes, deleted only after a day, never when a project of its org carries its name or when it has no org tag, and a box without the Feega tag is never touched (`ORPHAN_DELETE_AFTER_MS`, `STRAY_RULES`). Deleting is the last step, never the first.
@@ -2761,6 +2764,8 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 **Signal:** a black window with only the three dots, and `Cannot read properties of undefined` in the console, while deploy and CI are green. **Cause:** the landing draws the real editor components from `inspect/`, and one of them gained a required prop. **Move:** compare the props in `landing/src/lib/site/home-v3/real/AppShell.svelte` with the component. `landing/e2e/home-windows.spec.ts` opens the built page before every landing deploy.
 
+**Signal:** chat and sidebar are drawn but the right side of every window is empty, with no error. **Cause:** the new required prop is a boolean and `undefined` hides the page. **Move:** same comparison; the spec now also checks the page is visible.
+
 ## The Mac freezes at boot on "(dirhelper) Doing boot task"
 
 **Signal:** `launchd.log` stops on dirhelper; `/private/var/folders/*/*/T` holds tens of thousands of `feega-test-home-*`, `ai-chat-*`, `feega-remote-*` and `tmp.*` folders of ~665 MB. **Cause:** the Vitest setup made one home per test file and tests `mkdtemp` without removing; agents ran `HOME=$(mktemp -d) node cli.cjs` with no cleanup, and an empty HOME reinstalls the ACP adapters (456 MB) and the npm cache (207 MB) every run. **Move:** the setup now puts `TMPDIR` inside the test home and removes it in `afterAll`, sweeping homes older than 24 h. For a clean HOME by hand: `H=$(mktemp -d); trap 'rm -rf "$H"' EXIT` and keep `XDG_CACHE_HOME="$HOME/.cache"` so adapters are reused.
@@ -2806,3 +2811,27 @@ Move: give the worktree its own copy (`cp -cR <target> mobile/node_modules`, APF
 Signal: a Claude hold settles far below the gateway's `cost`. The gateway streams zero input usage
 in `message_start` and the real one in `message_delta`, unlike Anthropic. Move: meter against a
 captured stream of the upstream in use, and compare settled millicredits with its reported cost.
+
+## The editor opens, then shows "This screen did not load"
+
+**Signal:** the page appears before the machine, then panel pieces answer 404 once it connects.
+**Cause:** the relay served the panel of one version and the machine holds the pieces of another.
+**Move:** release both from one commit, and keep the relay serving pieces the machine lacks.
+
+## A message written while the project opens vanishes when it connects
+
+**Signal:** two starts in the socket trace (the chat panel picks an agent, the window opens its
+own chat), and the empty chat covers the one with the message. Unit tests are green. **Move:**
+trace `chat`, `request` and `slug` on the socket in the trial, and let one owner start the chat.
+
+## The editor appears seconds after its address exists
+
+**Signal:** the server steps before the address take milliseconds, the page still shows it at
+four or five seconds, always the same number. **Move:** look at how often the page asks before
+looking at the server.
+
+## The editor is covered by "You are not connected" while the project opens
+
+**Signal:** every trial passes, but a picture taken three seconds after the editor appears shows the
+notice over everything and the message still in the field. **Move:** in a trial check what covers
+the screen during the whole wait, not only at the start and at the end.

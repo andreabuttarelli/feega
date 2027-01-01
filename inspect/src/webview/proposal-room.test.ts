@@ -10,9 +10,3 @@ it('scrolls the proposal inside its own room, never over the properties panel', 
   expect(above).toContain('min-height: 0;');
   expect(above).toContain('overflow-y: auto;');
 });
-
-it('starts the board item column below the chat header', () => {
-  const column = ruleOf('./App.svelte', '.board-item-column');
-
-  expect(column).toContain('padding: var(--head-h, 0px) 16px 16px;');
-});

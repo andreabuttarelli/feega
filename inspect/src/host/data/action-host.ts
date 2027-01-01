@@ -32,6 +32,7 @@ type Deps = {
   refresh: (id: string) => Promise<unknown>;
   forget: () => void;
   now: () => number;
+  mayRead?: (action: AnyAction) => Promise<boolean>;
   maxWrites?: number;
 };
 
@@ -115,7 +116,7 @@ function foundFor(block: Block | undefined, m: Prepare | Edit, result: Dashboard
 
 const isFn = (action: AnyAction): action is FnAction => action.kind === BlockSourceKind.Fn;
 
-export function actionHost({ root, post, ports, gate, fns, last, refresh, forget, now, maxWrites = MAX_WRITES_PER_MINUTE }: Deps) {
+export function actionHost({ root, post, ports, gate, fns, last, refresh, forget, now, mayRead = async () => true, maxWrites = MAX_WRITES_PER_MINUTE }: Deps) {
   const pending = new Map<string, Pending>();
   const limiter = rateLimit(now, maxWrites);
 
@@ -201,7 +202,7 @@ export function actionHost({ root, post, ports, gate, fns, last, refresh, forget
       if (isFn(bound)) {
         return await prepareFn(entry, bound, loaded.ok ? loaded.dashboard.functions : undefined);
       }
-      if (bound.kind !== BlockSourceKind.Markdown && bound.safe) {
+      if (bound.kind !== BlockSourceKind.Markdown && bound.safe && (await mayRead(bound))) {
         return await execute(entry, undefined);
       }
       await preview(remember(entry), entry);

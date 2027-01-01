@@ -7,7 +7,7 @@ import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-ac
 import { homeOf, type HomeRow } from '../state/home-chats';
 import { joinedSince } from '../state/joined';
 import { matching, withUnstarted } from '../state/project-rows';
-import { FEEGO } from '../state/speaker';
+import { NEW_CHAT } from '../state/speaker';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL } from '../state/status';
@@ -49,7 +49,7 @@ export enum RowGap {
 
 type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; onJoined?: (thread: Thread) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
 
-const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
+const labelOf = (row: HomeRow, unread: boolean): string => `${[row.thread.title, row.thread.project].filter(Boolean).join(', ')}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
 export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
   const spacing = gap === RowGap.Tight ? styles.tight : null;
@@ -158,8 +158,8 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
           const item = row.thread;
           if (row.unstarted) {
             return (
-              <Pressable style={[styles.row, spacing, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
-                <PhoneChatRow row={row} speaker={FEEGO} unread={false} inView={inView} />
+              <Pressable style={[styles.row, spacing, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`${NEW_CHAT.name}, ${item.project}. ${row.line}`}>
+                <PhoneChatRow row={row} speaker={NEW_CHAT} unread={false} inView={inView} />
               </Pressable>
             );
           }

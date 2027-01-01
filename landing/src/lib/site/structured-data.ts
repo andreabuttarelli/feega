@@ -100,7 +100,7 @@ const cloudOffers = (currency: Currency) => {
     name: `Feega Cloud ${cards[i].name}`,
     price: plan.price,
     priceCurrency: currency,
-    description: `Monthly price for the whole team, no seats. ${cards[i].lines[0]}.`
+    description: `Monthly price for the whole team, unlimited seats. ${cards[i].lines[0]}.`
   }));
 };
 

@@ -2,9 +2,11 @@
   import Blocks from '@lucide/svelte/icons/blocks';
   import RailTip from './RailTip.svelte';
   import { openConnectors } from './connectors.svelte';
+
+  let { disabled = false }: { disabled?: boolean } = $props();
 </script>
 
-<RailTip label="Connect apps"><button type="button" aria-label="Connect apps" data-testid="rail-connectors" onclick={openConnectors}><Blocks size={16} /></button></RailTip>
+<RailTip label="Connect apps"><button type="button" aria-label="Connect apps" data-testid="rail-connectors" {disabled} onclick={openConnectors}><Blocks size={16} /></button></RailTip>
 
 <style>
   button {

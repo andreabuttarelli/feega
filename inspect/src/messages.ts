@@ -86,6 +86,7 @@ import type { ShareVisibility } from './host/share-port';
 import type { PhoneRow, PhoneState } from './host/phone-port';
 import type { GithubMenu } from './host/github-account';
 import type { CarryView } from './host/carry-session';
+import type { CloudNewerView } from './host/cloud-newer';
 import type { Consent } from '../../packages/carry-on/src/consent';
 import type { Keep } from '../../packages/carry-on/src/bring-in';
 import type { FigmaView, PickEdit } from './host/figma-view';
@@ -158,7 +159,6 @@ import type { PhoneFileReply } from './host/phone/phone-file';
 import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 import type { AgentVersion } from './agent-version';
-import type { PlanRow } from './plan-login';
 
 export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; file?: string; error?: string };
 
@@ -561,6 +561,7 @@ export enum ToHost {
   CarryUndo = 'carry-undo',
   CarryKeep = 'carry-keep',
   CarryDismiss = 'carry-dismiss',
+  CloudNewerDismiss = 'cloud-newer-dismiss',
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
   TeamInvite = 'team-invite',
@@ -640,6 +641,7 @@ export enum ToHost {
   ActionEnable = 'action-enable',
   ActionConfirm = 'action-confirm',
   FnApprove = 'fn-approve',
+  SecretAllow = 'secret-allow',
   TableEdit = 'table-edit',
   PageShare = 'page-share',
   PageUnshare = 'page-unshare',
@@ -734,6 +736,7 @@ export enum ToHost {
   AgentImportAsked = 'agent-import-asked',
   AgentImportRescan = 'agent-import-rescan',
   AiStart = 'ai-start',
+  AiAdopt = 'ai-adopt',
   AiSwitch = 'ai-switch',
   AiSend = 'ai-send',
   Propose = 'propose',
@@ -828,12 +831,7 @@ export enum ToHost {
   TreeUnpeek = 'tree-unpeek',
   TreeScope = 'tree-scope',
   EmailAnswer = 'email-answer',
-  SaveKeys = 'save-keys',
-  PlansList = 'plans-list',
-  PlanStart = 'plan-start',
-  PlanCode = 'plan-code',
-  PlanCancel = 'plan-cancel',
-  PlanLeave = 'plan-leave'
+  SaveKeys = 'save-keys'
 }
 
 export enum WebviewUsage {
@@ -1009,7 +1007,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; free?: true; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1161,6 +1159,7 @@ export enum ToView {
   Teams = 'teams',
   Github = 'github',
   Carry = 'carry',
+  CloudNewer = 'cloud-newer',
   Figma = 'figma',
   Designs = 'designs',
   Penpot = 'penpot',
@@ -1269,7 +1268,6 @@ export enum ToView {
   Reviews = 'reviews',
   RemoteWrite = 'remote-write',
   KeysSaved = 'keys-saved',
-  Plans = 'plans',
   Adapters = 'adapters',
   PageCreated = 'page-created',
   PageVariants = 'page-variants',
@@ -1394,6 +1392,8 @@ export enum AccountState {
   Cancelled = 'cancelled'
 }
 
+export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
+
 export type HostMessage =
   | { kind: ToHost.Ready }
   | { kind: ToHost.ChatReady }
@@ -1503,6 +1503,7 @@ export type HostMessage =
   | { kind: ToHost.CarryUndo }
   | { kind: ToHost.CarryKeep; path: string; copy: string; keep: Keep }
   | { kind: ToHost.CarryDismiss }
+  | { kind: ToHost.CloudNewerDismiss }
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
@@ -1582,6 +1583,7 @@ export type HostMessage =
   | { kind: ToHost.ActionEnable; id: string }
   | { kind: ToHost.ActionConfirm; token: string; quiet?: boolean }
   | { kind: ToHost.FnApprove; id: string; key: string }
+  | { kind: ToHost.SecretAllow; id: string; key: string }
   | { kind: ToHost.TableEdit; id: string; block: number; op: FnOp; row?: number; changes?: Record<string, Cell> }
   | { kind: ToHost.PageShare; id: string; html: string }
   | { kind: ToHost.PageUnshare; id: string }
@@ -1680,6 +1682,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string; newChat?: true }
+  | { kind: ToHost.AiAdopt; agent: AcpId; request: string; items: AdoptItem[]; chat?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }
@@ -1781,12 +1784,7 @@ export type HostMessage =
   | { kind: ToHost.ReviewUpdate; id: string; patch: ReviewPatch }
   | { kind: ToHost.ReviewRemove; id: string }
   | { kind: ToHost.EmailAnswer; email: string | null }
-  | { kind: ToHost.SaveKeys; vars: { key: string; value: string }[] }
-  | { kind: ToHost.PlansList }
-  | { kind: ToHost.PlanStart; agent: string }
-  | { kind: ToHost.PlanCode; agent: string; code: string }
-  | { kind: ToHost.PlanCancel; agent: string }
-  | { kind: ToHost.PlanLeave; agent: string };
+  | { kind: ToHost.SaveKeys; vars: { key: string; value: string }[] };
 
 export type Authored = HostMessage & { by?: Author };
 
@@ -1824,6 +1822,7 @@ export type ViewMessage =
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Carry; view: CarryView }
+  | { kind: ToView.CloudNewer; view: CloudNewerView | null }
   | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Designs; answer: DesignsAnswer }
   | { kind: ToView.Penpot; view: PenpotView }
@@ -1989,7 +1988,6 @@ export type ViewMessage =
   | { kind: ToView.Reviews; notes: ReviewNote[] }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.KeysSaved; ok: boolean; reason?: string }
-  | { kind: ToView.Plans; plans: PlanRow[] }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Version; version: AgentVersion | null }
   | { kind: ToView.Git; view: GitView }

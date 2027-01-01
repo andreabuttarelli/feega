@@ -1,10 +1,17 @@
+import { join } from 'node:path';
 import { Agent, FEEGA_MODELS, type FeegaModel } from '../../../../src/lib/ai-models';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../sources';
+import { feegaHome } from '../feega-home';
 import type { RelayLease } from './credits-relay';
 
 const PROVIDER = 'feega';
 const PROVIDER_PACKAGE = '@ai-sdk/openai-compatible';
 const ENABLED = '1';
 const ASK_ALL = 'ask';
+const XDG_DATA_HOME = 'XDG_DATA_HOME';
+const OPENCODE_DATA = 'opencode-data';
+
+const onCloudHost = (): boolean => process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
 
 export const openCodeModelOf = (model: FeegaModel): string => `${PROVIDER}/${model.gateway}`;
 
@@ -34,5 +41,15 @@ export function openCodeEnv(lease: RelayLease, picked: FeegaModel): Record<strin
     }
   };
 
-  return { OPENCODE_CONFIG_CONTENT: JSON.stringify(config), OPENCODE_DISABLE_PROJECT_CONFIG: ENABLED, OPENCODE_DISABLE_AUTOUPDATE: ENABLED, OPENCODE_DISABLE_MODELS_FETCH: ENABLED };
+  const env: Record<string, string> = {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+    OPENCODE_DISABLE_PROJECT_CONFIG: ENABLED,
+    OPENCODE_DISABLE_AUTOUPDATE: ENABLED,
+    OPENCODE_DISABLE_MODELS_FETCH: ENABLED
+  };
+  if (onCloudHost()) {
+    env[XDG_DATA_HOME] = join(feegaHome(), OPENCODE_DATA);
+  }
+
+  return env;
 }

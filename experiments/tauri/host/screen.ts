@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { ComputerOpen, type ComputerLink } from '../../../desktop/src/main/account-computers';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
-import type { RunGit } from '../../../desktop/src/main/clone';
+import { CLONE_RUNS_CODE, type RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
 import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
@@ -35,6 +35,7 @@ export type HomeDeps = {
   editors: () => EditorRecent[];
   documents: string;
   web: string;
+  agent: () => string | null;
   agents: () => Pick<HomeView, 'agents' | 'moreAgents'>;
   git: RunGit;
   send: (order: HomeOrder) => void;
@@ -50,7 +51,7 @@ const COMPUTER_HINT = 'On that computer, open the project and click the phone ic
 const COMPUTER_RETRY = 'That computer did not answer. Try again.';
 const REMOTE_PREFIX = 'remote-';
 
-export function homeService({ store, desk, account, cloudProjects, computers: listComputers, openComputer: linkComputer, editors, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, desk, account, cloudProjects, computers: listComputers, openComputer: linkComputer, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -86,7 +87,7 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
       email: account.email(),
       signingIn: account.waiting(),
       documents,
-      agent: store.get().agent,
+      agent: agent(),
       ...agents()
     };
 
@@ -270,7 +271,7 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
       publish();
     },
     cloneRepo: async (repo: string) => {
-      const base = await choose(documents, `${repo} is not on this computer. Clone it to open it here?`);
+      const base = await choose(documents, `${repo} is not on this computer. ${CLONE_RUNS_CODE}`);
       if (!base) {
         return;
       }

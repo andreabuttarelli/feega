@@ -2,7 +2,6 @@ import { applyChange, RESYNC_REQUEST_PREFIX, stillLocal, type Mirror } from '../
 import { AiState, ToHost, ToView, type AiCredits, type ChatRow, type HostMessage, type ViewMessage } from '../messages';
 import { NO_COMPACT, type CompactSettings } from '../host/ai/auto-compact';
 import type { AcpAgent } from '../host/ai/acp-agents';
-import type { PlanRow } from '../plan-login';
 import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import type { AgentTools } from '../host/ai/agent-tools-types';
@@ -21,7 +20,7 @@ import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 import type { Pasted } from '../pasted-text';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; plans: PlanRow[]; compact: CompactSettings; credits: AiCredits | null; creditsHeard: boolean; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; goals: Goal[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], plans: [], compact: NO_COMPACT, credits: null, creditsHeard: false, state: AiState.Idle, agent: null, items: [], mirror: null, modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], goals: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; compact: CompactSettings; credits: AiCredits | null; creditsHeard: boolean; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; goals: Goal[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], compact: NO_COMPACT, credits: null, creditsHeard: false, state: AiState.Idle, agent: null, items: [], mirror: null, modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], goals: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; images: boolean; draft: string | null; pasted: Pasted[]; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
 
@@ -46,19 +45,31 @@ function askAgain(store: ChatState) {
   resend({ kind: ToHost.AiOpen, chat: store.chat!, request });
 }
 
-export function claim(store: ChatState): string {
+const arrivals = new Map<string, (chat: string) => void>();
+const held = new Set<ChatState>();
+
+export const hold = (store: ChatState) => void held.add(store);
+
+export const isHeld = (store: ChatState): boolean => held.has(store);
+
+export const release = (store: ChatState) => void held.delete(store);
+
+export function claim(store: ChatState, onChat?: (chat: string) => void): string {
   if (!columns.includes(store)) {
     columns.push(store);
   }
   const request = `request-${++requested}`;
   requests.set(request, store);
+  onChat && arrivals.set(request, onChat);
 
   return request;
 }
 
+export const unclaim = (store: ChatState): void => [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+
 export function forget(store: ChatState) {
   columns.splice(0, columns.length, ...columns.filter((one) => one !== store));
-  [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+  unclaim(store);
 }
 
 type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
@@ -115,15 +126,13 @@ function changeInto(store: ChatState, { epoch, change }: Extract<ViewMessage, { 
 
 const mine = (store: ChatState, chat: string | undefined): boolean => (store === ai ? chat === undefined || chat === ai.chat : chat !== undefined && chat === store.chat);
 
-const owners = (): ChatState[] => [ai, ...columns];
+const owners = (): ChatState[] => [...new Set([ai, ...columns])];
 
 export function aiHeard(message: ViewMessage) {
   if (message.kind === ToView.AiAgents) {
     ai.agents = message.agents;
     message.compact && (ai.compact = message.compact);
     ai.agentsHeard = true;
-  } else if (message.kind === ToView.Plans) {
-    ai.plans = message.plans;
   } else if (message.kind === ToView.AiCredits) {
     ai.credits = message.credits;
     ai.creditsHeard = true;
@@ -139,10 +148,17 @@ export function aiHeard(message: ViewMessage) {
     if (message.request?.startsWith(RESYNC_REQUEST_PREFIX) && asked!.chat !== message.chat) {
       return;
     }
-    const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
+    const wanted = message.request !== undefined && arrivals.has(message.request);
+    const shown = (asked ? [asked] : columns.filter((store) => store.chat === message.chat)).filter((store) => wanted || !held.has(store));
+    wanted && shown.forEach(unclaim);
     shown.forEach((store) => snapshotInto(store, message));
     const foreign = message.elsewhere && ai.chat !== message.chat;
-    shown.length === 0 && !foreign && snapshotInto(ai, message);
+    !asked && shown.length === 0 && !foreign && !held.has(ai) && snapshotInto(ai, message);
+    if (message.request) {
+      const arrived = arrivals.get(message.request);
+      arrivals.delete(message.request);
+      message.chat && arrived?.(message.chat);
+    }
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
       if ((message.agent ?? store.agent) !== store.agent) {

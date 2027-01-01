@@ -11,6 +11,7 @@ import { requester } from './host-request';
 import { Copy, PANE_PARAM, paneVoice } from './page-pane';
 import type { ReportSummary } from '../host/report-nudge';
 import { hostIdOf, hostKeyOf } from './host-key';
+import { OPENING_RETRY_MS, opening } from './opening.svelte';
 import { sealedSocket } from './sealed-socket';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
@@ -53,6 +54,7 @@ function socketLink(): SocketLink {
       return hostKey ? sealedSocket(open, { hostKey, hostId: hostIdOf(location.host) }) : open();
     },
     after: (run, ms) => void setTimeout(run, ms),
+    retryMs: () => (opening.active && !opening.ready ? OPENING_RETRY_MS : null),
     onState: (state) => {
       document.body.setAttribute('data-host', state);
       stateHandlers.forEach((handlers) => handlers[state]?.());
@@ -71,7 +73,7 @@ export type PageSnapAsk = { url: string; width: number; height: number; scale: n
 export type PageSnapReply = { png: string; height: number; capped: boolean };
 export type PageShot = { url: string; width: number; height: number; scale: number };
 
-export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf?: (file: File) => string | undefined; opensFolder?: (file: File) => boolean; report?: (summary: ReportSummary) => void; openSettings?: () => void; views?: (state: ShellViews) => void; immersive?: (on: boolean) => void; playing?: (on: boolean) => void; onShow?: (handle: (id: string) => void) => void; onClose?: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; ownsRail?: boolean; onLogoMenu?: (handle: () => void) => void; onNotice?: (handle: (text: string) => void) => void; usage?: (percent: number | null) => void };
+export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf?: (file: File) => string | undefined; opensFolder?: (file: File) => boolean; report?: (summary: ReportSummary) => void; openSettings?: () => void; views?: (state: ShellViews) => void; immersive?: (on: boolean) => void; playing?: (on: boolean) => void; onShow?: (handle: (id: string) => void) => void; onClose?: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; ownsRail?: boolean; onLogoMenu?: (handle: () => void) => void; onPhoneMenu?: (handle: () => void) => void; onNotice?: (handle: (text: string) => void) => void; usage?: (percent: number | null) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: DesktopShell }).feegaDesktop;
 

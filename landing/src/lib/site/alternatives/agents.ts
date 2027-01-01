@@ -79,7 +79,7 @@ const LOVABLE: Subject = {
   },
   costParagraphs: [
     'Lovable’s free plan has 5 build credits a day and Pro is $25 a month, per its plans page when we checked on 22 November 2026. Credits run per build, so count how many your edits actually take.',
-    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. You still pay for your own agent and your own hosting, as you do now.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats. You still pay for your own agent and your own hosting, as you do now.'
   ],
   winsHeading: 'Where Lovable is still the better choice',
   winsHtml:
@@ -125,7 +125,7 @@ const FRAMER: Subject = {
   },
   costParagraphs: [
     'Framer’s free plan is $0 with 500 AI credits a month and a Framer domain. A custom domain needs Basic at $10 a month, and Pro is $30 a month, per its pricing page on 22 November 2026. Agents and other AI features spend credits.',
-    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. Hosting and your agent’s plan stay what they are today.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats. Hosting and your agent’s plan stay what they are today.'
   ],
   winsHeading: 'Where Framer is still the better choice',
   winsHtml:

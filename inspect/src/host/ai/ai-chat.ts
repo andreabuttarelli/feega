@@ -7,7 +7,7 @@ import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
@@ -46,7 +46,6 @@ import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer }
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
 import { childEnvOf } from '../child-env';
-import { cleanEnv } from './plan-login';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -99,6 +98,14 @@ const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach y
 const RESUME_TEXT = 'Continue.';
 const STOP_GRACE_MS = 3000;
 const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
+const PERMIT_PREFIX = 'permit-';
+const PERMIT_YES = 'yes';
+const PERMIT_NO = 'no';
+const PERMIT_CANCELLED = 'Cancelled';
+const PERMIT_OPTIONS: OptionView[] = [
+  { id: PERMIT_YES, name: 'Allow', allows: true },
+  { id: PERMIT_NO, name: 'Not now', allows: false }
+];
 
 export const MAX_LIVE = 4;
 
@@ -158,8 +165,6 @@ function refusalFor(agent: AcpAgent, env: AgentEnv): string {
 
   return !offered(env, agent.id) ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
 }
-
-const usesOwnPlan = (env: AgentEnv, id: AcpId): boolean => !usesGateway(id) && env.onlyFeega === true && env.ownPlans?.includes(id) === true;
 
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
@@ -241,6 +246,7 @@ export type AiChatDeps = {
   agents: () => Promise<AgentDef[]>;
   projects?: () => string[] | Promise<string[]>;
   workspace?: (dir: string) => Promise<string | null>;
+  free?: (dir: string) => boolean;
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
   memory?: (slug: string | null) => Promise<string | null>;
@@ -398,7 +404,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const live = (): Chat[] => [...chats.values()].filter((c) => c.live);
 
-  const rowOf = (chat: Chat): ChatRow => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) });
+  const rowOf = (chat: Chat): ChatRow => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(deps.free?.(homeOf(chat)) && { free: true as const }), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) });
 
   const rows = (): ChatRow[] =>
     [...chats.values()]
@@ -465,6 +471,25 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const unanswered = new Map<string, { chat: string; openedAt: number; timer: ReturnType<typeof setTimeout> }>();
+  const permits = new Map<string, { chat: string; resolve: (allowed: boolean) => void }>();
+
+  const closePermit = (id: string) => {
+    const entry = permits.get(id);
+    if (!entry) {
+      return;
+    }
+    permits.delete(id);
+    const chat = chats.get(entry.chat);
+    if (chat) {
+      chat.record.items = answered(chat.record.items, id, PERMIT_CANCELLED);
+      deps.alerts.clear(entry.chat);
+      postChats();
+      if (chat.record.id === active) {
+        snapshot(chat);
+      }
+    }
+    entry.resolve(false);
+  };
 
   const settled = (chat: string, permission: string) => {
     const key = approvalKey(chat, permission);
@@ -472,7 +497,10 @@ export function aiChat(deps: AiChatDeps) {
     unanswered.delete(key);
   };
 
-  const settledAll = (chat: string) => [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+  const settledAll = (chat: string) => {
+    [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+    [...permits.entries()].filter(([, one]) => one.chat === chat).forEach(([id]) => closePermit(id));
+  };
 
   const reconfirmed = async (chat: Chat, ask: { id: string; options: OptionView[] }, paths: string[]) => {
     if (!deps.confirmChange) {
@@ -977,7 +1005,7 @@ export function aiChat(deps: AiChatDeps) {
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
     const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
     if (!usesGateway(id)) {
-      return usesOwnPlan(deps.env(), id) ? { ...launch, cleanEnv: true } : launch;
+      return launch;
     }
     if (!(await deps.gateway?.())) {
       return null;
@@ -1125,7 +1153,17 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ home: deps.root(), ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    const env = deps.env();
+    deps.store.load().forEach(({ working, ...record }) => {
+      if (working && !record.delegated) {
+        cutOff.add(record.id);
+      }
+      const chat = chatOf({ home: deps.root(), ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false);
+      if (env.onlyFeega === true && !offered(env, chat.record.agent)) {
+        moveToFeega(chat);
+      }
+      chats.set(record.id, chat);
+    });
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     active = rows()[0]?.id ?? null;
   }
@@ -1189,7 +1227,8 @@ export function aiChat(deps: AiChatDeps) {
 
   async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
     const chat = created(agent, null);
-    Object.assign(chat.record, { title, items, sessionId: null, forkOf: session, handoff: session === null ? from : null });
+    const fork = chat.record.agent === agent ? session : null;
+    Object.assign(chat.record, { title, items, sessionId: null, forkOf: fork, handoff: fork === null ? from : null });
     active = fromPhone(request) ? active : chat.record.id;
     snapshot(chat, request);
     await connect(chat);
@@ -1197,6 +1236,89 @@ export function aiChat(deps: AiChatDeps) {
     deps.created(chats.size, live().length);
     postChats();
     state(chat);
+  }
+
+  const toAdoptedItem = (item: AdoptItem): Item => (item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text });
+
+  const freshItems = (chat: Chat, items: AdoptItem[]): AdoptItem[] => {
+    const kept: AdoptItem[] = [];
+    let skipReply = false;
+
+    for (const item of items) {
+      if (item.role === 'user') {
+        skipReply = holds(chat, item.mid);
+        if (!skipReply) {
+          kept.push(item);
+        }
+        continue;
+      }
+
+      if (!skipReply) {
+        kept.push(item);
+      }
+    }
+
+    return kept;
+  };
+
+  const appendIdle = async (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): Promise<void> => {
+    await untilIdle(chat);
+    if (chats.has(chat.record.id)) {
+      appendAdopted(chat, agent, items, request);
+    }
+  };
+
+  const appendAdopted = (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): string => {
+    const fresh = freshItems(chat, items);
+    if (fresh.length === 0) {
+      snapshot(chat, request);
+
+      return chat.record.id;
+    }
+
+    chat.record.items = [...chat.record.items, ...fresh.map(toAdoptedItem)];
+    chat.record.handoff = labelOf(agent);
+    chat.record.updatedAt = deps.now();
+    persist();
+    snapshot(chat, request);
+    postChats();
+    state(chat);
+
+    return chat.record.id;
+  };
+
+  const adoptedIn = (items: AdoptItem[], targetChat?: string): Chat | undefined => {
+    const wanted = targetChat === undefined ? undefined : chats.get(targetChat);
+    if (wanted?.record.agent === AcpId.Feega) {
+      return wanted;
+    }
+
+    return [...chats.values()].find((chat) => items.some((item) => item.role === 'user' && holds(chat, item.mid)));
+  };
+
+  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string): string {
+    load();
+    const known = adoptedIn(items, targetChat);
+    if (known) {
+      if ((known.busy || known.opening) && freshItems(known, items).length > 0) {
+        void appendIdle(known, agent, items, request);
+
+        return known.record.id;
+      }
+
+      return appendAdopted(known, agent, items, request);
+    }
+
+    const chat = created(agent, null, cwd);
+    chat.opening = false;
+    Object.assign(chat.record, { title: titleOf(items[0].text), items: items.map(toAdoptedItem), handoff: labelOf(agent) });
+    persist();
+    snapshot(chat, request);
+    deps.created(chats.size, live().length);
+    postChats();
+    state(chat);
+
+    return chat.record.id;
   }
 
   async function switchAgent(agent: AcpId, id?: string, role: RoleStart | null = null) {
@@ -1540,7 +1662,7 @@ export function aiChat(deps: AiChatDeps) {
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
     const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.free?.(rootOf(chat)) ? null : deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
   }
@@ -2078,11 +2200,7 @@ export function aiChat(deps: AiChatDeps) {
     return deps.adapters.ready(agent.id) ? deps.adapters.launch(agent.id) : null;
   };
 
-  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => {
-    const base = usesOwnPlan(deps.env(), agent.id) ? cleanEnv(childEnvOf(process.env)) : childEnvOf(process.env);
-
-    return { ...base, ...ownLaunch(agent)?.env };
-  };
+  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => ({ ...childEnvOf(process.env), ...ownLaunch(agent)?.env });
 
   const billings = new Map<AcpId, { billing: Billing; at: number }>();
 
@@ -2093,9 +2211,7 @@ export function aiChat(deps: AiChatDeps) {
     if (known && deps.now() - known.at < BILLING_TTL_MS) {
       return known.billing;
     }
-    const env = deps.env();
-    const statusEnv = usesOwnPlan(env, agent.id) ? cleanEnv(childEnvOf(process.env)) : undefined;
-    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus, statusEnv) : false);
+    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus) : false);
     const billing = byUse ? Billing.ByUse : Billing.Subscription;
     billings.set(agent.id, { billing, at: deps.now() });
 
@@ -2306,22 +2422,9 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.stopped?.(chat.record.id);
   }
 
-  async function endPlanAgents(agents: string[]) {
-    load();
-    const own = [...chats.values()].filter((chat) => agents.includes(chat.record.agent) && !usesGateway(chat.record.agent));
-    for (const chat of own) {
-      chat.openAbort?.abort();
-    }
-    await Promise.all(own.map((chat) => chat.live?.cancel()));
-    await Promise.all(own.map(untilOpened));
-    await Promise.all(own.map(endAgent));
-    for (const { record } of own) {
-      const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;
-      Object.assign(record, { agent: AcpId.Feega, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: {}, updatedAt: deps.now(), ...(record.items.length && { handoff: earlier }) });
-    }
-    persist();
-    own.forEach((chat) => (snapshot(chat), state(chat)));
-    announceProviders();
+  function moveToFeega({ record }: Chat): void {
+    const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;
+    Object.assign(record, { agent: AcpId.Feega, sessionId: null, forkOf: null, mode: null, modes: [], configs: [], usage: null, chosen: {}, updatedAt: deps.now(), ...(record.items.length && { handoff: earlier }) });
   }
 
   async function nameOf(chat: string): Promise<string | null> {
@@ -2392,8 +2495,15 @@ export function aiChat(deps: AiChatDeps) {
     void credits().then((found) => post({ kind: ToView.AiCredits, credits: found }));
   }
 
+  const nextModelOf = (agent: AcpId): string | undefined => {
+    const model = configsKnown(agent)?.find((config) => config.category === ConfigCategory.Model);
+    const current = model && (lastChosen(agent)[model.id] ?? model.current);
+
+    return model?.values.find((value) => value.id === current)?.name;
+  };
+
   const viewAgents = (): AcpAgent[] =>
-    acpAgents(deps.env()).map((agent) => ({ ...agent, compacts: hasCompaction(agent.id), failing: startFailed.has(agent.id), billing: billingNow(agent), helpers: helperAllowed(billingNow(agent), deps.helpers?.get()[agent.id]) }));
+    acpAgents(deps.env()).map((agent) => ({ ...agent, model: nextModelOf(agent.id), compacts: hasCompaction(agent.id), failing: startFailed.has(agent.id), billing: billingNow(agent), helpers: helperAllowed(billingNow(agent), deps.helpers?.get()[agent.id]) }));
 
   function announceProviders() {
     const shown = viewAgents();
@@ -2575,15 +2685,35 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  function permit(chatId: string, title: string): Promise<boolean> {
+    load();
+    const chat = chats.get(chatId);
+    if (!chat) {
+      return Promise.resolve(false);
+    }
+    const id = `${PERMIT_PREFIX}${deps.newId()}`;
+    const tool = { id, title, kind: 'read', status: ToolStatus.Pending, diffs: [] };
+    return new Promise<boolean>((resolve) => {
+      permits.set(id, { chat: chatId, resolve });
+      deliver(chat, { kind: AgentEventKind.Permission, id, tool, options: PERMIT_OPTIONS });
+    });
+  }
+
   function answer(id: string, optionId: string | null, chatId?: string) {
-    const chat = target(chatId);
+    const pendingPermit = permits.get(id);
+    const chat = target(chatId ?? pendingPermit?.chat);
     if (!chat) {
       return;
     }
     const ask = chat.record.items.find((i) => i.kind === ItemKind.Permission && i.id === id);
-    const name = ask?.kind === ItemKind.Permission ? (ask.options.find((o) => o.id === optionId)?.name ?? 'Cancelled') : '';
+    const name = ask?.kind === ItemKind.Permission ? (ask.options.find((o) => o.id === optionId)?.name ?? PERMIT_CANCELLED) : '';
     chat.record.items = answered(chat.record.items, id, name);
-    chat.live?.answer(id, optionId);
+    if (pendingPermit) {
+      permits.delete(id);
+      pendingPermit.resolve(optionId === PERMIT_YES);
+    } else {
+      chat.live?.answer(id, optionId);
+    }
     settled(chat.record.id, id);
     deps.alerts.clear(chat.record.id);
     postChats();
@@ -2676,7 +2806,6 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
-    endPlanAgents,
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string): boolean => (load(), chats.has(id)),
@@ -2737,6 +2866,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     start,
     importChat,
+    adopt,
     switchAgent,
     send,
     editQueued,
@@ -2810,6 +2940,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     answer,
+    permit,
     approvals: (): ApprovalRow[] =>
       [...chats.values()].flatMap((chat) =>
         chat.record.items.flatMap((item) => {

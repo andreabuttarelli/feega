@@ -69,3 +69,5 @@ While you are signed in, the editor tells your team which project you have open,
 - **Links:** a link you share from a project is listed under that project.
 
 Signed out, nothing is reported. A failed report never interrupts editing. This works the same in the VS Code extension, `npx feega`, the desktop app and the browser editor.
+
+If Cloud holds newer work for the project that is not on GitHub yet, the editor on your computer shows a quiet notice with **Open in Cloud** and **Dismiss**. It checks when you open the project and when you send the first message of a new chat, without blocking the message. Dismissing keeps it hidden until newer work appears in Cloud.

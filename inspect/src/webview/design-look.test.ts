@@ -39,4 +39,10 @@ describe('design look', () => {
     expect(style).toContain('border:1px dashed');
     expect(style).toContain('height:72px');
   });
+
+  it.each([Kind.Colour, Kind.Shadow, Kind.Font, Kind.Size])('a %s from the project cannot add a second declaration', (kind) => {
+    const style = sampleStyleOf({ kind } as DesignItem, 'red;position:fixed', 40);
+
+    expect(style).not.toContain('position');
+  });
 });

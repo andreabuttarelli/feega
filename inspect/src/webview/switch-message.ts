@@ -1,3 +1,4 @@
+import { shownDefName } from './chat-face';
 import type { AgentDef } from '../agents/agent-def';
 import type { Entered } from '../host/agent-runs/entry';
 import type { RunView } from '../host/agent-runs/run-view';
@@ -21,7 +22,7 @@ export function switchLook(run: string | null, runs: Runs, entered: Entered | nu
   const slug = chats.find((chat) => chat.id === found?.chat)?.slug;
   const def = defs.find((candidate) => candidate.slug === slug);
   if (def) {
-    return { name: def.name, seed: def.slug, provider: def.provider };
+    return { name: shownDefName(def), seed: def.slug, provider: def.provider };
   }
 
   const name = found?.agent ?? entered?.agent ?? FALLBACK_AGENT;

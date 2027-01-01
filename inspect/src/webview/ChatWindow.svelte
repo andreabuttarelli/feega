@@ -12,7 +12,8 @@
   import AiPanel from './AiPanel.svelte';
   import CloudSteps from './CloudSteps.svelte';
   import type { CloudAgent } from './cloud-agent';
-  import type { ChatState } from './ai-state.svelte';
+  import { ai, type ChatState } from './ai-state.svelte';
+  import { nameOf, shownDefName } from './chat-face';
   import { Frame, WINDOW_STATES, WindowState } from './chat-window-states';
   import type { ChatWindow } from './chat-windows';
   import RailTip from './RailTip.svelte';
@@ -35,6 +36,7 @@
   let live = $state<Rect | null>(null);
 
   const row = $derived(WINDOW_STATES[win.state]);
+  const chatName = $derived((store.chat && nameOf(ai.chats, store.chat)) || shownDefName(def));
   const docked = $derived(row.frame === Frame.Dock);
   const shown = $derived(live ?? rect);
   const edges = $derived(docked ? [row.side === Side.Left ? Edge.E : Edge.W] : FLOATING_EDGES);
@@ -143,9 +145,9 @@
 </script>
 
 <Tooltip.Provider delayDuration={250}>
-  <section class="window" class:docked class:front data-state={win.state} data-slug={win.slug} data-testid="chat-window" aria-label={def ? `${def.name} chat` : 'Agent chat'} style:left="{rect.x}px" style:top="{rect.y}px" style:transform={live ? shiftOf(rect, live) : undefined} style:width="{shown.w}px" style:height="{shown.h}px" style:z-index={z} data-side={docked ? row.side : undefined} onpointerdowncapture={onfocus}>
+  <section class="window" class:docked class:front data-state={win.state} data-slug={win.slug} data-testid="chat-window" aria-label="{chatName} chat" style:left="{rect.x}px" style:top="{rect.y}px" style:transform={live ? shiftOf(rect, live) : undefined} style:width="{shown.w}px" style:height="{shown.h}px" style:z-index={z} data-side={docked ? row.side : undefined} onpointerdowncapture={onfocus}>
     <div class="drag" class:moving={live !== null && !docked} role="presentation" data-testid="window-drag" onpointerdown={grab} ondblclick={onexpand}></div>
-    <AiPanel {store} title={def?.name ?? 'Agent'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
+    <AiPanel {store} title={chatName} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
       {#snippet extra()}
         {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
       {/snippet}

@@ -133,8 +133,8 @@ const PROJECTS: Tool = {
   description:
     "Lists the user's Feega projects with their repo, sandbox state (running, starting, paused or never opened), whether an editor or live share is attached, how many people are viewing, and the last edit. Active projects come first. Call this first when the user asks what is open, connected or available. It answers without waking anything. Then call feega_open with the name of the project to work on.",
   input: {},
-  run: async ({ projects }, { orgIds }) => {
-    const all = orgIds.length ? await projects.list(orgIds) : [];
+  run: async ({ projects }, caller) => {
+    const all = caller.orgIds.length ? await projects.list(caller) : [];
 
     return json([...all].sort(activeFirst).map(({ id, name, repo, branch, sandbox, attached, viewers, lastEditedAt, lastEditedBy }) => ({ id, name, repo, branch, sandbox, attached, viewers, lastEditedAt, lastEditedBy })));
   }
@@ -224,7 +224,7 @@ const EDIT_FILE: ProjectTool = {
 };
 
 async function editorShot(context: Context): Promise<string | null> {
-  const places = await context.ports.live.places(context.project);
+  const places = await context.ports.live.places(context.project, context.caller);
   if (!places.some((place) => place.surface === Surface.Cloud)) {
     return null;
   }

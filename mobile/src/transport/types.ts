@@ -18,7 +18,8 @@ export enum ItemKind {
   Thought = 'thought',
   Plan = 'plan',
   Peer = 'peer',
-  Imported = 'imported'
+  Imported = 'imported',
+  Moved = 'moved'
 }
 
 export enum ToolState {
@@ -163,7 +164,8 @@ export type Item =
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string }
-  | { kind: ItemKind.Imported; items: Item[] };
+  | { kind: ItemKind.Imported; items: Item[] }
+  | { kind: ItemKind.Moved; project: string };
 
 export type ThreadEvent =
   | { kind: EventKind.Mirrored; items: Item[] }
@@ -186,7 +188,7 @@ export type ThreadEvent =
   | { kind: EventKind.Held; held: boolean }
   | { kind: EventKind.TakenBack; text: string };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean; free?: true };
 
 export enum ConfigCategory {
   Model = 'model',
@@ -218,11 +220,15 @@ export enum AgentState {
 
 export type TeamAgent = { slug: string; name: string; role: string; provider: string; face?: string; color?: string; state?: AgentState };
 
-export type Provider = { id: string; label: string; installed: boolean; install: string };
+export type Provider = { id: string; label: string; installed: boolean; install: string; model?: string };
 
 export type Roster = { team: TeamAgent[]; providers: Provider[] };
 
+export const NO_PROJECT = '~none';
+
 export type StartTarget = { provider: string; slug?: string; project?: string };
+
+export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 
@@ -259,6 +265,7 @@ export interface Transport {
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
+  adopt?(agent: string, items: AdoptItem[], chat?: string): Promise<string>;
   proposals(): Promise<Proposal[]>;
   reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe;
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;

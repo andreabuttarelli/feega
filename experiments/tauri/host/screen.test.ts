@@ -39,6 +39,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     openComputer: async () => ({ ok: false, reason: ComputerOpen.Unavailable }),
     documents: join(root, 'docs'),
     web: webUrl,
+    agent: () => null,
     agents: () => ({ agents: [], moreAgents: [] }),
     git: async (args) => void gitRuns.push(args),
     editors: () => [],

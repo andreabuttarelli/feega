@@ -71,7 +71,7 @@ describe('editGate', () => {
   it('never lets a visitor drive the host machine', () => {
     const gate = editGate(() => 0);
 
-    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.PenpotRead, ToHost.PenpotApply, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.FnApprove, ToHost.TableEdit, ToHost.PageShare, ToHost.PageUnshare, ToHost.PageAuto, ToHost.ViewEdit, ToHost.ViewState, ToHost.ViewVersions, ToHost.ViewRevert, ToHost.ViewRemove, ToHost.Nav, ToHost.NavWrite]) {
+    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.PenpotRead, ToHost.PenpotApply, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.FnApprove, ToHost.SecretAllow, ToHost.TableEdit, ToHost.PageShare, ToHost.PageUnshare, ToHost.PageAuto, ToHost.ViewEdit, ToHost.ViewState, ToHost.ViewVersions, ToHost.ViewRevert, ToHost.ViewRemove, ToHost.Nav, ToHost.NavWrite]) {
       expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
     }
   });
@@ -233,6 +233,18 @@ describe('editGate', () => {
     expect(gate.check(ada, ask)).toMatchObject({ ok: false });
     expect(gate.check(viewer, ask)).toMatchObject({ ok: false });
     expect(gate.check({ userId: 'guest-1', name: 'G', role: 'viewer' as const }, ask)).toMatchObject({ ok: false });
+  });
+
+  it('refuses ai-adopt from anyone but the owner', () => {
+    const gate = editGate();
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const client = { userId: 'c', name: 'Cleo', role: 'client' as const };
+    const adopt = { kind: ToHost.AiAdopt, agent: 'opencode', request: 'phone-1', items: [] };
+
+    for (const who of [viewer, ada, guest, client]) {
+      expect(gate.check(who, adopt).ok, who.userId).toBe(false);
+    }
+    expect(gate.check(ada, adopt, Standing.Owner)).toEqual({ ok: true });
   });
 
   it('keeps connected apps to the owner: nobody in a shared session can list, connect or disconnect them', () => {

@@ -192,4 +192,15 @@ describe('chat completions through the same proxy', () => {
 
     expect(send).toHaveBeenCalled();
   });
+
+  it('tags the reserved hold with the project after reserve succeeds', async () => {
+    const { deps } = setup();
+    const tagHold = vi.fn(async () => undefined);
+    deps.projectId = 'proj-1';
+    deps.tagHold = tagHold;
+
+    await (await forwardChat(chat(), ORG, deps)).text();
+
+    expect(tagHold).toHaveBeenCalledWith('req-1', { projectId: 'proj-1' });
+  });
 });

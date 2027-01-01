@@ -55,7 +55,7 @@ export const faqFor = (from: string) => [
   },
   {
     q: "What is Feega Cloud?",
-    a: `Feega Cloud plans are Starter, Plus and Max, from ${from} a month for the whole team, with no seats. They include AI credits, projects that run in the cloud, live links, real-time collaboration, comments, roles and unlimited editors.`
+    a: `Feega Cloud plans are Starter, Plus and Max, from ${from} a month for the whole team, with unlimited seats. They include AI credits, projects that run in the cloud, live links, real-time collaboration, comments and roles.`
   },
   {
     q: "Who owns my work, and is it used to train AI?",

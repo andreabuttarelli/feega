@@ -213,7 +213,7 @@
                   <span>unknown</span>
                 {/if}
               </button>
-              {#if cell.kind === Kind.Missing}<button type="button" class="add" data-testid="states-add" onclick={() => askToAdd(row.screen, column.id)}>Ask Feego to add it</button>{/if}
+              {#if cell.kind === Kind.Missing}<button type="button" class="add" data-testid="states-add" onclick={() => askToAdd(row.screen, column.id)}>Ask your agent to add it</button>{/if}
             </div>
           {/each}
         </div>
@@ -265,9 +265,9 @@
       </dl>
       <footer>
         {#if openedCell.kind === Kind.Missing}
-          <button type="button" class="primary" data-testid="states-detail-add" onclick={() => askToAdd(opened.screen, detail!.column)}>Ask Feego to add it</button>
+          <button type="button" class="primary" data-testid="states-detail-add" onclick={() => askToAdd(opened.screen, detail!.column)}>Ask your agent to add it</button>
         {:else}
-          <button type="button" class="primary" data-testid="states-detail-ask" onclick={() => askToChange(opened.screen, detail!.column, openedCell)}>Ask Feego to change it</button>
+          <button type="button" class="primary" data-testid="states-detail-ask" onclick={() => askToChange(opened.screen, detail!.column, openedCell)}>Ask your agent to change it</button>
         {/if}
         <button type="button" data-testid="states-open" onclick={() => mapOpened(opened.screen.route)}>Open on canvas</button>
       </footer>

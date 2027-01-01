@@ -19,7 +19,7 @@ export const FEEGA_SOURCES: readonly Source[] = [WHAT_IS, INSTALL, CLOUD, FRAMEW
 export const FEEGA_ROWS: Readonly<Record<Aspect, string>> = {
   what: `Click an element in your running app and edit it; the change is written to your source as a diff (${cite(WHAT_IS)})`,
   where: `VS Code, Cursor, Windsurf or VSCodium, <code>npx feega</code>, or the desktop app (${cite(INSTALL)})`,
-  price: `The editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors (${cite(CLOUD)})`,
+  price: `The editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats (${cite(CLOUD)})`,
   openSource: `Yes, Apache-2.0 (${cite(WHAT_IS)})`,
   frameworks: `SvelteKit, React with Vite, Next.js, Vue, Nuxt, React Router 7, Astro and Vite. Not Angular or Create React App (${cite(FRAMEWORKS)})`,
   writes: `Yes, as Tailwind classes or rules in your CSS, in the file you already have (${cite(WHAT_IS)})`,

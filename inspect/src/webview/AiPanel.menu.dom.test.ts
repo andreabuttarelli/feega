@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiState, DictationState, ToHost } from '../messages';
-import { PlanState, PlanWay } from '../plan-login';
 import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
 import AiPanel from './AiPanel.svelte';
@@ -21,7 +20,6 @@ beforeEach(() => {
       { id: AcpId.Grok, label: 'Grok Build', installed: true, adapter: false, install: '' }
     ],
     agentsHeard: true,
-    plans: [],
     credits: null,
     creditsHeard: true,
     listed: true,
@@ -56,13 +54,14 @@ describe('AiPanel provider, model, and reasoning menus', () => {
   it('auto-picks the preferred provider on the Home screen and wakes models when opening the menu', () => {
     const tohost = vi.fn();
     const onprovider = vi.fn();
-    const home = { send: () => true, face: null, head: (() => undefined) as never, quiet: true, settling: false, agent: AcpId.OpenCode, onprovider };
+    const home = { send: () => true, fresh: false, glows: false, face: null, rows: ['provider'], head: (() => undefined) as never, quiet: true, settling: false, agent: AcpId.OpenCode, onprovider };
 
     mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, home, tohost, capture: async () => null } });
     flushSync();
 
     expect(ai.agent).toBe(AcpId.OpenCode);
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.OpenCode }));
+    expect(document.querySelector('[data-testid="ai-more"] canvas, [data-testid="ai-more"] .badge')).toBeNull();
   });
 
   it('asks for a new chat when the person clicks New chat', () => {
@@ -164,26 +163,6 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(document.querySelector('[data-testid="menu-row-model"]')?.textContent).toContain('its own choice');
   });
 
-  it('picks the provider the person just signed in to', () => {
-    const row = { agent: AcpId.Claude, label: 'Claude Code', way: PlanWay.PasteCode, state: PlanState.Out, url: null, code: null, problem: null };
-    Object.assign(ai, { agent: AcpId.Grok, chat: 'chat-2', state: AiState.Ready, configsHeard: true, plans: [row] });
-    const tohost = vi.fn();
-    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
-    flushSync();
-    const press = (id: string) => ((document.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click(), flushSync());
-    tapMore();
-    press('menu-row-provider');
-    press('menu-row-own-plan');
-    press('plan-login-start-claude');
-    expect(ai.agent).toBe(AcpId.Grok);
-
-    ai.plans = [{ ...row, state: PlanState.In }];
-    flushSync();
-
-    expect(ai.agent).toBe(AcpId.Claude);
-    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.Claude }));
-  });
-
   const feega = (installed: boolean) => ({ id: AcpId.Feega, label: 'Feega', installed, adapter: true, install: '' });
   const providerRow = (tohost: ReturnType<typeof vi.fn>) => {
     mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
@@ -260,55 +239,5 @@ describe('AiPanel provider, model, and reasoning menus', () => {
 
     expect(find('ai-mic')).not.toBeNull();
     expect(find('ai-send')).not.toBeNull();
-  });
-
-  it('hides the own plan row without plans', () => {
-    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, plans: [] });
-    mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, tohost: vi.fn(), capture: async () => null } });
-    flushSync();
-
-    (document.querySelector('[data-testid="ai-agent"]') as HTMLButtonElement).click();
-    flushSync();
-
-    expect(document.querySelector('[data-testid="ai-own-plan"]')).toBeNull();
-  });
-
-  it('opens PlanLogin from the own plan row and posts a pasted code once', () => {
-    Object.assign(ai, {
-      agents: [
-        { id: AcpId.Feega, label: 'Feega', installed: true, adapter: false, install: '' },
-        { id: AcpId.Codex, label: 'Codex', installed: false, adapter: false, install: 'npm i -g @openai/codex' }
-      ],
-      agent: AcpId.Feega,
-      chat: 'chat-1',
-      state: AiState.Ready,
-      plans: [
-        { agent: AcpId.Claude, label: 'Claude', way: PlanWay.PasteCode, state: PlanState.Waiting, url: 'https://claude.ai/login', code: null, problem: null }
-      ]
-    });
-    const tohost = vi.fn();
-
-    mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, tohost, capture: async () => null } });
-    flushSync();
-
-    (document.querySelector('[data-testid="ai-agent"]') as HTMLButtonElement).click();
-    flushSync();
-
-    expect(document.querySelector('[data-testid="ai-agent-missing"]')).toBeNull();
-    const ownPlan = document.querySelector('[data-testid="ai-own-plan"]') as HTMLButtonElement | null;
-    expect(ownPlan).not.toBeNull();
-    ownPlan!.click();
-    flushSync();
-
-    const input = document.querySelector('[data-testid="plan-login-code"]') as HTMLInputElement;
-    input.value = 'SECRET-123';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    flushSync();
-
-    document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    flushSync();
-
-    const calls = tohost.mock.calls.map(([msg]) => msg).filter((msg) => msg.kind === ToHost.PlanCode);
-    expect(calls).toEqual([{ kind: ToHost.PlanCode, agent: AcpId.Claude, code: 'SECRET-123' }]);
   });
 });

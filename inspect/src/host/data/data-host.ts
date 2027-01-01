@@ -19,16 +19,19 @@ import { realFnRunner, type FnRunner } from './fn-runner';
 import type { FnConfig } from './fn-spec';
 import type { PgPort } from './pg-port';
 import type { HttpPort } from './source-http';
-import { remoteReader } from './remote-reader';
+import { remoteReader, type RemoteReader } from './remote-reader';
 import type { RemotePorts } from './remote-ports';
+import type { SecretHeaders } from './remote-spec';
 import { isAdapterSource, readAdapter, type AnalyticsPort } from './source-adapters';
 import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
 import { applyViewEdit } from './view-edit';
+import { NeedsSecret, type SecretAsk } from './needs-secret';
+import { memorySecretGate, secretAsk, type SecretGate } from './secret-gate';
 import { SAID, SHARE_HTML_MAX_BYTES, pageShares, type PageShareApi } from './page-share';
 
-type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.TableEdit | ToHost.PageShare | ToHost.PageUnshare | ToHost.PageAuto | ToHost.ViewEdit | ToHost.ViewState | ToHost.ViewVersions | ToHost.ViewRevert | ToHost.ViewRemove }>;
-type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort; connections?: Connections; fns?: { gate?: FnGate; runner?: FnRunner }; maxWrites?: number; pageShares?: PageShareApi };
+type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.SecretAllow | ToHost.TableEdit | ToHost.PageShare | ToHost.PageUnshare | ToHost.PageAuto | ToHost.ViewEdit | ToHost.ViewState | ToHost.ViewVersions | ToHost.ViewRevert | ToHost.ViewRemove }>;
+type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort; connections?: Connections; fns?: { gate?: FnGate; runner?: FnRunner }; maxWrites?: number; pageShares?: PageShareApi; secrets?: SecretGate };
 export type Connections = { ports: RemotePorts; gate?: ActionsGate };
 type Loaded = { ok: true; spec: ViewSpec } | { ok: false; problem: string };
 
@@ -36,6 +39,8 @@ export { VIEWS_DIR };
 const VIEW_FILE = '.json';
 const SAFE_ID = /^[A-Za-z0-9][\w.-]*$/;
 const ONLY_AGENCY = 'Only the agency can run actions';
+const OWNER_ALLOWS = 'Only the owner of this editor can allow this';
+const ASK_AGAIN = 'That request changed. Refresh the view and allow it again';
 const NEEDS_APPROVAL = 'Your agency has to approve data changes. Ask them to make this one';
 
 const isScalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
@@ -53,7 +58,8 @@ const usesFunctions = (dashboard: Dashboard) =>
   dashboard.functions !== undefined ||
   dashboard.blocks.some((block) => ('source' in block && block.source.kind === BlockSourceKind.Fn) || ('action' in block && block.action.kind === BlockSourceKind.Fn) || (block.kind === BlockKind.Table && (block.rowActions ?? []).some((one) => one.action.kind === BlockSourceKind.Fn)));
 
-export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics, connections, fns: fnDeps, maxWrites, pageShares: shareApi }: Deps) {
+export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics, connections, fns: fnDeps, maxWrites, pageShares: shareApi, secrets = memorySecretGate() }: Deps) {
+  const offered = new Set<string>();
   const ports = connections?.ports ?? OFFLINE_PORTS;
   const fns = fnHost({ root, gate: fnDeps?.gate ?? memoryFnGate(), runner: fnDeps?.runner ?? realFnRunner });
   let env: Env | undefined;
@@ -93,13 +99,19 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
   async function deps(): Promise<SourceDeps & { scrub: (text: string) => string }> {
     const env = await envOf(root());
 
-    return { root: root(), fence: fence(), env, pg, http, appUrl: appUrl(), scrub: env.scrub };
+    return { root: root(), fence: fence(), env, pg, http, appUrl: appUrl(), secrets, scrub: env.scrub };
   }
 
   const summaryOf = (id: string, loaded: Loaded): DataSummary =>
     loaded.ok
       ? { id, title: loaded.spec.title, description: loaded.spec.description, shape: loaded.spec.show.shape, source: loaded.spec.source.kind, mode: loaded.spec.mode, audience: loaded.spec.audience }
       : { id, title: id, description: '', shape: Shape.Table, source: SourceKind.Files, mode: ViewMode.Read, audience: Audience.Agency, problem: loaded.problem };
+
+  function offer(ask: SecretAsk): SecretAsk {
+    offered.add(ask.key);
+
+    return ask;
+  }
 
   async function result(id: string, limit: number, asking: Audience): Promise<DataResult> {
     const loaded = await loadFor(id, asking);
@@ -115,7 +127,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
 
       return { ...base, rows: all.slice(0, limit), total: all.length };
     } catch (error) {
-      return { ...base, rows: [], total: 0, error: context.scrub((error as Error).message) };
+      return { ...base, rows: [], total: 0, error: context.scrub((error as Error).message), ...(error instanceof NeedsSecret && { secret: offer(error.ask) }) };
     }
   }
 
@@ -168,9 +180,30 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     await run(m.id, asking);
   }
 
-  async function readBlockSource(source: BlockSource, context: Awaited<ReturnType<typeof deps>>, id: string, config: FnConfig | undefined): Promise<Row[]> {
+  const askOf = (call: { url: string; secrets?: SecretHeaders }, context: { env: Env }) => {
+    const ask = secretAsk(call.url, Object.values(call.secrets ?? {}).map(({ secret }) => secret), context.env);
+
+    return ask && !secrets.allowed(ask.key) ? ask : null;
+  };
+
+  function askingReader(context: { env: Env }, asks: Map<string, SecretAsk>): RemoteReader {
+    return {
+      clear: remote.clear,
+      read: async (source) => {
+        const ask = source.kind === BlockSourceKind.Http ? askOf(source, context) : null;
+        if (ask) {
+          asks.set(ask.key, offer(ask));
+          throw new NeedsSecret(ask);
+        }
+
+        return remote.read(source);
+      }
+    };
+  }
+
+  async function readBlockSource(source: BlockSource, context: Awaited<ReturnType<typeof deps>>, id: string, config: FnConfig | undefined, reader: RemoteReader): Promise<Row[]> {
     if (isAdapterSource(source)) {
-      return readAdapter(source, { root: root(), md: (one) => mdFiles(root()).read(one), analytics: analytics ?? analyticsPort(remote), remote, fn: (one) => fns.read(id, config, one.fn, one.params ? [one.params] : []) });
+      return readAdapter(source, { root: root(), md: (one) => mdFiles(root()).read(one), analytics: analytics ?? analyticsPort(reader), remote: reader, fn: (one) => fns.read(id, config, one.fn, one.params ? [one.params] : []) });
     }
     if (source.kind === BlockSourceKind.File) {
       return readSource({ kind: SourceKind.Files, path: source.path, format: source.format, at: source.at }, context);
@@ -197,9 +230,11 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     const context = await deps();
     env = context.env;
     lastControls.set(id, asked);
-    const result = await runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context, id, loaded.dashboard.functions), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
+    const asks = new Map<string, SecretAsk>();
+    const reader = askingReader(context, asks);
+    const result = await runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context, id, loaded.dashboard.functions, reader), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
     const link = loaded.dashboard.page ? (await pageShares(root()).read())[id] : undefined;
-    const withShare = { ...(link ? { ...result, share: { url: link.url } } : result), cardState: await dashboardStore(root()).stateOf(id) };
+    const withShare = { ...(link ? { ...result, share: { url: link.url } } : result), cardState: await dashboardStore(root()).stateOf(id), ...(asks.size && { secrets: [...asks.values()] }) };
     const shown = usesFunctions(loaded.dashboard) ? { ...withShare, functions: await fns.view(id, loaded.dashboard.functions) } : withShare;
     lastResult.set(id, shown);
     await viewRuns(root()).record(id, shown.blocks).catch(() => undefined);
@@ -217,12 +252,25 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     refresh: async (id) => post({ kind: ToView.DashboardResult, result: await dashboard(id, lastControls.get(id)) }),
     forget: remote.clear,
     now: Date.now,
+    mayRead: async (action) => action.kind !== BlockSourceKind.Http || !askOf(action, { env: await envOf(root()) }),
     maxWrites
   });
 
   const note = (id: string, ok: boolean, message: string) => post({ kind: ToView.ActionDone, id, block: 0, ok, message });
   const authored = (m: object) => 'by' in m && Boolean((m as { by?: Author }).by);
   const reshow = async (id: string) => post({ kind: ToView.DashboardResult, result: await dashboard(id, lastControls.get(id)) });
+
+  async function allowSecret(m: Extract<DataMessage, { kind: ToHost.SecretAllow }>, asking: Audience) {
+    if (!asAgency(m, asking)) {
+      return note(m.id, false, OWNER_ALLOWS);
+    }
+    if (!offered.has(m.key)) {
+      return note(m.id, false, ASK_AGAIN);
+    }
+    secrets.allow(m.key);
+
+    return (await dashboardStore(root()).read(m.id)).ok ? reshow(m.id) : run(m.id, asking);
+  }
 
   async function sharePage(m: Extract<DataMessage, { kind: ToHost.PageShare }>) {
     const loaded = await dashboardStore(root()).read(m.id);
@@ -326,6 +374,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     [ToHost.ActionConfirm]: async (m: Extract<DataMessage, { kind: ToHost.ActionConfirm }>, asking: Audience) => actionsFor(asking, m),
     [ToHost.FnApprove]: async (m: Extract<DataMessage, { kind: ToHost.FnApprove }>, asking: Audience) => actionsFor(asking, m),
     [ToHost.TableEdit]: async (m: Extract<DataMessage, { kind: ToHost.TableEdit }>, asking: Audience) => actionsFor(asking, m),
+    [ToHost.SecretAllow]: allowSecret,
     [ToHost.PageShare]: sharePage,
     [ToHost.PageUnshare]: unsharePage,
     [ToHost.PageAuto]: autoUpdate,

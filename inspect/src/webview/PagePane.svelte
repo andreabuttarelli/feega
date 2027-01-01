@@ -30,7 +30,7 @@
     [Says.Tool]: ({ mode }) => ontool(mode),
     [Says.Ask]: onask,
     [Says.Draft]: ({ text }) => ondraft(text),
-    [Says.Seen]: ({ context, panel }) => (paneSeen.of[id] = { context, panel })
+    [Says.Seen]: ({ context }) => (paneSeen.of[id] = { context })
   };
 
   function heard(event: MessageEvent) {

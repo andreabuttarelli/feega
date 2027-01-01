@@ -1,9 +1,5 @@
 import { spoilTurns, turnsImported, turnsRewrote, type HostWrite } from './ai/turn-changes';
-import { clearPlansIfOff, filePlanOwnerStore, hasProgram, offersOf, planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
-import { PlanState } from '../plan-login';
-import type { Present } from '../../../packages/share-protocol/src/frame';
-import { isAgentMessage } from './share/gate';
-import { isWriter } from './share/standing';
+import { clearPlansIfOff, filePlanOwnerStore, hasProgram, systemRun } from './ai/plan-login';
 import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
@@ -68,7 +64,9 @@ import { loadMcp } from './ai/mcp/mcp-sources';
 import { navHost } from './nav/nav-host';
 import { audienceOf } from './content/content-role';
 import { realPg } from './data/pg-port';
+import { storedSecretGate, type SecretEntries } from './data/secret-gate';
 import { realHttp } from './data/source-http';
+import { fetchPublic } from './net/public-fetch';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { boardSources } from './board-sources';
@@ -178,6 +176,9 @@ import { agentEntry } from './agent-runs/entry';
 import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
+import { desktopProjects } from './phone/elsewhere';
+import { CLOUD_FREE_NOTE, FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
+import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
 import { systemKeeper } from './awake/system-keeper';
 import { TurnSource, turnSources } from './awake/turn-sources';
@@ -267,20 +268,11 @@ import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
-import { partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
 import { modelOffer } from './dictation/model-offer';
 import { macInstallModel, macModel } from './dictation/dictation-macos';
-import { machineBinding, machineSetup, machineSpawn, machineWarm, pcmOfRecording, recordingExtOf } from './dictation/voice-machine';
-import { recognizerOf } from './dictation/recognizer';
-import { streamerOf } from './dictation/streamer';
-import { dictation } from './dictation/dictation';
+import { voiceEngine } from './dictation/voice-engine';
+import { recordingExtOf } from './dictation/voice-machine';
 import { converse } from './dictation/converse';
-import { leased, leasedWarm, micLease } from './dictation/mic-lease';
-import { machinePort, macTranscribe, macWorks } from './dictation/dictation-macos';
-import { rememberedCheck } from './dictation/remembered';
-import { cloudOf, cloudProviderOf } from './dictation/cloud';
-import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
-import type { LiveTakes } from './dictation/capture';
 import { removeAgent, saveAgent, seedTeam, setAgentState, withTeam } from './agent-files';
 import { QUICK_ASK_SLUG, rolePrompt, type Team } from '../agents/agent-def';
 import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
@@ -336,6 +328,7 @@ import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { carrySession } from './carry-session';
+import { cloudNewerHost, HostKind } from './cloud-newer';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
 import { designsHost } from './designs-host';
@@ -407,9 +400,6 @@ const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const MEMORY_ASK_MS = 5 * 60_000;
 const MEMORY_ID_CHARS = 8;
-const STREAM_EVERY_MS = 400;
-const APPLE_RETRY_MS = 30_000;
-const WARM_UP_SAMPLES = 16_000;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const PICK_TIMEOUT_MS = 3000;
 const DATE_CHARS = 10;
@@ -662,51 +652,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let signedIn = false;
   let feegaModelsOn = false;
   let stopping = false;
-  let plansReady = false;
-  let firstPlansDone = false;
-  let firstPlansList: Promise<void> = Promise.resolve();
-  let ownPlans: string[] = [];
-  let currentVisitors: () => Present[] = () => [];
+  let sharedNow: () => boolean = () => false;
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
-  const planOffers = isCloudHost ? offersOf(process.env.FEEGA_OWN_PLANS) : [];
-  const ownPlansEnabled = planOffers.length > 0;
-  const planOwner = filePlanOwnerStore();
-  const samePlanSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
-  const plans = ownPlansEnabled
-    ? planLogins({
-        spawn: systemSpawn,
-        run: systemRun,
-        owner: planOwner,
-        isCloud: isCloudHost,
-        offers: planOffers,
-        hasCommand: hasProgram,
-        endAgents: async (agents) => {
-          ownPlans = ownPlans.filter((agent) => !agents.includes(agent));
-          await ai.endPlanAgents(agents);
-        },
-        othersWriting: (actorId) => currentVisitors().some((visitor) => isWriter(visitor) && visitor.userId !== actorId),
-        post: (rows) => {
-          if (stopping) {
-            return;
-          }
-          const next = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
-          const changed = !samePlanSet(ownPlans, next);
-          ownPlans = next;
-          void post({ kind: ToView.Plans, plans: rows });
-          if (changed && plansReady) {
-            ai.refreshProviders();
-            prepareAgents();
-          }
-        },
-        now: Date.now,
-        setTimer: systemTimer
-      })
-    : null;
-  if (!ownPlansEnabled && isCloudHost) {
+  if (isCloudHost) {
     void clearPlansIfOff({
       isCloud: isCloudHost,
-      enabled: ownPlansEnabled,
-      owner: planOwner,
+      owner: filePlanOwnerStore(),
       run: systemRun,
       hasCommand: hasProgram
     });
@@ -714,7 +665,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const agentEnv = (): AgentEnv => {
     const env = (platform.ai?.env ?? (() => machineEnv()))();
 
-    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn), ...(plans ? { ownPlans } : {}) };
+    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn) };
   };
   const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider(), team) });
@@ -834,22 +785,53 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const userHome = platform.ai?.home ?? homedir();
 
-  const projectRoots = async (): Promise<string[]> => rootsOf(await workspaceNow(), workspace, root);
+  let knownRoots: string[] = [workspace, root];
+  const projectRoots = async (): Promise<string[]> => {
+    const roots = rootsOf(await workspaceNow(), workspace, root);
+    knownRoots = roots;
+
+    return roots;
+  };
   const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
 
-  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string } | { error: string }> {
+  const inFreeSpace = isCloudHost && process.env.FEEGA_FREE_SPACE === '1';
+  const isFree = (folder: string | undefined): boolean => inFreeSpace || folder === freeFolder(userHome);
+
+  const otherProjectsNow = otherProjects({
+    recents: () => desktopProjects(),
+    current: (chat) => (chat !== undefined && isFree(ai.rows().find((row) => row.id === chat)?.cwd) ? [] : knownRoots),
+    permit: (chat, title) => ai.permit(chat, title),
+    shared: () => sharedNow()
+  });
+
+  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string; project?: string } | { error: string }> {
     const found = await workspaceNow();
     const target = projectRootOf(found, workspace, wanted);
-    if (!target || !runsNow) {
-      return { error: target ? NO_RUNS : `No project ${wanted} in this workspace.` };
-    }
-    if (found?.layout === Layout.Monorepo) {
-      return { error: MONOREPO_WORKTREE };
+    if (target) {
+      if (!runsNow) {
+        return { error: NO_RUNS };
+      }
+      if (found?.layout === Layout.Monorepo) {
+        return { error: MONOREPO_WORKTREE };
+      }
+      const checkout = await runsNow.extend(chat, target);
+
+      return checkout ? { dir: checkout.dir, branch: checkout.branch, project: basename(target) } : { error: NO_RUNS };
     }
 
-    const checkout = await runsNow.extend(chat, target);
+    const entered = await otherProjectsNow.enter(chat, wanted);
+    if ('error' in entered) {
+      return entered;
+    }
+    if (!existsSync(join(entered.root, '.git'))) {
+      return { error: `${entered.name} has no version history, so it can only be read.` };
+    }
+    if (!runsNow) {
+      return { error: NO_RUNS };
+    }
+    const checkout = await runsNow.extend(chat, entered.root);
 
-    return checkout ? { dir: checkout.dir, branch: checkout.branch } : { error: NO_RUNS };
+    return checkout ? { dir: checkout.dir, branch: checkout.branch, project: entered.name } : { error: NO_RUNS };
   }
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
@@ -908,7 +890,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
+    free: isFree,
     workspace: async (dir) => {
+      if (isFree(dir)) {
+        return inFreeSpace ? CLOUD_FREE_NOTE : FREE_NOTE;
+      }
+
       const [brief, tip] = await Promise.all([
         workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
         phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
@@ -968,19 +955,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   };
   void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
-  plansReady = true;
-  if (plans) {
-    firstPlansList = plans.list().then(
-      () => {
-        firstPlansDone = true;
-      },
-      () => {
-        firstPlansDone = true;
-      }
-    );
-  } else {
-    firstPlansDone = true;
-  }
   void ai.reattach();
   const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
   const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
@@ -1036,30 +1010,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const awakeBy = turnSources(awake);
   const viewAsks = viewAsker(post);
-  const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), platform.dictationApp);
-  const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
-  const appleWorks = rememberedCheck(() => macWorks(dictationPort, speechLocale), () => Date.now(), APPLE_RETRY_MS);
-  const whisperPort: WhisperPort = { home: feegaHome(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
-  const liveTakes: LiveTakes = new Map();
-  const binding = machineBinding(whisperPort);
-  const recognizer = recognizerOf({ binding, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });
-  const cloudProvider = cloudProviderOf(process.env);
-  const engines = enginesFor({ platform: process.platform, cloud: cloudProvider !== null });
-  const runners = {
-    [Engine.Apple]: macTranscribe(dictationPort, speechLocale),
-    [Engine.Cloud]: cloudProvider ? cloudOf({ provider: cloudProvider, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), fetch }) : async () => null,
-    [Engine.Whisper]: recognizer.transcribe
-  };
-  const transcribe = (audio: string) => transcribeIn(engines, runners, audio);
-  const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
-  const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
-  const mic = micLease();
-  const captureOf = leased(machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale), mic);
-  const warmSpawn = machineWarm(dictationPort, speechLocale);
-  const warmOf = warmSpawn && leasedWarm(warmSpawn, mic);
-  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
-  void binding.ready().then((installed) => (installed ? binding.transcribe(new Int16Array(WARM_UP_SAMPLES)) : undefined));
-  const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
+  const { port: dictationPort, speechLocale, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
   const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
@@ -1076,7 +1027,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     api: platform.projects,
     signedIn: async () => Boolean(await platform.account.read()),
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
-    device: deviceNameOf(hostname())
+    device: deviceNameOf(hostname()),
+    onSeen: (id) => void cloudNewer.check(id)
+  });
+  const cloudNewer = cloudNewerHost({
+    api: platform.projects,
+    projectId: () => projects.projectId(),
+    host: isCloudHost ? HostKind.Cloud : HostKind.Local,
+    dismissed: { read: () => platform.stored(Stored.CloudNewer) ?? {}, keep: (all) => void platform.store(Stored.CloudNewer, all) },
+    post: (view) => void post({ kind: ToView.CloudNewer, view })
   });
   const carry = carrySession({ api: platform.carry, enabled: () => platform.settings()[SettingKey.CarryOn] === true, launcher: platform.launcher, workspace: () => workspace, projectId: () => projects.projectId(), git: execGit, post: (view) => void post({ kind: ToView.Carry, view }) });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
@@ -1963,13 +1922,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstChat: string | null = null;
 
   const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>) => {
-    const placing = whereOf(m.project, await projectRoots());
+    const placing = whereOf(m.project, await projectRoots(), () => makeFreeFolder(userHome));
     if (placing.kind === Where.Refused) {
       return post({ kind: ToView.AiChat, chat: null, request: m.request, state: AiState.Idle, items: [], modes: [], mode: null, configs: [], refused: placing.project });
     }
 
     return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening);
   };
+
+  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined, m.chat);
 
   const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
 
@@ -1981,6 +1942,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     handingFirst = true;
+    noteAsk(firstChat ?? undefined);
     await welcomeOf(author?.userId).close();
     const { images = [], files = [] } = first;
     const extras = { images, files, heard: () => dropFirstRequest(root) };
@@ -2071,7 +2033,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const ownPorts = () => [running?.upstream, running?.url].flatMap((url) => (url && URL.canParse(url) ? [Number(new URL(url).port)] : []));
   const externalOffersShown = async () => post({ kind: ToView.ExternalOffers, offers: await externalOffers(workspace, await factsOf(workspace), ownPorts()) });
   const collectionsNow = collectionsHost({ root: () => root, appRoot: () => join(root, running?.plan.appDir ?? ''), today: () => new Date().toISOString().slice(0, DATE_CHARS), saveImage: copyImage, showImage: previewImage });
-  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ entries: async () => (await loadMcp(homedir(), appRootNow())).entries, connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares });
+  const dataNow = dataHost({ root: appRootNow, fence: () => workspace, appUrl: () => running?.url ?? null, post, pg: realPg, http: realHttp, writes: () => contentNow().writeDecision(), collections: async () => (await collectionsNow.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: { http: realRemoteHttp, composio: platform.teams?.apps ? (tool, args) => platform.teams!.apps!.runTool(tool, args) : undefined, mcp: mcpPort({ load: () => loadMcp(homedir(), appRootNow()), connect: connectSdk }) }, gate: storedGate({ read: () => platform.stored<Record<string, true>>(Stored.ViewActions) ?? undefined, write: (value) => platform.store(Stored.ViewActions, value), root: appRootNow }) }, fns: { gate: storedFnGate({ read: () => platform.stored<FnEntries>(Stored.ViewFunctions) ?? undefined, write: (value) => platform.store(Stored.ViewFunctions, value), root: appRootNow }) }, pageShares: platform.teams?.pageShares, secrets: storedSecretGate({ read: () => platform.stored<SecretEntries>(Stored.ViewSecrets) ?? undefined, write: (value) => platform.store(Stored.ViewSecrets, value), root: appRootNow }) });
   const navNow = navHost({ root: appRootNow, post });
   const agencyNow = () => agencyContent({ root, edits: { structure: (ask) => edits.structure(ask), attribute: (at, name, value) => edits.attribute(at, name, value) } });
   const agentSteps = agentLog({ post, now: Date.now });
@@ -2105,18 +2067,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
   const phoneShown = (view: PhoneView) => post({ kind: ToView.Pair, ...view });
   platform.phone?.changed(() => void platform.phone?.list().then(phoneShown));
-  const onShareVisitors = (present: Present[]) => {
-    if (!plans) {
-      return;
-    }
-
-    const other = present.find((visitor) => isWriter(visitor) && plans.owner() !== visitor.userId);
-    if (other) {
-      void plans.ensureForWriter(other.userId);
-    }
-  };
-  const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), onVisitors: onShareVisitors, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
-  currentVisitors = () => sharing.visitors();
+  const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
+  sharedNow = () => sharing.outcome().live;
 
   let accountEpoch = 0;
   let accountShown = '';
@@ -2144,6 +2096,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email);
+  }
+
+  function showAccountAgain() {
+    accountShown = '';
+
+    return showAccount();
   }
 
   async function externalAccount() {
@@ -2399,6 +2357,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
+      otherProjects: otherProjectsNow,
       delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
       apps: platform.teams?.apps,
       routines: { tryOut: routinesNow.tryOut },
@@ -3405,7 +3364,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), void showVersion(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), void platform.phone?.list().then((view) => view.joined && phoneShown(view)), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), void showVersion(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccountAgain(), teams.show(), github.show(), carry.show(), cloudNewer.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), void platform.phone?.list().then((view) => view.joined && phoneShown(view)), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -3477,26 +3436,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.KeysSaved, ok: true });
       SERVER_ACTIONS[ServerAction.Restart]();
     },
-    [ToHost.PlansList]: async () => {
-      if (!plans) {
-        await post({ kind: ToView.Plans, plans: [] });
-        return;
-      }
-
-      await plans.list();
-    },
-    [ToHost.PlanStart]: (m) => {
-      void plans?.start(m.agent, author?.userId).catch(() => undefined);
-    },
-    [ToHost.PlanCode]: (m) => {
-      plans?.code(m.agent, m.code);
-    },
-    [ToHost.PlanCancel]: (m) => {
-      plans?.cancel(m.agent);
-    },
-    [ToHost.PlanLeave]: async (m) => {
-      await plans?.leave(m.agent);
-    },
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),
@@ -3545,6 +3484,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.CarryUndo]: carry.undo,
     [ToHost.CarryKeep]: (m) => carry.keep(m.path, m.copy, m.keep),
     [ToHost.CarryDismiss]: carry.dismiss,
+    [ToHost.CloudNewerDismiss]: cloudNewer.dismiss,
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
@@ -3671,6 +3611,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ActionEnable]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionConfirm]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.FnApprove]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.SecretAllow]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.TableEdit]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageShare]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageUnshare]: (m) => dataNow.handle(m, audienceOf(m)),
@@ -3707,7 +3648,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
-    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch, frameSources)) }),
+    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetchPublic, frameSources)) }),
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });
@@ -3790,6 +3731,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : startedIn(m)),
+    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), adoptedIn(m), void welcomeOf(author?.userId).talked()),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug)).then(firstRequestHandedOff)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),
@@ -3803,7 +3745,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: async (m) => joinedFirst(m) || (noteAsk(m.chat), recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
+    [ToHost.AiSend]: async (m) => joinedFirst(m) || (cloudNewer.chatSent(m.chat), noteAsk(m.chat), recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),
@@ -3997,24 +3939,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (message.by && peerSignalled(message.by, message)) {
       return;
     }
-    if (plans && !firstPlansDone && message.by && message.by.approver !== Approver.Nobody) {
-      return firstPlansList.then(() => checkPlansAndDispatch(message));
-    }
-
-    return checkPlansAndDispatch(message);
-  }
-
-  function checkPlansAndDispatch(message: Authored) {
-    const waits = plans && message.by && message.by.approver !== Approver.Nobody && plans.needsWriterCheck(message.by.userId) && (isAgentMessage(message.kind) || !plans.signOutStuck());
-    if (plans && message.by && waits) {
-      return plans.ensureForWriter(message.by.userId).then((result) => {
-        if (!result.ok && isAgentMessage(message.kind)) {
-          return post({ kind: ToView.MessageRefused, of: message.kind, reason: result.reason });
-        }
-
-        return dispatchReceived(message);
-      });
-    }
 
     return dispatchReceived(message);
   }
@@ -4094,7 +4018,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       close();
       [welcome, ...welcomes.values()].forEach((each) => each.release());
       ai.close();
-      plans?.stop();
       awake.release();
       await runsNow?.closeAll(outlivesEditor);
       live.dispose();

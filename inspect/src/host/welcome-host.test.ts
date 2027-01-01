@@ -44,6 +44,16 @@ describe('the welcome of a person who opens a project', () => {
     expect(brief).not.toMatch(/wait for a yes before you write files/);
   });
 
+  it('stays away when the conversation arrives while it is still getting ready', async () => {
+    const { host, shown } = deps();
+    const opening = host.open();
+
+    await host.talked();
+    await opening;
+
+    expect(shown.map(({ phase }) => phase)).not.toContain(Phase.New);
+  });
+
   it('shows up on the first open with what the project has', async () => {
     const { host, shown } = deps();
 

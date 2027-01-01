@@ -75,7 +75,7 @@ export const BEST_NEXTJS: Topic = {
 <p>Clients use Studio. Handoff adds the script to your app layout and the header to <code>vercel.json</code>, <code>netlify.toml</code> or <code>next.config</code>.</p>`,
         {
           type: 'Visual editor and file-based CMS. No backend.',
-          from: 'The editor is free under Apache-2.0. Studio needs Feega Cloud, from €20 a month for the whole team, with no seats and editors and viewers included.',
+          from: 'The editor is free under Apache-2.0. Studio needs Feega Cloud, from €20 a month for the whole team, with unlimited seats and editors and viewers included.',
           support: 'App Router and Pages Router, in .js, .jsx, .mjs and .tsx files. Turbopack is not tagged, so use the default webpack dev server.',
           bestFor: 'Marketing pages, a blog in MDX and copy that a client should change, in an app that already has its own backend.',
           drawback: 'Text that comes from props or constants is refused. It serves no content API and has no database.',

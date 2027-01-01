@@ -1,11 +1,13 @@
 import { MachineProvider, MachineSize, MINUTE_MS, millicreditsPerMinute, wholeMinutes } from '$lib/machine-rates';
+import type { HoldMeta } from '$lib/server/ai-credits/usage-by-person';
 
-export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number; endedAtMs: number | null };
+export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number; endedAtMs: number | null; size?: MachineSize; projectId?: string; createdBy?: string };
 
 export type Charging = {
   running: (nowMs: number) => Promise<RunningMachine[]>;
   markCharged: (id: string, minutes: number) => Promise<void>;
   reserve: (requestId: string, orgId: string) => Promise<boolean>;
+  tag?: (requestIds: string[], meta: HoldMeta) => Promise<void>;
   settle: (requestId: string, millicredits: number) => Promise<void>;
   level?: (orgId: string) => Promise<{ left: number; total: number }>;
   note: (event: string, fields: Record<string, unknown>) => void;
@@ -42,7 +44,7 @@ export const billedMinutes = ({ startedAtMs, endedAtMs }: RunningMachine, nowMs:
 
 async function chargeOne(charging: Charging, machine: RunningMachine, nowMs: number): Promise<{ minutes: number; empty: boolean }> {
   const owed = Math.min(billedMinutes(machine, nowMs) - machine.chargedMinutes, MAX_MINUTES_PER_TICK);
-  const price = millicreditsPerMinute(machine.provider, MachineSize.TwoCpuFourGb);
+  const price = millicreditsPerMinute(machine.provider, machine.size ?? MachineSize.TwoCpuFourGb);
   let paid = machine.chargedMinutes;
 
   for (let minute = machine.chargedMinutes; minute < machine.chargedMinutes + owed; minute += 1) {
@@ -68,6 +70,10 @@ export async function chargeMachines(charging: Charging, nowMs: number): Promise
     }
 
     const done = await chargeOne(charging, machine, nowMs);
+    if (done.minutes > 0) {
+      const requestIds = Array.from({ length: done.minutes }, (_, offset) => requestOf(machine, machine.chargedMinutes + offset));
+      await charging.tag?.(requestIds, { projectId: machine.projectId ?? null, spentBy: machine.createdBy ?? null });
+    }
     out.minutes += done.minutes;
     charging.note('machine_charged', { sandboxId: machine.id, provider: machine.provider, minutes: done.minutes });
 

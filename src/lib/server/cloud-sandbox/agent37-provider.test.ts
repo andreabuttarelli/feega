@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MachineSize } from '$lib/machine-rates';
 import { Agent37Error, Agent37Region, CannotBroker, Unsupported, agent37Provider, commandLine, networkOf } from './agent37-provider';
 import { networkPolicyOf } from './policy';
 import { NoRoom, NotRunning, RunState, type CreateSpec } from './provider';
@@ -114,6 +115,16 @@ describe('the Agent37 network policy', () => {
 });
 
 describe('the Agent37 provider, lifecycle', () => {
+  it('resizes a machine, keeps its disk and accepts a resize that already happened', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+
+    await provider.resize!('fs-a', MachineSize.FourCpuSixteenGb);
+    await provider.resize!('fs-a', MachineSize.FourCpuSixteenGb);
+
+    expect([...fake.boxes.values()][0].resources).toEqual({ cpu: 4, memory: 16, disk: 10 });
+  });
+
   it('reports a missing name as missing and a created one as running', async () => {
     const { provider } = open();
 

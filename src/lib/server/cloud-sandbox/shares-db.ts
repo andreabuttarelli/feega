@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isFresh } from '$lib/cloud/links';
 import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { sessionById, startSession, Visibility, type SessionRow } from '$lib/server/cloud/sessions';
+import { peopleClaimOf } from '$lib/server/cloud/people-limit';
 import { Audience, signToken } from '$lib/server/cloud/token';
 import { firstAnswering, hostIsGone, viewOfHost } from '$lib/server/cloud/hosted';
 import { RelayView } from '$lib/server/cloud/relay-probe';
@@ -16,13 +17,27 @@ const NEVER_HOSTED_CLOSED = 20;
 
 export type RelayClose = (session: SessionRow, now: Date) => Promise<void>;
 
-export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose): SharePort {
+async function audienceOf(db: SupabaseClient, projectId: string): Promise<Visibility> {
+  const { data, error } = await db.from('team_projects').select('*').eq('id', projectId).maybeSingle();
+  if (error) {
+    throw new Error(`sandbox share: ${error.message}`);
+  }
+
+  return (data as { personal_of?: string | null } | null)?.personal_of ? Visibility.Own : Visibility.Org;
+}
+
+type HiddenShares = (projectId: string) => Promise<string[]>;
+
+const NONE_HIDDEN: HiddenShares = async () => [];
+
+export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose, hiddenOf = NONE_HIDDEN): SharePort {
   return {
     async hosting(projectId, nowMs, except) {
       const { data } = await db.from('share_sessions').select('id, last_seen_at, expires_at').eq('team_project_id', projectId).eq('status', LIVE).gte('expires_at', new Date(nowMs).toISOString());
       const seen = ((data ?? []) as { id: string; last_seen_at: string | null }[]).filter((row) => row.id !== except && isFresh(row.last_seen_at, new Date(nowMs)));
+      const hidden = new Set(seen.length === 0 ? [] : await hiddenOf(projectId));
 
-      return firstAnswering(secret)(seen.map((row) => row.id));
+      return firstAnswering(secret)(seen.map((row) => row.id).filter((id) => !hidden.has(id)));
     },
 
     async neverHosted(nowMs) {
@@ -42,13 +57,13 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
     async session(sid) {
       const row = await sessionById(db, sid);
 
-      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE } : null;
+      return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE, own: row.visibility === Visibility.Own } : null;
     },
 
-    async start({ orgId, hostId, projectName, projectId }, nowMs) {
-      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: Visibility.Org, teamProjectId: projectId, now: new Date(nowMs) });
+    async start({ orgId, hostId, projectName, projectId, spaceId }, nowMs) {
+      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: await audienceOf(db, spaceId ?? projectId), teamProjectId: projectId, now: new Date(nowMs) });
 
-      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false };
+      return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false, own: row.visibility === Visibility.Own };
     },
 
     async touch(sid, nowMs) {
@@ -76,6 +91,6 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
       return (await viewOfHost(secret, sid)) !== RelayView.HostMissing;
     },
 
-    hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)
+    hostToken: async ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host, ...(await peopleClaimOf(db, orgId)) }, secret)
   };
 }

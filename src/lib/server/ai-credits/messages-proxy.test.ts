@@ -484,3 +484,21 @@ describe('through the Vercel AI Gateway', () => {
     expect(ledger.calls).not.toContain('reserve');
   });
 });
+
+describe('hold attribution on messages', () => {
+  it('tags the reserved hold with the project without failing if tagging rejects', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { deps } = setup();
+    const tagHold = vi.fn(async () => {
+      throw new Error('write failed');
+    });
+    deps.projectId = 'proj-1';
+    deps.tagHold = tagHold;
+
+    const response = await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect(response.status).toBe(200);
+    expect(tagHold).toHaveBeenCalledWith('req-1', { projectId: 'proj-1' });
+    logged.mockRestore();
+  });
+});

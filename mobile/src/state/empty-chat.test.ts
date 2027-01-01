@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { SUGGESTIONS, emptyLine } from './empty-chat';
+import { FREE_SUGGESTIONS, Reach, SUGGESTIONS, emptyLine } from './empty-chat';
 
 describe('the empty chat', () => {
   it('suggests three things to ask', () => {
     expect(SUGGESTIONS).toHaveLength(3);
   });
 
-  it('invites the person to ask Feego, the only name they see', () => {
-    expect(emptyLine()).toBe('Ask Feego to change your project.');
+  it('offers to look through projects only where the agent can see them', () => {
+    expect(FREE_SUGGESTIONS[Reach.Projects]).toContain('Look through my projects');
+    expect(FREE_SUGGESTIONS[Reach.ChatOnly]).not.toContain('Look through my projects');
+  });
+
+  it('invites the person to ask their agent when no chat name exists yet', () => {
+    expect(emptyLine()).toBe('Ask your agent to change your project.');
   });
 });

@@ -5,11 +5,16 @@ import { whoOf } from './who';
 const roster: Roster = { team: [{ slug: 'designer', name: 'Designer', role: 'lead', provider: 'claude' }], providers: [] };
 
 describe('whoOf', () => {
-  it('names a team agent by its own name', () => {
-    expect(whoOf({ agent: 'claude', slug: 'designer' }, roster)).toEqual({ name: 'Designer', seed: 'designer' });
+  it('never shows the old lead names from the roster', () => {
+    expect(whoOf({ agent: 'claude', slug: 'designer' }, roster)).toEqual({ name: 'Agent', seed: 'designer' });
+    expect(whoOf({ agent: 'claude', slug: 'designer' }, { team: [{ slug: 'designer', name: 'Feego', role: 'lead', provider: 'claude' }], providers: [] })).toEqual({ name: 'Agent', seed: 'designer' });
   });
 
-  it('calls a chat without a team agent Feego', () => {
-    expect(whoOf({ agent: 'claude', slug: null }, roster)).toEqual({ name: 'Feego', seed: 'claude' });
+  it('names a custom team agent by its own name', () => {
+    expect(whoOf({ agent: 'claude', slug: 'developer' }, { team: [{ slug: 'developer', name: 'Developer', role: 'dev', provider: 'claude' }], providers: [] })).toEqual({ name: 'Developer', seed: 'developer' });
+  });
+
+  it('calls a chat without a team agent Agent', () => {
+    expect(whoOf({ agent: 'claude', slug: null }, roster)).toEqual({ name: 'Agent', seed: 'claude' });
   });
 });

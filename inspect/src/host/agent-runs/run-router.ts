@@ -1,4 +1,5 @@
 import type { AgentRuns, Ending } from './runs';
+import { basename } from 'node:path';
 import { RunStatus, type RunView } from './run-view';
 import type { Checkout } from './worktrees';
 
@@ -19,7 +20,9 @@ export function runRouter(deps: RouterDeps) {
   const chatRuns = new Map<string, string[]>();
   const chatProjects = new Map<string, Map<string, string>>();
 
-  const publish = () => deps.post([...shown.values()].flat());
+  const named = (project: string, runs: RunView[]): RunView[] => (project === deps.current() ? runs : runs.map((run) => ({ ...run, project: basename(project) })));
+
+  const publish = () => deps.post([...shown.entries()].flatMap(([project, runs]) => named(project, runs)));
 
   function homeAt(project: string): Home {
     const known = homes.get(project);

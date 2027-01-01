@@ -9,7 +9,8 @@ export type SessionRole = 'host' | VisitorRole;
 
 export enum Visibility {
   Link = 'link',
-  Org = 'org'
+  Org = 'org',
+  Own = 'own'
 }
 
 export type SessionRow = {
@@ -26,6 +27,7 @@ export type SessionRow = {
   expires_at: string;
   snapshot_path: string | null;
   last_seen_at?: string | null;
+  team_project_id?: string | null;
 };
 
 export type LiveSession = { row: SessionRow; hostName: string };
@@ -127,7 +129,9 @@ export async function sessionById(db: SupabaseClient, id: string): Promise<Sessi
   return (data as SessionRow | null) ?? null;
 }
 
-export async function liveSessions(db: SupabaseClient, orgId: string, now: Date): Promise<LiveSession[]> {
+export const canSee = (row: Pick<SessionRow, 'visibility' | 'host_user_id'>, userId: string): boolean => row.visibility !== Visibility.Own || row.host_user_id === userId;
+
+export async function liveSessions(db: SupabaseClient, orgId: string, userId: string, now: Date): Promise<LiveSession[]> {
   const { data, error } = await db
     .from('share_sessions')
     .select('*')
@@ -139,7 +143,7 @@ export async function liveSessions(db: SupabaseClient, orgId: string, now: Date)
     throw failure(error);
   }
 
-  const rows = (data ?? []) as SessionRow[];
+  const rows = ((data ?? []) as SessionRow[]).filter((row) => canSee(row, userId));
   const names = await namesOf(db, [...new Set(rows.map((row) => row.host_user_id))]);
 
   return rows.map((row) => ({ row, hostName: names.get(row.host_user_id) ?? UNKNOWN_HOST }));
@@ -181,7 +185,14 @@ export async function isOrgMember(db: SupabaseClient, orgId: string, userId: str
 }
 
 export async function mayOpen(db: SupabaseClient, session: SessionRow, userId: string): Promise<boolean> {
-  return session.visibility !== Visibility.Org || session.host_user_id === userId || isOrgMember(db, session.org_id, userId);
+  if (session.host_user_id === userId) {
+    return true;
+  }
+  if (session.visibility === Visibility.Own) {
+    return false;
+  }
+
+  return session.visibility !== Visibility.Org || isOrgMember(db, session.org_id, userId);
 }
 
 async function orgRoleIn(db: SupabaseClient, orgId: string, userId: string): Promise<OrgRole | null> {

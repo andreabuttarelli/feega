@@ -1,3 +1,4 @@
+import { MachineSize } from './machine-rates';
 import { CreditCurrency, PLAN_CREDITS_PER_UNIT } from './credit-ladder';
 
 export enum AddOnKind {
@@ -22,7 +23,7 @@ export const LOOKUP_PREFIX: Record<AddOnKind, string> = {
 
 type LookupKeys = { eur: string; usd: string };
 
-export type Entitlement = { hoursPerDay: number; machines: number };
+export type Entitlement = { hoursPerDay: number; machines: number; people: number; size: MachineSize };
 
 export type CreditPlan = { id: string; kind: AddOnKind.AiCredits; price: number; lookupKeys: LookupKeys; credits: number; creditsIn: Record<CreditCurrency, number>; entitlement: Entitlement };
 
@@ -34,9 +35,9 @@ const lookupKeys = (kind: AddOnKind, price: number): LookupKeys => ({
 });
 
 export const ENTITLEMENT_OF_PRICE: Record<number, Entitlement> = {
-  20: { hoursPerDay: 12, machines: 2 },
-  50: { hoursPerDay: 18, machines: 3 },
-  100: { hoursPerDay: 24, machines: 4 }
+  20: { hoursPerDay: 12, machines: 2, people: 3, size: MachineSize.TwoCpuFourGb },
+  50: { hoursPerDay: 18, machines: 3, people: 5, size: MachineSize.FourCpuEightGb },
+  100: { hoursPerDay: 24, machines: 4, people: 10, size: MachineSize.FourCpuSixteenGb }
 };
 
 const creditPlan = (price: number): CreditPlan => ({

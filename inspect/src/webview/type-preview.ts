@@ -1,5 +1,6 @@
 import type { TypeRow } from '@feega/live-edit/type-styles';
 import type { FontFaceInfo } from '../messages';
+import { paintValue } from './css-value';
 
 export const SAMPLE_TEXT = 'The quick brown fox';
 
@@ -19,7 +20,7 @@ const LABELS: Record<string, string> = { family: 'Family', weight: 'Weight', siz
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
 
-export const sampleStyleOf = (row: TypeRow): string => CSS_PROPERTIES.filter(([key]) => row[key]).map(([key, property]) => `${property}:${row[key]}`).join(';');
+export const sampleStyleOf = (row: TypeRow): string => CSS_PROPERTIES.filter(([key]) => row[key]).map(([key, property]) => `${property}:${paintValue(row[key]!)}`).join(';');
 
 export const specsOf = (row: TypeRow): { label: string; value: string }[] =>
   CSS_PROPERTIES.filter(([key]) => row[key]).map(([key]) => ({ label: LABELS[key], value: key === 'family' ? firstFamily(row.family!) : row[key]! }));

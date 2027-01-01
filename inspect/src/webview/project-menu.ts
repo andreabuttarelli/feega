@@ -29,7 +29,6 @@ export enum DeskAct {
   CloudHome = 'cloud-home',
   Store = 'store',
   NewProduct = 'new-product',
-  Back = 'back',
   CancelSignIn = 'cancel-sign-in',
   SignOut = 'sign-out',
   InstallUpdate = 'install-update',
@@ -61,7 +60,7 @@ export const SEARCH_ABOVE = 6;
 
 export const STATE_WORDS = {
   open: 'open',
-  working: 'Feego is working',
+  working: 'Your agent is working',
   starting: 'starting',
   failed: 'did not start',
   recent: 'recent'

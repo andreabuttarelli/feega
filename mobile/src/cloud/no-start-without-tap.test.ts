@@ -21,8 +21,8 @@ const files = [...sources(join(ROOT, 'src')), ...sources(join(ROOT, 'app'))].fil
 const using = (needle: string) => files.filter((path) => readFileSync(path, 'utf8').includes(needle)).map((path) => path.replace(`${ROOT}/`, ''));
 
 describe('a Cloud machine starts only from a tap', () => {
-  it('reaches the start call from one hook and nowhere else', () => {
-    expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts'].sort());
+  it('reaches the start call from the hooks, nowhere else', () => {
+    expect(using('openCloud(').sort()).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts']);
   });
 
   it('starts one from a chat only when a message is sent or sent again', () => {
@@ -31,6 +31,16 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(using('wake.send(')).toEqual(['src/ui/ThreadView.tsx']);
     expect(using('wake.retry(')).toEqual(['src/ui/ThreadView.tsx']);
     expect(hook).not.toMatch(/wake\.(send|retry)\(/);
+  });
+
+  it('opens another project for a chat only with a sent message', () => {
+    const view = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
+
+    expect(using('startThere(')).toEqual(['src/ui/use-move.ts']);
+    expect(using('useMove<Moving>(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(using('move.holdOrSend(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(view.indexOf('move.holdOrSend(')).toBeGreaterThan(view.indexOf('const deliver = async'));
+    expect(view.indexOf('move.holdOrSend(')).toBeLessThan(view.indexOf('const unqueue ='));
   });
 
   it('opens a project machine only from a project or repository press', () => {

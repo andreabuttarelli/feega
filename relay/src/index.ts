@@ -4,7 +4,8 @@ import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../..
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { P2pPath } from '../../packages/share-protocol/src/p2p';
 import { boardClaims } from './board-room';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PEOPLE_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, WAIT_HEADER, WAIT_REPLY_HEADER, keysOf, signingKeyOf, type Env } from './env';
+import { MAX_ASK_BYTES, OPENING_ASK_PATH, OPENING_HEADERS, OPENING_PATH, OPENING_TTL_S, freshNonce, isPanelPath, lacksPiece, openingHtml, panelAsset } from './opening';
 import { LOADER_JS, WORKER_JS } from './generated/visitor-assets';
 import { BOARD_PROTOCOL } from '../../packages/share-protocol/src/board-room';
 import { commandOf } from '../../packages/share-protocol/src/admin';
@@ -20,6 +21,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_METHOD_NOT_ALLOWED = 405;
+const HTTP_TOO_LARGE = 413;
 const HTTP_UPGRADE_REQUIRED = 426;
 const HTTP_FOUND = 302;
 const FALLBACK_NAME = 'Guest';
@@ -51,8 +53,8 @@ async function host(request: Request, env: Env): Promise<Response> {
   if (verified.claims.role !== 'host' || !audienceOk(verified.claims, Audience.Host)) {
     return text(HTTP_FORBIDDEN, 'host token required');
   }
-  const { sid, exp, sx, sub, perm, cap } = verified.claims;
-  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub, [PERM_HEADER]: perm ? '1' : '0', [CAP_HEADER]: cap ? String(cap) : '' }));
+  const { sid, exp, sx, sub, perm, cap, people } = verified.claims;
+  return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Host, [EXP_HEADER]: String((sx ?? exp) * MS), [HOST_SUB_HEADER]: sub, [PERM_HEADER]: perm ? '1' : '0', [CAP_HEADER]: cap ? String(cap) : '', [PEOPLE_HEADER]: people ? String(people) : '' }));
 }
 
 async function ask(request: Request, env: Env): Promise<Response> {
@@ -187,8 +189,92 @@ async function peer(request: Request, sid: string, env: Env): Promise<Response> 
   return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: P2P_INTENTS[path], [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), [VISITOR_EXP_HEADER]: String(claims.exp * MS) }));
 }
 
+async function opening(request: Request, sid: string, env: Env): Promise<Response> {
+  const claims = await visitorOf(request, sid, env);
+  if (!claims) {
+    return text(HTTP_UNAUTHORIZED, 'sign in required');
+  }
+  if (!claims.wait) {
+    return text(HTTP_FORBIDDEN, 'opening status is not enabled');
+  }
+  if (request.method !== 'GET') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'get required');
+  }
+
+  const token = await signToken({ sid, role: claims.role, sub: claims.sub, org: claims.org, aud: Audience.Opening, exp: Math.floor(Date.now() / MS) + OPENING_TTL_S }, signingKeyOf(env));
+  const upstream = await fetch(`${env.WEB_ORIGIN}/api/cloud/opening`, { headers: { authorization: `Bearer ${token}` } });
+  const body = await upstream.text();
+
+  return new Response(body, { status: upstream.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+async function openingAsk(request: Request, sid: string, env: Env): Promise<Response> {
+  const claims = await visitorOf(request, sid, env);
+  if (!claims) {
+    return text(HTTP_UNAUTHORIZED, 'sign in required');
+  }
+  if (!claims.wait) {
+    return text(HTTP_FORBIDDEN, 'opening ask is not enabled');
+  }
+  if (request.method !== 'POST') {
+    return text(HTTP_METHOD_NOT_ALLOWED, 'post required');
+  }
+  const url = new URL(request.url);
+  if (request.headers.get('origin') !== url.origin) {
+    return text(HTTP_FORBIDDEN, 'foreign origin');
+  }
+
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > MAX_ASK_BYTES) {
+    return text(HTTP_TOO_LARGE, 'request too large');
+  }
+
+  const body = await request.arrayBuffer();
+  if (body.byteLength > MAX_ASK_BYTES) {
+    return text(HTTP_TOO_LARGE, 'request too large');
+  }
+
+  const token = await signToken({ sid, role: claims.role, sub: claims.sub, org: claims.org, aud: Audience.Opening, exp: Math.floor(Date.now() / MS) + OPENING_TTL_S }, signingKeyOf(env));
+  const upstream = await fetch(`${env.WEB_ORIGIN}/api/cloud/ask`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body
+  });
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  const type = upstream.headers.get('content-type');
+  if (type) {
+    headers.set('content-type', type);
+  }
+
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
+async function servePanel(request: Request, path: string, env: Env): Promise<Response> {
+  if (path === '/') {
+    return new Response(openingHtml(freshNonce()), { status: HTTP_OK, headers: OPENING_HEADERS });
+  }
+
+  const asset = panelAsset(path);
+  if (!asset || !env.ASSETS) {
+    return text(HTTP_NOT_FOUND, 'not found');
+  }
+
+  const found = await env.ASSETS.fetch(new Request(new URL(path, request.url)));
+  if (!found.ok) {
+    return text(HTTP_NOT_FOUND, 'not found');
+  }
+
+  return new Response(found.body, { status: HTTP_OK, headers: { 'content-type': asset.type, 'cache-control': asset.cache } });
+}
+
 async function visitor(request: Request, sid: string, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (path === OPENING_PATH) {
+    return opening(request, sid, env);
+  }
+  if (path === OPENING_ASK_PATH) {
+    return openingAsk(request, sid, env);
+  }
   if (path in SCRIPTS) {
     return script(request, sid, env);
   }
@@ -203,8 +289,13 @@ async function visitor(request: Request, sid: string, env: Env): Promise<Respons
   if (isUpgrade(request) && !fromOwnPage(request.headers.get('origin'), new URL(request.url).host)) {
     return text(HTTP_FORBIDDEN, 'foreign origin');
   }
+  const waitPanel = Boolean(claims.wait) && !isUpgrade(request) && request.method === 'GET' && isPanelPath(path);
   const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest };
-  const served = await stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Visitor, [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info) }));
+  const headers: Record<string, string> = { [INTENT_HEADER]: Intent.Visitor, [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), ...(waitPanel && { [WAIT_HEADER]: '1' }) };
+  const served = await stubOf(env, sid).fetch(internalRequest(request, headers));
+  if (waitPanel && (served.headers.get(WAIT_REPLY_HEADER) === '1' || lacksPiece(path, served.status))) {
+    return servePanel(request, path, env);
+  }
 
   return isUpgrade(request) ? served : withLoader(served);
 }

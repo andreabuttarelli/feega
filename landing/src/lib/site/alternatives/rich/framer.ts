@@ -53,7 +53,7 @@ export const FRAMER: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Framer has a free plan at $0 with 500 AI credits a month and a Framer domain. A custom domain needs Basic at $10 a month, and Pro is $30 a month, per its pricing page on 21 November 2026. Its agents spend AI credits, so heavy use can run past the monthly allowance.',
-      'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. You still pay for hosting and for your coding agent, as you do today.'
+      'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats. You still pay for hosting and for your coding agent, as you do today.'
     ]
   },
   stepsHeading: 'Try Feega on your landing page in five steps',

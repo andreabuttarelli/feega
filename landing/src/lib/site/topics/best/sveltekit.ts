@@ -44,7 +44,7 @@ export const BEST_SVELTEKIT: Topic = {
 <p>The client side is Studio. Handoff puts the script in <code>src/app.html</code> and the header in <code>vercel.json</code>, <code>netlify.toml</code>, <code>static/_headers</code> or <code>src/hooks.server.ts</code>.</p>`,
         {
           type: 'Visual editor and file-based CMS. No content store.',
-          from: 'The editor is free under Apache-2.0. Studio is part of Feega Cloud, from €20 a month for the whole team, with no seats and editors and viewers included.',
+          from: 'The editor is free under Apache-2.0. Studio is part of Feega Cloud, from €20 a month for the whole team, with unlimited seats and editors and viewers included.',
           support: 'Selection, text and property edits, with source mapping through components. SvelteKit collections come from plain folders and mdsvex routes.',
           bestFor: 'A SvelteKit site with copy in components and a folder of markdown, edited by the developer or a client.',
           drawback: 'Text from a prop or a constant is refused, {#each} items cannot be reordered one by one, and there is no API for other apps.',
@@ -140,7 +140,7 @@ export const BEST_SVELTEKIT: Topic = {
     { q: 'What is the best CMS for SvelteKit?', a: 'For markdown in a repo, Decap or Feega. For an API with roles, Strapi or Directus. For a visual page builder, Storyblok.' },
     { q: 'Does SvelteKit have a built-in CMS?', a: 'No. It routes and loads data, and leaves content storage to you.' },
     { q: 'Can I use mdsvex with these?', a: 'Feega finds +page.md routes written with mdsvex. For the other tools we did not check.' },
-    { q: 'Is Feega free for SvelteKit?', a: 'The editor is free. Studio for clients is part of Feega Cloud, from €20 a month for the whole team, with no seats and editors and viewers included.' }
+    { q: 'Is Feega free for SvelteKit?', a: 'The editor is free. Studio for clients is part of Feega Cloud, from €20 a month for the whole team, with unlimited seats and editors and viewers included.' }
   ],
   sources: [DECAP_INTRO, DECAP_INSTALL, STORYBLOK_PRICING, STORYBLOK_GUIDES, STRAPI_PRICING, STRAPI_DOCS, DIRECTUS_PRICING, DIRECTUS_DOCS, DOCS_CMS, DOCS_COLLECTIONS],
   readNext: ['/best/cms-for-astro', '/best/cms-for-nuxt', '/features/git-based-cms', '/for/sveltekit', '/alternatives/decap-cms', '/download']

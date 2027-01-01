@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { FeegoLook } from '../../../packages/faces/src';
-import { FEEGO } from '../../src/state/speaker';
+import { NEW_CHAT } from '../../src/state/speaker';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
 import { Body, Screen } from '../../src/ui/kit/Screen';
@@ -12,6 +12,10 @@ import { ProjectChatsSheet } from '../../src/ui/ProjectChatsSheet';
 import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useTransport } from '../../src/transport/context';
+import { ONE_CHAT } from '../../src/state/one-chat';
+import { book, useLeg } from '../../src/transport/trail-book';
+import { linkTarget, modeOf } from '../../src/transport/trail-leg';
+import { isTrail } from '../../src/transport/trails';
 import { isAway } from '../../src/transport/away';
 import { dresser } from '../../src/state/dress';
 import { useOpenChat } from '../../src/ui/use-open-chat';
@@ -28,8 +32,15 @@ type Params = { id: string; project?: string; draft?: string; scroll?: string; f
 
 export default function ThreadScreen() {
   const params = useLocalSearchParams<Params>();
+  const resolved = linkTarget(book, params.id, modeOf(ONE_CHAT));
+  const anchor = useRef({ id: resolved, key: resolved });
+  if (ONE_CHAT && anchor.current.id === 'new' && isTrail(resolved)) {
+    anchor.current.id = resolved;
+  } else if (anchor.current.id !== resolved) {
+    anchor.current = { id: resolved, key: resolved };
+  }
 
-  return <Chat key={params.id} {...params} />;
+  return <Chat key={anchor.current.key} {...params} id={resolved} />;
 }
 
 function Chat({ id, project, draft, scroll, fixed }: Params) {
@@ -41,15 +52,16 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
   const transport = useTransport();
   const phone = usePhone();
   const { speak } = useTeam();
+  const leg = useLeg(id);
   useOpenChat(id === 'new' ? null : id);
-  const dress = useMemo(() => dresser((look) => transport.setFace(id, look).then(() => rememberFace(id, look)), setDressed, setFailure), [transport, id]);
+  const dress = useMemo(() => dresser((look) => transport.setFace(id, look).then(() => rememberFace(leg.chat, look)), setDressed, setFailure), [transport, id, leg.chat]);
 
-  const known = thread ?? recallVoice(id);
-  const where = known?.project ?? project ?? recentProject();
+  const known = thread ?? recallVoice(leg.chat);
+  const where = leg.project ?? known?.project ?? project ?? recentProject();
   const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
-  const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : FEEGO;
+  const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : NEW_CHAT;
   const head = phone ? <ChatHead speaker={speaker} project={where} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
-  const dressable = id !== 'new' && !isAway(id) && Boolean(known?.persona);
+  const dressable = id !== 'new' && !isAway(leg.chat) && Boolean(known?.persona);
 
   return (
     <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={where} />]} center={head}>

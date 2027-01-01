@@ -88,6 +88,8 @@
     forget: (dir) => send('forget', dir),
     ask: (text, brief) => call('ask', brief, text),
     chooseAgent: (id) => send('chooseAgent', id),
+    voice: (ask) => send('voice', ask),
+    onVoice: on('voice'),
     signInAgent: () => call('signInAgent'),
     signIn: () => send('signIn'),
     cloud: () => send('cloud'),
@@ -108,8 +110,7 @@
       designRead: (file) => call('designRead', file),
       designConnect: () => call('designConnect'),
       pickParent: () => call('pickParent'),
-      holdNewAsk: (text) => send('holdNewAsk', text),
-      freeFolder: (parent, text) => call('freeFolder', parent, text)
+      holdNewAsk: (text) => send('holdNewAsk', text)
     },
     onFlush: on('flush'),
     flushed: () => send('flushed'),

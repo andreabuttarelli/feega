@@ -53,5 +53,5 @@ export const bannerOf = (run: RunView | null, entered: Entered | null): Banner |
   const inside = entered?.run === run.id;
   const { text, actions } = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
 
-  return { text, note: noteOf(run), buttons: actions.map((action) => ({ action, label: labelOf(action, run) })), main: actions.at(-1) ?? null };
+  return { text: run.project ? `${text} · ${run.project}` : text, note: noteOf(run), buttons: actions.map((action) => ({ action, label: labelOf(action, run) })), main: actions.at(-1) ?? null };
 };

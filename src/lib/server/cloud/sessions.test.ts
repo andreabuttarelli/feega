@@ -79,10 +79,17 @@ describe('liveSessions', () => {
       profiles: [{ id: HOST, name: 'Grace', email: 'g@x.co' }]
     });
 
-    const live = await liveSessions(db, ORG, NOW);
+    const live = await liveSessions(db, ORG, HOST, NOW);
 
     expect(live.map((entry) => entry.row.id)).toEqual(['aaaaaaaaaa']);
     expect(live[0].hostName).toBe('Grace');
+  });
+
+  it('shows a private session to its own person only', async () => {
+    const db = fakeDb({ share_sessions: [row({ visibility: Visibility.Own })], profiles: [] });
+
+    expect(await liveSessions(db, ORG, 'colleague', NOW)).toEqual([]);
+    expect(await liveSessions(db, ORG, HOST, NOW)).toHaveLength(1);
   });
 });
 
@@ -227,5 +234,18 @@ describe('closeSession', () => {
     expect(await closeSession(db, row(), 'ada', NOW)).toEqual({ outcome: Outcome.NotHost });
     expect(db.tables.share_sessions[0].status).toBe('live');
     expect(db.uploads).toEqual([]);
+  });
+});
+
+describe('a session of a personal space', () => {
+  it('lets in only the person who opened it, not a colleague nor someone invited', async () => {
+    const db = fakeDb({
+      orgs_members: [{ org_id: ORG, user_id: 'bob', role: 'owner' }],
+      share_members: [{ session_id: 'abcdefghij', user_id: 'bob', role: 'editor', removed_at: null }]
+    });
+    const own = row({ visibility: Visibility.Own });
+
+    expect(await roleIn(db, own, HOST)).toBe('host');
+    expect(await roleIn(db, own, 'bob')).toBeNull();
   });
 });

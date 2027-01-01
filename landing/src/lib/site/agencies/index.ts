@@ -47,7 +47,7 @@ export const AGENCIES_COMPARE = {
 
 export const AGENCIES_ROLES = {
   heading: 'roles and secrets',
-  lead: 'Five roles. Feega Cloud is one price for the whole team, no seats.',
+  lead: 'Five roles. Feega Cloud is one price for the whole team, unlimited seats.',
   roles: [
     { name: 'owner', note: 'billing and the whole team' },
     { name: 'admin', note: 'manages members and sites' },
@@ -61,7 +61,7 @@ export const AGENCIES_ROLES = {
   ]
 } as const;
 
-export const AGENCIES_PRICING = 'Clients are included. Feega Cloud is one price for the whole team, no seats.';
+export const AGENCIES_PRICING = 'Clients are included. Feega Cloud is one price for the whole team, unlimited seats.';
 
 export const AGENCIES_FAQ = [
   {
@@ -90,7 +90,7 @@ export const AGENCIES_FAQ = [
   },
   {
     q: 'What do clients pay?',
-    a: 'Nothing. Editors and viewers are included. Feega Cloud is one price for the whole team, no seats.'
+    a: 'Nothing. Editors and viewers are included. Feega Cloud is one price for the whole team, unlimited seats.'
   },
   {
     q: 'Do I need the Feega editor?',

@@ -1,6 +1,6 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { AWAY_NOTICE, isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
@@ -16,9 +16,11 @@ const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
 
 const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
 
-const projectOf = (source: Source, reported: string): string => source.project || reported || source.label;
+const isFreeSpace = (source: Source): boolean => source.project === NO_PROJECT;
 
-const projectFor = (source: Source, { id, project }: Thread): string => (isAway(id) ? project : projectOf(source, project));
+const projectOf = (source: Source, reported: string): string => (isFreeSpace(source) ? '' : source.project || reported || source.label);
+
+const projectFor = (source: Source, { id, project, free }: Thread): string => ((free && !isFreeSpace(source)) || isAway(id) ? project : projectOf(source, project));
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 
@@ -56,7 +58,7 @@ export class Hub implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null })));
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, ...(isFreeSpace(source) && { free: true as const }), id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null })));
 
     return withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -75,6 +77,24 @@ export class Hub implements Transport {
     const source = this.first();
 
     return join(source.id, await source.transport.start(text, target, attach));
+  }
+
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    if (chat !== undefined) {
+      const { source, local } = this.owner(chat);
+      if (!source.transport.adopt) {
+        throw new Error('Not supported.');
+      }
+
+      return join(source.id, await source.transport.adopt(agent, items, local));
+    }
+
+    const source = this.first();
+    if (!source.transport.adopt) {
+      throw new Error('Not supported.');
+    }
+
+    return join(source.id, await source.transport.adopt(agent, items));
   }
 
   roster(): Promise<Roster> {

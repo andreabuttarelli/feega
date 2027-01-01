@@ -21,7 +21,7 @@ export const OG = {
 
 export const pricingMeta = (from: string) => ({
   title: `Pricing: free and Feega Cloud | Feega`,
-  description: `Feega is free on your computer. Feega Cloud adds AI credits, cloud projects and team sharing, from ${from} a month for the whole team, with no seats.`
+  description: `Feega is free on your computer. Feega Cloud adds AI credits, cloud projects and team sharing, from ${from} a month for the whole team, with unlimited seats.`
 });
 
 export const PRICING_META = pricingMeta(cloudFromAny());

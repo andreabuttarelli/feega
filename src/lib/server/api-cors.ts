@@ -4,7 +4,7 @@ const PREFLIGHT_MAX_AGE_S = 600;
 const NATIVE_ORIGINS: ReadonlySet<string> = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'capacitor://localhost', 'https://localhost']);
 
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
-const ALLOWED_HEADERS = 'authorization, content-type';
+const ALLOWED_HEADERS = 'authorization, content-type, x-feega-project';
 
 const LANDING_ORIGINS: readonly string[] = ['https://www.feega.app', 'https://feega.app'];
 

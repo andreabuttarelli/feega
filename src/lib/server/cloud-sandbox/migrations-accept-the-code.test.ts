@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MachineSize } from '$lib/machine-rates';
 import { loadSchema } from '../../../../scripts/pglite-schema.mjs';
 import { Subject } from './anomaly';
 import { ProviderKind } from './provider';
@@ -19,7 +20,9 @@ const values = (enumeration: Record<string, string>): string[] => Object.values(
 
 const WRITTEN_BY_CODE: Record<string, string[]> = {
   'cloud_sandboxes.provider': values(ProviderKind),
+  'cloud_sandboxes.size': values(MachineSize),
   'cloud_sandboxes.state': values(SandboxState),
+  'cloud_machine_projects.state': values(SandboxState),
   'cloud_sandbox_flags.subject_kind': values(Subject)
 };
 

@@ -26,6 +26,10 @@ export class EmptyTransport implements Transport {
     throw new Error(NOT_CONNECTED);
   }
 
+  async adopt(): Promise<string> {
+    throw new Error(NOT_CONNECTED);
+  }
+
   async proposals(): Promise<Proposal[]> {
     return [];
   }

@@ -64,7 +64,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is it free, and what is Feega Cloud?',
-        a: 'The extension and npx feega are free, with no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
+        a: 'The extension and npx feega are free, with no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with unlimited seats; editors and viewers are included.'
       }
     ]
   },
@@ -184,7 +184,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free, open source and need no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
+        a: 'Yes. The extension and npx feega are free, open source and need no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with unlimited seats; editors and viewers are included.'
       }
     ]
   },
@@ -242,7 +242,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Which stacks work with Feega?',
-        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
+        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with unlimited seats; editors and viewers are included.'
       }
     ]
   },
@@ -300,7 +300,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
+        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with unlimited seats; editors and viewers are included.'
       }
     ]
   },
@@ -358,7 +358,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'What does it cost?',
-        a: 'Nothing for the extension: it is free, open source and needs no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
+        a: 'Nothing for the extension: it is free, open source and needs no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with unlimited seats; editors and viewers are included.'
       }
     ]
   }

@@ -36,7 +36,7 @@ export function seatLimitDetail(plan: SeatPlan, editorsNeeded: number, nowMs: nu
     limit: seatLimit(plan, nowMs),
     editors_needed: editorsNeeded,
     upgrade_path: BILLING_PATH,
-    message: `Free teams have ${seatLimit(plan, nowMs)} editor. Any Feega Cloud plan, from ${cloudFromAny()} a month for the whole team, adds unlimited editors (${BILLING_PATH}). Or invite as a viewer: viewers are free.`
+    message: `Free teams have ${seatLimit(plan, nowMs)} editor. Any Feega Cloud plan, from ${cloudFromAny()} a month for the whole team, adds unlimited seats (${BILLING_PATH}). Or invite as a viewer: viewers are free.`
   };
 }
 

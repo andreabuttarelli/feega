@@ -123,7 +123,15 @@ const frameName = (element) => {
 
 const capitalised = (tag) => tag.charAt(0).toUpperCase() + tag.slice(1);
 
+export const NAME_ATTR = 'data-name';
+
+export const givenName = (element) => (element.getAttribute(NAME_ATTR) ?? '').trim();
+
 export function layerName(element) {
+  const given = givenName(element);
+  if (given) {
+    return given;
+  }
   const tag = element.tagName.toLowerCase();
   const rule = TAG_RULES[tag];
   if (!rule) {

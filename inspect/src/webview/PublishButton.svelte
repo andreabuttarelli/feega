@@ -8,9 +8,9 @@
   import { pending } from './pending';
   import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean; disabled?: boolean };
 
-  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false, disabled = false }: Props = $props();
   let more = $state(false);
   let second = $state(false);
 
@@ -41,7 +41,7 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" {disabled} onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
   {#if open}
     <div class="panel" data-testid="publish-panel" bind:this={panelEl}>
@@ -58,7 +58,7 @@
         {#if facts}<button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>copy for another agent</button>{/if}
       {:else if plain}
         <div class="plain-head">
-          <strong>{facts?.ready ? [facts.url ? hostOf(facts.url) : null, facts.at ? agoOf(facts.at, now()) : 'never published', facts.changes !== null ? changesLabel(facts.changes) : null].filter(Boolean).join(' · ') : 'first time: Feego prepares it once'}</strong>
+          <strong>{facts?.ready ? [facts.url ? hostOf(facts.url) : null, facts.at ? agoOf(facts.at, now()) : 'never published', facts.changes !== null ? changesLabel(facts.changes) : null].filter(Boolean).join(' · ') : 'first time: your agent prepares it once'}</strong>
           <button type="button" class="dots" aria-label="more" data-testid="publish-more" onclick={() => (second = true)}>…</button>
         </div>
         {#if facts?.ready}
@@ -88,7 +88,7 @@
         <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
       {:else if facts}
         {#if plain}
-          <p class="lead">first time: Feego prepares it once</p>
+          <p class="lead">first time: your agent prepares it once</p>
           <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>prepare it</button>
         {:else}
         <p class="lead">An agent writes the {TAB_LABEL[tab].toLowerCase()} deploy script for this site once. Then Deploy is one click.</p>

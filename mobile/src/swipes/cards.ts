@@ -5,7 +5,7 @@ const YES: Record<Kind, string> = {
   [Kind.PageChange]: 'Apply to the project',
   [Kind.ContentChange]: 'Apply to the project',
   [Kind.AgentWork]: 'Bring it into your code',
-  [Kind.Problem]: 'Ask Feego to fix it',
+  [Kind.Problem]: 'Ask your agent to fix it',
   [Kind.Offer]: 'Yes, go ahead',
   [Kind.Outside]: 'Send',
   [Kind.Choice]: 'This one'
@@ -29,7 +29,7 @@ const KIND_OF: Record<CardKind, Kind> = {
 };
 
 const WHY: Record<CardKind, string> = {
-  [CardKind.Proposal]: 'Feego noticed this',
+  [CardKind.Proposal]: 'Your agent noticed this',
   [CardKind.Run]: 'You asked for it'
 };
 

@@ -10,7 +10,7 @@ const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const ON = '1';
 const CACHE_DIR = 'editor-data';
 const DESKTOP_SETTINGS_FILE = 'settings.json';
-const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
+export const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
 const RELAY_URL_ENV = 'FEEGA_RELAY_URL';
 
 export type EnvOptions = { editorPort: number; cloud: boolean };

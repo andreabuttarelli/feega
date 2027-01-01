@@ -91,7 +91,8 @@ export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
 export const STOPPING_SLOW_MS = 180 * MS_PER_SECOND;
 const NOT_OPENED = 'This did not open.';
 const TRYING_AGAIN = 'trying again';
-const BOOT_POLL_MS = 1500;
+const ADDRESS_POLL_MS = 300;
+const BOOT_POLL_MS = 700;
 const STEADY_POLL_MS = 4000;
 
 const STAGE_MESSAGE: Record<string, string> = {
@@ -101,7 +102,18 @@ const STAGE_MESSAGE: Record<string, string> = {
   stopping: 'saving your last changes, then opening'
 };
 
-export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
+export enum Ask {
+  Steady = 'steady',
+  Opening = 'opening'
+}
+
+export function pollMsOf(state: string | null, ask: Ask = Ask.Steady): number {
+  if (state && state in STAGE_MESSAGE) {
+    return BOOT_POLL_MS;
+  }
+
+  return ask === Ask.Opening ? ADDRESS_POLL_MS : STEADY_POLL_MS;
+}
 const STARTING_APP = 'starting the app';
 const EDITOR_PHASE = 'opening the editor';
 const OPENING_MESSAGE = 'creating your cloud project';

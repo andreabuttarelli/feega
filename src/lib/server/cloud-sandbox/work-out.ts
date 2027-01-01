@@ -2,6 +2,7 @@ import { change, changeAs, type Claim } from './saved-claim';
 import { emptySaved, fewOf, type SavedStore, type SavedWork } from './autosave';
 import { collectChanges, heldBySize, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
+import { LEGACY_PLACE, type Place } from './places';
 import { holdBack } from '../../../../packages/carry-on/src/secrets';
 import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSaved, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 
@@ -42,8 +43,8 @@ async function remember(ctx: WorkOutContext, result: NotSaved): Promise<void> {
   await keep(ctx, () => ({ lastError: error }));
 }
 
-export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
-  const result = await workOut(ctx).catch((error: unknown) => {
+export async function saveWorkOut(ctx: WorkOutContext, place: Place = LEGACY_PLACE): Promise<SaveResult> {
+  const result = await workOut(ctx, place).catch((error: unknown) => {
     if (error instanceof GithubRefused) {
       return notSavedBy(error);
     }
@@ -56,10 +57,10 @@ export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
   return result;
 }
 
-async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
+async function workOut(ctx: WorkOutContext, place: Place): Promise<SaveResult> {
   const { project, gh, store, run, nowMs } = ctx;
   const previous = await store.get(project.id);
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha), place);
   if (missing) {
     return notSaved(SaveOutcome.FilesMissing);
   }

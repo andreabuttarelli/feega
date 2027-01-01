@@ -18,6 +18,7 @@
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
   import { openDocument, showSteps } from './view-actions.svelte';
+  import { frameTitleOf } from './board-frame';
   import { BOARDABLE, boardItemOf } from './artifact-board';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
@@ -26,7 +27,7 @@
 
   const cards = $derived<ArtifactCard[]>([
     ...pictures.map(({ key, name, mimeType, data }) => ({ key, kind: FileKind.Image, name, path: null, bytes: { mimeType, data } })),
-    ...refs.map(({ path, kind }) => ({ key: path, kind, name: nameOf(path), path, bytes: artifactBytes(path) }))
+    ...refs.map(({ path, kind }) => ({ key: path, kind, name: (kind === FileKind.Html && frameTitleOf(boards.list, path)) || nameOf(path), path, bytes: artifactBytes(path) }))
   ]);
   const shown = $derived(cards.filter((card) => card.kind in ARTIFACT_VIEWS && card.bytes !== null));
   const stillOf = (card: ArtifactCard) => (card.path ? parsePreviewFile(card.path) : null);

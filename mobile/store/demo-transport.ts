@@ -1,7 +1,10 @@
+import { applyEvent } from '../src/state/thread';
+import { isBrief } from '../src/transport/move-chat';
 import { peopleIn } from '../src/transport/chat-people';
 import { FixtureTransport } from '../src/transport/fixture';
-import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
+import { NO_PROJECT, CardKind, EventKind, ItemKind, ProposalState, ToolState, UpgradePhase, type Attach, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
+const OPENING_MS = 3000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const NOW = Date.now();
@@ -20,6 +23,8 @@ const AGENTS_DESKTOP = pageOf('agents-desktop-after.png', 'aspect-ratio:1280/800
 const SKETCH_URI = `${origin()}/pages/sketch.png`;
 
 const THREADS: Thread[] = [
+  { id: 'mac|demo-site', agent: 'Claude Code', title: 'Update the home hero', last: 'Updated the headline on site.', updatedAt: NOW - MINUTE_MS / 2, running: false, project: 'site' },
+  { id: 'mac|demo-shop', agent: 'Claude Code', title: 'Update the home hero', last: 'Ready to continue in shop.', updatedAt: NOW - MINUTE_MS / 4, running: false, project: 'shop' },
   { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing the hero', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Which payment methods should it show first?', updatedAt: NOW - 4 * MINUTE_MS, running: true, waiting: true, project: 'shop' },
   { id: 'mac|sketch', agent: 'Claude Code', title: 'Match the sketch', last: 'Done. Take a look at the page.', updatedAt: NOW - 24 * MINUTE_MS, running: false, project: 'feega-site' },
@@ -49,6 +54,14 @@ const PREVIEW = { id: 'pv-agents', title: 'Agents', route: '/agents', url: AGENT
 const done = (id: string, title: string) => ({ kind: ItemKind.Tool as const, tool: { id, title, state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } });
 
 const HISTORY: Record<string, Item[]> = {
+  'mac|demo-site': [
+    { kind: ItemKind.User, text: 'Tighten the hero headline on site.' },
+    { kind: ItemKind.Agent, text: 'Updated the hero headline to one line.' }
+  ],
+  'mac|demo-shop': [
+    { kind: ItemKind.User, text: 'Match the hero style in shop.' },
+    { kind: ItemKind.Agent, text: 'Matched the hero style in shop.' }
+  ],
   'mac|contrast': [
     { kind: ItemKind.User, text: 'Some labels are hard to read on the pricing page.' },
     { kind: ItemKind.Agent, text: 'Fixed 9 low contrast labels.' }
@@ -136,13 +149,37 @@ const withWaiting = (threads: Thread[]): Thread[] => {
   return count === null ? threads : threads.map((thread, at) => ({ ...thread, waiting: at < count }));
 };
 
+const refusing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('refuse') === '1';
+
 export class DemoTransport extends FixtureTransport {
+  private created = new Map<string, Thread>();
+  private nextId = 1;
+  private told = new Map<string, Item[]>();
+
   async listThreads(): Promise<Thread[]> {
-    return peopleIn(withWaiting(THREADS).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
+    return peopleIn([...this.created.values(), ...withWaiting(THREADS)].map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
   }
 
   async history(threadId: string): Promise<Item[]> {
-    return HISTORY[threadId] ?? [];
+    return this.told.get(threadId) ?? HISTORY[threadId] ?? [];
+  }
+
+  async start(text: string, target?: { provider: string; slug?: string; project?: string }, attach?: Attach): Promise<string> {
+    const project = target?.project === NO_PROJECT ? '' : (target?.project ?? 'site');
+    if (isBrief(text)) {
+      await new Promise((resolve) => setTimeout(resolve, OPENING_MS));
+      if (refusing()) {
+        throw new Error('offline');
+      }
+    }
+    const id = `mac|demo-${project}-${this.nextId}`;
+    this.nextId += 1;
+    this.created.set(id, { id, agent: target?.provider ?? 'claude', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: false, project });
+    this.told.set(id, [{ kind: ItemKind.User, text, ...(attach?.mid && { mids: [attach.mid] }) }]);
+    this.watch(id, (event) => event.kind !== EventKind.Said && void this.told.set(id, applyEvent(this.told.get(id) ?? [], event)));
+    await this.send(id, text);
+
+    return id;
   }
 
   async proposals(): Promise<Proposal[]> {

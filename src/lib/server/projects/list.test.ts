@@ -47,7 +47,7 @@ describe('projectsOf', () => {
       project_presence: [presence('busy', 'marco')]
     });
 
-    const list = await projectsOf(ORG, db, NOW);
+    const list = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(list.map((entry) => entry.id)).toEqual(['busy', 'recent', 'edited', 'old']);
   });
@@ -63,7 +63,7 @@ describe('projectsOf', () => {
       ]
     });
 
-    const [entry] = await projectsOf(ORG, db, NOW);
+    const [entry] = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(entry.presence).toHaveLength(2);
     expect(entry.presence).toContainEqual({ userId: 'marco', name: 'Marco', avatar: 'https://s.co/m.webp', surface: 'local', device: 'MacBook', since: ago(120_000) });
@@ -73,7 +73,7 @@ describe('projectsOf', () => {
   it('reports the sandbox state of each project, none when it has no row', async () => {
     const db = fakeDb({ team_projects: [project('shop'), project('other')], cloud_sandboxes: [{ project_id: 'shop', org_id: ORG, state: 'stopped' }] });
 
-    const list = await projectsOf(ORG, db, NOW);
+    const list = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(list.find((entry) => entry.id === 'shop')?.sandbox).toBe('stopped');
     expect(list.find((entry) => entry.id === 'other')?.sandbox).toBeNull();
@@ -99,7 +99,7 @@ describe('projectsOf', () => {
       ]
     });
 
-    const list = await projectsOf(ORG, db, NOW);
+    const list = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(list.find((entry) => entry.id === 'shop')?.links).toEqual({ live: 2, viewers: 2 });
     expect(list.find((entry) => entry.id === 'other')?.links).toEqual({ live: 0, viewers: 0 });
@@ -115,7 +115,7 @@ describe('projectsOf', () => {
       ]
     });
 
-    const list = await projectsOf(ORG, db, NOW);
+    const list = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(list).toHaveLength(1);
     expect(list[0].lastEditedBy).toEqual({ id: 'ada', name: 'Ada', avatar: null });
@@ -127,7 +127,7 @@ describe('projectsOf carried work', () => {
   it('reads when the work was carried, and says none when the column has no value or does not exist', async () => {
     const db = fakeDb({ team_projects: [project('carried', { carry_ready_at: ago(HOUR) }), project('plain')] });
 
-    const list = await projectsOf(ORG, db, NOW);
+    const list = await projectsOf(ORG, 'ada', db, NOW);
 
     expect(list.find((entry) => entry.id === 'carried')?.carryReadyAt).toBe(ago(HOUR));
     expect(list.find((entry) => entry.id === 'plain')?.carryReadyAt).toBeNull();

@@ -9,7 +9,7 @@ Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.
 
 ## Price
 
-Feega Cloud plans are Starter €20, Plus €50 and Max €100 a month (in US dollars: $20, $50 or $100). One price covers the whole team, there are no seats, and plans are monthly only. Every plan gives AI credits and projects that run in the cloud, shared by the team. Sharing, including live links, real-time collaboration, comments, roles and unlimited editors, comes with every plan. Editors and viewers are included, and a live link holds up to 10 people. Promotion codes work at checkout. Changing or cancelling a Cloud plan is on the Billing page of the web app; plans bought on iPhone are managed in the App Store and unlock the same sharing. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
+Feega Cloud plans are Starter €20, Plus €50 and Max €100 a month (in US dollars: $20, $50 or $100). One price covers the whole team, seats are unlimited, and plans are monthly only. Every plan gives AI credits and projects that run in the cloud, shared by the team. Sharing, including live links, real-time collaboration, comments and roles, comes with every plan. Editors and viewers are included, and a live link holds 3, 5 or 10 collaborators at once, by plan. Promotion codes work at checkout. Changing or cancelling a Cloud plan is on the Billing page of the web app; plans bought on iPhone are managed in the App Store and unlock the same sharing. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
 
 ## Open a repo
 
@@ -31,7 +31,7 @@ Until you save, the project exists only in the tab: it counts as unsaved changes
 
 Feega Cloud opens a project in a remote sandbox on every device, a computer or a phone. Opening the project card goes straight to it. If a live session of the project already exists, you join it instead.
 
-The editor and the chat open first, while your files arrive and the site gets ready. A message you write in the meantime is kept and leaves by itself when the project is ready.
+The editor and the chat open first, while your files arrive and the site gets ready. Feega answers what you write right away, with your team's credits. A request that needs your files, or that has an attachment, leaves by itself when the project is ready. Both stay in the same chat. If you reload the page before the project is ready, the answers you got so far are lost.
 
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 
@@ -80,7 +80,7 @@ If the browser closes the tab because a project needs more memory than it gives,
 
 Open [oh.feega.app/app/team](https://oh.feega.app/app/team), or choose **Team** in the account menu.
 
-- Feega Cloud lets a team collaborate: one price covers the whole team, with live links, real-time collaboration, comments, roles and unlimited editors. Editors and viewers are included, and there are no seats.
+- Feega Cloud lets a team collaborate: one price covers the whole team, with live links, real-time collaboration, comments and roles. Editors and viewers are included, and seats are unlimited.
 - **Invite by email** with a role: **Viewer**, **Content editor**, **Developer** or **Admin**. See [Team roles](/more/team-roles/). The invite expires in 7 days. **Resend** sends it again with a new link, **Revoke** cancels it.
 - **Invite link** lets anyone with the link join as a viewer. The link is shown once, when you create it. Create a new one or turn it off at any time.
 - Owners and admins rename the team, change roles and remove members. Admins manage billing; only the owner can make someone else the owner. The GitHub connection belongs to the team: an admin connects it once and everyone in the team uses it, see [Team GitHub](/more/team-github/).

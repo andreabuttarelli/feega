@@ -2,11 +2,12 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Result } from '../cloud/open';
 import { Phase, type Wake } from '../cloud/wake';
-import type { Speaker } from '../state/speaker';
+import { givenName, type Speaker } from '../state/speaker';
 import { color, face, font, radius, space } from '../theme';
 import { AgentFace } from './AgentFace';
 
 const WAITING_FACE = 20;
+const UNNAMED = 'Your agent';
 const ANSWERING = 'is about to answer';
 const NOT_SENT = 'Not sent yet.';
 const NEEDS_PLAN = 'Your plan does not cover this yet.';
@@ -25,15 +26,15 @@ const lineOf = (wake: Wake, name: string): string => {
   return wake.result === Result.NeedsPlan ? NEEDS_PLAN : wake.line;
 };
 
-export function CloudWaiting({ wake, speaker, onRetry }: { wake: Wake; speaker: Speaker; onRetry: () => void }) {
-  if (wake.waiting.length === 0) {
+export function CloudWaiting({ wake, speaker, onRetry, answering = false }: { wake: Wake; speaker: Speaker; onRetry: () => void; answering?: boolean }) {
+  if (wake.waiting.length === 0 || answering) {
     return null;
   }
 
   return (
     <View style={styles.row}>
       <AgentFace look={speaker.look} size={WAITING_FACE} />
-      <Text style={styles.line}>{lineOf(wake, speaker.name)}</Text>
+      <Text style={styles.line}>{lineOf(wake, givenName(speaker) ?? UNNAMED)}</Text>
       {wake.phase === Phase.Waking ? null : (
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => (wake.result === Result.NeedsPlan ? router.push('/paywall') : onRetry())}>
           <Text style={styles.label}>{actionOf(wake)}</Text>

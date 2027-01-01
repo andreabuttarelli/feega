@@ -9,8 +9,8 @@ import { editorCount } from '$lib/server/team/seat-billing';
 import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
-import { ADD_ON_PLANS, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
-import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
+import { ADD_ON_PLANS, ENTITLEMENT_OF_PRICE, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
+import { CREDITS_PER_HOUR, MachineProvider } from '$lib/machine-rates';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -58,17 +58,29 @@ export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
   [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone }
 };
 
-const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
+const FEWEST_PEOPLE = ENTITLEMENT_OF_PRICE[20].people;
+const MOST_PEOPLE = ENTITLEMENT_OF_PRICE[100].people;
+
+export const PEOPLE_WITHOUT_TIER: Record<PlanState, number> = {
+  [PlanState.SoloFree]: FEWEST_PEOPLE,
+  [PlanState.FreeTeam]: FEWEST_PEOPLE,
+  [PlanState.TeamUnpaid]: FEWEST_PEOPLE,
+  [PlanState.CloudPaid]: FEWEST_PEOPLE,
+  [PlanState.TeamPaid]: MOST_PEOPLE,
+  [PlanState.Bypass]: MOST_PEOPLE
+};
+
+const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false, peopleAtOnce: FEWEST_PEOPLE };
 const OUT_OF_CREDITS_SANDBOX: Allowance = { ...FREE_SANDBOX, outOfCredits: true };
-export const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
+export const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true, peopleAtOnce: FEWEST_PEOPLE };
 
 export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.SoloFree]: FREE_SANDBOX,
   [PlanState.FreeTeam]: FREE_SANDBOX,
   [PlanState.TeamUnpaid]: FREE_SANDBOX,
-  [PlanState.TeamPaid]: PAID_SANDBOX,
+  [PlanState.TeamPaid]: { ...PAID_SANDBOX, peopleAtOnce: PEOPLE_WITHOUT_TIER[PlanState.TeamPaid] },
   [PlanState.CloudPaid]: PAID_SANDBOX,
-  [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true }
+  [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true, peopleAtOnce: PEOPLE_WITHOUT_TIER[PlanState.Bypass] }
 };
 
 export enum TrialMode {
@@ -101,18 +113,22 @@ function baseAllowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwi
   return ALLOWANCE_OF_TRIAL[trial] ?? SANDBOX_ALLOWANCE[state];
 }
 
-const tierAllowance = ({ hoursPerDay, machines }: Entitlement): Allowance => ({
+const tierAllowance = ({ hoursPerDay, machines, people, size }: Entitlement): Allowance => ({
   ...PAID_SANDBOX,
   dailyHoursPerUser: hoursPerDay,
   concurrentPerUser: machines,
-  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines)
+  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines),
+  peopleAtOnce: people,
+  size
 });
 
 const higher = (a: Allowance, b: Allowance): Allowance => ({
   ...a,
   dailyHoursPerUser: Math.max(a.dailyHoursPerUser, b.dailyHoursPerUser),
   concurrentPerUser: Math.max(a.concurrentPerUser, b.concurrentPerUser),
-  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg)
+  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg),
+  peopleAtOnce: Math.max(a.peopleAtOnce ?? FEWEST_PEOPLE, b.peopleAtOnce ?? FEWEST_PEOPLE),
+  size: b.size
 });
 
 export type TierStep = { allowance: Allowance; priceEur: number; credits: number; creditHours: number; storeProduct: string | null };
@@ -123,7 +139,7 @@ export const TIER_LADDER: readonly TierStep[] = ADD_ON_PLANS.map((plan) => ({
   allowance: tierAllowance(plan.entitlement),
   priceEur: plan.price,
   credits: plan.credits,
-  creditHours: Math.floor(plan.credits / MACHINE_HOUR_CREDITS),
+  creditHours: Math.floor(plan.credits / CREDITS_PER_HOUR[MachineProvider.Agent37][plan.entitlement.size]),
   storeProduct: storeProductOf(plan.price)
 })).sort((a, b) => a.allowance.dailyHoursPerUser - b.allowance.dailyHoursPerUser);
 
@@ -145,7 +161,8 @@ const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {
   [Visibility.Link]: CloudAction.ShareLink,
-  [Visibility.Org]: CloudAction.ShareOrg
+  [Visibility.Org]: CloudAction.ShareOrg,
+  [Visibility.Own]: CloudAction.UseCloud
 };
 
 const SEPARATOR = ',';

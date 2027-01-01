@@ -1,7 +1,7 @@
 import { ItemKind, type Item, type Queued } from '../transport/types';
 
 export const NEXT_STEP = 'Sending at next step…';
-export const WAITING = 'Waiting for Feego…';
+export const WAITING = 'Waiting for your agent…';
 
 const JOIN = '\n\n';
 

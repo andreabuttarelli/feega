@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import X from '@lucide/svelte/icons/x';
   import type { DriftOccurrence, DriftPlace, DriftStyle, Source } from '../messages';
   import { placeLabel, sourceOf, styleBadge } from './design-drift';
@@ -14,7 +15,7 @@
 
 <div class="drift" data-testid="drift-list" data-token={style.token}>
   <header>
-    {#if paint}<span class="swatch" style:background={paint}></span>{/if}
+    {#if paint}<span class="swatch" style:background={paintValue(paint)}></span>{/if}
     <span class="name">{style.token}</span>
     <span class="count">{styleBadge(style)}</span>
     {#if style.occurrences.length}<button type="button" class="primary" data-testid="drift-link-all" onclick={() => onlink()}>Link all</button>{/if}

@@ -7,7 +7,7 @@ import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
 import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 const UNTITLED = 'New chat';
@@ -68,6 +68,19 @@ class PrivateFile extends Error {
   }
 }
 const ACCEPT_WAIT_MS = 30_000;
+const ADOPT_WAIT_MS = 5000;
+const ADOPT_TRIES = 2;
+
+const NOT_KEPT = 'The answer is not in the chat yet.';
+
+enum AdoptEnd {
+  Made = 'made',
+  Refused = 'refused',
+  Silent = 'silent'
+}
+
+type Adopted = { end: AdoptEnd.Made; chat: string } | { end: AdoptEnd.Refused } | { end: AdoptEnd.Silent };
+
 const SWITCH_WAIT_MS = 15_000;
 const SWITCH_FAILED = 'Nothing was switched. Wait for the reply to end and try again.';
 const REVIEW_WAIT_MS = 30_000;
@@ -151,6 +164,7 @@ const boardsOf = (rows: Wire[]): BoardRef[] =>
 const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row.source as SessionSource, id: row.id, title: row.title, at: row.at, count: row.count, agent: row.agent }));
 
 const ITEM_CONTENT_KEPT = 200;
+const NEEDS_UPDATE = 'Update Feega on your computer to chat without a project, or choose one above.';
 const BOARD_LIST = { op: 'list' };
 
 const nextRequest = (): string => `${PHONE_REQUEST_PREFIX}${++requested}`;
@@ -167,7 +181,7 @@ const routinesOf = (message: Wire): Routine[] | undefined => (message.kind === '
 
 const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
 
-const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
+const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install, ...(agent.model && { model: agent.model }) });
 
 const versionOf = (row: Wire): Version => ({ ref: row.ref, title: row.title, line: row.line, at: row.at });
 
@@ -356,7 +370,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : peopleIn<Thread & NamedChat>([...(message.draft ? [message.draft] : []), ...message.chats].map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title || UNTITLED, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })))
+        : peopleIn<Thread & NamedChat>([...(message.draft ? [message.draft] : []), ...message.chats].map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title || UNTITLED, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: chat.free === true ? '' : projectOf(chat.cwd), ...(chat.free === true && { free: true as const }), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })))
     );
   }
 
@@ -521,11 +535,63 @@ export class HostTransport implements Transport {
     });
 
     if (typeof answer !== 'string') {
-      throw new Error(`This computer does not have ${answer.refused} open.`);
+      throw new Error(answer.refused === NO_PROJECT ? NEEDS_UPDATE : `This computer does not have ${answer.refused} open.`);
     }
 
     const chat = answer;
     await this.send(chat, text, attach);
+
+    return chat;
+  }
+
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    for (let left = ADOPT_TRIES; left > 0; left--) {
+      const adopted = await this.adoptOnce(agent, items, chat);
+      if (adopted.end === AdoptEnd.Made) {
+        return adopted.chat;
+      }
+
+      if (adopted.end === AdoptEnd.Refused) {
+        break;
+      }
+    }
+
+    if (chat !== undefined) {
+      throw new Error(NOT_KEPT);
+    }
+
+    return this.adoptFallback(agent, items);
+  }
+
+  private adoptOnce(agent: string, items: AdoptItem[], chat?: string): Promise<Adopted> {
+    const request = nextRequest();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<Adopted>((resolve) => {
+      timer = setTimeout(() => resolve({ end: AdoptEnd.Silent }), ADOPT_WAIT_MS);
+    });
+    const asked = this.ask<Adopted>({ kind: 'ai-adopt', agent, request, items, ...(chat !== undefined && { chat }) }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? { end: AdoptEnd.Made, chat: String(message.chat) } : undefined));
+    const answered = asked.catch((error): Adopted => {
+      if (this.lost) {
+        throw error;
+      }
+
+      return { end: AdoptEnd.Refused };
+    });
+
+    return Promise.race([answered, silent]).finally(() => clearTimeout(timer));
+  }
+
+  private async adoptFallback(agent: string, items: AdoptItem[]): Promise<string> {
+    const users = items.filter((item): item is Extract<AdoptItem, { role: 'user' }> => item.role === 'user');
+    const first = users[0];
+    if (!first) {
+      throw new Error(REFUSED_FALLBACK);
+    }
+
+    const chat = await this.start(first.text, { provider: agent }, { context: null, files: [], mid: first.mid });
+    for (const next of users.slice(1)) {
+      await this.send(chat, next.text, { context: null, files: [], mid: next.mid });
+    }
 
     return chat;
   }

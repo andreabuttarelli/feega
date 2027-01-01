@@ -124,6 +124,15 @@ describe('POST /api/v1/projects/:id/presence', () => {
     expect(db.tables.team_projects[0].last_edited_by).toBe('ada');
   });
 
+  it('answers 404 for the personal space of a colleague and writes nothing', async () => {
+    const db = seed();
+    db.tables.team_projects[0].personal_of = 'grace';
+    as('ada', db);
+
+    expect((await beat({ surface: 'cloud', edited: true })).status).toBe(404);
+    expect(db.tables.project_presence ?? []).toHaveLength(0);
+  });
+
   it('answers 404 for a project of another org and writes nothing', async () => {
     const db = seed();
     as('ada', db, 'org-2');

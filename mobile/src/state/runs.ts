@@ -16,7 +16,7 @@ export enum FileKind {
 
 export type RunFile = { path: string; kind: FileKind; added: number | null; removed: number | null; rows: DiffRow[] | null; cut: boolean };
 
-export type Run = { id: string; chat: string | null; agent: string; branch: string; prompt: string; status: RunStatus; summary: string; files: RunFile[]; conflicts: string[]; note: string | null; pr: number | null };
+export type Run = { id: string; chat: string | null; agent: string; branch: string; prompt: string; status: RunStatus; summary: string; files: RunFile[]; conflicts: string[]; note: string | null; pr: number | null; project?: string };
 
 export enum Place {
   Main = 'main',
@@ -63,6 +63,7 @@ const fileOf = (file: Wire): RunFile => ({
 
 export const runOfWire = (row: Wire): Run => ({
   id: String(row.id),
+  ...(typeof row.project === 'string' && { project: row.project }),
   chat: typeof row.chat === 'string' ? row.chat : null,
   agent: String(row.agent ?? ''),
   branch: String(row.branch ?? ''),

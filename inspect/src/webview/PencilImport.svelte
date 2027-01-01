@@ -45,14 +45,14 @@
       <select aria-label=".pen file" data-testid="pencil-file" value={picked} onchange={(event) => (chosen = event.currentTarget.value)}>
         {#each files as file (file)}<option value={file}>{file}</option>{/each}
       </select>
-      <button type="button" class="primary" data-testid="pencil-feego" disabled={busy} onclick={() => ((sent = true), onfile(picked))}>{busy ? 'Reading' : 'Hand to Feego'}</button>
+      <button type="button" class="primary" data-testid="pencil-feego" disabled={busy} onclick={() => ((sent = true), onfile(picked))}>{busy ? 'Reading' : 'Hand to your agent'}</button>
     {:else}
       <p class="lead">Pick a .pen file.</p>
       <p class="muted">No .pen file in this project yet. Choose one, or drop it here.</p>
     {/if}
     <button type="button" class="other" data-testid="pencil-other" disabled={busy} onclick={() => input?.click()}>Choose another file</button>
     <input type="file" accept=".pen" hidden bind:this={input} onchange={chosenFile} data-testid="pencil-input" />
-    <p class="muted">Feego shows what it would do with each thing and waits for your ok.</p>
+    <p class="muted">Your agent shows what it would do with each thing and waits for your ok.</p>
   </section>
   {#if error}<p class="error" data-testid="pencil-error">{error}</p>{/if}
 </div>

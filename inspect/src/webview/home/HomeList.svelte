@@ -2,8 +2,8 @@
   import Cloud from '@lucide/svelte/icons/cloud';
   import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
-  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Monitor from '@lucide/svelte/icons/monitor';
+  import Plus from '@lucide/svelte/icons/plus';
   import BringInRow from '../BringInRow.svelte';
   import type { HomeTalk } from './home.svelte';
   import type { HomeRecent, HomeView } from './home-bridge';
@@ -65,7 +65,7 @@
   <div class="bring"><span class="label">bring in a design</span><BringInRow onpick={(source) => talk.ports.importDesign(source, '')} /></div>
   <div class="rows">
     <button type="button" class="row" data-testid="home-clone" onclick={() => talk.ports.clone('')}><GitBranch size={18} /><span class="name">clone a repository</span></button>
-    <button type="button" class="row" data-testid="home-template" onclick={talk.ports.template}><LayoutTemplate size={18} /><span class="name">start from a template</span></button>
+    <button type="button" class="row" data-testid="home-list-new" onclick={talk.freshen}><Plus size={18} /><span class="name">new project</span></button>
   </div>
   {#if recents.length || view?.email}
     <span class="label recent">recent</span>

@@ -74,11 +74,15 @@ async function orgsOf(db: SupabaseClient, userId: string): Promise<Set<string>> 
   return new Set(((data ?? []) as { org_id: string }[]).map((row) => row.org_id));
 }
 
+type SharedRow = SessionRow & { visibility: Exclude<Visibility, Visibility.Own> };
+
+const isShared = (row: SessionRow): row is SharedRow => row.visibility !== Visibility.Own;
+
 export async function linksOf(db: SupabaseClient, userId: string, now: Date): Promise<Link[]> {
-  const hosted = await hostedBy(db, userId);
+  const hosted = (await hostedBy(db, userId)).filter(isShared);
   const memberships = new Map((await membershipsOf(db, userId)).map((membership) => [membership.session_id, membership]));
   const hostedIds = new Set(hosted.map((row) => row.id));
-  const opened = await sessionsIn(db, [...memberships.keys()].filter((id) => !hostedIds.has(id)));
+  const opened = (await sessionsIn(db, [...memberships.keys()].filter((id) => !hostedIds.has(id)))).filter(isShared);
   const orgs = await orgsOf(db, userId);
   const names = await namesOf(db, [...new Set(opened.map((row) => row.host_user_id))]);
 
@@ -100,6 +104,6 @@ export async function linksOf(db: SupabaseClient, userId: string, now: Date): Pr
   return [...hostedLinks, ...openedLinks].sort(byValidThenRecent).slice(0, LINKS_LIMIT);
 }
 
-function describe(row: SessionRow, now: Date) {
+function describe(row: SharedRow, now: Date) {
   return { id: row.id, name: row.project_name, kind: LinkKind.Live, visibility: row.visibility, status: statusOf(row, now), startedAt: row.started_at };
 }

@@ -87,6 +87,7 @@ export const STANDALONE: Standalone[] = [
   { tool: 'feega_skill_read', action: 'skill_read', access: Access.Read, risk: ActionRisk.Show },
   { tool: 'feega_flow_save', action: 'flow_save', access: Access.Change },
   { tool: 'feega_template_start', action: 'template_start', access: Access.Change },
+  { tool: 'feega_other_projects', action: 'other_projects', access: Access.Read, risk: ActionRisk.Show },
   { tool: 'feega_worktree', action: 'worktree', access: Access.Change, lean: LeanTool.Helpers },
   { tool: 'feega_delegate', action: 'delegate', access: Access.Change, lean: LeanTool.Helpers },
   { tool: 'feega_never_suggest', action: 'never_suggest', access: Access.Change, lean: LeanTool.Remember }
