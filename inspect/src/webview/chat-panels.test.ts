@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dockedInsets, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, setMode, setSide, searchChats, onePlace } from './chat-panels';
+import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dockedInsets, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, resizePanel, setMode, setSide, searchChats, onePlace, type Panels } from './chat-panels';
+import { FLOAT_MIN } from './chat-float';
+import { Edge } from './window-geometry';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
@@ -130,5 +132,62 @@ describe('panel width', () => {
     expect(hint?.w).toBe(500);
     expect(rectsOf(redocked, WIDE).get(1)!.w).toBe(500);
     expect(dockHint(floated, 1, PanelSide.Right, { x: 1200, y: 40 }, VIEW)).toBeNull();
+  });
+});
+
+describe('a floating panel size', () => {
+  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const floating = () => move(open(EMPTY_PANELS, 'a'), 1, { x: 300, y: 100 });
+  const rectOf = (layout: Panels, view = WIDE) => rectsOf(layout, view).get(1)!;
+
+  it('resizes from the bottom, the right, a corner and the top left', () => {
+    const start = rectOf(floating());
+
+    expect(rectOf(resizePanel(floating(), 1, start, Edge.S, 0, 80, WIDE))).toEqual({ ...start, h: start.h + 80 });
+    expect(rectOf(resizePanel(floating(), 1, start, Edge.E, 60, 0, WIDE))).toEqual({ ...start, w: start.w + 60 });
+    expect(rectOf(resizePanel(floating(), 1, start, Edge.SE, 60, 50, WIDE))).toEqual({ ...start, w: start.w + 60, h: start.h + 50 });
+    expect(rectOf(resizePanel(floating(), 1, start, Edge.NW, 40, 30, WIDE))).toEqual({ x: start.x + 40, y: start.y + 30, w: start.w - 40, h: start.h - 30, docked: false });
+  });
+
+  it('clamps to the main floating chat limits and to the window', () => {
+    const start = rectOf(floating());
+    const tiny = rectOf(resizePanel(floating(), 1, start, Edge.NW, 9999, 9999, WIDE));
+    const huge = rectOf(resizePanel(floating(), 1, start, Edge.SE, 9999, 9999, WIDE));
+
+    expect([tiny.w, tiny.h]).toEqual([FLOAT_MIN.w, FLOAT_MIN.h]);
+    expect(huge.x + huge.w).toBe(WIDE.w - EDGE);
+    expect(huge.y + huge.h).toBe(WIDE.h - EDGE);
+  });
+
+  it('keeps its size across a reload and stays inside a shrunken window', () => {
+    const start = rectOf(floating());
+    const sized = resizePanel(floating(), 1, start, Edge.SE, 120, 90, WIDE);
+    const reloaded = JSON.parse(JSON.stringify(sized)) as Panels;
+    const small = { ...WIDE, w: 700, h: 500 };
+    const rect = rectOf(reloaded, small);
+
+    expect(rectOf(sized).h).toBe(start.h + 90);
+    expect(rectOf(reloaded)).toEqual(rectOf(sized));
+    expect(rect.w).toBeLessThanOrEqual(small.w - EDGE * 2);
+    expect(rect.h).toBeLessThanOrEqual(small.h - EDGE * 2);
+    expect(rect.x).toBeGreaterThanOrEqual(EDGE);
+    expect(rect.y).toBeGreaterThanOrEqual(EDGE);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(small.w - EDGE);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(small.h - EDGE);
+  });
+
+  it('docked panels still resize only sideways', () => {
+    const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
+    const start = rectsOf(docked, WIDE).get(1)!;
+
+    expect(rectsOf(resizePanel(docked, 1, start, Edge.S, 0, 120, WIDE), WIDE).get(1)).toEqual(start);
+    expect(rectsOf(resizePanel(docked, 1, start, Edge.W, -40, 0, WIDE), WIDE).get(1)!.w).toBe(start.w + 40);
+  });
+
+  it('keeps its size while moved by the head', () => {
+    const start = rectOf(floating());
+    const sized = resizePanel(floating(), 1, start, Edge.SE, 60, 40, WIDE);
+
+    expect(rectOf(move(sized, 1, { x: 200, y: 150 }))).toMatchObject({ x: 200, y: 150, w: start.w + 60, h: start.h + 40 });
   });
 });
