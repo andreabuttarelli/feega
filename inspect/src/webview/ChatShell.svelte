@@ -8,7 +8,7 @@
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
-  import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
+  import { EDGE_CURSORS, EDGES, Edge, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
@@ -112,7 +112,6 @@
     dragged = resumed ?? (widthKey === null ? null : savedChatWidth(widthKey));
   });
 
-  const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
   const GRIP = '[data-chat-grip]';
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
@@ -440,7 +439,7 @@
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk ? '' : undefined}>
-      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
+      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} style:cursor={EDGE_CURSORS[edge]} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
       {#if float.shrunk}
         <div class="float-actions">
           <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
@@ -787,17 +786,17 @@
     touch-action: none;
   }
 
-  .grip.n, .grip.s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
-  .grip.e, .grip.w { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+  .grip.n, .grip.s { left: 10px; right: 10px; height: 8px; }
+  .grip.e, .grip.w { top: 10px; bottom: 10px; width: 8px; }
   .grip.n { top: -4px; }
   .grip.s { bottom: -4px; }
   .grip.e { right: -4px; }
   .grip.w { left: -4px; }
   .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 14px; height: 14px; }
-  .grip.ne { top: -5px; right: -5px; cursor: nesw-resize; }
-  .grip.nw { top: -5px; left: -5px; cursor: nwse-resize; }
-  .grip.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
-  .grip.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+  .grip.ne { top: -5px; right: -5px; }
+  .grip.nw { top: -5px; left: -5px; }
+  .grip.se { bottom: -5px; right: -5px; }
+  .grip.sw { bottom: -5px; left: -5px; }
 
   @keyframes settle {
     from {
