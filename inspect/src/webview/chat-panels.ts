@@ -131,20 +131,28 @@ export function placeChats(layout: Panels, view: Viewport): { rects: Map<number,
   const span = spanOf(view);
   const rects = new Map<number, PanelRect>();
   const insets = { left: 0, right: 0 };
+  const widths = layout.panels.map((panel) => Math.min(Math.max(widthOf(panel), PANEL_MIN), view.w - EDGE * 2));
+  const docked = layout.panels.map((panel, at) => panel.mode === PanelMode.Docked && fitsDocked(view, widths[at]));
 
   layout.panels.forEach((panel, at) => {
-    const w = Math.min(Math.max(widthOf(panel), PANEL_MIN), view.w - EDGE * 2);
-    if (panel.mode === PanelMode.Docked && fitsDocked(view, w)) {
-      const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
-      rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
-      const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
-      insets[side] += w + EDGE;
+    if (!docked[at]) {
       return;
     }
+    const w = widths[at];
+    const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
+    rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
+    const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
+    insets[side] += w + EDGE;
+  });
 
+  layout.panels.forEach((panel, at) => {
+    if (docked[at]) {
+      return;
+    }
+    const w = widths[at];
     const h = Math.min(OVERLAY_HEIGHT, view.h - EDGE * 2);
     const step = (panel.key - 1) * CASCADE;
-    const home = { x: panel.side === PanelSide.Left ? span.left + EDGE * 2 + step : span.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
+    const home = { x: panel.side === PanelSide.Left ? span.left + insets.left + EDGE * 2 + step : span.right - insets.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
     const wanted = panel.at ?? home;
     rects.set(panel.key, { x: clamp(wanted.x, EDGE, view.w - w - EDGE), y: clamp(wanted.y, EDGE, view.h - h - EDGE), w, h, docked: false });
   });

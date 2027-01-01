@@ -37,7 +37,7 @@ export type FaceProps = {
   controls?: Snippet<[Snippet]>;
   comments?: Snippet;
   oncloseface?: () => void;
-  shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'> & { onsee: (diffs: DiffView[]) => void };
+  shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer' | 'onnew'> & { onsee: (diffs: DiffView[]) => void };
 };
 
 export const FACES: Record<Face, Component<FaceProps>> = {

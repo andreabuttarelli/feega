@@ -20,9 +20,9 @@
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
 
-  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
+  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null; fresh?: string[] };
 
-  let { shared, defs, fallback, chats, listed, main }: Props = $props();
+  let { shared, defs, fallback, chats, listed, main, fresh = [] }: Props = $props();
 
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   const DIVIDER_W = 14;
@@ -283,7 +283,7 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, focusTick: fresh.includes(panel.chat) ? 1 : 0, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>

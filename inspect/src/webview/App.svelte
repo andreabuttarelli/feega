@@ -40,7 +40,7 @@
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { FROM_CHAT, Haptic, OPEN_CHAT } from '../../../packages/app-bridge/src/bridge';
   import { app as inApp, barOf, savedEdge } from './app-mode';
@@ -163,6 +163,8 @@
   import ChatColumn from './ChatColumn.svelte';
   import { openIn } from './chat-actions';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { front, type Panels } from './chat-panels';
+  import { latestOf } from './agent-open';
   import { openChats } from './open-chats.svelte';
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
@@ -2889,6 +2891,7 @@ import { canvasSurface } from './canvas-surface';
 
   landed && takeProject(landed);
   greeter.listen();
+  onDestroy(openChats.hold(() => (chatLayout && !phone ? chatPanels.layout.panels.map((panel) => ({ chat: panel.chat, front: () => chatPanels.set(front(chatPanels.layout, panel.key)) })) : [])));
   const wins = chatWindows({ first: { slug: QUICK_ASK_SLUG, store: firstStore }, tohost: (message) => toHost(message), chats: () => ai.chats, listed: () => ai.listed, area: () => winArea, avoid: () => rightPx, changed: () => savePrefs() });
   $effect(() => {
     roster.defs;
@@ -5156,7 +5159,21 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => prefsHeard && saved.length > 0 && savePrefs());
   });
 
+  function yieldToPanels(saved: Panels | undefined) {
+    const beside = new Set(saved?.panels.map((panel) => panel.chat));
+    if (!chatLayout || phone || !leadStore.chat || !beside.has(leadStore.chat)) {
+      return;
+    }
+    const next = latestOf(ai.chats.filter((chat) => !beside.has(chat.id)), QUICK_ASK_SLUG);
+    if (!next) {
+      return;
+    }
+    Object.assign(leadStore, { chat: next.id, items: [] });
+    openIn(leadStore, toHost, next.id);
+  }
+
   function restore(prefs: Prefs | null, boardsMode: BoardRestore = BoardRestore.Replace) {
+    prefsHeard || yieldToPanels(prefs?.chatPanels);
     prefsHeard = true;
     chatPanels.restore(prefs?.chatPanels, savePrefs);
     if (!prefs) {

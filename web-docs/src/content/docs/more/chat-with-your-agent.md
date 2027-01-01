@@ -288,7 +288,7 @@ Each chat has its own face and Italian first name, and keeps them. Renaming a ch
 
 ## Several chats at once
 
-The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting. A new chat opens beside the open one, docked if there is room, otherwise floating.
 
 Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or either side of a floating one, to resize it.
 

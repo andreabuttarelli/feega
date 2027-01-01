@@ -80,6 +80,21 @@ describe('the chat panels', () => {
     expect(arranged(docked, chats, { target: 'b', mode: 'docked' }, new Set()).problem).toContain('two');
   });
 
+  it('starts an overlay past the docked panel on its side, whatever the panel order', () => {
+    const WIDE = { w: 1800, h: 1000, main: { x: 52, w: 512, side: PanelSide.Left } };
+
+    for (const side of [PanelSide.Left, PanelSide.Right]) {
+      const opened = openBeside(openBeside(EMPTY_PANELS, 'a', side), 'b', side);
+      const [a, b] = opened.panels;
+      for (const layout of [opened, front(opened, a.key)]) {
+        const rects = rectsOf(layout, WIDE);
+        expect(rects.get(a.key)!.docked).toBe(true);
+        expect(rects.get(b.key)!.docked).toBe(false);
+        expect(side === PanelSide.Left ? rects.get(b.key)!.x >= rects.get(a.key)!.x + rects.get(a.key)!.w : rects.get(b.key)!.x + rects.get(b.key)!.w <= rects.get(a.key)!.x).toBe(true);
+      }
+    }
+  });
+
   it('lets an agent arrange every panel but the one the person is using', () => {
     const [a, b] = three.panels;
     const after = arrange(three, [{ chat: 'a', close: true }, { chat: 'b', mode: PanelMode.Docked, side: PanelSide.Right }, { chat: 'd' }], new Set([a.key]));
