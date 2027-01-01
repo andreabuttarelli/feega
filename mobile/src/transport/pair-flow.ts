@@ -1,4 +1,4 @@
-import { keyPrintOf, parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
+import { PHONE_LINK_PATH, keyPrintOf, parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
 import { sealCrypto } from '../seal/seal-crypto';
 import { ConnectionKind, type Connection } from './connect';
 import type { Host } from './relay';
@@ -22,6 +22,17 @@ export type PairPorts = {
 export class PairFailed extends Error {}
 
 export const sealedPrint = (hostKey: string): string => keyPrintOf(hostKey, sealCrypto.sha256);
+
+export const isPhonePageLink = (text: string, web: string): boolean => {
+  try {
+    const url = new URL(text.trim());
+    const base = new URL(web);
+
+    return url.origin === base.origin && url.pathname.replace(/\/+$/, '') === PHONE_LINK_PATH && url.search === '' && url.hash === '';
+  } catch {
+    return false;
+  }
+};
 
 export async function pairFlow(text: string, ports: PairPorts): Promise<void> {
   const code = parsePhoneLink(text);

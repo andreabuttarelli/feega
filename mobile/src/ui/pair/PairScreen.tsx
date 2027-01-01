@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WaveMood } from '../../../../packages/pixel-wave/src/wave';
 import { useApp } from '../../app-state';
+import { API_BASE } from '../../config';
 import { Attempt, useAttach } from '../../start/use-attach';
 import { TAP, color, face, radius, space, type } from '../../theme';
 import { Button, ButtonLook } from '../Button';
@@ -12,6 +13,8 @@ import { CommandLine } from '../CommandLine';
 import { Field } from '../kit/Inputs';
 import { PixelWave } from '../pixel/PixelWave';
 import { CAMERA_ASK, CLOUD_LINE, DONE_NOTE, DONE_TITLE, PASTE_LINE, PASTE_PLACEHOLDER, SCAN_NOTE, SCAN_TITLE, STEPS, TERMINAL_COMMAND, TERMINAL_STEP, TITLE, WAY_LABEL, Way } from './pair-words';
+import { SIGN_IN_FIRST } from '../../transport/pair-flow';
+import { JoinEnd, TakeAction, joinEndOf, takeActionOf } from './take';
 
 const STAGE = { width: 390, height: 330, cx: 195, cy: 165 };
 const CAMERA_SIZE = 300;
@@ -65,16 +68,40 @@ function Steps({ way }: { way: Way }) {
 }
 
 export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: { link?: string | null; why?: string; cloud?: CloudWay }) {
-  const { linked } = useApp();
-  const { attempt, note, attachCode, clear } = useAttach();
+  const { linked, session, joinOwnComputer } = useApp();
+  const signedIn = session !== null;
+  const { attempt, note, attachCode, say, clear } = useAttach();
   const [mode, setMode] = useState(Mode.Intro);
   const [way, setWay] = useState(Way.App);
   const [pasted, setPasted] = useState('');
   const [permission, askPermission] = useCameraPermissions();
 
+  const take = async (text: string) => {
+    setMode(Mode.Intro);
+    const action = takeActionOf(text, API_BASE, signedIn);
+    if (action === TakeAction.Attach) {
+      void attachCode(text);
+      return;
+    }
+
+    if (action === TakeAction.SignIn) {
+      say(SIGN_IN_FIRST);
+      return;
+    }
+
+    const connected = await joinOwnComputer();
+    if (joinEndOf(connected) === JoinEnd.Home) {
+      router.replace('/');
+    }
+  };
+
   useEffect(() => {
-    link && void attachCode(link);
-  }, [link]);
+    if (!link || attempt === Attempt.Done) {
+      return;
+    }
+
+    void take(link);
+  }, [link, signedIn]);
 
   const scan = () => {
     clear();
@@ -83,13 +110,11 @@ export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: 
   };
 
   const scanned = ({ data }: { data: string }) => {
-    setMode(Mode.Intro);
-    void attachCode(data);
+    void take(data);
   };
 
   const connect = () => {
-    setMode(Mode.Intro);
-    void attachCode(pasted);
+    void take(pasted);
   };
 
   if (attempt === Attempt.Done) {

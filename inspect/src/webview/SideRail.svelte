@@ -16,6 +16,7 @@
   import ProjectDropdown from './ProjectDropdown.svelte';
   import { bridge, desk } from './desk-state.svelte';
   import { type Pairing } from './rail-phone';
+  import { AccountState } from '../messages';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -59,6 +60,7 @@
 
   const open = $derived(inRail(projects));
   const letters = $derived(abbreviations(open.map((project) => project.name)));
+  const accountState = $derived(waiting ? AccountState.Waiting : account ? AccountState.SignedIn : AccountState.SignedOut);
 
   function context(event: MouseEvent, key: string) {
     event.preventDefault();
@@ -102,7 +104,7 @@
       <div class="bottom">
         {#if usage !== null}<RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>{/if}
         {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
-        <PhonePanel bind:this={phonePanel} {pairing} {onpair} onopen={() => ((face = false), (menu = null))} />
+        <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), (menu = null))} />
         <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>
