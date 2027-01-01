@@ -541,7 +541,12 @@ async function claimAndStart(args: BringArgs): Promise<MachineProjectRow> {
     return reverted ?? proj;
   }
   if (disk === DiskState.Incomplete) {
-    return failProject(deps, claimed, nextState, FAILED_STAGE_CREATE, INCOMPLETE_REASON);
+    try {
+      await stopPlaceRun(deps, machine, place, null);
+      await setAside(runOf(deps, machine), place);
+    } catch {
+      return failProject(deps, claimed, nextState, FAILED_STAGE_CREATE, INCOMPLETE_REASON);
+    }
   }
   if (disk === DiskState.Complete) {
     return restartFromDisk(args, claimed, place);

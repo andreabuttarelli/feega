@@ -509,15 +509,17 @@ export async function carriedOver(deps: Deps, name: string, place: Place = LEGAC
 }
 
 type TakenOther = { saving: Saving; private: Private | null };
-type TakenAll = Taken & { others: TakenOther[] };
+type TakenLeft = { place: Place; private: Private | null };
+type TakenAll = Taken & { others: TakenOther[]; left: TakenLeft[] };
 
-const NO_PRIVATE: TakenAll = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored, others: [] };
+const NO_PRIVATE: TakenAll = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored, others: [], left: [] };
 const NO_CHATS = '{}';
 
 async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
   const machines = machinesOf(deps);
-  const others = await neighboursOf(deps, row, NeighbourScope.WithLeft);
-  const taken = await takeDisks(machines, [row, ...others]);
+  const others = await neighboursOf(deps, row, NeighbourScope.All);
+  const places = (await neighboursOf(deps, row, NeighbourScope.Left)).map((one) => one.place);
+  const { taken, waiting } = await takeDisks(machines, [row, ...others], places);
   const own = taken[0];
   await markDisk(machines, row, row.providerName, own.disk);
 
@@ -532,7 +534,7 @@ async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
     kept.push({ saving: one, private: oneTaken.private });
   }
 
-  return { private: own.private, disk, others: kept };
+  return { private: own.private, disk, others: kept, left: places.map((place, index) => ({ place, private: waiting[index] })) };
 }
 
 async function handOver(deps: Deps, name: string, kept: Private | null, place: Place = LEGACY_PLACE): Promise<void> {
@@ -585,12 +587,13 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
   const others = await neighboursOf(deps, row, NeighbourScope.All).catch(() => null);
-  if (!others || answers?.exitCode !== 0 || !(await isTaken(deps, row, old)) || !(await carriedOver(deps, row.providerName))) {
+  const left = await neighboursOf(deps, row, NeighbourScope.Left).catch(() => null);
+  if (!others || !left || answers?.exitCode !== 0 || !(await isTaken(deps, row, old)) || !(await carriedOver(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
   }
-  for (const one of others) {
+  for (const one of [...others, ...left]) {
     if (!(await carriedOver(deps, row.providerName, one.place))) {
       await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
@@ -1031,6 +1034,9 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       for (const one of old.others) {
         await markDisk(machinesOf(deps), one.saving, name, Disk.Unproven);
         await handOver(deps, name, one.private, one.saving.place);
+      }
+      for (const one of old.left) {
+        await handOver(deps, name, one.private, one.place);
       }
       await resetHosted(deps, row.id);
     }

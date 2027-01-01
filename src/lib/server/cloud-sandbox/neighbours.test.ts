@@ -1,3 +1,4 @@
+import { carriedProbe } from './machine-private';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ import { LEGACY_PLACE, pathsOf, placeOf, type Place } from './places';
 import { ProviderKind } from './provider';
 import { retire, Retired } from './retire';
 import { UNUSED_DELETE_MS, UNUSED_NOTICE_MS } from './limits';
-import { Outcome, StopCause, StopResult, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
+import { nameOf, Outcome, StopCause, StopResult, openSandbox, statusOf, stopSandbox, type Deps, type OpenInput } from './service';
 import { settle } from './settled';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
@@ -120,7 +121,7 @@ async function seedDeps(over: Partial<Deps> = {}, rowOver: Partial<SandboxRow> =
       orgId: ORG,
       projectId: OWN,
       provider: ProviderKind.Agent37,
-      providerName: 'fs-old',
+      providerName: nameOf(ORG, OWN),
       region: 'fra1',
       repo: 'acme/own',
       shareSessionId: 'sid-own',
@@ -178,12 +179,12 @@ describe('neighboursOf', () => {
     const active = await neighboursOf({ machineProjects: list, repoOf }, row, NeighbourScope.Active);
     expect(active.map((one) => one.projectId)).toEqual([ONE]);
 
-    const withLeftList = fakeProjects([
+    const leftList = fakeProjects([
       projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, baseSha: SHA_B, state: SandboxState.Deleted }),
       projectRow({ sandboxId: row.id, projectId: TWO, port: 4703, baseSha: null, state: SandboxState.Deleted })
     ]);
-    const withLeft = await neighboursOf({ machineProjects: withLeftList, repoOf }, row, NeighbourScope.WithLeft);
-    expect(withLeft.map((one) => one.projectId)).toEqual([ONE]);
+    const left = await neighboursOf({ machineProjects: leftList, repoOf }, row, NeighbourScope.Left);
+    expect(left.map((one) => one.projectId)).toEqual([ONE]);
   });
 
   it('throws when the list or a repo cannot be read', async () => {
@@ -317,20 +318,45 @@ describe('rebuild and retire with neighbours', () => {
   it('keeps the old machine when a neighbour disk is not proven on rebuild', async () => {
     const { deps, provider, saved, row } = await seedDeps({ repoOf: async () => 'acme/one' });
     const oldName = row.providerName;
-    const newName = 'fs-new';
+    const newName = `${oldName}-b`;
     await provider.create({ name: newName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'deny-all' });
     provider.setStage(newName, Stage.Ready);
     await saved.put(OWN, { ...emptySaved(ORG, SHA_A, NOW), taken: [oldName] });
     await saved.put(ONE, emptySaved(ORG, SHA_B, NOW));
     deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702 })]);
     await deps.store.move(row.id, [SandboxState.Running], SandboxState.Starting, { providerName: newName });
-    provider.answer('.feega-rebuild-of', { exitCode: 0, stdout: `${oldName} ${SHA_A}`, stderr: '' });
+    await provider.write(newName, '/vercel/.feega-rebuild-of', `${oldName} ${SHA_A}`);
     provider.answer('rev-parse', { exitCode: 0, stdout: 'true', stderr: '' });
 
     await statusOf(deps, { projectId: OWN });
 
     expect(provider.boxes.has(oldName)).toBe(true);
     expect(provider.calls.some((call) => call.op === 'remove' && call.name === oldName)).toBe(false);
+  });
+
+  it.each([
+    { arrived: true, removed: true },
+    { arrived: false, removed: false }
+  ])('removes the old machine only once the files of a project that left arrived: $arrived', async ({ arrived, removed }) => {
+    const { deps, provider, saved, row } = await seedDeps({ repoOf: async () => 'acme/one' });
+    const oldName = row.providerName;
+    const newName = `${oldName}-b`;
+    await provider.create({ name: newName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'deny-all' });
+    provider.setStage(newName, Stage.Ready);
+    await saved.put(OWN, { ...emptySaved(ORG, SHA_A, NOW), taken: [oldName] });
+    await saved.put(ONE, { ...emptySaved(ORG, SHA_B, NOW), taken: ['fs-dedicated'] });
+    deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Deleted })]);
+    await deps.store.move(row.id, [SandboxState.Running], SandboxState.Starting, { providerName: newName });
+    await provider.write(newName, '/vercel/.feega-rebuild-of', `${oldName} ${SHA_A}`);
+    provider.answer('rev-parse', { exitCode: 0, stdout: 'true', stderr: '' });
+    const probe = carriedProbe(placeOf(ONE, 4702));
+    const run = provider.run.bind(provider);
+    provider.run = async (name, cmd) => (cmd.args?.includes(probe) ? { exitCode: 0, stdout: arrived ? '' : 'missed\n', stderr: '' } : run(name, cmd));
+
+    await statusOf(deps, { projectId: OWN });
+
+    expect(provider.boxes.has(oldName)).toBe(!removed);
+    expect((await saved.get(ONE))?.taken).toEqual(['fs-dedicated']);
   });
 
   it('hands neighbour private files back to the neighbour place and keeps diskStateProbe empty', async () => {

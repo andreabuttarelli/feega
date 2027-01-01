@@ -15,15 +15,15 @@ export type NeighbourDeps = {
 export enum NeighbourScope {
   All = 'all',
   Active = 'active',
-  WithLeft = 'with_left'
+  Left = 'left'
 }
 
 const included = (one: MachineProjectRow, scope: NeighbourScope): boolean => {
   if (!one.baseSha) {
     return false;
   }
-  if (scope === NeighbourScope.WithLeft) {
-    return true;
+  if (scope === NeighbourScope.Left) {
+    return one.state === SandboxState.Deleted;
   }
 
   return one.state !== SandboxState.Deleted && (scope === NeighbourScope.All || one.state !== SandboxState.Stopped);

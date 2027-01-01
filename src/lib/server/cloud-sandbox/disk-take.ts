@@ -6,6 +6,7 @@ import { collectChanges, type Run } from './collect';
 import { isDeltaPath, type Delta } from './copy';
 import type { SandboxRow } from './ledger-db';
 import { holdsPrivate, privateOf, type Private } from './machine-private';
+import type { Place } from './places';
 import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
 import { bringWebEdits } from './web-edits';
@@ -59,7 +60,7 @@ async function onDisk<T>(
   } catch {
     return missed;
   } finally {
-    if (!(await inUse?.().catch(() => false))) {
+    if (!(await inUse?.().catch(() => true))) {
       await provider.stop(name).catch(() => undefined);
     }
   }
@@ -170,13 +171,15 @@ export async function takeDisk(deps: MachineDeps, target: SaveTarget, options?: 
   );
 }
 
-export async function takeDisks(deps: MachineDeps, targets: SaveTarget[]): Promise<Taken[]> {
+export type TakenDisks = { taken: Taken[]; waiting: (Private | null)[] };
+
+export async function takeDisks(deps: MachineDeps, targets: SaveTarget[], left: Place[] = []): Promise<TakenDisks> {
   const savings = targets.map(savingOf);
   if (savings.length === 0) {
-    return [];
+    return { taken: [], waiting: [] };
   }
 
-  const missed = () => savings.map(() => UNPROVEN);
+  const missed = { taken: savings.map(() => UNPROVEN), waiting: left.map(() => null) };
 
   return onDisk(
     deps.provider,
@@ -187,9 +190,14 @@ export async function takeDisks(deps: MachineDeps, targets: SaveTarget[]): Promi
         taken.push(await taking(deps, saving, run).catch(() => UNPROVEN));
       }
 
-      return taken;
+      const waiting: (Private | null)[] = [];
+      for (const place of left) {
+        waiting.push(await privateOf(run, place).catch(() => null));
+      }
+
+      return { taken, waiting };
     },
-    missed()
+    missed
   );
 }
 

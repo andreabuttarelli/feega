@@ -575,7 +575,7 @@ describe('hosted projects on the personal machine', () => {
     expect((await machineProjects.find(machine.id, PROJ_A))?.state).toBe(SandboxState.Creating);
   });
 
-  it('fails without overwriting when folder holds incomplete files', async () => {
+  it('starts again from the source when the first opening stopped halfway', async () => {
     const { deps, provider, machineProjects, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const machine = await makePersonalRunning();
@@ -585,10 +585,12 @@ describe('hosted projects on the personal machine', () => {
 
     const status = await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
 
-    expect(status.state).toBe(SandboxState.Failed);
-    expect(status.failedReason).toContain('Incomplete');
+    expect(status.state).toBe(SandboxState.Installing);
     const runs = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
-    expect(runs.some((cmd) => cmd.includes('tar xzf') && cmd.includes(placeA.root))).toBe(false);
+    const cleared = runs.findIndex((cmd) => cmd.includes('echo cleared') && cmd.includes(placeA.root));
+    const unpacked = runs.findIndex((cmd) => cmd.includes('tar xzf') && cmd.includes(placeA.root));
+    expect(cleared).toBeGreaterThan(-1);
+    expect(unpacked).toBeGreaterThan(cleared);
   });
 
   it('keeps the commit its files came from when the project moved on', async () => {
@@ -1559,11 +1561,13 @@ describe('hosted projects on the personal machine', () => {
   });
 
   it('keeps constant failure reasons when secrets cannot be read', async () => {
-    const { deps, machineProjects, makePersonalRunning, answerDisk } = setup();
+    const { deps, provider, machineProjects, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));
     const machine = await makePersonalRunning();
     const rowA = (await machineProjects.find(machine.id, PROJ_A))!;
     answerDisk(placeOf(PROJ_A, rowA.port), 'incomplete');
+    const run = provider.run;
+    provider.run = async (name, cmd) => (JSON.stringify(cmd.args).includes('echo cleared') ? { exitCode: 0, stdout: '', stderr: '' } : run(name, cmd));
     deps.projectEnv = async () => {
       throw new Error('secret vault down');
     };
@@ -1612,11 +1616,17 @@ describe('hosted projects on the personal machine', () => {
       await box.run(unpackPrivate(placeA));
       expect(readFileSync(join(appA, '.env'), 'utf8')).toBe('SECRET=keep-me\n');
 
+      await setAside(box.run, placeA);
+      expect(existsSync(appA)).toBe(false);
+      mkdirSync(appA, { recursive: true });
+      await box.run(unpackPrivate(placeA));
+      expect(readFileSync(join(appA, '.env'), 'utf8')).toBe('SECRET=keep-me\n');
+
       writeFileSync(join(root, 'projects', PROJ_A, '.feega-files'), '');
       writeFileSync(join(appA, 'src.ts'), 'do not delete');
       const failRun = async () => 'NaN';
       await expect(setAside(failRun, placeA)).rejects.toThrow();
-      const stuckRun = async (script: string) => (script.startsWith('rm -rf') ? '' : box.run(script));
+      const stuckRun = async (script: string) => (script.includes('echo cleared') ? '' : box.run(script));
       await expect(setAside(stuckRun, placeA)).rejects.toThrow('project files still there');
       expect(existsSync(join(appA, 'src.ts'))).toBe(true);
       expect(existsSync(join(root, 'projects', PROJ_A, '.feega-files'))).toBe(true);

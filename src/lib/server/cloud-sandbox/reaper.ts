@@ -277,6 +277,11 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
       return { second: true, proven: false };
     }
   }
+  for (const one of await neighboursOf(deps, owner, NeighbourScope.Left)) {
+    if (!(await carriedOver(deps, owner.providerName, one.place))) {
+      return { second: true, proven: false };
+    }
+  }
 
   return { second: true, proven: true };
 }
