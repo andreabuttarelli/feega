@@ -438,7 +438,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const heard = clickWatch({ log: config.log, stuck: offerReload });
     view.webContents.ipc.on(Channel.ClickHeard, (_event, click: HeardClick) => heard(click));
     logFaults(view.webContents, () => tabs.get(id)?.info.url ?? '', config.log);
-    view.webContents.on('did-start-loading', () => config.reloaded?.(id));
+    view.webContents.on('did-start-navigation', (details) => details.isMainFrame && !details.isSameDocument && config.reloaded?.(id));
     view.webContents.on('did-finish-load', () => {
       const tab = tabs.get(id);
       if (tab) {

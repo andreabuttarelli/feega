@@ -872,7 +872,7 @@
   .wt-strip {
     display: flex;
     flex: 0 1 auto;
-    gap: 4px;
+    gap: 10px;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
