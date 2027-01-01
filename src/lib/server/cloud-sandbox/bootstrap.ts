@@ -356,8 +356,9 @@ const names = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
 const carried = (dir, base = dir, out = {}) => {
   for (const name of names(dir)) {
     const at = path.join(dir, name);
-    if (fs.statSync(at).isDirectory()) carried(at, base, out);
-    else out[path.relative(base, at).split(path.sep).join("/")] = fs.readFileSync(at).toString("base64");
+    const kind = fs.lstatSync(at);
+    if (kind.isDirectory()) carried(at, base, out);
+    else if (kind.isFile()) out[path.relative(base, at).split(path.sep).join("/")] = fs.readFileSync(at).toString("base64");
   }
   return out;
 };

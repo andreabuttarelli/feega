@@ -136,18 +136,18 @@ describe('a file a phone may not have', () => {
 
 describe('a file the phone reads from a chat attachment', () => {
   it('sends the file of that chat', async () => {
-    expect(await phoneFile({ root, chat: 'c1', path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: true, shape: FileShape.Text, text: 'from chat' });
+    expect(await phoneFile({ root, attached: chatAttachmentsDir(root, 'c1'), path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: true, shape: FileShape.Text, text: 'from chat' });
   });
 
   it('refuses the same file from another chat, or without a chat', async () => {
-    expect(await phoneFile({ root, chat: 'c2', path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
+    expect(await phoneFile({ root, attached: chatAttachmentsDir(root, 'c2'), path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
     expect(await phoneFile({ root, path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
-    expect(await phoneFile({ root, chat: 'c1', path: '/etc/hosts', line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
+    expect(await phoneFile({ root, attached: chatAttachmentsDir(root, 'c1'), path: '/etc/hosts', line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
   });
 
   it('shows it on the computer only for its chat', async () => {
-    expect(await showable(root, attached, 'c1')).toBe(attached);
-    expect(await showable(root, attached, 'c2')).toBeNull();
+    expect(await showable(root, attached, chatAttachmentsDir(root, 'c1'))).toBe(attached);
+    expect(await showable(root, attached, chatAttachmentsDir(root, 'c2'))).toBeNull();
     expect(await showable(root, attached)).toBeNull();
   });
 });

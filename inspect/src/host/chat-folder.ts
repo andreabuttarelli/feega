@@ -1,15 +1,14 @@
-import { createHash } from 'node:crypto';
 import { mkdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { feegaHome } from './feega-home';
+import { stateDirFor } from './state-dir';
 
 const FEEGA_DIR = '.feega';
 const ATTACHMENTS_DIR = 'attachments';
 const ARTIFACTS_DIR = 'artifacts';
 const IGNORE_ALL = '*\n';
-const PROJECT_KEY_CHARS = 16;
 
-export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, PROJECT_KEY_CHARS);
+const projectKey = (root: string): string => basename(stateDirFor(root));
 
 const projectFolder = (kind: string, root: string, home = feegaHome()): string => join(home, FEEGA_DIR, kind, projectKey(root));
 
@@ -35,10 +34,6 @@ export async function verifiedFile(folder: string, path: string): Promise<string
   } catch {
     return null;
   }
-}
-
-export async function chatAttachmentFile(root: string, chat: string, path: string, home = feegaHome()): Promise<string | null> {
-  return verifiedFile(chatAttachmentsDir(root, chat, home), path);
 }
 
 export async function ensureLocalArtifacts(root: string): Promise<string> {

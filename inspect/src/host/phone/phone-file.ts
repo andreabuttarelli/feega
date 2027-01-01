@@ -4,7 +4,7 @@ import { Access, protectedPath } from '../../../../packages/share-protocol/src/f
 import { FileKind, MIME_OF_EXTENSION, extensionOf, fileKindOf } from '../../file-kind';
 import { IMAGE_SIGNATURES, headOf } from '../artifact-files';
 import { projectFile } from '../file-refs';
-import { chatAttachmentFile, chatAttachmentsDir } from '../chat-folder';
+import { verifiedFile } from '../chat-folder';
 
 export const PHONE_MESSAGE_BYTES = 1024 * 1024;
 
@@ -25,7 +25,7 @@ export enum FileShape {
   Text = 'text'
 }
 
-export type PhoneFileAsk = { root: string; chat?: string; path: string; line: number; rid: string };
+export type PhoneFileAsk = { root: string; attached?: string; path: string; line: number; rid: string };
 
 export type Shrunk = { mime: string; data: Buffer };
 
@@ -130,7 +130,7 @@ async function shown(ask: PhoneFileAsk, path: string, file: string, shrink: Shri
 
 type Allowed = { path: string; file: string; hidden: boolean };
 
-async function allowedFile(root: string, path: string, chat?: string): Promise<Allowed | null> {
+async function allowedFile(root: string, path: string, attached?: string): Promise<Allowed | null> {
   const inside = await projectFile(root, path);
   if (inside !== null) {
     try {
@@ -141,17 +141,17 @@ async function allowedFile(root: string, path: string, chat?: string): Promise<A
       return null;
     }
   }
-  if (!chat) {
+  if (!attached) {
     return null;
   }
 
-  const outside = await chatAttachmentFile(root, chat, path);
+  const outside = await verifiedFile(attached, path);
   if (outside === null) {
     return null;
   }
 
   try {
-    const [folder, real] = await Promise.all([realpath(chatAttachmentsDir(root, chat)), realpath(outside)]);
+    const [folder, real] = await Promise.all([realpath(attached), realpath(outside)]);
 
     return { path: outside, file: real, hidden: protectedPath(relative(folder, real), Access.Read) };
   } catch {
@@ -159,14 +159,14 @@ async function allowedFile(root: string, path: string, chat?: string): Promise<A
   }
 }
 
-export async function showable(root: string, path: string, chat?: string): Promise<string | null> {
-  const allowed = await allowedFile(root, path, chat);
+export async function showable(root: string, path: string, attached?: string): Promise<string | null> {
+  const allowed = await allowedFile(root, path, attached);
 
   return allowed === null || allowed.hidden ? null : allowed.path;
 }
 
 export async function phoneFile(ask: PhoneFileAsk, shrink: Shrink): Promise<PhoneFileReply> {
-  const allowed = await allowedFile(ask.root, ask.path, ask.chat);
+  const allowed = await allowedFile(ask.root, ask.path, ask.attached);
   if (allowed === null) {
     return missingReply(ask);
   }

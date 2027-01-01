@@ -279,7 +279,7 @@ import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { placeFiles, removeAttachments } from './ai/attachment-files';
-import { chatAttachmentFile } from './chat-folder';
+import { chatAttachmentsDir, verifiedFile } from './chat-folder';
 import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
@@ -984,6 +984,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
+  const attachedTo = (chat: string): string => chatAttachmentsDir(ai.projectOf(chat), chat);
   let repeated: string | null = null;
   let pageReady = false;
   const unheard: ViewMessage[] = [];
@@ -3722,11 +3723,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
-      const dir = ai.projectOf(m.chat);
-      const file = await showable(dir, m.path, m.chat);
-      file !== null && (await platform.openSource(dir, { file, line: m.line ?? 1, col: 1 }));
+      const file = await showable(root, m.path, attachedTo(m.chat));
+      file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
     },
-    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root: ai.projectOf(m.chat), chat: m.chat, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, attached: attachedTo(m.chat), path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -3977,7 +3977,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       ownsChat: (id) => ai.owns(id),
       sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id),
       decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id),
-      names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await chatAttachmentFile(ai.projectOf(chat), chat, path)) !== null,
+      names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await verifiedFile(attachedTo(chat), path)) !== null,
       offers: offersAgent
     });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
