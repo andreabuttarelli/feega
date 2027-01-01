@@ -1724,6 +1724,23 @@ describe('connecting in the background', () => {
     second.chat.close();
   });
 
+  it('keeps the newer answer for the computer when this project has an old chat', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const old: ChatRecord = { id: 'old', agent: AcpId.OpenCode, title: 'Old', createdAt: 1, updatedAt: 2, sessionId: null, mode: null, modes: [], configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'ancient', values: [{ id: 'ancient', name: 'Ancient', description: '' }] }], chosen: {}, items: [] };
+    const t = setup({ models: store, saved: [old] });
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+    const models = (out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.map((m) => m.id)) || [];
+
+    expect(models).toEqual(expect.arrayContaining(['sonnet', 'haiku']));
+    expect(models).not.toContain('ancient');
+    t.chat.close();
+  });
+
   it('starts no check when two delegations name the model of a ready provider', async () => {
     const store = memoryProbes();
     const first = setup({ models: store, ready: [AcpId.Claude] });

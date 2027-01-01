@@ -187,6 +187,33 @@ describe('provider probes', () => {
     expect(calls).toBe(0);
   });
 
+  it('does not let an old chat seed replace a known answer', async () => {
+    let calls = 0;
+    const { probes } = make(async () => (calls++, { configs }));
+    await probes.list(['x']);
+    await tick();
+    probes.seedOld('x', [{ ...configs[0]!, current: 'old', values: [{ id: 'old', name: 'Old', description: '' }] }], 1);
+    const out = await probes.list(['x']);
+
+    expect(out.x).toMatchObject({ state: ProbeState.Ready, configs });
+    expect(calls).toBe(1);
+  });
+
+  it('seeds an old chat without a version so a CLI change is still checked', async () => {
+    let calls = 0;
+    let version = '1';
+    const old = [{ ...configs[0]!, current: 'old', values: [{ id: 'old', name: 'Old', description: '' }] }];
+    const { probes } = make(async () => (calls++, { configs }), memoryStore(), { at: 0 }, { version: () => version });
+    probes.seedOld('x', old, 1);
+    await probes.list(['x']);
+    await tick();
+    version = '2';
+    await probes.list(['x']);
+    await tick();
+
+    expect(calls).toBe(2);
+  });
+
   it('tells not signed in from slow', async () => {
     const { probes } = make(async () => ({ signedOut: true }));
     await probes.list(['x']);

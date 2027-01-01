@@ -2209,11 +2209,13 @@ export function aiChat(deps: AiChatDeps) {
     return { ok: true, chat: id, state: 'continued' };
   }
 
-  const configsKnown = (agent: AcpId): ConfigView[] | undefined =>
+  const latestKnown = (agent: AcpId): ChatRecord | undefined =>
     [...chats.values()]
       .map((each) => each.record)
       .filter((record) => record.agent === agent && record.configs.length)
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.configs;
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+
+  const configsKnown = (agent: AcpId): ConfigView[] | undefined => latestKnown(agent)?.configs;
 
   async function probeRun(id: string): Promise<ProbeOutcome> {
     const known = configsKnown(id as AcpId);
@@ -2354,8 +2356,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const seedKnown = () => {
     probable().forEach((agent) => {
-      const known = configsKnown(agent.id);
-      known && probes.seed(agent.id, known);
+      const known = latestKnown(agent.id);
+      known && probes.seedOld(agent.id, known.configs, known.updatedAt);
     });
   };
 

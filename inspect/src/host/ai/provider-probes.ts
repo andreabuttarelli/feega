@@ -189,6 +189,13 @@ export function providerProbes(deps: ProbeDeps) {
       delete failed[id];
       persist();
     },
+    seedOld: (id: string, configs: ConfigView[], at: number) => {
+      if (ready[id] || failed[id]) {
+        return;
+      }
+      ready[id] = { at, configs };
+      persist();
+    },
     list: async (ids: string[], why: ProbeWhy = ProbeWhy.Background): Promise<Record<string, ProbeEntry>> => {
       ids.forEach((id) => refresh(id, why));
 
