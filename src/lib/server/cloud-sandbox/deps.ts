@@ -80,7 +80,10 @@ export function sandboxDeps(): Deps | null {
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
     spend: globalGate(),
     proTry: (orgId) => grantProTry(db, orgId, Date.now()),
-    credential: async (row) => ({ token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy }, secret, Date.now()), expiresAtMs: Date.now() + CREDENTIAL_TTL_MS }),
+    credential: async (row, projectId) => ({
+      token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy, ...(projectId && projectId !== row.projectId && { prj: projectId }) }, secret, Date.now()),
+      expiresAtMs: Date.now() + CREDENTIAL_TTL_MS
+    }),
     ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
     webOrigin: env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN,
     ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, deltaUrl: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${DELTA_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })

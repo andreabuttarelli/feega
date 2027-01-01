@@ -933,4 +933,88 @@ describe('hosted projects on the personal machine', () => {
       box.discard();
     }
   });
+
+  it('delivers the project credential after makeRoot and before starting on first boot', async () => {
+    const placeA = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+    const credFile = pathsOf(placeA).credential;
+    const { deps, provider, makePersonalRunning, answerDisk } = setup();
+    const events: string[] = [];
+    deps.credential = async (row, projectId) => {
+      events.push(`cred:${row.id}:${projectId ?? ''}`);
+
+      return { token: `fmc_${projectId}`, expiresAtMs: NOW + 60_000 };
+    };
+    const origWrite = provider.write.bind(provider);
+    provider.write = async (name, path, bytes) => {
+      if (path === credFile) {
+        events.push(`write:${path}`);
+      }
+
+      return origWrite(name, path, bytes);
+    };
+    const origRun = provider.run.bind(provider);
+    provider.run = async (name, cmd) => {
+      const text = (cmd.args ?? []).join(' ');
+      if (text.includes(`mkdir -p ${placeA.root}`)) {
+        events.push(`mkdir:${placeA.root}`);
+      }
+      if (text.includes(`chmod 600 ${credFile}`)) {
+        events.push(`chmod:${credFile}`);
+      }
+      if (text.includes('repo.tgz') && text.includes('--port')) {
+        events.push('boot');
+      }
+
+      return origRun(name, cmd);
+    };
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    answerDisk(placeA, 'empty');
+    events.length = 0;
+
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(events.slice(0, 4)).toEqual([`mkdir:${placeA.root}`, `cred:${machine.id}:${PROJ_A}`, `write:${credFile}`, `chmod:${credFile}`]);
+    expect(events.indexOf('boot')).toBeGreaterThan(events.indexOf(`chmod:${credFile}`));
+  });
+
+  it('delivers the project credential before restarting from disk', async () => {
+    const placeA = placeOf(PROJ_A, FIRST_HOSTED_PORT);
+    const credFile = pathsOf(placeA).credential;
+    const { deps, provider, makePersonalRunning, answerDisk } = setup();
+    const events: string[] = [];
+    deps.credential = async (row, projectId) => {
+      events.push(`cred:${row.id}:${projectId ?? ''}`);
+
+      return { token: `fmc_${projectId}`, expiresAtMs: NOW + 60_000 };
+    };
+    const origWrite = provider.write.bind(provider);
+    provider.write = async (name, path, bytes) => {
+      if (path === credFile) {
+        events.push(`write:${path}`);
+      }
+
+      return origWrite(name, path, bytes);
+    };
+    const origRun = provider.run.bind(provider);
+    provider.run = async (name, cmd) => {
+      const text = (cmd.args ?? []).join(' ');
+      if (text.includes(`chmod 600 ${credFile}`)) {
+        events.push(`chmod:${credFile}`);
+      }
+      if (text.includes('--port') && text.includes(pathsOf(placeA).pid)) {
+        events.push('restart');
+      }
+
+      return origRun(name, cmd);
+    };
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    answerDisk(placeA, 'complete');
+    events.length = 0;
+
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    expect(events).toEqual([`cred:${machine.id}:${PROJ_A}`, `write:${credFile}`, `chmod:${credFile}`, 'restart']);
+  });
 });

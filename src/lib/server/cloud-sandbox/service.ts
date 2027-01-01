@@ -93,7 +93,7 @@ export type Deps = {
   alert?: (row: SandboxRow, kind: Alert, deleteOnMs?: number) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   spend?: SpendGate;
-  credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
+  credential?: (row: SandboxRow, projectId?: string) => Promise<{ token: string; expiresAtMs: number }>;
   ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
   archive?: { url: string; deltaUrl?: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
   machineProjects?: MachineProjects;

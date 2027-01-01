@@ -16,12 +16,13 @@ import {
   type AppStatus
 } from './bootstrap';
 import { availabilityOf, Availability } from './config';
+import { deliverCredential } from './credential-delivery';
 import { warningIn } from './lease';
 import { CREDITS_GRACE_MS, STUCK_MS } from './limits';
 import type { SandboxRow, SandboxStore } from './ledger-db';
 import type { MachineProjectRow, MachineProjects } from './machine-projects';
 import { EMPTY_TREE, isOwnRepo, ownRepoOf } from './own-files';
-import { pathsOf, placeOf, type Place } from './places';
+import { makeRoot, pathsOf, placeOf, type Place } from './places';
 import { NotRunning } from './provider';
 import {
   Outcome,
@@ -401,6 +402,7 @@ async function restartFromDisk(args: BringArgs, claimed: MachineProjectRow, plac
     }
 
     reached = SandboxState.Starting;
+    await deliverCredential(deps, machine, { projectId: input.project.id, place });
     const script = `rm -f ${pathsOf(place).stage}\n${stopHostScript(place)}\n${hostRestart(claimed.appDir, appHintOf(input.project.name), place)}`;
     await deps.provider.run(machine.providerName, { cmd: 'bash', args: ['-c', script], env, detached: true });
     if (oldSid) {
@@ -447,6 +449,13 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
     });
     if (!withShare) {
       return await leftAlone(args, share);
+    }
+    if (deps.credential) {
+      const mkdirs = makeRoot(place);
+      if (mkdirs.length > 0) {
+        await deps.provider.run(machine.providerName, { cmd: 'bash', args: ['-c', mkdirs.join('\n')] });
+      }
+      await deliverCredential(deps, machine, { projectId: input.project.id, place });
     }
     await bootstrap(deps, machine.providerName, share, starting, false, place);
     if (oldSid) {
