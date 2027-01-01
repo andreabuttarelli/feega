@@ -64,3 +64,7 @@ export const extOfImage = (name: string): string | null => {
 
   return ext in IMAGE_MIME ? ext : null;
 };
+
+const HEADING = /^# +/;
+
+export const headingOf = (content: string): string | null => (HEADING.test(content) ? content.replace(HEADING, '') : null);

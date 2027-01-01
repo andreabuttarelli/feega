@@ -1,8 +1,8 @@
 import { NOT_LOOKED, type CanvasShotReply } from '../agents/canvas-shot';
 import { connectorPath, parseConnector, type ConnectorContent } from '../../../packages/boards/src/connector';
-import { parseLink } from '../../../packages/boards/src/kinds';
+import { headingOf, parseLink } from '../../../packages/boards/src/kinds';
 import { ItemKind, hull, type Board, type Box, type Item } from '../../../packages/boards/src/model';
-import { FILLS, SHAPES, ShapeId, parseShape, type FillSpec, type ShapeContent } from '../../../packages/boards/src/shape';
+import { FILLS, PAGE_INK, SHAPES, ShapeId, parseShape, type FillSpec, type ShapeContent } from '../../../packages/boards/src/shape';
 
 const MARGIN = 48;
 const MAX_SIDE_PX = 2400;
@@ -13,6 +13,7 @@ const INK = '#ededed';
 const MUTED = '#8f8f8f';
 const BODY_PX = 18;
 const SMALL_PX = 13;
+const HEADING_PX = 46;
 const LINE_GAP = 1.35;
 const PAD = 16;
 const PNG_PREFIX = 'data:image/png;base64,';
@@ -123,7 +124,7 @@ function drawShape(context: CanvasRenderingContext2D, item: Item, shape: ShapeCo
   const box = spec.textBox(item.w, item.h);
   const words = [shape.title, shape.text].filter((one) => one !== '').join('\n');
   if (words !== '') {
-    write(context, words, item.x + box.x, item.y + box.y, box.w, box.h, BODY_PX, paint.ink);
+    write(context, words, item.x + box.x, item.y + box.y, box.w, box.h, BODY_PX, paint.ink === PAGE_INK ? INK : paint.ink);
   }
 }
 
@@ -172,7 +173,8 @@ function drawConnector(context: CanvasRenderingContext2D, content: ConnectorCont
 async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: FrameShot, boxes: Record<string, Box>): Promise<Painted> {
   const inner = { x: item.x + PAD, y: item.y + PAD, w: item.w - PAD * 2, h: item.h - PAD * 2 };
   if (item.kind === ItemKind.Text) {
-    write(context, item.content, item.x, item.y, item.w, item.h, BODY_PX, INK);
+    const heading = headingOf(item.content);
+    write(context, heading ?? item.content, item.x, item.y, item.w, item.h, heading === null ? BODY_PX : HEADING_PX, INK);
 
     return Painted.Drawn;
   }

@@ -166,6 +166,7 @@
 
 <style>
   .shape-box {
+    color: var(--ui-text);
     position: relative;
     width: 100%;
     height: 100%;
@@ -205,11 +206,15 @@
     align-items: flex-start;
     justify-content: center;
     padding: 0 4px;
-    font-size: 16px;
+    font-size: 24px;
     text-align: left;
   }
 
-  .label strong {
+  .section-label strong {
+    font-weight: 400;
+  }
+
+  .label:not(.section-label) strong {
     font-weight: 600;
   }
 

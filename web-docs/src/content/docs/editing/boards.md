@@ -18,7 +18,7 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 
 | Kind | What it is | Edit |
 |---|---|---|
-| Text | Plain text on the canvas, no card behind it | Double-click |
+| Text | Plain text on the canvas, no card behind it. Start it with `# ` to make it a large title | Double-click |
 | Image | A png, jpg, webp, gif or svg up to 8 MB | Move and resize |
 | Link | The title, the site and the picture of a page, fetched when you add it | Double-click to change the address, Cmd or Ctrl and double-click to open it |
 | Doc | Markdown, shown as a document | Double-click to edit the markdown |

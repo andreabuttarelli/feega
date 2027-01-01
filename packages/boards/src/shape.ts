@@ -49,10 +49,11 @@ export const MAX_SHAPE_CELL = 120;
 
 const SHAPES_BY_ID = new Set<string>(Object.values(ShapeId));
 const FILLS_BY_ID = new Set<string>(Object.values(FillId));
-const SECTION_TITLE_TOP = 32;
+const SECTION_TITLE_TOP = 40;
 const CORNER_RADIUS = 12;
 const TEXT_PAD_X = 0.12;
 const TEXT_PAD_Y = 0.18;
+const RECT_TEXT_PAD = 12;
 const WAVE = 0.86;
 const PARALLELOGRAM_SLANT = 0.2;
 const HEX_SLANT = 0.25;
@@ -127,12 +128,18 @@ const sectionHeader = (h: number): number => Math.min(SECTION_TITLE_TOP, h * 0.2
 
 const sectionPath = (w: number, h: number): string => roundedPath(w, h, sectionHeader(h));
 
+const rectText = (w: number, h: number): TextBox => {
+  const pad = Math.min(RECT_TEXT_PAD, w / 4, h / 4);
+
+  return { x: pad, y: pad, w: w - pad * 2, h: h - pad * 2 };
+};
+
 const centeredText = (w: number, h: number): TextBox => ({ x: w * TEXT_PAD_X, y: h * TEXT_PAD_Y, w: w * (1 - TEXT_PAD_X * 2), h: h * (1 - TEXT_PAD_Y * 2) });
 
 const sectionText = (w: number, h: number): TextBox => ({ x: 8, y: 0, w: Math.max(1, w - 16), h: Math.max(1, sectionHeader(h) - 4) });
 
 export const SHAPES: Record<ShapeId, ShapeSpec> = {
-  [ShapeId.Rect]: { label: 'Rectangle', path: rectPath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
+  [ShapeId.Rect]: { label: 'Rectangle', path: rectPath, defaultSize: { w: 180, h: 110 }, textBox: rectText },
   [ShapeId.Ellipse]: { label: 'Circle', path: ellipsePath, defaultSize: { w: 180, h: 110 }, textBox: centeredText },
   [ShapeId.Pill]: { label: 'Pill', path: pillPath, defaultSize: { w: 180, h: 64 }, textBox: centeredText },
   [ShapeId.Diamond]: { label: 'Diamond', path: diamondPath, defaultSize: { w: 160, h: 120 }, textBox: centeredText },
@@ -147,14 +154,16 @@ export const SHAPES: Record<ShapeId, ShapeSpec> = {
   [ShapeId.Table]: { label: 'Table', path: rectPath, defaultSize: { w: 360, h: 180 }, textBox: centeredText }
 };
 
+export const PAGE_INK = 'currentColor';
+
 export const FILLS: Record<FillId, FillSpec> = {
-  [FillId.Grey]: { label: 'Grey', fill: '#f1f1ef', stroke: '#c9c9c4', ink: '#1f1f1f' },
-  [FillId.Orange]: { label: 'Orange', fill: '#ffe0cc', stroke: '#f08c4b', ink: '#5a2a0c' },
-  [FillId.Yellow]: { label: 'Yellow', fill: '#fff3c4', stroke: '#d9b53f', ink: '#4a3a08' },
-  [FillId.Green]: { label: 'Green', fill: '#d8f0d4', stroke: '#7fb87a', ink: '#173d14' },
-  [FillId.Blue]: { label: 'Blue', fill: '#d6e6ff', stroke: '#7aa7e6', ink: '#102a52' },
-  [FillId.Purple]: { label: 'Purple', fill: '#eadcff', stroke: '#a98ae0', ink: '#311a56' },
-  [FillId.None]: { label: 'None', fill: 'none', stroke: '#8a8a85', ink: '#1f1f1f' }
+  [FillId.Grey]: { label: 'Grey', fill: '#c4c4c4', stroke: '#c4c4c4', ink: '#1a1a1a' },
+  [FillId.Orange]: { label: 'Orange', fill: '#e39066', stroke: '#e39066', ink: '#1a1a1a' },
+  [FillId.Yellow]: { label: 'Yellow', fill: '#f0d74c', stroke: '#f0d74c', ink: '#1a1a1a' },
+  [FillId.Green]: { label: 'Green', fill: '#8ccb86', stroke: '#8ccb86', ink: '#1a1a1a' },
+  [FillId.Blue]: { label: 'Blue', fill: '#8db6ee', stroke: '#8db6ee', ink: '#1a1a1a' },
+  [FillId.Purple]: { label: 'Purple', fill: '#b79fe8', stroke: '#b79fe8', ink: '#1a1a1a' },
+  [FillId.None]: { label: 'None', fill: 'none', stroke: '#8a8a85', ink: PAGE_INK }
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
