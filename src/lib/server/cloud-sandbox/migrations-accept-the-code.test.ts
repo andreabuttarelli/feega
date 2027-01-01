@@ -22,6 +22,7 @@ const WRITTEN_BY_CODE: Record<string, string[]> = {
   'cloud_sandboxes.provider': values(ProviderKind),
   'cloud_sandboxes.size': values(MachineSize),
   'cloud_sandboxes.state': values(SandboxState),
+  'cloud_machine_projects.state': values(SandboxState),
   'cloud_sandbox_flags.subject_kind': values(Subject)
 };
 
