@@ -1,4 +1,5 @@
 import { NOT_FETCHED, filesGuard } from './bootstrap';
+import type { SandboxRow } from './ledger-db';
 import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { Few, collectChanges, heldBySize, type Run } from './collect';
 import type { Clash } from './clash';
@@ -46,6 +47,12 @@ export type Autosave = {
 };
 
 export type WebEdits = Record<string, string | null>;
+
+export type Saving = { row: SandboxRow; projectId: string; repo: string; place: Place; baseSha: string | null };
+
+export type SaveTarget = SandboxRow | Saving;
+
+export const savingOf = (target: SaveTarget): Saving => ('row' in target ? target : { row: target, projectId: target.projectId, repo: target.repo, baseSha: target.baseSha, place: LEGACY_PLACE });
 
 export type SavedWork = {
   orgId: string;
@@ -144,10 +151,10 @@ export const autosaveRefOf = (project: { id: string; name: string }): string => 
 
 type Sent = { fields: Partial<SavedWork>; replaces: string | null };
 
-async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork): Promise<Sent> {
+async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork, place: Place): Promise<Sent> {
   const { gh, project, run, nowMs } = ctx;
   const ref = previous.ref || autosaveRefOf(project);
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha), place);
   if (missing) {
     throw new Error(SaveOutcome.FilesMissing);
   }
@@ -161,14 +168,14 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, web: null }, replaces: null };
 }
 
-async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<Sent> {
+async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork, place: Place): Promise<Sent> {
   const { copies, project, run, nowMs } = ctx;
   if (!copies) {
     throw new Error('no private copy store');
   }
 
   const delta = isOwnRepo(project.repo) ? undefined : { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha, few: fewOf(base, project.baseSha) };
-  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, adding: addingOf(project.repo), delta });
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, adding: addingOf(project.repo), delta }, place);
   if (!made.ok) {
     throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
@@ -176,12 +183,12 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
   return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null, web: null }, replaces: base.copy?.path ?? null };
 }
 
-async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null): Promise<boolean> {
+async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null, place: Place): Promise<boolean> {
   if (previous?.lastSha || previous?.copy) {
     return false;
   }
 
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), undefined, place);
 
   return changes.length === 0 && tooBig.length === 0 && !missing;
 }
@@ -205,10 +212,10 @@ function errorOf(project: TickContext['project'], error: unknown): string {
   return code;
 }
 
-export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
+export async function autosaveTick(ctx: TickContext, place: Place = LEGACY_PLACE): Promise<Verdict> {
   const { project, store, busy, nowMs } = ctx;
   if (ctx.claim) {
-    return saveOnce(ctx, ctx.claim);
+    return saveOnce(ctx, ctx.claim, place);
   }
   if (busy.has(project.id)) {
     return Verdict.Busy;
@@ -216,7 +223,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
 
   busy.add(project.id);
   try {
-    const saving = await underClaim({ store, projectId: project.id, seed: emptySaved(project.orgId, project.baseSha, nowMs), waitMs: 0 }, (claim) => saveOnce(ctx, claim));
+    const saving = await underClaim({ store, projectId: project.id, seed: emptySaved(project.orgId, project.baseSha, nowMs), waitMs: 0 }, (claim) => saveOnce(ctx, claim, place));
 
     return saving ? saving.done : Verdict.Busy;
   } finally {
@@ -224,9 +231,9 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   }
 }
 
-async function saveOnce(ctx: TickContext, claim: Claim): Promise<Verdict> {
+async function saveOnce(ctx: TickContext, claim: Claim, place: Place): Promise<Verdict> {
   const { project, store, nowMs, run, copies } = ctx;
-  const tree = (await run(treeScript(addingOf(project.repo)))).trim();
+  const tree = (await run(treeScript(addingOf(project.repo), place))).trim();
   if (tree === NOT_FETCHED || tree === '') {
     return Verdict.Wait;
   }
@@ -247,13 +254,13 @@ async function saveOnce(ctx: TickContext, claim: Claim): Promise<Verdict> {
   }
 
   try {
-    if (await untouched(ctx, base)) {
+    if (await untouched(ctx, base, place)) {
       await keep({ baseSha: project.baseSha, autosave: { ...saved(state, tree, nowMs), savedAtMs: state.savedAtMs }, lastError: null });
 
       return Verdict.Idle;
     }
 
-    const { fields, replaces } = (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base) : await write(ctx, state, tree, base);
+    const { fields, replaces } = (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base, place) : await write(ctx, state, tree, base, place);
     await keep(fields);
     replaces && (await copies?.remove(replaces).catch(() => undefined));
   } catch (error) {
