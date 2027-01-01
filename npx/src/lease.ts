@@ -8,19 +8,22 @@ export const SILENT_WORK_MS = 20 * 60_000;
 const PERSON_USE: ReadonlySet<string> = new Set([ToHost.Active, ToHost.Edit, ToHost.EditMany, ToHost.AiSend, ToHost.AiAnswer, ToHost.AgentRunApprove, ToHost.Selected, ToHost.View]);
 const AGENT_WORK: ReadonlySet<string> = new Set([ToView.AgentStep, ToView.AgentPoint]);
 
-const isWorking = (chats: ChatRow[]): boolean => chats.some((chat) => chat.running && !chat.waiting);
+const isWorking = (chat: ChatRow): boolean => chat.running && !chat.waiting;
 
 export function leasedTransport(transport: Transport, host: LeaseHost, now: () => number): { transport: Transport; beat: () => void } {
-  let working = false;
-  let aliveAt = -Infinity;
+  let aliveAt = new Map<string, number>();
 
   const heardChats = (chats: ChatRow[]) => {
-    const before = working;
-    working = isWorking(chats);
-    if (working && !before) {
-      aliveAt = now();
+    aliveAt = new Map(chats.filter(isWorking).map((chat) => [chat.id, aliveAt.get(chat.id) ?? now()]));
+  };
+
+  const heardAgent = (chat: string | undefined) => {
+    if (chat !== undefined && aliveAt.has(chat)) {
+      aliveAt.set(chat, now());
     }
   };
+
+  const isAlive = () => [...aliveAt.values()].some((at) => now() - at <= SILENT_WORK_MS);
 
   const leased: Transport = {
     send: (message) => {
@@ -28,10 +31,9 @@ export function leasedTransport(transport: Transport, host: LeaseHost, now: () =
         heardChats(message.chats);
       }
       if (message.kind === ToView.AiEvent) {
-        aliveAt = now();
+        heardAgent(message.chat);
       }
       if (AGENT_WORK.has(message.kind)) {
-        aliveAt = now();
         host.use();
       }
 
@@ -50,7 +52,7 @@ export function leasedTransport(transport: Transport, host: LeaseHost, now: () =
       })
   };
 
-  return { transport: leased, beat: () => (working && now() - aliveAt <= SILENT_WORK_MS ? host.use() : undefined) };
+  return { transport: leased, beat: () => (isAlive() ? host.use() : undefined) };
 }
 
 type Api = { lease: (mode: LeaseMode) => Promise<{ stopsInMs: number | null; because?: 'idle' | 'cap' }> };
@@ -67,8 +69,8 @@ export function sandboxLeased(transport: Transport, api: Api, timers: Timers = r
   });
   const leased = leasedTransport(transport, host, Date.now);
   timers.every(() => {
-    void host.tick();
     leased.beat();
+    void host.tick();
   }, LEASE_TICK_MS);
 
   return leased.transport;

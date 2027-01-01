@@ -74,6 +74,23 @@ describe('the editor channel seen by the machine lease', () => {
     expect(events).toEqual(['use', 'use']);
   });
 
+  it('gives each chat its own silence', () => {
+    const { events, beat, transport, pass } = rig();
+    const chats = (...ids: string[]) => transport.send({ kind: ToView.AiChats, chats: ids.map((id) => ({ id, running: true, waiting: false })) } as unknown as ViewMessage);
+
+    chats('a');
+    pass(SILENT_WORK_MS);
+    chats('a', 'b');
+    pass(1);
+    beat();
+    expect(events).toEqual(['use']);
+
+    pass(SILENT_WORK_MS);
+    transport.send({ kind: ToView.AiEvent, chat: 'idle', event: {} } as unknown as ViewMessage);
+    beat();
+    expect(events).toEqual(['use']);
+  });
+
   it('does not count idle traffic', () => {
     const { events, hear, transport } = rig();
 
