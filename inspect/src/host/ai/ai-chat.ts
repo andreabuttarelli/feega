@@ -9,6 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
+import { rememberAuthors } from '../chats/chat-files';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
@@ -1181,7 +1182,9 @@ export function aiChat(deps: AiChatDeps) {
     }
     loaded = true;
     const env = deps.env();
-    deps.store.load().forEach(({ working, ...record }) => {
+    const saved = deps.store.load();
+    rememberAuthors(saved);
+    saved.forEach(({ working, ...record }) => {
       if (working && !record.delegated) {
         cutOff.add(record.id);
       }
@@ -1916,7 +1919,7 @@ export function aiChat(deps: AiChatDeps) {
     return false;
   };
 
-  const latestOf = (slug: string, author?: string): Chat | undefined => [...chats.values()].filter((c) => c.record.slug === slug && (author === undefined || authorOf(c) === author)).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
+  const latestOf = (slug: string, author: string | undefined = deps.keeper): Chat | undefined => [...chats.values()].filter((c) => c.record.slug === slug && (author === undefined || authorOf(c) === author)).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
 
   async function hired(def: AgentDef, agents: AgentDef[], author?: string): Promise<Chat | string> {
     const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents, deps.showing?.() === true), team: teamRoster(agents, def.slug) }, undefined, author);

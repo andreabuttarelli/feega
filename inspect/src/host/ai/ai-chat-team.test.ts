@@ -637,6 +637,15 @@ describe('agents of two owners', () => {
     t.chat.close();
   });
 
+  it('offers from a routine to the keeper, not to the last colleague who wrote to that agent', async () => {
+    const t = setup(TEAM, [], undefined, 'ada');
+
+    expect(await t.chat.offer('copy-editor', 'for bo', 'bo')).toBe(true);
+    expect(await t.chat.offer('copy-editor', 'hello from a routine')).toBe(true);
+    expect(t.chat.rows().filter((row) => row.slug === 'copy-editor').map((row) => row.author).sort()).toEqual(['ada', 'bo']);
+    t.chat.close();
+  });
+
   it('gives a chat started by a routine alone to the keeper', async () => {
     const t = setup(TEAM, [], undefined, 'ada');
 

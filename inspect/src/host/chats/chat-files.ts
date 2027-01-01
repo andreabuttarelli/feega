@@ -18,12 +18,10 @@ type AuthorRow = { author?: unknown };
 
 const liveAuthors = new Map<string, string>();
 
-const liveKey = (root: string, id: string): string => `${root}\n${id}`;
-
-const rememberAuthors = (root: string, metas: ChatMeta[]): void => {
+export const rememberAuthors = (metas: readonly { id: string; author?: string }[]): void => {
   for (const meta of metas) {
     if (meta.author) {
-      liveAuthors.set(liveKey(root, meta.id), meta.author);
+      liveAuthors.set(meta.id, meta.author);
     }
   }
 };
@@ -32,13 +30,13 @@ export function chatAuthorReader(root: () => string | undefined): (chat: string)
   let cached: { path: string; stamp: string; authors: Map<string, string> } | null = null;
 
   return (chat) => {
+    const live = liveAuthors.get(chat);
+    if (live) {
+      return live;
+    }
     const dir = root();
     if (!dir) {
       return undefined;
-    }
-    const live = liveAuthors.get(liveKey(dir, chat));
-    if (live) {
-      return live;
     }
     const path = join(dir, DIR, INDEX_FILE);
     let stamp: string;
@@ -145,7 +143,7 @@ export function chatFiles(root: string, keeper?: string) {
   };
 
   const save = (meta: ChatMeta, items: Item[]): Promise<void> => {
-    rememberAuthors(root, [meta]);
+    rememberAuthors([meta]);
 
     return serial(async () => {
       safe(meta.id);
@@ -159,7 +157,7 @@ export function chatFiles(root: string, keeper?: string) {
   };
 
   const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}): Promise<void> => {
-    rememberAuthors(root, metas);
+    rememberAuthors(metas);
 
     return serial(async () => {
       for (const meta of metas) {

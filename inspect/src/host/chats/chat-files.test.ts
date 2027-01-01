@@ -52,3 +52,11 @@ it('searches only the chats of the calling chat author, and none when the caller
   expect(await files.search('blue', 10)).toEqual([]);
   expect((await chatFilesOf(() => project).search('blue', 10)).map((hit) => hit.id).sort()).toEqual(['ada-chat', 'bo-chat']);
 });
+
+it('knows the author of a chat when the app lives in a folder of the project', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-monorepo-'));
+
+  await chatFilesOf(() => join(project, 'apps/web')).save({ ...meta, id: 'in-sub-app', author: 'bo' }, items);
+
+  expect(chatAuthorReader(() => project)('in-sub-app')).toBe('bo');
+});
