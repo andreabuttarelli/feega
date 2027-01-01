@@ -73,6 +73,13 @@ export type Database = {
             foreignKeyName: "account_strikes_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "account_strikes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -149,6 +156,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "brands"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_accounts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "ad_accounts_org_id_fkey"
@@ -279,6 +293,13 @@ export type Database = {
             foreignKeyName: "ad_campaigns_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ad_campaigns_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -361,6 +382,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "ad_campaigns"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_creatives_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "ad_creatives_org_id_fkey"
@@ -453,6 +481,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "agent_actions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "agent_actions_org_id_fkey"
             columns: ["org_id"]
@@ -614,6 +649,13 @@ export type Database = {
             foreignKeyName: "ai_calls_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ai_calls_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -711,6 +753,115 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_request_holds: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          forwarded_at: string | null
+          millicredits: number | null
+          model: string
+          org_id: string
+          progress_millicredits: number
+          project_id: string | null
+          request_id: string
+          reserved: number
+          spent_by: string | null
+          status: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          forwarded_at?: string | null
+          millicredits?: number | null
+          model: string
+          org_id: string
+          progress_millicredits?: number
+          project_id?: string | null
+          request_id: string
+          reserved: number
+          spent_by?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          forwarded_at?: string | null
+          millicredits?: number | null
+          model?: string
+          org_id?: string
+          progress_millicredits?: number
+          project_id?: string | null
+          request_id?: string
+          reserved?: number
+          spent_by?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_request_holds_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ai_request_holds_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ai_request_holds_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_usage_carry: {
+        Row: {
+          millicredits: number
+          org_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          millicredits?: number
+          org_id: string
+        }
+        Update: {
+          millicredits?: number
+          org_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_carry_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ai_usage_carry_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "ai_usage_carry_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       allowed_email_domains: {
         Row: {
           created_at: string
@@ -769,6 +920,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "api_keys_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "api_keys_org_id_fkey"
             columns: ["org_id"]
@@ -848,6 +1006,13 @@ export type Database = {
             foreignKeyName: "app_accounts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_accounts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -863,6 +1028,169 @@ export type Database = {
             columns: ["project_id"]
             isOneToOne: true
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_subscriptions: {
+        Row: {
+          config: NonNullable<Json>
+          config_key: string
+          created_at: string
+          host_id: string
+          org_id: string
+          routine_id: string
+          slug: string
+          toolkit: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: NonNullable<Json>
+          config_key: string
+          created_at?: string
+          host_id: string
+          org_id: string
+          routine_id: string
+          slug: string
+          toolkit: string
+        }
+        Update: {
+          config?: NonNullable<Json>
+          config_key?: string
+          created_at?: string
+          host_id?: string
+          org_id?: string
+          routine_id?: string
+          slug?: string
+          toolkit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_subscriptions_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "hosts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "app_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_trigger_attempts: {
+        Row: {
+          config_key: string
+          created_at: string
+          org_id: string
+          slug: string
+          toolkit: string
+        }
+        ComputedFields: never
+        Insert: {
+          config_key: string
+          created_at?: string
+          org_id: string
+          slug: string
+          toolkit: string
+        }
+        Update: {
+          config_key?: string
+          created_at?: string
+          org_id?: string
+          slug?: string
+          toolkit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_trigger_attempts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_trigger_attempts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_trigger_attempts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_triggers: {
+        Row: {
+          config_key: string
+          connected_account_id: string
+          created_at: string
+          org_id: string
+          slug: string
+          toolkit: string
+          trigger_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          config_key: string
+          connected_account_id: string
+          created_at?: string
+          org_id: string
+          slug: string
+          toolkit: string
+          trigger_id: string
+        }
+        Update: {
+          config_key?: string
+          connected_account_id?: string
+          created_at?: string
+          org_id?: string
+          slug?: string
+          toolkit?: string
+          trigger_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_triggers_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_triggers_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "app_triggers_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
             referencedColumns: ["id"]
           },
         ]
@@ -953,6 +1281,13 @@ export type Database = {
             foreignKeyName: "assets_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "assets_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1017,6 +1352,13 @@ export type Database = {
             foreignKeyName: "billing_signals_sent_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "billing_signals_sent_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1074,6 +1416,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "billing_store_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "billing_store_subscriptions_org_id_fkey"
             columns: ["org_id"]
@@ -1157,6 +1506,13 @@ export type Database = {
             foreignKeyName: "brand_fonts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "brand_fonts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1196,6 +1552,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "brands"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brand_pins_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "brand_pins_org_id_fkey"
@@ -1271,6 +1634,13 @@ export type Database = {
           zernio_profile_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "brands_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "brands_org_id_fkey"
             columns: ["org_id"]
@@ -1354,6 +1724,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "nodes"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "canvas_comments_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "canvas_comments_org_id_fkey"
@@ -1460,6 +1837,13 @@ export type Database = {
             foreignKeyName: "canvas_conflicts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "canvas_conflicts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1531,6 +1915,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "canvases"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "canvas_debug_logs_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "canvas_debug_logs_org_id_fkey"
@@ -1614,6 +2005,13 @@ export type Database = {
             foreignKeyName: "canvas_events_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "canvas_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1668,6 +2066,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "canvases"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "canvas_versions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "canvas_versions_org_id_fkey"
@@ -1730,6 +2135,13 @@ export type Database = {
           viewport?: Json | null
         }
         Relationships: [
+          {
+            foreignKeyName: "canvases_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "canvases_org_id_fkey"
             columns: ["org_id"]
@@ -1831,6 +2243,13 @@ export type Database = {
             foreignKeyName: "chat_messages_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1927,6 +2346,13 @@ export type Database = {
             foreignKeyName: "chat_threads_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "chat_threads_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -1974,6 +2400,107 @@ export type Database = {
         }
         Relationships: []
       }
+      cloud_machine_projects: {
+        Row: {
+          app_dir: string | null
+          base_sha: string | null
+          created_at: string
+          created_by: string
+          failed_stage: string | null
+          head_sha: string | null
+          id: string
+          last_activity_at: string | null
+          org_id: string
+          port: number
+          project_id: string
+          sandbox_id: string
+          share_session_id: string | null
+          started_at: string | null
+          state: string
+          stopped_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          app_dir?: string | null
+          base_sha?: string | null
+          created_at?: string
+          created_by: string
+          failed_stage?: string | null
+          head_sha?: string | null
+          id?: string
+          last_activity_at?: string | null
+          org_id: string
+          port: number
+          project_id: string
+          sandbox_id: string
+          share_session_id?: string | null
+          started_at?: string | null
+          state?: string
+          stopped_at?: string | null
+        }
+        Update: {
+          app_dir?: string | null
+          base_sha?: string | null
+          created_at?: string
+          created_by?: string
+          failed_stage?: string | null
+          head_sha?: string | null
+          id?: string
+          last_activity_at?: string | null
+          org_id?: string
+          port?: number
+          project_id?: string
+          sandbox_id?: string
+          share_session_id?: string | null
+          started_at?: string | null
+          state?: string
+          stopped_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_machine_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_machine_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_machine_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_machine_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "team_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_machine_projects_sandbox_id_fkey"
+            columns: ["sandbox_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_sandboxes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_machine_projects_share_session_id_fkey"
+            columns: ["share_session_id"]
+            isOneToOne: false
+            referencedRelation: "share_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cloud_project_env: {
         Row: {
           name: string
@@ -2001,6 +2528,13 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "cloud_project_env_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "cloud_project_env_org_id_fkey"
             columns: ["org_id"]
@@ -2045,6 +2579,13 @@ export type Database = {
           org_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "cloud_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "cloud_projects_org_id_fkey"
             columns: ["org_id"]
@@ -2208,6 +2749,13 @@ export type Database = {
             foreignKeyName: "cloud_sandbox_sessions_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_sandbox_sessions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -2237,8 +2785,11 @@ export type Database = {
       cloud_sandboxes: {
         Row: {
           base_sha: string | null
+          cap_stop_at: string | null
+          charged_minutes: number
           created_at: string
           created_by: string
+          credits_out_at: string | null
           deadline_at: string | null
           failed_stage: string | null
           host_version: string
@@ -2255,6 +2806,7 @@ export type Database = {
           region: string
           repo: string
           share_session_id: string | null
+          size: string
           snapshot_bytes: number | null
           started_at: string | null
           state: string
@@ -2263,8 +2815,11 @@ export type Database = {
         ComputedFields: never
         Insert: {
           base_sha?: string | null
+          cap_stop_at?: string | null
+          charged_minutes?: number
           created_at?: string
           created_by: string
+          credits_out_at?: string | null
           deadline_at?: string | null
           failed_stage?: string | null
           host_version: string
@@ -2281,6 +2836,7 @@ export type Database = {
           region: string
           repo: string
           share_session_id?: string | null
+          size?: string
           snapshot_bytes?: number | null
           started_at?: string | null
           state?: string
@@ -2288,8 +2844,11 @@ export type Database = {
         }
         Update: {
           base_sha?: string | null
+          cap_stop_at?: string | null
+          charged_minutes?: number
           created_at?: string
           created_by?: string
+          credits_out_at?: string | null
           deadline_at?: string | null
           failed_stage?: string | null
           host_version?: string
@@ -2306,12 +2865,20 @@ export type Database = {
           region?: string
           repo?: string
           share_session_id?: string | null
+          size?: string
           snapshot_bytes?: number | null
           started_at?: string | null
           state?: string
           stopped_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "cloud_sandboxes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "cloud_sandboxes_org_id_fkey"
             columns: ["org_id"]
@@ -2338,6 +2905,177 @@ export type Database = {
             columns: ["share_session_id"]
             isOneToOne: false
             referencedRelation: "share_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cloud_saved_work: {
+        Row: {
+          alerted_at: string | null
+          archive_downloaded_at: string | null
+          archive_expires_at: string | null
+          archive_mailed_at: string | null
+          archive_path: string | null
+          archive_warned_at: string | null
+          autosave_ref: string
+          base_sha: string
+          held: NonNullable<Json>
+          last_error: string | null
+          last_sha: string | null
+          org_id: string
+          project_id: string
+          pull_url: string | null
+          saved_at: string | null
+          state: NonNullable<Json>
+          updated_at: string
+          visible_branch: string | null
+          visible_sha: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alerted_at?: string | null
+          archive_downloaded_at?: string | null
+          archive_expires_at?: string | null
+          archive_mailed_at?: string | null
+          archive_path?: string | null
+          archive_warned_at?: string | null
+          autosave_ref: string
+          base_sha: string
+          held?: NonNullable<Json>
+          last_error?: string | null
+          last_sha?: string | null
+          org_id: string
+          project_id: string
+          pull_url?: string | null
+          saved_at?: string | null
+          state?: NonNullable<Json>
+          updated_at?: string
+          visible_branch?: string | null
+          visible_sha?: string | null
+        }
+        Update: {
+          alerted_at?: string | null
+          archive_downloaded_at?: string | null
+          archive_expires_at?: string | null
+          archive_mailed_at?: string | null
+          archive_path?: string | null
+          archive_warned_at?: string | null
+          autosave_ref?: string
+          base_sha?: string
+          held?: NonNullable<Json>
+          last_error?: string | null
+          last_sha?: string | null
+          org_id?: string
+          project_id?: string
+          pull_url?: string | null
+          saved_at?: string | null
+          state?: NonNullable<Json>
+          updated_at?: string
+          visible_branch?: string | null
+          visible_sha?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_saved_work_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_saved_work_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_saved_work_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_saved_work_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "team_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cloud_spare_machines: {
+        Row: {
+          created_at: string
+          name: string
+          region: string
+          template: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          name: string
+          region: string
+          template: string
+        }
+        Update: {
+          created_at?: string
+          name?: string
+          region?: string
+          template?: string
+        }
+        Relationships: []
+      }
+      cloud_tarball_tickets: {
+        Row: {
+          created_at: string
+          expires_at: string
+          hash: string
+          org_id: string
+          repo: string
+          sha: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          hash: string
+          org_id: string
+          repo: string
+          sha: string
+          used_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          hash?: string
+          org_id?: string
+          repo?: string
+          sha?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_tarball_tickets_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_tarball_tickets_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_tarball_tickets_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
             referencedColumns: ["id"]
           },
         ]
@@ -2430,6 +3168,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "nodes"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "competitor_ads_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "competitor_ads_org_id_fkey"
@@ -2564,6 +3309,13 @@ export type Database = {
             foreignKeyName: "content_reports_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "content_reports_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -2587,14 +3339,20 @@ export type Database = {
           expires_at: string | null
           id: string
           kind: string
+          month_expires_at: string | null
+          month_part: number
           note: string | null
           org_id: string
+          period_key: string | null
+          request_id: string | null
           social_account_id: string | null
           source: string
           store_event_id: string | null
           stripe_checkout_id: string | null
           stripe_event_id: string | null
           stripe_invoice_id: string | null
+          trial_expires_at: string | null
+          trial_part: number
         }
         ComputedFields: never
         Insert: {
@@ -2607,14 +3365,20 @@ export type Database = {
           expires_at?: string | null
           id?: string
           kind: string
+          month_expires_at?: string | null
+          month_part?: number
           note?: string | null
           org_id: string
+          period_key?: string | null
+          request_id?: string | null
           social_account_id?: string | null
           source: string
           store_event_id?: string | null
           stripe_checkout_id?: string | null
           stripe_event_id?: string | null
           stripe_invoice_id?: string | null
+          trial_expires_at?: string | null
+          trial_part?: number
         }
         Update: {
           ai_call_id?: string | null
@@ -2626,14 +3390,20 @@ export type Database = {
           expires_at?: string | null
           id?: string
           kind?: string
+          month_expires_at?: string | null
+          month_part?: number
           note?: string | null
           org_id?: string
+          period_key?: string | null
+          request_id?: string | null
           social_account_id?: string | null
           source?: string
           store_event_id?: string | null
           stripe_checkout_id?: string | null
           stripe_event_id?: string | null
           stripe_invoice_id?: string | null
+          trial_expires_at?: string | null
+          trial_part?: number
         }
         Relationships: [
           {
@@ -2656,6 +3426,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credit_ledger_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "credit_ledger_org_id_fkey"
@@ -2780,6 +3557,13 @@ export type Database = {
             foreignKeyName: "crm_contacts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "crm_contacts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -2825,6 +3609,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "crm_email_templates_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "crm_email_templates_org_id_fkey"
             columns: ["org_id"]
@@ -2885,6 +3676,13 @@ export type Database = {
             foreignKeyName: "crm_events_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "crm_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -2937,6 +3735,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "crm_influencers"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_influencer_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "crm_influencer_events_org_id_fkey"
@@ -3051,6 +3856,13 @@ export type Database = {
             foreignKeyName: "crm_influencers_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "crm_influencers_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3128,6 +3940,13 @@ export type Database = {
             foreignKeyName: "custom_voices_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "custom_voices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3200,6 +4019,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "effects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "effects_org_id_fkey"
@@ -3375,6 +4201,13 @@ export type Database = {
             foreignKeyName: "frame_code_links_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "frame_code_links_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3486,6 +4319,13 @@ export type Database = {
             foreignKeyName: "gallery_items_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "gallery_items_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3563,6 +4403,13 @@ export type Database = {
             foreignKeyName: "gallery_remixes_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "gallery_remixes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3602,6 +4449,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "git_push_locks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "git_push_locks_org_id_fkey"
@@ -3691,6 +4545,13 @@ export type Database = {
             foreignKeyName: "host_members_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "host_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3764,6 +4625,13 @@ export type Database = {
             foreignKeyName: "hosts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "hosts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -3831,6 +4699,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "influencers"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influencer_views_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "influencer_views_org_id_fkey"
@@ -3931,6 +4806,13 @@ export type Database = {
             foreignKeyName: "influencers_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "influencers_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4001,6 +4883,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "layouts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "layouts_org_id_fkey"
@@ -4121,6 +5010,184 @@ export type Database = {
           },
         ]
       }
+      mobile_devices: {
+        Row: {
+          created_at: string
+          id: string
+          last_seen_at: string
+          org_id: string
+          platform: string
+          settings: NonNullable<Json>
+          token: string
+          user_id: string
+          viewing_chat: string | null
+          viewing_until: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          last_seen_at?: string
+          org_id: string
+          platform: string
+          settings?: NonNullable<Json>
+          token: string
+          user_id: string
+          viewing_chat?: string | null
+          viewing_until?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_seen_at?: string
+          org_id?: string
+          platform?: string
+          settings?: NonNullable<Json>
+          token?: string
+          user_id?: string
+          viewing_chat?: string | null
+          viewing_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mobile_devices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_devices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_devices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mobile_push_sends: {
+        Row: {
+          checked_at: string | null
+          device_id: string | null
+          id: string
+          kind: string
+          org_id: string
+          sent_at: string
+          ticket_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string | null
+          device_id?: string | null
+          id?: string
+          kind: string
+          org_id: string
+          sent_at?: string
+          ticket_id?: string | null
+          user_id: string
+        }
+        Update: {
+          checked_at?: string | null
+          device_id?: string | null
+          id?: string
+          kind?: string
+          org_id?: string
+          sent_at?: string
+          ticket_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mobile_push_sends_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "mobile_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mobile_push_sends_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_push_sends_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_push_sends_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mobile_session_codes: {
+        Row: {
+          code_hash: string
+          created_at: string
+          expires_at: string
+          org_id: string
+          target: string
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          org_id: string
+          target: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          org_id?: string
+          target?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mobile_session_codes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_session_codes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "mobile_session_codes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       moderation_checks: {
         Row: {
           actor_id: string | null
@@ -4169,6 +5236,13 @@ export type Database = {
           verdict?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "moderation_checks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "moderation_checks_org_id_fkey"
             columns: ["org_id"]
@@ -4244,6 +5318,13 @@ export type Database = {
             foreignKeyName: "motion_revisions_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "motion_revisions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4298,6 +5379,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "motion_templates_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "motion_templates_org_id_fkey"
             columns: ["org_id"]
@@ -4393,6 +5481,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "nodes"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "node_runs_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "node_runs_org_id_fkey"
@@ -4526,6 +5621,13 @@ export type Database = {
             foreignKeyName: "nodes_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "nodes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4611,6 +5713,13 @@ export type Database = {
             foreignKeyName: "nodes_connections_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "nodes_connections_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4674,6 +5783,13 @@ export type Database = {
             foreignKeyName: "org_access_requests_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "org_access_requests_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4725,6 +5841,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "assets"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_fonts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "org_fonts_org_id_fkey"
@@ -4792,6 +5915,13 @@ export type Database = {
             foreignKeyName: "org_github_connections_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: true
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "org_github_connections_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4825,6 +5955,13 @@ export type Database = {
           org_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "org_model_allowlist_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "org_model_allowlist_org_id_fkey"
             columns: ["org_id"]
@@ -4878,6 +6015,13 @@ export type Database = {
             foreignKeyName: "org_sites_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "org_sites_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -4920,6 +6064,13 @@ export type Database = {
           scope?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "org_spend_caps_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "org_spend_caps_org_id_fkey"
             columns: ["org_id"]
@@ -4986,6 +6137,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_uncensored_optins_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "org_uncensored_optins_org_id_fkey"
@@ -5105,6 +6263,13 @@ export type Database = {
             foreignKeyName: "orgs_invites_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "orgs_invites_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5141,6 +6306,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "orgs_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "orgs_members_org_id_fkey"
             columns: ["org_id"]
@@ -5197,6 +6369,13 @@ export type Database = {
           token_hash?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "page_shares_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "page_shares_org_id_fkey"
             columns: ["org_id"]
@@ -5325,6 +6504,13 @@ export type Database = {
             foreignKeyName: "posts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "posts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5448,6 +6634,13 @@ export type Database = {
             foreignKeyName: "product_batch_items_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "product_batch_items_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5522,6 +6715,13 @@ export type Database = {
             foreignKeyName: "product_batches_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "product_batches_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5578,6 +6778,13 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "product_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "product_events_org_id_fkey"
             columns: ["org_id"]
@@ -5699,6 +6906,13 @@ export type Database = {
             foreignKeyName: "products_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "products_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5806,6 +7020,13 @@ export type Database = {
             foreignKeyName: "profiles_active_org_id_fkey"
             columns: ["active_org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "profiles_active_org_id_fkey"
+            columns: ["active_org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -5851,6 +7072,13 @@ export type Database = {
           value?: NonNullable<Json>
         }
         Relationships: [
+          {
+            foreignKeyName: "project_library_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "project_library_org_id_fkey"
             columns: ["org_id"]
@@ -5901,6 +7129,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "project_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "project_members_org_id_fkey"
             columns: ["org_id"]
@@ -5957,6 +7192,13 @@ export type Database = {
           user_name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "project_presence_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "project_presence_org_id_fkey"
             columns: ["org_id"]
@@ -6030,6 +7272,13 @@ export type Database = {
             foreignKeyName: "projects_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6092,6 +7341,13 @@ export type Database = {
             foreignKeyName: "prompt_skills_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "prompt_skills_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6128,6 +7384,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "push_subscriptions_org_id_fkey"
             columns: ["org_id"]
@@ -6180,6 +7443,13 @@ export type Database = {
           width?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "reference_images_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "reference_images_org_id_fkey"
             columns: ["org_id"]
@@ -6241,6 +7511,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "orgs_invites"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referrals_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "referrals_org_id_fkey"
@@ -6321,6 +7598,13 @@ export type Database = {
             foreignKeyName: "routine_events_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "routine_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6363,6 +7647,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "hosts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routine_hooks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "routine_hooks_org_id_fkey"
@@ -6441,6 +7732,13 @@ export type Database = {
             foreignKeyName: "share_comments_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "share_comments_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6505,6 +7803,13 @@ export type Database = {
             foreignKeyName: "share_members_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "share_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6557,6 +7862,13 @@ export type Database = {
           summary?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "share_revisions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "share_revisions_org_id_fkey"
             columns: ["org_id"]
@@ -6635,6 +7947,13 @@ export type Database = {
             foreignKeyName: "share_sessions_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "share_sessions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6694,6 +8013,13 @@ export type Database = {
           verdict?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "share_verdicts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "share_verdicts_org_id_fkey"
             columns: ["org_id"]
@@ -6770,6 +8096,13 @@ export type Database = {
             foreignKeyName: "site_drafts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "site_drafts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -6819,11 +8152,86 @@ export type Database = {
             foreignKeyName: "site_entry_drafts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "site_entry_drafts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "site_entry_drafts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_publishes: {
+        Row: {
+          commit_sha: string
+          created_at: string
+          id: string
+          message: string
+          org_id: string
+          origin: string
+          parent_sha: string
+          paths: string[]
+          published_by: string | null
+          published_by_name: string
+          undone_at: string | null
+          undone_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          commit_sha: string
+          created_at?: string
+          id?: string
+          message: string
+          org_id: string
+          origin: string
+          parent_sha: string
+          paths: string[]
+          published_by?: string | null
+          published_by_name?: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          commit_sha?: string
+          created_at?: string
+          id?: string
+          message?: string
+          org_id?: string
+          origin?: string
+          parent_sha?: string
+          paths?: string[]
+          published_by?: string | null
+          published_by_name?: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_publishes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "site_publishes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "site_publishes_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "orgs"
@@ -6882,6 +8290,13 @@ export type Database = {
           surface?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "site_schedules_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "site_schedules_org_id_fkey"
             columns: ["org_id"]
@@ -6955,6 +8370,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "brands"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_accounts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "social_accounts_org_id_fkey"
@@ -7044,6 +8466,13 @@ export type Database = {
             foreignKeyName: "social_posts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "social_posts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -7099,6 +8528,13 @@ export type Database = {
           type?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "store_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "store_events_org_id_fkey"
             columns: ["org_id"]
@@ -7163,6 +8599,13 @@ export type Database = {
           repo?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "team_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "team_projects_org_id_fkey"
             columns: ["org_id"]
@@ -7238,11 +8681,78 @@ export type Database = {
             foreignKeyName: "techniques_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "techniques_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "techniques_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      telegram_agent_sends: {
+        Row: {
+          agent: string
+          chars: number
+          host_id: string
+          id: string
+          org_id: string
+          project: string
+          sent_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent: string
+          chars: number
+          host_id: string
+          id?: string
+          org_id: string
+          project: string
+          sent_at?: string
+        }
+        Update: {
+          agent?: string
+          chars?: number
+          host_id?: string
+          id?: string
+          org_id?: string
+          project?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telegram_agent_sends_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "hosts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "telegram_agent_sends_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "telegram_agent_sends_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "telegram_agent_sends_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "orgs"
@@ -7274,6 +8784,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "telegram_link_tokens_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "telegram_link_tokens_org_id_fkey"
             columns: ["org_id"]
@@ -7317,6 +8834,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "telegram_links_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
           {
             foreignKeyName: "telegram_links_org_id_fkey"
             columns: ["org_id"]
@@ -7726,6 +9250,13 @@ export type Database = {
             foreignKeyName: "user_connected_accounts_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "user_connected_accounts_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
             referencedRelation: "billing_subscriptions"
             referencedColumns: ["org_id"]
           },
@@ -7875,6 +9406,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "brands"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "video_renders_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
           },
           {
             foreignKeyName: "video_renders_org_id_fkey"
@@ -8157,6 +9695,31 @@ export type Database = {
           },
         ]
       }
+      billing_addon_subscriptions: {
+        Row: {
+          billing_interval: string | null
+          cancel_at: string | null
+          cancel_at_period_end: boolean | null
+          currency: string | null
+          customer_id: string | null
+          id: string | null
+          item_id: string | null
+          item_quantity: number | null
+          kind: string | null
+          org_id: string | null
+          payment_failed_at: string | null
+          pending_lookup_key: string | null
+          pending_price_id: string | null
+          period_end: string | null
+          price_id: string | null
+          price_lookup_key: string | null
+          schedule_id: string | null
+          status: string | null
+          synced_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       billing_signals: {
         Row: {
           amount: number | null
@@ -8324,6 +9887,9 @@ export type Database = {
       }
     }
     Functions: {
+      addon_kind: { Args: { _raw: Json }; Returns: string }
+      addon_kind_of_invoice: { Args: { _raw: Json }; Returns: string }
+      addon_kind_of_metadata: { Args: { _metadata: Json }; Returns: string }
       admin_active_now: { Args: { p_now: string }; Returns: Json }
       admin_agent_only_installs: {
         Args: Record<PropertyKey, never>
@@ -8560,6 +10126,7 @@ export type Database = {
           week: string
         }[]
       }
+      ai_spendable: { Args: { _org_id: string }; Returns: number }
       apply_store_event: {
         Args: {
           _environment: string
@@ -8608,6 +10175,14 @@ export type Database = {
       claim_seat_sync: {
         Args: { p_ms: number; p_org_id: string }
         Returns: boolean
+      }
+      close_stale_ai_holds: {
+        Args: { _older_than: string }
+        Returns: {
+          released: number
+          settled: number
+          unbilled_millicredits: number
+        }[]
       }
       cloud_env_delete: {
         Args: { p_name: string; p_project: string }
@@ -8666,12 +10241,23 @@ export type Database = {
         Args: { _amounts: number[]; _keys: string[]; _org_id: string }
         Returns: boolean
       }
+      credit_purchased_net: { Args: { _org_id: string }; Returns: number }
       credit_release: {
         Args: { _key: string; _org_id: string }
         Returns: number
       }
       credit_release_stale: { Args: { _older_than: string }; Returns: number }
+      credit_spendable: {
+        Args: { _model: string; _org_id: string }
+        Returns: number
+      }
+      credit_total_net: { Args: { _org_id: string }; Returns: number }
+      credits_epoch: { Args: Record<PropertyKey, never>; Returns: string }
       credits_from_price_id: { Args: { price_id: string }; Returns: number }
+      debit_credits: {
+        Args: { _amount: number; _org_id: string; _request_id: string }
+        Returns: number
+      }
       delete_account: { Args: { p_user: string }; Returns: Json }
       embed_node_writable: { Args: { object_name: string }; Returns: boolean }
       feega_credits: { Args: { _value: string }; Returns: number }
@@ -8680,6 +10266,39 @@ export type Database = {
       feega_line_quantity: { Args: { _line: Json }; Returns: number }
       feega_org_from_metadata: { Args: { _metadata: Json }; Returns: string }
       feega_price_unit_amount: { Args: { price_id: string }; Returns: number }
+      grant_checkout_credits: {
+        Args: { _checkout_id: string; _credits: number; _org_id: string }
+        Returns: boolean
+      }
+      grant_monthly_credits: {
+        Args: {
+          _credits: number
+          _invoice_id: string
+          _org_id: string
+          _period_end: string
+          _period_key?: string
+        }
+        Returns: boolean
+      }
+      grant_store_credits: {
+        Args: {
+          _credits: number
+          _org_id: string
+          _period_end: string
+          _purchased_at: string
+          _transaction_id: string
+        }
+        Returns: boolean
+      }
+      grant_store_trial_credits: {
+        Args: {
+          _credits: number
+          _org_id: string
+          _period_end: string
+          _transaction_id: string
+        }
+        Returns: string
+      }
       hand_over_org: {
         Args: {
           p_from: string
@@ -8691,11 +10310,43 @@ export type Database = {
       }
       hook_before_user_created: { Args: { event: Json }; Returns: Json }
       lock_org_credits: { Args: { _org_id: string }; Returns: undefined }
+      machine_spendable: { Args: { _org_id: string }; Returns: number }
+      mark_ai_forwarded: { Args: { _request_id: string }; Returns: boolean }
+      monthly_credits_ends_at: { Args: { _org_id: string }; Returns: string }
+      monthly_credits_left: { Args: { _org_id: string }; Returns: number }
       motion_revision_writer: {
         Args: { p_actor_id: string; p_node_id: string; p_org_id: string }
         Returns: undefined
       }
       org_credit_balance: { Args: { _org_id: string }; Returns: number }
+      org_credit_buckets: {
+        Args: { _org_id: string }
+        Returns: {
+          ai_used: number
+          extra: number
+          machine_used: number
+          monthly: number
+          monthly_ends_at: string
+          monthly_total: number
+        }[]
+      }
+      org_trial_state: {
+        Args: { _org_id: string }
+        Returns: {
+          credits_left: number
+          ends_at: string
+          paid: boolean
+        }[]
+      }
+      org_usage_by_person: {
+        Args: { _org_id: string; _since: string }
+        Returns: {
+          kind: string
+          millicredits: number
+          person: string
+          project: string
+        }[]
+      }
       project_has_shares: { Args: { p_project_id: string }; Returns: boolean }
       project_has_uncensored_outputs: {
         Args: { p_project_id: string }
@@ -8705,14 +10356,53 @@ export type Database = {
         Args: { p_project_id: string }
         Returns: boolean
       }
+      record_ai_progress: {
+        Args: { _millicredits: number; _request_id: string }
+        Returns: undefined
+      }
       record_paid_seats: {
         Args: { p_org_id: string; p_seats: number; p_until: string }
         Returns: undefined
       }
+      release_ai_credits: { Args: { _request_id: string }; Returns: boolean }
       release_seat_sync: { Args: { p_org_id: string }; Returns: undefined }
+      reserve_ai_credits: {
+        Args: {
+          _model: string
+          _org_id: string
+          _org_per_day: number
+          _org_per_minute: number
+          _request_id: string
+          _reserve: number
+          _user_id: string
+          _user_per_day: number
+          _user_per_minute: number
+        }
+        Returns: {
+          outcome: string
+          reserved: number
+        }[]
+      }
+      revoke_monthly_credits: {
+        Args: { _invoice_id: string; _paid: number; _refunded: number }
+        Returns: number
+      }
+      settle_ai_credits: {
+        Args: { _millicredits: number; _request_id: string }
+        Returns: number
+      }
       storage_write_allowed: {
         Args: { bucket: string; object_name: string }
         Returns: boolean
+      }
+      take_mobile_session_code: {
+        Args: { p_hash: string }
+        Returns: {
+          expires_at: string
+          org_id: string
+          target: string
+          user_id: string
+        }[]
       }
       touch_last_edited: {
         Args: { p_canvas_id: string; p_project_id: string }
@@ -8722,6 +10412,8 @@ export type Database = {
         Args: { p_org: string; p_to: string }
         Returns: undefined
       }
+      trial_credits_ends_at: { Args: { _org_id: string }; Returns: string }
+      trial_credits_left: { Args: { _org_id: string }; Returns: number }
       uncensored_switch_refusal: {
         Args: { p_org_id: string; p_user_id: string }
         Returns: string
