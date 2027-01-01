@@ -436,6 +436,10 @@
     cursor: grabbing;
   }
 
+  header :global([data-chat-grip]) {
+    z-index: 3;
+  }
+
   header:hover :global([data-chat-grip]),
   .panel.dragging :global([data-chat-grip]) {
     opacity: 1;
