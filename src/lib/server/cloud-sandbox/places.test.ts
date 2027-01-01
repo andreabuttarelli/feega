@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEGACY_PLACE, pathsOf, placeOf } from './places';
+import { LEGACY_PLACE, pathsOf, placeOf, type Place } from './places';
 import {
   CopyKind,
   FilesWait,
@@ -37,7 +37,7 @@ import {
 } from './bootstrap';
 import { settleWatcher } from './settle-watcher';
 import { deltaScript, reinstallScript, treeUpdateScript, updateScript } from './update-in-place';
-import { treeScript } from './autosave';
+import { treeScript, type Saving } from './autosave';
 import { carriedProbe, holdsPrivate, privateOf } from './machine-private';
 import { copyOut, memoryCopies } from './copy';
 import { deliverCredential } from './credential-delivery';
@@ -248,6 +248,7 @@ describe('places', () => {
     expect(await credSeen()).toBe(await credSeen(LEGACY_PLACE));
     assertNoLegacyPaths(await credSeen(PLACE_A));
 
+    const at = (row: SandboxRow, place: Place): Saving => ({ row, projectId: PROJECT_A, repo: row.repo, baseSha: row.baseSha, place });
     const diskSeen = async (fn: (deps: Parameters<typeof diskOf>[0], row: SandboxRow) => Promise<unknown>) => {
       const seen: string[] = [];
       const provider = {
@@ -262,13 +263,13 @@ describe('places', () => {
       return seen.join('\n');
     };
 
-    expect(await diskSeen((d, r) => diskOf(d, r, 'sbx'))).toBe(await diskSeen((d, r) => diskOf(d, r, 'sbx', LEGACY_PLACE)));
-    assertNoLegacyPaths(await diskSeen((d, r) => diskOf(d, r, 'sbx', PLACE_A)));
+    expect(await diskSeen((d, r) => diskOf(d, r, 'sbx'))).toBe(await diskSeen((d, r) => diskOf(d, at(r, LEGACY_PLACE), 'sbx')));
+    assertNoLegacyPaths(await diskSeen((d, r) => diskOf(d, at(r, PLACE_A), 'sbx')));
 
-    expect(await diskSeen((d, r) => takeDisk(d, r))).toBe(await diskSeen((d, r) => takeDisk(d, r, LEGACY_PLACE)));
-    assertNoLegacyPaths(await diskSeen((d, r) => takeDisk(d, r, PLACE_A)));
+    expect(await diskSeen((d, r) => takeDisk(d, r))).toBe(await diskSeen((d, r) => takeDisk(d, at(r, LEGACY_PLACE))));
+    assertNoLegacyPaths(await diskSeen((d, r) => takeDisk(d, at(r, PLACE_A))));
 
-    expect(await diskSeen((d, r) => noteClean(d, r))).toBe(await diskSeen((d, r) => noteClean(d, r, LEGACY_PLACE)));
-    assertNoLegacyPaths(await diskSeen((d, r) => noteClean(d, r, PLACE_A)));
+    expect(await diskSeen((d, r) => noteClean(d, r))).toBe(await diskSeen((d, r) => noteClean(d, at(r, LEGACY_PLACE))));
+    assertNoLegacyPaths(await diskSeen((d, r) => noteClean(d, at(r, PLACE_A))));
   });
 });
