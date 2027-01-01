@@ -218,6 +218,58 @@ body:has(.shell.chat-layout) {
   font-size: var(--sh-t13);
 }
 
+.shell.chat-layout .agent-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 4px;
+  color: var(--ui-text-3);
+  font-size: var(--sh-t13);
+  font-weight: 400;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .agent-shortcuts button {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--sh-r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell.chat-layout .agent-shortcuts button[data-shortcut='model'] {
+  flex-shrink: 4;
+}
+
+.shell.chat-layout .agent-shortcuts button:hover,
+.shell.chat-layout .agent-shortcuts button[aria-expanded='true'] {
+  color: var(--ui-text);
+}
+
+.shell.chat-layout .agent-shortcuts button:focus-visible {
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+.shell.chat-layout .agent-shortcuts .sep {
+  flex: none;
+  color: inherit;
+}
+
 .shell.chat-layout .phone-more {
   display: flex;
   flex-direction: column;

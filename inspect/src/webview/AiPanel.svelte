@@ -204,7 +204,7 @@
     return holdOpen({
       close: () => (more = false),
       inside: () => menuEl,
-      ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null]
+      ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null, menuEl?.closest('.ai')?.querySelector('[data-testid=ai-agent-shortcuts]') ?? null]
     });
   });
   let wrapped = $state(false);
@@ -625,6 +625,17 @@
   });
 
   const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
+  const shortcuts = $derived(menuGroups.flat().filter((row): row is Extract<MenuRow, { kind: RowKind.Page }> => row.kind === RowKind.Page && LIST_PAGES.has(row.id)));
+  const showShortcuts = $derived(feegoMenu && !addSheet && shortcuts.length > 0);
+  const shortcutLabel = (row: Extract<MenuRow, { kind: RowKind.Page }>) => `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}: ${row.value ?? ''}`;
+  const toggleShortcut = (id: string) => {
+    if (more && rowPage === id) {
+      more = false;
+      return;
+    }
+    rowPage = id;
+    more = true;
+  };
 
   const chooseFace = (look: FeegoLook) => {
     const chat = chatLook ? store.chat : null;
@@ -1714,8 +1725,16 @@
     </div>
     {/if}
   </div>
+  {#if showShortcuts}
+    <div class="agent-shortcuts" data-testid="ai-agent-shortcuts">
+      {#each shortcuts as shortcut, at (shortcut.id)}
+        {#if at > 0}<span class="sep" aria-hidden="true">•</span>{/if}
+        <button type="button" data-shortcut={shortcut.id} title={shortcut.value ?? ''} aria-label={shortcutLabel(shortcut)} aria-haspopup="menu" aria-expanded={more && rowPage === shortcut.id} onclick={() => toggleShortcut(shortcut.id)}>{shortcut.value}</button>
+      {/each}
+    </div>
+  {/if}
   </div>
-  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={!showShortcuts && model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
   </Tooltip.Provider>
 </div>
 
