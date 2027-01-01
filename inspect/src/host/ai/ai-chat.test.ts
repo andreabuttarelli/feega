@@ -22,6 +22,7 @@ import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
 import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
+import { Isolation } from './delegate-text';
 import { Policy } from './permission-policy';
 import type { SavedProbes } from './provider-probes';
 import { basename } from 'node:path';
@@ -1721,6 +1722,30 @@ describe('connecting in the background', () => {
     expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
     expect(second.launched).toEqual([]);
     second.chat.close();
+  });
+
+  it('starts no check when two delegations name the model of a ready provider', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store, ready: [AcpId.Claude] });
+    await first.chat.start(AcpId.Claude);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const t = setup({ models: store, ready: [AcpId.Claude] });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo two', null);
+    await done(t, 1);
+    const parent = t.rows()[0]!.id;
+    const before = t.launched.length;
+    const one = await t.chat.delegate({ from: parent, task: 'park', provider: AcpId.Claude, model: 'sonnet', isolation: Isolation.Project });
+    const two = await t.chat.delegate({ from: parent, task: 'park', provider: AcpId.Claude, model: 'sonnet', isolation: Isolation.Project });
+
+    expect(one.ok && two.ok).toBe(true);
+    await eventually(() => t.launched.length >= before + 2);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(t.launched.length).toBe(before + 2);
+    t.chat.close();
   });
 
   it('does not keep a check whose adapter is not downloaded as an answer', async () => {

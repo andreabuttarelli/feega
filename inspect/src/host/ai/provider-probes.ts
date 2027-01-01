@@ -44,7 +44,7 @@ const NO_ANSWER: Rule = { kept: false, due: { [ProbeWhy.Background]: true, [Prob
 
 const RULES: Record<State, Rule> = {
   none: NO_ANSWER,
-  [ProbeState.Ready]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false } },
+  [ProbeState.Ready]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: false, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: false } },
   [ProbeState.SignedOut]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true } },
   [ProbeState.Failed]: { kept: true, due: { [ProbeWhy.Background]: false, [ProbeWhy.Picked]: true, [ProbeWhy.Again]: true, [ProbeWhy.SignedIn]: true } }
 };

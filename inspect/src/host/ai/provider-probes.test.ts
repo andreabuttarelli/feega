@@ -146,12 +146,29 @@ describe('provider probes', () => {
     expect(calls).toBe(2);
   });
 
-  it('checks when the user picks the agent or asks to check again', async () => {
+  it('checks a ready agent again only when the user asks to check again', async () => {
     let calls = 0;
     const { probes } = make(async () => (calls++, { configs }));
     await probes.list(['x']);
     await tick();
+    await probes.one('x');
+    await tick();
+    const picked = calls;
     await probes.list(['x'], ProbeWhy.Again);
+    await tick();
+
+    expect(picked).toBe(1);
+    expect(calls).toBe(2);
+  });
+
+  it('checks a signed out or failed agent when picked', async () => {
+    let calls = 0;
+    let answer: ProbeOutcome = { signedOut: true };
+    const { probes } = make(async () => (calls++, answer));
+    await probes.list(['x']);
+    await tick();
+    answer = { error: 'boom' };
+    await probes.one('x');
     await tick();
     await probes.one('x');
     await tick();
