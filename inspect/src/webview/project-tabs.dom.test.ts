@@ -157,7 +157,7 @@ it('opens the favicon menu with branch, publish dot, publish row and close proje
   expect(document.querySelector('[data-testid=publish-row]')?.textContent).toContain('publish shop');
   expect(document.querySelector('[data-testid=group-close-project]')).not.toBeNull();
   click(document.querySelector<HTMLElement>('[data-testid=publish-row]')!);
-  expect((props as { onpublish: ReturnType<typeof vi.fn> }).onpublish).toHaveBeenCalled();
+  expect((props as unknown as { onpublish: ReturnType<typeof vi.fn> }).onpublish).toHaveBeenCalled();
   expect(document.querySelector('[data-testid=group-context]')).toBeNull();
 });
 
@@ -271,7 +271,7 @@ it('brings a project forward with its menu or publish panel from a non-current f
 
   click(groups[1].querySelector<HTMLElement>('[data-testid=group-fav]')!);
   expect(document.querySelector('[data-testid=group-context]')).not.toBeNull();
-  expect(document.querySelector<HTMLElement>('[data-testid=publish-row]')?.disabled).toBe(false);
+  expect(document.querySelector<HTMLButtonElement>('[data-testid=publish-row]')?.disabled).toBe(false);
   click(document.querySelector<HTMLElement>('[data-testid=group-context] [data-testid=group-branch]')!);
   expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ProjectMenu, 'blog');
 
