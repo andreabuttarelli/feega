@@ -23,7 +23,7 @@ import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
-import type { SubagentView } from './host/ai/subagents';
+import type { CommandView, SubagentView } from './host/ai/subagents';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
@@ -1969,7 +1969,7 @@ export type ViewMessage =
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AiImageMissing; hash: string }
   | { kind: ToView.AgentRuns; runs: RunView[] }
-  | { kind: ToView.Subagents; subagents: SubagentView[] }
+  | { kind: ToView.Subagents; subagents: SubagentView[]; commands?: CommandView[] }
   | { kind: ToView.Awake; machine: string | null }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
