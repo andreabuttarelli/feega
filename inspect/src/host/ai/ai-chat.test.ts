@@ -1669,6 +1669,46 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
+  it('does not start in the background an agent that opens its sign-in page just by starting', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+
+    await t.chat.choices(held);
+    await vi.waitFor(
+      async () => {
+        const out = await t.chat.choices(held);
+        expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
+      },
+      { timeout: WAIT_MS }
+    );
+
+    expect(t.launched.map((launch) => launch.command)).not.toContain('grok');
+    t.chat.close();
+  });
+
+  it('still offers the models of an agent that opens its sign-in page, once it was used', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.Grok);
+    const held = t.chat.hold(AcpId.OpenCode);
+    const starts = () => t.launched.filter((launch) => launch.command === 'grok').length;
+    const before = starts();
+
+    const out = await t.chat.choices(held);
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.models.length).toBeGreaterThan(0);
+    expect(starts()).toBe(before);
+    t.chat.close();
+  });
+
+  it('says why the models of an agent that opens its sign-in page are not known before its first use', async () => {
+    const t = setup();
+
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.unknown).toContain('chat');
+    t.chat.close();
+  });
+
   it('connects the open chat on the first sign of intent, so the first send finds it ready', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
