@@ -8,6 +8,8 @@
   import { tilesOf, type Tile } from './board-frame';
   import { labelRoom } from './board-label';
   import { VIEWS } from './board-kinds';
+  import { boxesOf, provideBoxes } from './board-boxes';
+  import { isSectionItem } from './board-diagram';
   import CanvasShell from './CanvasShell.svelte';
 
   type Shot = { picture: string | null; older: boolean };
@@ -24,8 +26,14 @@
 
   const narrow = window.innerWidth < NARROW_PX;
   const shown = $derived(board.items.filter((one) => !one.hidden));
+  const boxes = $derived(boxesOf(board.items));
+  provideBoxes(() => boxes);
   const tiles = $derived(tilesOf(shown, board.id, null, []));
-  const loose = $derived(shown.filter((one) => !tiles.some((tile) => tile.key === one.id)));
+  const loose = $derived.by(() => {
+    const all = shown.filter((one) => !tiles.some((tile) => tile.key === one.id));
+
+    return [...all.filter(isSectionItem), ...all.filter((one) => !isSectionItem(one))];
+  });
   const spread = $derived(hull(shown));
   const bounds = $derived(spread ? { x: spread.x - PAD, y: spread.y - PAD, width: spread.w + 2 * PAD, height: spread.h + 2 * PAD } : EMPTY_WORLD);
 

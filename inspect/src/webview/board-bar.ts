@@ -5,12 +5,13 @@ export enum BoardTool {
   Doc = 'doc',
   View = 'view',
   Frame = 'frame',
-  Component = 'component'
+  Component = 'component',
+  Shapes = 'shapes'
 }
 
-export const TOOL_ORDER = [BoardTool.Text, BoardTool.Image, BoardTool.Link, BoardTool.Doc, BoardTool.View, BoardTool.Frame, BoardTool.Component];
+export const TOOL_ORDER = [BoardTool.Text, BoardTool.Shapes, BoardTool.Image, BoardTool.Link, BoardTool.Doc, BoardTool.View, BoardTool.Frame, BoardTool.Component];
 
-const LEAST_USED_FIRST = [BoardTool.Component, BoardTool.Frame, BoardTool.Doc, BoardTool.View, BoardTool.Link, BoardTool.Image, BoardTool.Text];
+const LEAST_USED_FIRST = [BoardTool.Component, BoardTool.Frame, BoardTool.Doc, BoardTool.View, BoardTool.Link, BoardTool.Image, BoardTool.Text, BoardTool.Shapes];
 
 export const SLOT_PX = 34;
 export const FIXED_PX = 330;

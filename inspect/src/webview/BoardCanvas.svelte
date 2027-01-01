@@ -1,6 +1,10 @@
 <script lang="ts">
   import { paintValue } from './css-value';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+  import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
+  import MinusIcon from '@lucide/svelte/icons/minus';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Download from '@lucide/svelte/icons/download';
   import PanelTop from '@lucide/svelte/icons/panel-top';
   import { untrack } from 'svelte';
@@ -15,6 +19,8 @@
   import { toHost } from './host';
   import { ServerState, ToHost } from '../messages';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
+  import { Route, Side, connectorPath, endPoint, nearestSide, parseConnector, serializeConnector, type ConnectorContent, type ConnectorEnd } from '../../../packages/boards/src/connector';
+  import { FILLS, SHAPES, ShapeId, blankShape, parseShape, serializeShape, FillId } from '../../../packages/boards/src/shape';
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
   import { CardState, type MountStatus } from './canvas-card';
@@ -24,7 +30,7 @@
   import type { Bounds } from './canvas-layout';
   import type { Snippet } from 'svelte';
   import type { CanvasView } from './canvas-view';
-  import { GRIPS, Grip, dragged, draggedKeeping, type Resize } from './board-drag';
+  import { GRIPS, Grip, MIN_SIZE, dragged, draggedKeeping, type Resize } from './board-drag';
   import { naturalOf, visibleBox } from './board-picture';
   import { firstSize } from '../../../packages/boards/src/picture';
   import { resizedBox } from './board-area';
@@ -40,7 +46,7 @@
   import { NEW_TEXT } from './board-focus';
   import { isShown } from './board-area-shown';
   import { MOVING_PICTURE, sheetOf } from './board-offer';
-  import { Reveal, naturals, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
+  import { Reveal, naturals, addAppView, addItem, editItems, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve, writeContent } from './boards-state.svelte';
   import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
@@ -55,7 +61,9 @@
   import { spots, type Spot } from './agent-spots.svelte';
   import { lookBook } from './look-book.svelte';
   import { roster } from './roster.svelte';
-  import { boardTools, type PageChoice } from './board-tools.svelte';
+  import { boardTools, type DiagramPick, type PageChoice } from './board-tools.svelte';
+  import { provideBoxes } from './board-boxes';
+  import { dragIds, fillChanges, isSectionItem, wireBoxes } from './board-diagram';
   import { PHONE_FIT_INSETS, PHONE_ITEM_INSETS, closeUp } from './phone-board';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
@@ -81,6 +89,20 @@
   const FIT_PAD = 80;
   const alone = $derived(only !== null);
   const items = $derived(only === null ? board.items : board.items.filter((one) => one.id === only));
+  const boxes = $derived<Record<string, Box>>(Object.fromEntries(board.items.map((one) => [one.id, { x: one.x, y: one.y, w: one.w, h: one.h }])));
+  const sections = $derived(items.filter(isSectionItem));
+  const drawn = $derived([...sections, ...items.filter((one) => !isSectionItem(one))]);
+  const wires = $derived(items.filter((one) => one.kind === ItemKind.Connector).flatMap((item) => {
+    const content = parseConnector(item.content);
+    if (!content) {
+      return [];
+    }
+    const path = connectorPath(content, boxes);
+
+    return [{ item, content, path, fromAt: endPoint(content.from, boxes), toAt: endPoint(content.to, boxes) }];
+  }));
+
+  provideBoxes(() => boxes);
   const fitPad = $derived(phone || alone ? 0 : FIT_PAD);
   const DESKTOP_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
   const ALONE_INSETS = { ...DESKTOP_INSETS, top: 84 };
@@ -93,6 +115,9 @@
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
+  let placing = $state<DiagramPick | null>(null);
+  let draft = $state<ConnectorContent | null>(null);
+  let placePreview = $state<Box | null>(null);
   let marquee = $state<Box | null>(null);
   let gesturing = $state(false);
   let camera = $state<{ moving: boolean; view: CanvasView; w: number; h: number }>({ moving: false, view: { scale: 1, x: 0, y: 0 }, w: 0, h: 0 });
@@ -212,7 +237,8 @@
     choose(item.id, e.shiftKey && grip === Grip.Move);
     readPlaneRect();
     const itemById = new Map(board.items.map((one) => [one.id, one]));
-    const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
+    const moveIds = new Set(dragIds(board.items, item.id, boards.selected));
+    const moving = board.items.filter((one) => moveIds.has(one.id));
     const live = (one: Item): Item => itemById.get(one.id) ?? one;
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
@@ -263,13 +289,279 @@
       }
       flushGrab();
       gesturing = false;
-      moved && place(board.id, moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+      if (moved) {
+        const movedIds = new Set(moving.map((one) => one.id));
+        const placed = moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }));
+        const touched = board.items.filter((one) => {
+          if (one.kind !== ItemKind.Connector) {
+            return false;
+          }
+          const content = parseConnector(one.content);
+
+          return content !== null && ((content.from.item !== null && movedIds.has(content.from.item)) || (content.to.item !== null && movedIds.has(content.to.item)));
+        }).map((one) => one.id);
+        place(board.id, [...placed, ...wireBoxes(board.items, touched)], false);
+      }
       moved && resizes && endResize(board.id, live(item), resizes);
     };
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', end);
     target.addEventListener('pointercancel', end);
+  }
+
+  const WIRE_HIT_PX = 12;
+  const WIRE_HANDLE_PX = 6;
+  const WIRE_SIDES = [Side.N, Side.E, Side.S, Side.W];
+
+  const frameOf = (box: Box): Box => ({ x: box.x - 1, y: box.y - 1, w: Math.max(1, box.w) + 2, h: Math.max(1, box.h) + 2 });
+
+  function itemUnder(clientX: number, clientY: number, exclude: string | null): Item | null {
+    if (typeof document.elementsFromPoint !== 'function') {
+      return null;
+    }
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+      const holder = element.closest?.('[data-item]');
+      const id = holder?.getAttribute('data-item') ?? null;
+      if (!id || id === exclude) {
+        continue;
+      }
+      const found = board.items.find((one) => one.id === id);
+      if (found && found.kind !== ItemKind.Connector) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+
+  const endAt = (target: Item | null, at: { x: number; y: number }): ConnectorEnd => (target ? { item: target.id, side: nearestSide({ x: target.x, y: target.y, w: target.w, h: target.h }, at), x: at.x, y: at.y } : { item: null, side: null, x: at.x, y: at.y });
+
+  function wired(item: Item, e: PointerEvent) {
+    if (e.button !== PRIMARY_BUTTON) {
+      return;
+    }
+    e.stopPropagation();
+    choose(item.id, e.shiftKey);
+  }
+
+  function startWire(item: Item, side: Side, e: PointerEvent) {
+    if (e.button !== PRIMARY_BUTTON) {
+      return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    readPlaneRect();
+    const from: ConnectorEnd = { item: item.id, side, x: 0, y: 0 };
+    const startPoint = endPoint(from, boxes);
+    const origin = { x: e.clientX, y: e.clientY };
+    draft = { from, to: { item: null, side: null, x: startPoint.x, y: startPoint.y }, route: Route.Elbow, label: '', startArrow: false, endArrow: true };
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      moved = true;
+      const at = worldOf(ev);
+      const target = itemUnder(ev.clientX, ev.clientY, item.id);
+      draft = { ...draft!, to: endAt(target, at) };
+    };
+    const finish = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      const content = draft;
+      draft = null;
+      if (!moved || !content) {
+        return;
+      }
+      const at = worldOf(ev);
+      const target = itemUnder(ev.clientX, ev.clientY, item.id);
+      const final = { ...content, to: endAt(target, at) };
+      const box = connectorPath(final, boxes).box;
+      const id = addItem(board.id, { kind: ItemKind.Connector, content: serializeConnector(final), box, ext: 'json' });
+      id && revealIfHidden(id);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }
+
+  function startEndDrag(item: Item, which: 'from' | 'to', e: PointerEvent) {
+    if (e.button !== PRIMARY_BUTTON) {
+      return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    readPlaneRect();
+    const initial = parseConnector(item.content);
+    if (!initial) {
+      return;
+    }
+    const origin = { x: e.clientX, y: e.clientY };
+    let content = initial;
+    let moved = false;
+    const apply = (ev: PointerEvent) => {
+      const at = worldOf(ev);
+      const target = itemUnder(ev.clientX, ev.clientY, item.id);
+      const end = endAt(target, at);
+      content = which === 'from' ? { ...content, from: end } : { ...content, to: end };
+      writeContent(board.id, item.id, serializeConnector(content));
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      if (!moved) {
+        moved = true;
+        checkpoint(board.id);
+      }
+      apply(ev);
+    };
+    const finish = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      if (!moved) {
+        return;
+      }
+      apply(ev);
+      place(board.id, wireBoxes(board.items, [item.id]), false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }
+
+  function cancelPlacing() {
+    placing = null;
+    draft = null;
+    placePreview = null;
+  }
+
+  function placeShape(shape: ShapeId, start: { x: number; y: number }, at: { x: number; y: number }, dragged: boolean) {
+    const spec = SHAPES[shape];
+    const content = serializeShape(blankShape(shape));
+    const rect = rectOf(start, at);
+    const box = dragged && rect.w >= MIN_SIZE && rect.h >= MIN_SIZE ? rect : null;
+    const id = addItem(board.id, { kind: ItemKind.Shape, content, ...(box ? { box } : { at: start, size: spec.defaultSize }), ext: 'json' });
+    const made = id ? board.items.find((one) => one.id === id) : null;
+    made && edit(made);
+    id && revealIfHidden(id);
+  }
+
+  function placeConnector(route: Route, start: { x: number; y: number }, at: { x: number; y: number }, dragged: boolean) {
+    const from = dragged ? start : { x: start.x - SHAPES[ShapeId.Rect].defaultSize.w / 2, y: start.y };
+    const to = dragged ? at : { x: start.x + SHAPES[ShapeId.Rect].defaultSize.w / 2, y: start.y };
+    const content: ConnectorContent = { from: { item: null, side: null, x: from.x, y: from.y }, to: { item: null, side: null, x: to.x, y: to.y }, route, label: '', startArrow: false, endArrow: route === Route.Elbow };
+    const box = connectorPath(content, boxes).box;
+    const id = addItem(board.id, { kind: ItemKind.Connector, content: serializeConnector(content), box, ext: 'json' });
+    const made = id ? board.items.find((one) => one.id === id) : null;
+    made && edit(made);
+    id && revealIfHidden(id);
+  }
+
+  function placingDown(e: PointerEvent): boolean {
+    if (!placing || e.button !== PRIMARY_BUTTON) {
+      return false;
+    }
+    const target = e.target as Element | null;
+    if (!target?.closest?.('[data-testid=board-canvas]') || target.closest?.('button,input,textarea,select,[contenteditable],[role=toolbar]')) {
+      return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const eat = (ev: MouseEvent) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    readPlaneRect();
+    const pick = placing;
+    const start = worldOf(e);
+    const origin = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (placing !== pick) {
+        return;
+      }
+      if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      moved = true;
+      const at = worldOf(ev);
+      if (pick.kind === 'shape') {
+        placePreview = rectOf(start, at);
+        return;
+      }
+      const content: ConnectorContent = { from: { item: null, side: null, x: start.x, y: start.y }, to: { item: null, side: null, x: at.x, y: at.y }, route: pick.route, label: '', startArrow: false, endArrow: pick.route === Route.Elbow };
+      draft = content;
+    };
+    const finish = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 0);
+      if (placing !== pick) {
+        return;
+      }
+      const at = worldOf(ev);
+      if (pick.kind === 'shape') {
+        placeShape(pick.shape, start, at, moved);
+      } else {
+        placeConnector(pick.route, start, at, moved);
+      }
+      cancelPlacing();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+
+    return true;
+  }
+
+  function outsideEdit(e: PointerEvent) {
+    if (editingId === null) {
+      return;
+    }
+    const holder = (e.target as Element | null)?.closest?.('[data-item]');
+    if (holder?.getAttribute('data-item') === editingId) {
+      return;
+    }
+    editingId = null;
+  }
+
+  function downCapture(e: PointerEvent) {
+    outsideEdit(e);
+    placing && placingDown(e);
+  }
+
+  function setFill(fill: FillId) {
+    editItems(board.id, fillChanges(board.items, selectedShapes.map((one) => one.id), fill));
+  }
+
+  function setRoute(route: Route) {
+    editItems(board.id, selectedWires.flatMap((one) => {
+      const content = parseConnector(one.content);
+
+      return content && content.route !== route ? [{ id: one.id, content: serializeConnector({ ...content, route }) }] : [];
+    }));
+  }
+
+  function setArrow(which: 'start' | 'end', on: boolean) {
+    editItems(board.id, selectedWires.flatMap((one) => {
+      const content = parseConnector(one.content);
+      if (!content) {
+        return [];
+      }
+      const current = which === 'start' ? content.startArrow : content.endArrow;
+      if (current === on) {
+        return [];
+      }
+      const next = which === 'start' ? { ...content, startArrow: on } : { ...content, endArrow: on };
+
+      return [{ id: one.id, content: serializeConnector(next) }];
+    }));
   }
 
   const resizerFor = (item: Item) => (item.kind === ItemKind.Image ? draggedKeeping : dragged);
@@ -295,7 +587,7 @@
       pending = null;
       moved = true;
       marquee = rectOf(from, worldOf(next));
-      boards.selected = [...new Set([...base, ...inside(items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
+      boards.selected = [...new Set([...base, ...inside(items.filter((one) => !isSectionItem(one)).map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
     };
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
@@ -756,6 +1048,13 @@
     if (isTyping(e.target as HTMLElement | null)) {
       return;
     }
+    if (placing && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelPlacing();
+
+      return;
+    }
     if (isNudgeKey(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && boards.selected.length > 0 && boards.inside === null && !alone) {
       nudge(e);
       return;
@@ -843,13 +1142,18 @@
     boardTools.api = {
       pages,
       components,
-      text: () => addEditing({ kind: ItemKind.Text, content: NEW_TEXT, at: landing() }),
-      doc: () => addEditing({ kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() }),
-      imageFile: (file) => readFile(file, landing()),
-      link: (address) => revealIfHidden(addLink(board.id, address, landing())),
-      view: addView,
-      frame: addFrame,
-      component: pickComponent,
+      text: () => (cancelPlacing(), addEditing({ kind: ItemKind.Text, content: NEW_TEXT, at: landing() })),
+      doc: () => (cancelPlacing(), addEditing({ kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })),
+      imageFile: (file) => (cancelPlacing(), readFile(file, landing())),
+      link: (address) => (cancelPlacing(), revealIfHidden(addLink(board.id, address, landing()))),
+      view: (route, device) => (cancelPlacing(), addView(route, device)),
+      frame: (size) => (cancelPlacing(), addFrame(size)),
+      component: (row) => (cancelPlacing(), pickComponent(row)),
+      place: (pick) => {
+        placing = pick;
+        draft = null;
+        placePreview = null;
+      },
       fit,
       undo: () => undo(board.id),
       redo: () => redo(board.id)
@@ -861,6 +1165,21 @@
   let exportOpen = $state<string | null>(null);
 
   const selectedItems = $derived(items.filter((one) => selected.has(one.id) && (alone || !one.hidden)));
+  const selectedShapes = $derived(selectedItems.filter((one) => one.kind === ItemKind.Shape));
+  const selectedWires = $derived(selectedItems.filter((one) => one.kind === ItemKind.Connector));
+  const commonFill = $derived.by<FillId | null>(() => {
+    const fills = selectedShapes.map((one) => parseShape(one.content)?.fill);
+
+    return fills.length > 0 && fills.every((one) => one === fills[0]) ? fills[0]! : null;
+  });
+  const commonRoute = $derived.by<Route | null>(() => {
+    const routes = selectedWires.map((one) => parseConnector(one.content)?.route);
+
+    return routes.length > 0 && routes.every((one) => one === routes[0]) ? routes[0]! : null;
+  });
+  const allStartArrow = $derived(selectedWires.length > 0 && selectedWires.every((one) => parseConnector(one.content)?.startArrow === true));
+  const allEndArrow = $derived(selectedWires.length > 0 && selectedWires.every((one) => parseConnector(one.content)?.endArrow === true));
+  const hasDiagramBar = $derived(selectedShapes.length > 0 || selectedWires.length > 0);
 
   const screenBox = $derived.by<Rect | null>(() => {
     const hullBox = hull(selectedItems.map(shape));
@@ -877,7 +1196,7 @@
   const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
 </script>
 
-<svelte:window onmessage={bridged} onpointermove={tracked} oncopy={copied} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
+<svelte:window onmessage={bridged} onpointermove={tracked} onpointerdowncapture={downCapture} oncopy={copied} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
 
 <CanvasShell
   bind:this={shell}
@@ -991,7 +1310,7 @@
   {/snippet}
   {#snippet world()}
     <div class="plane" bind:this={plane}>
-      {#each items as item (item.id)}
+      {#each drawn as item (item.id)}
         {@const kind = VIEWS[item.kind]}
         {@const Body = kind.view}
         <div
@@ -1000,6 +1319,8 @@
           class:lit={boards.hover === item.id}
           class:editing={editingId === item.id}
           class:gone={item.hidden && !alone}
+          class:wire={item.kind === ItemKind.Connector}
+          class:section={isSectionItem(item)}
           role="button"
           tabindex="-1"
           aria-label={`${item.kind} ${item.id}`}
@@ -1018,13 +1339,36 @@
           {:else}
             <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
           {/if}
-          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
+          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component && item.kind !== ItemKind.Connector}
             {#each phone ? gripsFor(item.w * camera.view.scale) : GRIPS as grip (grip)}
               <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
             {/each}
           {/if}
+          {#if item.kind !== ItemKind.Connector && editingId === null && !sealed.includes(item.id) && !item.locked && !alone && (boards.hover === item.id || selected.has(item.id))}
+            {#each WIRE_SIDES as side (side)}
+              <span class={`wire-handle ${side}`} role="button" aria-label={`Connect from ${side}`} data-side={side} data-testid="connector-handle" onpointerdown={(e) => startWire(item, side, e)}></span>
+            {/each}
+          {/if}
         </div>
       {/each}
+      {#each wires as wire (wire.item.id)}
+        {@const frame = frameOf(wire.path.box)}
+        <svg class="wire-layer" class:on={selected.has(wire.item.id)} style={`left:${frame.x}px;top:${frame.y}px;width:${frame.w}px;height:${frame.h}px`} viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`}>
+          <path class="wire-hit" d={wire.path.d} fill="none" stroke="transparent" stroke-width={WIRE_HIT_PX / Math.max(0.01, camera.view.scale)} pointer-events="stroke" onpointerdown={(e) => wired(wire.item, e)} ondblclick={(e) => (e.stopPropagation(), edit(wire.item))} />
+          {#if selected.has(wire.item.id)}
+            <circle class="end-handle" fill="var(--ui-panel)" stroke="var(--ui-accent)" stroke-width="2" vector-effect="non-scaling-stroke" cx={wire.fromAt.x} cy={wire.fromAt.y} r={WIRE_HANDLE_PX / Math.max(0.01, camera.view.scale)} pointer-events="all" data-testid="connector-end-start" onpointerdown={(e) => startEndDrag(wire.item, 'from', e)} />
+            <circle class="end-handle" fill="var(--ui-panel)" stroke="var(--ui-accent)" stroke-width="2" vector-effect="non-scaling-stroke" cx={wire.toAt.x} cy={wire.toAt.y} r={WIRE_HANDLE_PX / Math.max(0.01, camera.view.scale)} pointer-events="all" data-testid="connector-end-end" onpointerdown={(e) => startEndDrag(wire.item, 'to', e)} />
+          {/if}
+        </svg>
+      {/each}
+      {#if draft}
+        {@const draftPath = connectorPath(draft, boxes)}
+        {@const frame = frameOf(draftPath.box)}
+        <svg class="wire-layer draft" style={`left:${frame.x}px;top:${frame.y}px;width:${frame.w}px;height:${frame.h}px`} viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`}>
+          <path d={draftPath.d} fill="none" stroke="var(--ui-accent)" stroke-width="2" pointer-events="none" />
+        </svg>
+      {/if}
+      {#if placePreview}<div class="place-preview" data-testid="board-shape-preview" style={`left:${placePreview.x}px;top:${placePreview.y}px;width:${placePreview.w}px;height:${placePreview.h}px`}></div>{/if}
       {#if marquee}<div class="marquee" data-testid="board-marquee" style={`left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px`}></div>{/if}
     </div>
   {/snippet}
@@ -1043,7 +1387,26 @@
         {#if hosted && soleTile}{@render itemActions(soleTile)}{/if}
         {#if openable}<button type="button" data-testid="board-open-alone" onclick={() => onalone?.(openable)}><PanelTop size={15} />Open in a tab</button>{/if}
       {/snippet}
-      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={(hosted && soleTile) || openable ? soleActions : undefined} />
+      {#snippet diagramActions()}
+        {#if selectedShapes.length > 0}
+          <span class="sep" aria-hidden="true"></span>
+          {#each Object.values(FillId) as fill (fill)}
+            <button type="button" class="swatch tip" class:on={commonFill === fill} aria-label={`Fill ${FILLS[fill].label}`} data-tip={FILLS[fill].label} data-testid={`board-fill-${fill}`} onclick={() => setFill(fill)}><i class="dot" style:background={FILLS[fill].fill === 'none' ? 'transparent' : FILLS[fill].fill} style:border-color={FILLS[fill].stroke}></i></button>
+          {/each}
+        {/if}
+        {#if selectedWires.length > 0}
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" class="tip" class:on={commonRoute === Route.Elbow} aria-label="Elbow connector" data-tip="Elbow" data-testid="board-route-elbow" onclick={() => setRoute(Route.Elbow)}><CornerDownRight size={15} /></button>
+          <button type="button" class="tip" class:on={commonRoute === Route.Straight} aria-label="Straight connector" data-tip="Straight" data-testid="board-route-straight" onclick={() => setRoute(Route.Straight)}><MinusIcon size={15} /></button>
+          <button type="button" class="tip" class:on={allStartArrow} aria-label="Arrow at start" data-tip="Arrow at start" data-testid="board-arrow-start" onclick={() => setArrow('start', !allStartArrow)}><ArrowLeft size={15} /></button>
+          <button type="button" class="tip" class:on={allEndArrow} aria-label="Arrow at end" data-tip="Arrow at end" data-testid="board-arrow-end" onclick={() => setArrow('end', !allEndArrow)}><ArrowRight size={15} /></button>
+        {/if}
+        {#if (hosted && soleTile) || openable}
+          {#if hasDiagramBar}<span class="sep" aria-hidden="true"></span>{/if}
+          {@render soleActions()}
+        {/if}
+      {/snippet}
+      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={hasDiagramBar || (hosted && soleTile) || openable ? diagramActions : undefined} />
     {/if}
   {/snippet}
 </CanvasShell>
@@ -1152,6 +1515,94 @@
 
   .item.gone {
     display: none;
+  }
+
+  .item.wire,
+  .item.section {
+    pointer-events: none;
+  }
+
+  .item.wire.on {
+    outline: none;
+  }
+
+  .item.section .grip,
+  .item.section .wire-handle {
+    pointer-events: auto;
+  }
+
+  .wire-handle {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    width: calc(9px / var(--zoom));
+    height: calc(9px / var(--zoom));
+    border: calc(1.5px / var(--zoom)) solid var(--ui-accent);
+    border-radius: 50%;
+    background: #fff;
+    cursor: crosshair;
+    transform: translate(-50%, -50%);
+  }
+
+  .wire-handle.n {
+    left: 50%;
+    top: 0;
+    transform: translate(-50%, -50%) translateY(calc(-10px / var(--zoom)));
+  }
+
+  .wire-handle.s {
+    left: 50%;
+    top: 100%;
+    transform: translate(-50%, -50%) translateY(calc(10px / var(--zoom)));
+  }
+
+  .wire-handle.e {
+    left: 100%;
+    top: 50%;
+    transform: translate(-50%, -50%) translateX(calc(10px / var(--zoom)));
+  }
+
+  .wire-handle.w {
+    left: 0;
+    top: 50%;
+    transform: translate(-50%, -50%) translateX(calc(-10px / var(--zoom)));
+  }
+
+  .wire-layer {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .wire-hit {
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+
+  .end-handle {
+    pointer-events: all;
+    cursor: crosshair;
+  }
+
+  .place-preview {
+    position: absolute;
+    box-sizing: border-box;
+    border: calc(1.5px / var(--zoom)) dashed var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+    pointer-events: none;
+  }
+
+  :global(.arrange .swatch) {
+    padding: 0;
+  }
+
+  :global(.arrange .dot) {
+    display: block;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid;
+    border-radius: 50%;
   }
 
   .item.editing {

@@ -15,6 +15,11 @@
   import type { ComponentRow } from '../host/component-list';
   import { Size } from './sizes';
   import { BoardTool, splitTools } from './board-bar';
+  import Shapes from '@lucide/svelte/icons/shapes';
+  import { Route } from '../../../packages/boards/src/connector';
+  import { SHAPES, ShapeId } from '../../../packages/boards/src/shape';
+  import ShapeGlyph from './ShapeGlyph.svelte';
+  import type { DiagramPick } from './board-tools.svelte';
   import { toolShown } from './app-state.svelte';
   import { boardTools } from './board-tools.svelte';
   import { boards } from './boards-state.svelte';
@@ -38,8 +43,19 @@
     [BoardTool.Doc]: 'Add doc',
     [BoardTool.View]: 'Add app view',
     [BoardTool.Frame]: 'Add graphic frame',
-    [BoardTool.Component]: 'Add component'
+    [BoardTool.Component]: 'Add component',
+    [BoardTool.Shapes]: 'Add shape'
   };
+
+  type ShapeChoice = { id: string; label: string; icon: string; pick: DiagramPick };
+
+  const SHAPE_CHOICES: ShapeChoice[] = [
+    ...Object.values(ShapeId).map((shape) => ({ id: shape, label: SHAPES[shape].label, icon: shape, pick: { kind: 'shape' as const, shape } })),
+    { id: 'elbow', label: 'Elbow arrow', icon: 'elbow', pick: { kind: 'connector' as const, route: Route.Elbow } },
+    { id: 'straight', label: 'Straight line', icon: 'straight', pick: { kind: 'connector' as const, route: Route.Straight } }
+  ];
+
+  const GRID_COLS = 4;
 
   const ICON = {
     [BoardTool.Text]: TypeIcon,
@@ -48,7 +64,8 @@
     [BoardTool.Doc]: FileText,
     [BoardTool.View]: AppWindow,
     [BoardTool.Frame]: LayoutTemplate,
-    [BoardTool.Component]: ComponentIcon
+    [BoardTool.Component]: ComponentIcon,
+    [BoardTool.Shapes]: Shapes
   };
 
   const api = $derived(boardTools.api);
@@ -63,6 +80,7 @@
   let route = $state('/');
   let device = $state<Size>(Size.Phone);
   let group = $state<HTMLElement | null>(null);
+  let grid = $state<HTMLElement | null>(null);
 
   $effect(() => {
     const around = group?.closest('[data-testid=action-pill]')?.closest<HTMLElement>('[data-testid=chat-stage]');
@@ -76,7 +94,7 @@
   });
 
   const frameBlocked = $derived(boards.frames?.ok === false ? boards.frames.reason : null);
-  const needsPopover = (tool: BoardTool) => [BoardTool.Link, BoardTool.View, BoardTool.Frame, BoardTool.Component].includes(tool);
+  const needsPopover = (tool: BoardTool) => [BoardTool.Link, BoardTool.View, BoardTool.Frame, BoardTool.Component, BoardTool.Shapes].includes(tool);
 
   function close() {
     open = null;
@@ -102,6 +120,12 @@
     place();
   });
 
+  $effect(() => {
+    if (open === BoardTool.Shapes) {
+      grid?.querySelector<HTMLButtonElement>('button')?.focus();
+    }
+  });
+
   function choose(tool: BoardTool, el: HTMLElement) {
     if (tool === BoardTool.Frame && frameBlocked) {
       return;
@@ -122,6 +146,23 @@
     anchor = el;
     open = tool;
     shownTool = tool;
+  }
+
+  function pickShape(choice: ShapeChoice) {
+    api?.place(choice.pick);
+    close();
+  }
+
+  function gridKeys(e: KeyboardEvent) {
+    const buttons = [...((e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button'))];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? GRID_COLS : e.key === 'ArrowUp' ? -GRID_COLS : e.key === 'Home' ? -buttons.length : e.key === 'End' ? buttons.length : 0;
+    if (step === 0) {
+      return;
+    }
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, at + step));
+    buttons[next]?.focus();
   }
 
   function more(el: HTMLElement) {
@@ -277,6 +318,12 @@
       </div>
     {:else if open === BoardTool.Component}
       <ComponentPicker rows={api.components} onpick={pickComponent} />
+    {:else if open === BoardTool.Shapes}
+      <div class="shape-grid" role="menu" tabindex="-1" aria-label="Shapes" data-testid="board-shapes-grid" bind:this={grid} onkeydown={gridKeys}>
+        {#each SHAPE_CHOICES as choice (choice.id)}
+          <button type="button" role="menuitem" class="tip" aria-label={choice.label} data-tip={choice.label} data-testid={`board-shape-${choice.id}`} onclick={() => pickShape(choice)}><ShapeGlyph icon={choice.icon} /></button>
+        {/each}
+      </div>
     {/if}
   </div>
 {/if}
@@ -354,6 +401,12 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent), 0 12px 32px color-mix(in srgb, #000 28%, transparent);
     max-height: calc(100vh - 120px);
     overflow-y: auto;
+  }
+
+  .shape-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 28px);
+    gap: 2px;
   }
 
   .menu {
