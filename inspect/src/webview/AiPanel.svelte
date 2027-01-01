@@ -101,7 +101,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiListReason, AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
@@ -110,7 +110,7 @@
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
-  import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
+  import { Kind, admit, kindOf, shortMentions, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -121,7 +121,7 @@
   import type { AcpAgent } from '../host/ai/acp-agents';
   import { placeNow } from './opening.svelte';
   import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
-  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -144,11 +144,10 @@
   import ChatFooter from './ChatFooter.svelte';
   import { worktreeOf } from './chat-worktree';
   import RunBanner from './RunBanner.svelte';
-  import { BannerAction } from './run-banner';
+  import { BannerAction, loadDismissedRuns, saveDismissedRuns } from './run-banner';
   import { branch } from './branch-state.svelte';
   import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
   import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
-  import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
   type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]> };
@@ -535,6 +534,11 @@
     dismissedUpgrades = new Set([...dismissedUpgrades, key]);
     saveDismissed(dismissedUpgrades);
   };
+  let dismissedRuns = $state(loadDismissedRuns());
+  const dismissRun = (id: string) => {
+    dismissedRuns = new Set([...dismissedRuns, id]);
+    saveDismissedRuns(dismissedRuns);
+  };
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
@@ -560,7 +564,7 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
-  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path) || path.startsWith('/'));
   let artifactsHeld = false;
 
   $effect(() => {
@@ -1204,8 +1208,6 @@
       <button type="button" class="gate-button" data-testid="phone-gate-button" onclick={GATE_ACTIONS[gate.button.action]}>{gate.button.label}</button>
     </div>
   {/if}
-  {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
-
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
@@ -1277,7 +1279,7 @@
             <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
           {:else}
           {@const sent = parsed(item.text)}
-          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(shortMentions(sent.words || item.text), refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
             <span class="chip has-download" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', paste.text)} small /></span>
@@ -1373,7 +1375,7 @@
       {/if}
     {/each}
     {#if choosing}
-      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={(reason: AiListReason) => tohost({ kind: ToHost.AiList, reason })} />
     {/if}
     {@render opening?.(slug ?? null, askedName)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span class="doing" title={activity}>{activity.charAt(0).toLowerCase()}{activity.slice(1, -1)}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
@@ -1397,7 +1399,7 @@
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
-  <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <RunBanner {run} entered={ai.entered} dismissed={dismissedRuns} onaction={bannerAct} ondismiss={() => run && dismissRun(run.id)} />
   {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
@@ -1742,8 +1744,6 @@
   <ChatViewer card={zoomed.cards[zoomed.index]} images={zoomed.cards} index={zoomed.index} onstep={stepZoom} onclose={() => (zoomed = null)} testid="chat-viewer" backdropTestid="ai-zoom" backdropLabel="Close the image" />
 {/if}
 
-<RefCard />
-
 {#if reading}
   {#if 'sent' in reading}
     <PastedDialog text={reading.sent} editable={false} onsave={() => undefined} onput={() => undefined} onclose={() => (reading = null)} />
@@ -2016,20 +2016,6 @@
 
   :global(.agent-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
-  }
-
-  .rules-off {
-    position: absolute;
-    z-index: 2;
-    top: var(--rail-top, 40px);
-    left: 0;
-    right: 0;
-    margin: 0;
-    padding: 6px 12px;
-    font-size: 12px;
-    color: var(--ui-warning, #e8a33d);
-    background: color-mix(in srgb, var(--ui-warning, #e8a33d) 10%, transparent);
-    border-bottom: 1px solid var(--ui-divider);
   }
 
   header :global(.agent-title) {

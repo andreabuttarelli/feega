@@ -28,7 +28,7 @@ export enum AcpId {
 
 export type AdapterSpec = { pkg: string; version: string; overrides?: Record<string, string>; own?: OwnCliSpec };
 
-type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string; gateway?: true; adapterHome?: AcpId; metered?: true; keyEnv?: string[]; loginStatus?: LoginStatus };
+type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string; gateway?: true; adapterHome?: AcpId; metered?: true; keyEnv?: string[]; loginStatus?: LoginStatus; opensPage?: true };
 
 export type LoginStatus = { binary: string; args: string[]; byUse: RegExp };
 
@@ -41,7 +41,7 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.15.0', overrides: { '@openai/codex': '0.177.4' }, own: { binary: 'codex', env: 'CODEX_PATH', minimum: '0.177.4', bundled: '0.177.4' } }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex', keyEnv: ['OPENAI_API_KEY'], loginStatus: { binary: 'codex', args: ['login', 'status'], byUse: /api key/i } },
   [AcpId.OpenCode]: { label: 'OpenCode', launch: { command: 'opencode', args: ['acp'] }, adapter: null, clues: binary('opencode'), install: 'npm i -g opencode-ai', metered: true },
   [AcpId.Gemini]: { label: 'Gemini CLI', launch: { command: 'gemini', args: ['--acp'] }, adapter: null, clues: AGENT_CLUES[AgentId.Gemini], install: 'npm i -g @google/gemini-cli', keyEnv: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] },
-  [AcpId.Grok]: { label: 'Grok Build', launch: { command: 'grok', args: ['agent', 'stdio'] }, adapter: null, clues: binary('grok'), install: 'npm i -g @xai-official/grok' },
+  [AcpId.Grok]: { label: 'Grok Build', launch: { command: 'grok', args: ['agent', 'stdio'] }, adapter: null, clues: binary('grok'), install: 'npm i -g @xai-official/grok', opensPage: true },
   [AcpId.Cursor]: { label: 'Cursor Agent', launch: { command: 'cursor-agent', args: ['acp'] }, adapter: null, clues: binary('cursor-agent'), install: 'curl https://cursor.com/install -fsS | bash' },
   [AcpId.Copilot]: { label: 'GitHub Copilot', launch: { command: 'copilot', args: ['--acp'] }, adapter: null, clues: binary('copilot'), install: 'npm i -g @github/copilot' },
   [AcpId.Goose]: { label: 'Goose', launch: { command: 'goose', args: ['acp'] }, adapter: null, clues: binary('goose'), install: 'brew install block-goose-cli' },
@@ -55,7 +55,7 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Qoder]: { label: 'Qoder', launch: { command: 'qodercli', args: ['--acp'] }, adapter: null, clues: binary('qodercli'), install: 'npm i -g @qoder-ai/qodercli' },
   [AcpId.Droid]: { label: 'Factory Droid', launch: { command: 'droid', args: ['exec', '--output-format', 'acp'] }, adapter: null, clues: binary('droid'), install: 'curl -fsSL https://app.factory.ai/cli | sh' },
   [AcpId.Vibe]: { label: 'Mistral Vibe', launch: { command: 'vibe-acp', args: [] }, adapter: null, clues: binary('vibe-acp'), install: 'uv tool install mistral-vibe' },
-  [AcpId.Antigravity]: { label: 'Antigravity', launch: { command: 'agy', args: ['acp'] }, adapter: null, clues: binary('agy'), install: 'https://antigravity.google' },
+  [AcpId.Antigravity]: { label: 'Antigravity', launch: { command: 'agy', args: ['acp'] }, adapter: null, clues: binary('agy'), install: 'https://antigravity.google', opensPage: true },
   [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.FeegaOffered, value: '' }], install: 'Sign in to Feega', gateway: true, adapterHome: AcpId.Claude, metered: true }
 };
 
@@ -69,6 +69,8 @@ export const acpAgents = (env: AgentEnv): AcpAgent[] =>
 export const runnable = (env: AgentEnv, id: AcpId): boolean => ENTRIES[id].clues.some((clue) => seen(env, clue));
 
 export const usesGateway = (id: AcpId): boolean => ENTRIES[id].gateway === true;
+
+export const opensPageOnStart = (id: AcpId): boolean => ENTRIES[id].opensPage === true;
 
 export const launchOf = (id: AcpId): Launch | null => ENTRIES[id].launch;
 

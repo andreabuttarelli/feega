@@ -68,6 +68,23 @@ describe('what only the machine holds, on a rebuild', () => {
     expect(await arrived(fresh)).toBe(true);
   });
 
+  it('carries chat files kept in the home folder to the new machine', async () => {
+    const old = oldMachine();
+    const key = '0123456789abcdef';
+    putAt(old, '/vercel/.cache/feega/' + key + '/state.json', JSON.stringify({ 'feegaInspect.aiChats': [{ id: 'c1', agent: 'claude', title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] }] }));
+    putAt(old, '/vercel/.feega/attachments/' + key + '/c1/brief.pdf', 'pdf');
+    putAt(old, '/vercel/.feega/artifacts/' + key + '/shots/made.png', 'png');
+    const kept = (await privateOf(old.run))!;
+
+    const fresh = boxOf(Fetched.Nothing);
+    writeFileSync(at(fresh, PRIVATE_LIST), kept.list);
+    writeFileSync(at(fresh, CHATS_FILE), kept.chats!);
+    await fresh.run(unpackPrivate());
+
+    expect(readFileSync(at(fresh, '/vercel/.feega/attachments/' + key + '/c1/brief.pdf'), 'utf8')).toBe('pdf');
+    expect(readFileSync(at(fresh, '/vercel/.feega/artifacts/' + key + '/shots/made.png'), 'utf8')).toBe('png');
+  });
+
   it('counts as arrived when there was nothing to carry', async () => {
     expect(await arrived(await rebuiltWith((await privateOf(oldMachine().run))!))).toBe(true);
     expect((await privateOf(boxOf(Fetched.Nothing).run))!.bytes).toBeNull();

@@ -3,15 +3,18 @@ import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC
 import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
+import { artifactNote, ArtifactPlace } from './artifact-note';
+import { artifactsDir, chatAttachmentsDir, ensureLocalArtifacts } from '../chat-folder';
 import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
+import { statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
+import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { isPersonArchived, rememberAuthors, type ArchiveReason } from '../chats/chat-files';
 import { ownsChat } from '../share/chat-ledger';
-import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
+import { AcpId, adapterOf, acpAgents, Billing, billingOf, launchOf, offered, opensPageOnStart, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
 import { MODEL_CONFIG, NO_MARKS, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
@@ -46,7 +49,7 @@ import { stricter } from '../governance/stricter';
 import { HelperVerb, NOT_YOURS, descendantsOf, mentionHint, mentionOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
-import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
+import { ProbeState, ProbeWhy, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
 import { childEnvOf } from '../child-env';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
@@ -89,10 +92,13 @@ const ONE_MS = 25000;
 const ABANDON_MS = 40000;
 const GIVE_UP_EARLY_MS = 2000;
 const PROBE_FRESH_MS = 10 * 60 * 1000;
-const PROBE_PAUSE_MS = 60000;
-const PROBE_PAUSE_MAX_MS = 6 * 60 * 60 * 1000;
 const WARM_DELAY_MS = 4000;
-const ADAPTER_MISSING = 'its adapter is not downloaded yet. Open a chat with it once.';
+const LIST_WHY: Record<AiListReason, ProbeWhy> = {
+  [AiListReason.Background]: ProbeWhy.Background,
+  [AiListReason.Focus]: ProbeWhy.Focus,
+  [AiListReason.Again]: ProbeWhy.Again
+};
+const NOT_USED_YET = 'open a chat with it once';
 const NO_BROWSER_ENV = { BROWSER: 'true', NO_BROWSER: 'true' };
 const NOT_SIGNED_IN = 'it did not start. Check that it is installed and signed in.';
 const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
@@ -243,6 +249,7 @@ export type AiChatDeps = {
   store: ChatStore;
   images: ImageStore;
   attachments?: (root: string, chat: string, files: Attached[]) => Promise<string[]>;
+  removeAttachments?: (root: string, chat: string) => Promise<void>;
   now: () => number;
   newId: () => string;
   created: (chats: number, live: number) => void;
@@ -270,6 +277,7 @@ export type AiChatDeps = {
   gateway?: () => Promise<GatewayAccess | null>;
   credits?: () => Promise<AiCredits | null>;
   loginStatus?: RunStatus;
+  cliVersion?: (id: string) => string | undefined;
   startMs?: number;
   compact?: { get: () => CompactSettings; set: (settings: CompactSettings) => void };
   models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
@@ -401,11 +409,14 @@ export function aiChat(deps: AiChatDeps) {
 
   const authorOf = (chat: Chat): string | undefined => chat.record.author ?? deps.keeper;
 
-  const owned = (chat: Chat | undefined, author?: string): chat is Chat => chat !== undefined && ownsChat(chat.record.author, author, deps.keeper);
+  const owned = (chat: Chat | undefined, author?: string): chat is Chat => chat !== undefined && (author === undefined || authorOf(chat) === author);
 
-  const latestOwn = (author?: string): Chat | undefined => [...chats.values()].filter((chat) => ownsChat(chat.record.author, author, deps.keeper)).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
+  const latestOwn = (author: string): Chat | undefined => [...chats.values()].filter((chat) => authorOf(chat) === author).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
 
   const ownChat = (id?: string, author?: string): Chat | undefined => {
+    if (author === undefined) {
+      return target(id);
+    }
     if (id !== undefined) {
       const chat = chats.get(id);
 
@@ -439,7 +450,7 @@ export function aiChat(deps: AiChatDeps) {
       .map(rowOf);
 
   const openDraft = (author?: string): Chat | null => {
-    const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length && ownsChat(chat.record.author, author, deps.keeper));
+    const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length && authorOf(chat) === author);
 
     return drafts.at(-1) ?? null;
   };
@@ -724,6 +735,23 @@ export function aiChat(deps: AiChatDeps) {
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.worksIn ?? deps.root();
 
   const homeOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.record.home ?? deps.root();
+  const projectOf = (chat: Chat): string => chat.record.cwd ?? chat.record.home ?? deps.root();
+
+  const foldersOf = (chat: Chat): string[] => {
+    const project = projectOf(chat);
+
+    return [chatAttachmentsDir(project, chat.record.id), artifactsDir(project)];
+  };
+
+  const artifactNoteOf = async (chat: Chat): Promise<string> => {
+    const project = projectOf(chat);
+    if (chat.live?.directories === true) {
+      return artifactNote(artifactsDir(project), ArtifactPlace.Outside);
+    }
+    const local = await ensureLocalArtifacts(project);
+
+    return artifactNote(local, ArtifactPlace.Project);
+  };
 
   const elsewhere = (chat: Chat): boolean => rootOf(chat) !== deps.root();
 
@@ -733,16 +761,18 @@ export function aiChat(deps: AiChatDeps) {
 
   const files = (chat: Chat, label: () => string, watch: () => TurnWatch | null): AgentFiles => ({
     read: async (path, from, count) => {
-      const { root, rel } = placed([...worktreesOf(chat), ...(await otherProjects())], path);
+      const { root, rel } = placed([...worktreesOf(chat), ...(await otherProjects()), ...foldersOf(chat)], path);
 
       return slice((await deps.propose?.read(chat.record.id, rel)) ?? (await readFile(`${root}/${rel}`, 'utf8')), from, count);
     },
     write: async (path, content) => {
-      const { root, rel } = placed(worktreesOf(chat), path);
-      if (!workdirOf(chat) && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
+      const roots = worktreesOf(chat);
+      const { root, rel } = placed([...roots, ...foldersOf(chat)], path);
+      const own = roots.includes(root);
+      if (!workdirOf(chat) && own && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
         return;
       }
-      if (workdirOf(chat) || elsewhere(chat)) {
+      if (workdirOf(chat) || elsewhere(chat) || !own) {
         await mkdir(dirname(join(root, rel)), { recursive: true });
         await writeFile(join(root, rel), content);
       } else {
@@ -986,6 +1016,7 @@ export function aiChat(deps: AiChatDeps) {
         record.configs = confines(chat) ? soldConfigs(record.configs, claudeEdits(soldEdits), null, marks) : soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)), marks);
       }
       switcher.seen({ id: record.id, agent: record.agent });
+      record.configs.length > 0 && probes.seed(record.agent, record.configs);
     }
     if (event.kind === AgentEventKind.Usage) {
       const tokens = Math.max(0, event.used - (record.usage?.used ?? 0));
@@ -1042,11 +1073,13 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
+  const userLive = (): Chat[] => live().filter((chat) => !probing.has(chat.record.id));
+
   const room = (): boolean => {
-    if (live().length < MAX_LIVE) {
+    if (userLive().length < MAX_LIVE) {
       return true;
     }
-    const idle = live().find((c) => !c.busy && c.record.id !== active && !subagents.active(c.record.id));
+    const idle = userLive().find((c) => !c.busy && c.record.id !== active && !subagents.active(c.record.id));
     idle?.live?.close();
     if (idle) {
       idle.live = null;
@@ -1179,9 +1212,11 @@ export function aiChat(deps: AiChatDeps) {
       const { tokens } = resolveCompaction(effectiveSetting(deps.compact?.get() ?? NO_COMPACT, agent.id, record.compact), limit);
       const cwd = rootOf(chat);
       const resume = (record.sessionIn ?? cwd) === cwd ? record.sessionId : null;
+      const folders = probing.has(record.id) ? [] : foldersOf(chat);
+      await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
-        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       if (starting.signal.aborted) {
         session.stop();
         return false;
@@ -1207,8 +1242,10 @@ export function aiChat(deps: AiChatDeps) {
       if (starting.signal.aborted && !startedLate) {
         return false;
       }
-      startFailed.add(agent.id);
-      announceProviders();
+      if (!probing.has(record.id)) {
+        startFailed.add(agent.id);
+        announceProviders();
+      }
       failed(startedLate ? `${agent.label} did not start in ${Math.round((deps.startMs ?? START_MS) / 1000)} seconds. Choose another provider.` : error instanceof Error ? error.message : String(error), record.id);
       return false;
     } finally {
@@ -1732,6 +1769,7 @@ export function aiChat(deps: AiChatDeps) {
 
     const starting = record.handoff || !introduced(record.items);
     const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
+    const note = starting && deps.workspace ? await artifactNoteOf(chat) : null;
     const skills = starting ? await deps.skills?.(record.agent, rootOf(chat)) : null;
     if (record.handoff) {
       await deps.archive?.save(metaOf(record), record.items).catch(() => undefined);
@@ -1742,7 +1780,7 @@ export function aiChat(deps: AiChatDeps) {
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, memory, standing, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, standing, workspace, note, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
@@ -1821,7 +1859,7 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
-    const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
+    const mentions = files.length ? ((await deps.attachments?.(projectOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
     const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.free?.(rootOf(chat)) ? null : deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
@@ -2308,26 +2346,32 @@ export function aiChat(deps: AiChatDeps) {
     return { ok: true, chat: id, state: 'continued' };
   }
 
-  const configsKnown = (agent: AcpId): ConfigView[] | undefined =>
+  const latestKnown = (agent: AcpId): ChatRecord | undefined =>
     [...chats.values()]
       .map((each) => each.record)
       .filter((record) => record.agent === agent && record.configs.length)
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.configs;
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+
+  const configsKnown = (agent: AcpId): ConfigView[] | undefined => latestKnown(agent)?.configs;
+
+  const lacksAdapter = (id: AcpId): boolean => adapterOf(id) !== null && !deps.adapters.ready(id);
 
   async function probeRun(id: string): Promise<ProbeOutcome> {
-    const known = configsKnown(id as AcpId);
-    if (known) {
-      return { configs: known };
+    if (!probes.hasReady(id)) {
+      const known = configsKnown(id as AcpId);
+      if (known) {
+        return { configs: known };
+      }
     }
-    const agent = acpAgents(deps.env()).find((each) => each.id === id);
-    if (agent?.adapter && !deps.adapters.ready(agent.id)) {
-      return { error: ADAPTER_MISSING };
+    if (opensPageOnStart(id as AcpId) || lacksAdapter(id as AcpId)) {
+      return { skipped: true };
     }
-    if (live().length >= MAX_LIVE - 1) {
+    if (userLive().length >= MAX_LIVE - 1) {
       return { busy: true };
     }
     const probe = created(id as AcpId, null);
     probe.opening = false;
+    probe.draft = true;
     const stop = new AbortController();
     const giveUp = setTimeout(() => stop.abort(), ABANDON_MS - GIVE_UP_EARLY_MS);
     const onExit = () => stop.abort();
@@ -2352,7 +2396,38 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
-  const probes = providerProbes({ run: probeRun, store: { load: () => deps.models?.load() ?? { ready: {}, failed: {} }, save: (saved) => deps.models?.save(saved) }, now: deps.now, oneMs: ONE_MS, abandonMs: ABANDON_MS, parallel: PROBES_AT_ONCE, freshMs: PROBE_FRESH_MS, pauseMs: PROBE_PAUSE_MS, pauseMaxMs: PROBE_PAUSE_MAX_MS });
+  const cliVersion = (id: string): string | undefined => {
+    if (deps.cliVersion) {
+      return deps.cliVersion(id);
+    }
+    const agent = id as AcpId;
+    const runtime = deps.adapters.runtime?.(agent) ?? ({ kind: 'private' } as const);
+    if (runtime.kind === 'own') {
+      return `${runtime.path}@${runtime.version}`;
+    }
+    const adapter = adapterOf(agent);
+    if (adapter) {
+      return `${adapter.pkg}@${adapter.version}@${runtime.kind}`;
+    }
+    const launch = launchOf(agent);
+    if (!launch) {
+      return undefined;
+    }
+    const env = deps.env();
+    const found = env.path.map((dir) => join(dir, launch.command)).find((path) => env.exists(path));
+    if (!found) {
+      return `${launch.command} ${launch.args.join(' ')}`;
+    }
+    try {
+      const stat = statSync(found);
+
+      return `${found}@${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return found;
+    }
+  };
+
+  const probes = providerProbes({ run: probeRun, store: { load: () => deps.models?.load() ?? { ready: {}, failed: {} }, save: (saved) => deps.models?.save(saved) }, now: deps.now, oneMs: ONE_MS, abandonMs: ABANDON_MS, parallel: PROBES_AT_ONCE, version: cliVersion });
 
   const ownLaunch = (agent: AcpAgent): Launch | null => {
     if (!agent.adapter) {
@@ -2393,10 +2468,10 @@ export function aiChat(deps: AiChatDeps) {
       return { ...base, unavailable: 'not signed in. Sign in to it in a terminal, then ask again' };
     }
     if (entry.state === ProbeState.Failed) {
-      return { ...base, unavailable: entry.note ?? 'it did not start', unknown: 'failed recently' };
+      return { ...base, unknown: entry.note ?? 'its check failed', checked: checkedAgo(entry.ageMs) };
     }
     if (entry.state === ProbeState.Starting) {
-      return { ...base, unknown: 'still starting, ask again' };
+      return { ...base, unknown: lacksAdapter(base.provider as AcpId) ? NOT_USED_YET : 'still starting, ask again' };
     }
     const model = entry.configs.find((config) => config.category === ConfigCategory.Model);
     const effort = entry.configs.find((config) => config.category === ConfigCategory.Effort);
@@ -2404,7 +2479,11 @@ export function aiChat(deps: AiChatDeps) {
     return { ...base, checked: checkedAgo(entry.ageMs), modelConfig: model?.id ?? null, effortConfig: effort?.id ?? null, models: model?.values ?? [], efforts: effort?.values ?? [] };
   };
 
-  const worthProbing = (base: Offer, parent: AcpId, wanted?: string): boolean => (wanted ? isOffer(base, wanted) : base.allowed || base.provider === parent);
+  const probeable = (base: Offer): boolean => !opensPageOnStart(base.provider as AcpId) || configsKnown(base.provider as AcpId) !== undefined || probes.known(base.provider);
+
+  const unprobed = (base: Offer): Offer => (probeable(base) ? base : { ...base, unknown: NOT_USED_YET });
+
+  const worthProbing = (base: Offer, parent: AcpId, wanted?: string): boolean => probeable(base) && (wanted ? isOffer(base, wanted) : base.allowed || base.provider === parent);
 
   const probable = (): AcpAgent[] => acpAgents(deps.env()).filter((agent) => agent.installed);
 
@@ -2415,30 +2494,42 @@ export function aiChat(deps: AiChatDeps) {
     return { provider: agent.id as string, label: agent.label, billing, allowed: helperAllowed(billing, deps.helpers?.get()[agent.id]), modelConfig: null, effortConfig: null, models: [], efforts: [] };
   };
 
+  const seedKnown = () => {
+    probable().forEach((agent) => {
+      const known = latestKnown(agent.id);
+      known && probes.seedOld(agent.id, known.configs, known.updatedAt);
+    });
+  };
+
   async function offers(parent: AcpId, wanted?: string, wait = false): Promise<Offer[]> {
     load();
+    seedKnown();
     const bases = wait ? await Promise.all(probable().map(baseOffer)) : probable().map(offerNow);
-    bases.forEach((base) => {
-      const known = configsKnown(base.provider as AcpId);
-      known && probes.seed(base.provider, known);
-    });
     const ids = bases.filter((base) => worthProbing(base, parent, wanted)).map((base) => base.provider);
     const found = wait ? Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await probes.one(id)] as const))) : await probes.list(ids);
 
-    return bases.map((base) => (found[base.provider] ? withEntry(base, found[base.provider]) : base));
+    return bases.map((base) => (found[base.provider] ? withEntry(base, found[base.provider]) : unprobed(base)));
   }
+
+  const probeIds = (): string[] => {
+    seedKnown();
+
+    return probable().map(offerNow).filter((base) => base.allowed && probeable(base)).map((base) => base.provider);
+  };
 
   let warming = false;
 
-  const warmUp = () => {
-    if (warming) {
+  const warmUp = (why: ProbeWhy = ProbeWhy.Background) => {
+    if (warming && why === ProbeWhy.Background) {
       return;
     }
     warming = true;
-    setTimeout(() => {
-      const ids = probable().map(offerNow).filter((base) => base.allowed).map((base) => base.provider);
-      void probes.warm(ids);
-    }, WARM_DELAY_MS).unref();
+    if (why !== ProbeWhy.Background) {
+      void probes.warm(probeIds(), why);
+
+      return;
+    }
+    setTimeout(() => void probes.warm(probeIds(), why), WARM_DELAY_MS).unref();
   };
 
   async function choices(from: string): Promise<Choices> {
@@ -2538,7 +2629,7 @@ export function aiChat(deps: AiChatDeps) {
   function lastSaid(slug: string, id?: string, author?: string): string | null {
     load();
     const found = id ? chats.get(id) : latestOf(slug, author);
-    if (found && !ownsChat(found.record.author, author, deps.keeper)) {
+    if (author !== undefined && found && authorOf(found) !== author) {
       return null;
     }
 
@@ -2864,7 +2955,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function lookup(ref: ImageRef, author?: string) {
     load();
-    const holders = [...chats.values()].filter((chat) => ownsChat(chat.record.author, author, deps.keeper));
+    const holders = [...chats.values()].filter((chat) => author === undefined || authorOf(chat) === author);
     const found = holders.flatMap((chat) => chat.record.items.flatMap(imagesOf).filter((each) => each.hash === ref.hash).map((known) => ({ chat, known })))[0];
     await Promise.all(saving);
     const picture = found ? await deps.images.read(found.known) : null;
@@ -2893,6 +2984,7 @@ export function aiChat(deps: AiChatDeps) {
     switcher.forget(id);
     persist();
     await deps.images.release(referenced());
+    await deps.removeAttachments?.(projectOf(chat), id);
     if (active === id) {
       active = null;
       snapshot(undefined);
@@ -3040,6 +3132,12 @@ export function aiChat(deps: AiChatDeps) {
 
       return ownsChat(row.author, author, deps.keeper);
     },
+    projectOf: (id: string) => {
+      load();
+      const chat = chats.get(id);
+
+      return chat ? projectOf(chat) : deps.root();
+    },
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
       const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);
@@ -3049,16 +3147,17 @@ export function aiChat(deps: AiChatDeps) {
         postChats();
       }
     },
-    list: () => {
+    list: (reason: AiListReason = AiListReason.Background) => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
       announceProviders();
       deps.reviewSkills?.();
-      warmUp();
+      warmUp(LIST_WHY[reason]);
       snapshot(current());
       postChats();
       postSubagents();
     },
+    signedIn: () => probes.signedIn([AcpId.Feega]),
     wake: (id?: string, author?: string) => {
       const open = ownChat(id, author);
       if (open) {

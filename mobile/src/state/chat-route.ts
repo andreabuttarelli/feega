@@ -1,3 +1,5 @@
+import { NO_PROJECT } from '../transport/types';
+
 export enum ChatPlace {
   NewNoProject = 'new-no-project',
   ComputerProject = 'computer-project',
@@ -34,6 +36,8 @@ export type RouteInput = {
 };
 
 export const freePlaceOf = (on: string | undefined): FreePlace => Object.values(FreePlace).find((one) => one === on) ?? FreePlace.Auto;
+
+export const headProjectOf = (named: string | undefined): string => (named && named !== NO_PROJECT ? named : '');
 
 export function routeOf({ place, computer, cloud, free }: RouteInput): Route {
   if (place === ChatPlace.CloudProject) {

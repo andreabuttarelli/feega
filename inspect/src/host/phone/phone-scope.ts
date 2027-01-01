@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
 import { VIA_PHONE } from './phone-standing';
 
-export type PhoneScope = { root: string; ownsChat: (id: string) => boolean | Promise<boolean>; sees: (id: string) => Promise<boolean>; decided: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean; offers: (agent: string, slug: string | null) => Promise<boolean> };
+export type PhoneScope = { root: string; ownsChat: (id: string) => boolean | Promise<boolean>; sees: (id: string) => Promise<boolean>; decided: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean | Promise<boolean>; offers: (agent: string, slug: string | null) => Promise<boolean> };
 
 type Wire = { kind?: unknown; [field: string]: unknown };
 
@@ -81,7 +81,7 @@ const namedFile = async (message: Wire, scope: PhoneScope): Promise<boolean> => 
     return true;
   }
 
-  return typeof message.chat === 'string' && typeof message.path === 'string' && (await scope.ownsChat(message.chat)) && scope.names(message.chat, message.path);
+  return typeof message.chat === 'string' && typeof message.path === 'string' && (await scope.ownsChat(message.chat)) && (await scope.names(message.chat, message.path));
 };
 
 export async function phoneScopeLimit(message: Wire, scope: PhoneScope): Promise<string | null> {

@@ -1,12 +1,12 @@
 import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
-import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
+import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { WriteRoute } from '../proposals/chat-route';
@@ -15,14 +15,17 @@ import { chatLedger } from '../share/chat-ledger';
 import { aiChat, LIVE_CHATS, MAX_LIVE, StartKind, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
-import { placeFiles } from './attachment-files';
+import { placeFiles, removeAttachments } from './attachment-files';
+import { artifactsDir, chatAttachmentsDir } from '../chat-folder';
 import type { Adapters } from './adapters';
 import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type Launch, type OpenAgent } from './agent-session';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
 import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
+import { Isolation } from './delegate-text';
 import { Policy } from './permission-policy';
+import type { SavedProbes } from './provider-probes';
 import { basename } from 'node:path';
 import type { Alert } from './agent-alert';
 
@@ -45,13 +48,19 @@ const eventually = async (check: () => boolean) => {
 
 const SLOW_DISK_MS = 100;
 
+const memoryProbes = () => {
+  let saved: SavedProbes = { ready: {}, failed: {} };
+
+  return { load: () => saved, save: (next: SavedProbes) => void (saved = next), saved: () => saved };
+};
+
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string; models?: AiChatDeps['models']; now?: () => number };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper, models, now: customNow }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -116,7 +125,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     turns: { load: () => logged, save: (turns) => void (logged = turns) },
     approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
-    now: () => ++clock,
+    now: customNow ?? (() => ++clock),
     newId: () => `chat-${++ids}`,
     created: (chats, live) => void created.push([chats, live]),
     configured: (category, value) => void configured.push([category, value]),
@@ -124,11 +133,13 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     phone: (event) => void phoned.push(event),
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     attachments: (dir, id, files) => placeFiles({ root: dir, chat: id, files }),
+    removeAttachments: (dir, id) => removeAttachments(dir, id),
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
     memory,
     archive,
+    models,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
     face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
@@ -169,11 +180,34 @@ describe('attachments', () => {
     await done(t, 1);
 
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
-    expect(reply).toContain('@.feega/attachments/chat-1/brief.pdf');
+    const kept = join(chatAttachmentsDir(t.root, 'chat-1'), 'brief.pdf');
+    expect(reply).toContain(`@${kept}`);
     expect(reply).toContain('@a.txt');
     expect(reply).toContain(`@${tmpdir()} (folder, explore it with your tools)`);
-    expect(readFileSync(join(t.root, '.feega/attachments/chat-1/brief.pdf'), 'utf8')).toBe('%PDF');
+    expect(readFileSync(kept, 'utf8')).toBe('%PDF');
+    expect(existsSync(join(t.root, '.feega/attachments'))).toBe(false);
     t.chat.close();
+  });
+
+  it('removes only the attachments of the deleted chat that Feega stored', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'one.txt', data: Buffer.from('one').toString('base64') }]);
+    await done(t, 1);
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'two.txt', data: Buffer.from('two').toString('base64') }]);
+    await done(t, 2);
+    const kept = join(t.root, '.feega/attachments/chat-1/old.txt');
+    mkdirSync(join(t.root, '.feega/attachments/chat-1'), { recursive: true });
+    writeFileSync(kept, 'old');
+
+    await t.chat.remove('chat-1');
+
+    expect(existsSync(chatAttachmentsDir(t.root, 'chat-1'))).toBe(false);
+    expect(existsSync(join(chatAttachmentsDir(t.root, 'chat-2'), 'two.txt'))).toBe(true);
+    expect(readFileSync(kept, 'utf8')).toBe('old');
+    t.chat.close();
+    rmSync(join(t.root, '.feega/attachments'), { recursive: true, force: true });
   });
 
   it('shows the mentions in the transcript the user reads', async () => {
@@ -443,9 +477,8 @@ describe('a chat only in the chat files', () => {
     expect((await files.index())['disk-bo']?.archived).not.toBe(true);
 
     await t.chat.open('disk-bo', undefined, undefined, 'bo');
-    t.chat.rename('disk-bo', 'Stolen');
-    await t.chat.remove('disk-bo');
-    await t.chat.archive('disk-bo', true);
+    t.chat.rename('disk-bo', 'Stolen', 'ada');
+    await t.chat.archive('disk-bo', true, 'ada');
     expect(t.rows().find((row) => row.id === 'disk-bo')?.title).toBe('Disk chat');
     expect((await files.index())['disk-bo']?.archived).not.toBe(true);
     t.chat.close();
@@ -751,14 +784,34 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
-  it('adds the other projects of the workspace to the agent session', async () => {
+  it('gives the agent the other projects and the chat folders, created before it opens', async () => {
     const t = setup({ projects: ['/work/landing'] });
 
     await t.chat.start(AcpId.OpenCode);
     await t.chat.send('dirs', null);
     await done(t, 1);
 
-    expect(JSON.parse(said(t))).toEqual(['/work/landing']);
+    const id = t.rows()[0]!.id;
+    const folders = [chatAttachmentsDir(t.root, id), artifactsDir(t.root)];
+    expect(JSON.parse(said(t))).toEqual(['/work/landing', ...folders.map((folder) => realpathSync(folder))]);
+    expect(folders.every((folder) => existsSync(folder))).toBe(true);
+    t.chat.close();
+  });
+
+  it('lets the agent read an attachment and write an artifact through the files methods', async () => {
+    const t = setup({ policy: Policy.Auto });
+    await t.chat.start(AcpId.OpenCode);
+    const id = t.rows()[0]!.id;
+    const [mention] = await placeFiles({ root: t.root, chat: id, files: [{ name: 'note.txt', data: Buffer.from('hello').toString('base64') }] });
+    const artifact = join(artifactsDir(t.root), 'made.txt');
+
+    await t.chat.send(`read ${mention!.slice(1)}`, null);
+    await done(t, 1);
+    expect(said(t)).toContain('hello');
+
+    await t.chat.send(`write ${artifact}`, null);
+    await done(t, 2);
+    expect(readFileSync(artifact, 'utf8')).toBe('written by the agent\n');
     t.chat.close();
   });
 
@@ -1848,6 +1901,211 @@ describe('connecting in the background', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(t.opened).toHaveLength(0);
+    t.chat.close();
+  });
+
+  it('does not start in the background an agent that opens its sign-in page just by starting', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+
+    await t.chat.choices(held);
+    await vi.waitFor(
+      async () => {
+        const out = await t.chat.choices(held);
+        expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
+      },
+      { timeout: WAIT_MS }
+    );
+
+    expect(t.launched.map((launch) => launch.command)).not.toContain('grok');
+    t.chat.close();
+  });
+
+  it('still offers the models of an agent that opens its sign-in page, once it was used', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.Grok);
+    const held = t.chat.hold(AcpId.OpenCode);
+    const starts = () => t.launched.filter((launch) => launch.command === 'grok').length;
+    const before = starts();
+
+    const out = await t.chat.choices(held);
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.models.length).toBeGreaterThan(0);
+    expect(starts()).toBe(before);
+    t.chat.close();
+  });
+
+  it('remembers the models from a chat for another project without starting the agent again', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const second = setup({ models: store });
+    const out = await second.chat.choices(second.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
+    expect(second.launched).toEqual([]);
+    second.chat.close();
+  });
+
+  it('keeps the newer answer for the computer when this project has an old chat', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const old: ChatRecord = { id: 'old', agent: AcpId.OpenCode, title: 'Old', createdAt: 1, updatedAt: 2, sessionId: null, mode: null, modes: [], configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'ancient', values: [{ id: 'ancient', name: 'Ancient', description: '' }] }], chosen: {}, items: [] };
+    const t = setup({ models: store, saved: [old] });
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+    const models = (out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.map((m) => m.id)) || [];
+
+    expect(models).toEqual(expect.arrayContaining(['sonnet', 'haiku']));
+    expect(models).not.toContain('ancient');
+    t.chat.close();
+  });
+
+  it('checks the CLI when its version changes instead of reusing an old chat', async () => {
+    const store = memoryProbes();
+    store.save({ ready: { [AcpId.OpenCode]: { at: 1, configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'fresh', values: [{ id: 'fresh', name: 'Fresh', description: '' }] }], version: 'old' } }, failed: {} });
+    const old: ChatRecord = { id: 'old', agent: AcpId.OpenCode, title: 'Old', createdAt: 1, updatedAt: 2, sessionId: null, mode: null, modes: [], configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'ancient', values: [{ id: 'ancient', name: 'Ancient', description: '' }] }], chosen: {}, items: [] };
+    const t = setup({ models: store, saved: [old] });
+    await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+    await vi.waitFor(() => expect(store.saved().ready[AcpId.OpenCode]?.configs.find((config) => config.id === 'model')?.values.map((value) => value.id)).toContain('sonnet'));
+    const models = store.saved().ready[AcpId.OpenCode]?.configs.find((config) => config.id === 'model')?.values.map((value) => value.id) ?? [];
+
+    expect(t.launched).toHaveLength(1);
+    expect(models).not.toContain('ancient');
+    expect(models).toEqual(expect.arrayContaining(['sonnet', 'haiku']));
+    t.chat.close();
+  });
+
+  it('starts no check when two delegations name the model of a ready provider', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store, ready: [AcpId.Claude] });
+    await first.chat.start(AcpId.Claude);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const t = setup({ models: store, ready: [AcpId.Claude] });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo two', null);
+    await done(t, 1);
+    const parent = t.rows()[0]!.id;
+    const before = t.launched.length;
+    const one = await t.chat.delegate({ from: parent, task: 'park', provider: AcpId.Claude, model: 'sonnet', isolation: Isolation.Project });
+    const two = await t.chat.delegate({ from: parent, task: 'park', provider: AcpId.Claude, model: 'sonnet', isolation: Isolation.Project });
+
+    expect(one.ok && two.ok).toBe(true);
+    await eventually(() => t.launched.length >= before + 2);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(t.launched.length).toBe(before + 2);
+    t.chat.close();
+  });
+
+  it('does not keep a check whose adapter is not downloaded as an answer', async () => {
+    const store = memoryProbes();
+    const t = setup({ models: store });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(store.saved().failed[AcpId.Claude]).toBeUndefined();
+    expect(t.installs).toEqual([]);
+    t.chat.close();
+  });
+
+  it('still starts an agent the person picked when its background check is stuck', async () => {
+    const t = setup({
+      open: (launch, deps) => (deps.probe ? new Promise(() => undefined) : openAcpAgent({ command: process.execPath, args: [FAKE] }, deps))
+    });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo after stuck', null);
+    await done(t, 1);
+
+    expect(t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('after stuck');
+    t.chat.close();
+  });
+
+  it('starts a signed out agent once more when the window gets focus, even three times', async () => {
+    const store = memoryProbes();
+    const clock = { at: 0 };
+    const first = setup({ flags: ['login'], ready: [AcpId.Claude], models: store, now: () => clock.at });
+    const held = first.chat.hold(AcpId.Claude);
+    await first.chat.choices(held);
+    await vi.waitFor(() => expect(store.saved().failed[AcpId.Claude]?.state).toBe('signed out'));
+    first.chat.close();
+    clock.at = 5 * 60 * 60 * 1000;
+    const second = setup({ flags: ['login'], ready: [AcpId.Claude], models: store, now: () => clock.at });
+    const again = second.chat.hold(AcpId.Claude);
+    await second.chat.choices(again);
+
+    expect(second.launched).toEqual([]);
+    second.chat.list(AiListReason.Focus);
+    await vi.waitFor(() => expect(store.saved().failed[AcpId.Claude]?.retried).toBe(true));
+    second.chat.list(AiListReason.Focus);
+    second.chat.list(AiListReason.Focus);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(second.launched).toHaveLength(1);
+    second.chat.close();
+  });
+
+  it('does not mark an agent as failing when its background check failed', async () => {
+    const t = setup({
+      open: (launch, deps) => (deps.probe ? Promise.reject(new Error('probe broke')) : openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)),
+      models: memoryProbes()
+    });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await vi.waitFor(async () => {
+      const out = await t.chat.choices(held);
+      expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.unknown).toContain('probe broke');
+    });
+    t.chat.refreshProviders();
+    const agents = t.sent.flatMap((m) => (m.kind === ToView.AiAgents ? [m.agents] : [])).at(-1) ?? [];
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo after failure', null);
+    await done(t, 1);
+
+    expect(agents.find((agent) => agent.id === AcpId.OpenCode)?.failing).toBe(false);
+    t.chat.close();
+  });
+
+  it('does not start an agent that opens its sign-in page when its CLI was updated', async () => {
+    const store = memoryProbes();
+    const configs = [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'kept', values: [{ id: 'kept', name: 'Kept', description: '' }] }];
+    store.save({ ready: { [AcpId.Grok]: { at: 1, configs, version: 'old' } }, failed: {} });
+    const t = setup({ models: store });
+    const held = t.chat.hold(AcpId.Grok);
+    await t.chat.choices(held);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const out = await t.chat.choices(held);
+
+    expect(t.launched.filter((launch) => launch.command.endsWith('grok'))).toEqual([]);
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.models.map((m) => m.id)).toEqual(['kept']);
+    t.chat.close();
+  });
+
+  it('says that an agent whose adapter is not downloaded needs a first chat', async () => {
+    const t = setup({ models: memoryProbes() });
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Claude)?.unknown).toBe('open a chat with it once');
+    t.chat.close();
+  });
+
+  it('says why the models of an agent that opens its sign-in page are not known before its first use', async () => {
+    const t = setup();
+
+    const out = await t.chat.choices(t.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.unknown).toContain('chat');
     t.chat.close();
   });
 

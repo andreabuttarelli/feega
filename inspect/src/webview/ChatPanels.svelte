@@ -13,8 +13,8 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { EDGE, PANEL_MIN, PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, resize, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
-  import { Edge, resizeRect } from './window-geometry';
+  import { EDGE, PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, resizePanel, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
+  import { EDGE_CURSORS, EDGES, Edge } from './window-geometry';
   import { lockSelect } from './no-select';
   import { LIFT_PX, NOT_DRAG } from './chat-drop';
   import { chatPanels } from './chat-panels-state.svelte';
@@ -34,7 +34,7 @@
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
-  let resizing = $state<{ key: number; edge: Edge.W | Edge.E; x: number; rect: PanelRect } | null>(null);
+  let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
@@ -201,14 +201,14 @@
     }
   }
 
-  function startResize(panel: Panel, edge: Edge.W | Edge.E, event: PointerEvent) {
+  function startResize(panel: Panel, edge: Edge, event: PointerEvent) {
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     chatPanels.held.add(panel.key);
     unlockSelect?.();
     unlockSelect = lockSelect();
-    resizing = { key: panel.key, edge, x: event.clientX, rect: rects.get(panel.key)! };
+    resizing = { key: panel.key, edge, x: event.clientX, y: event.clientY, rect: rects.get(panel.key)! };
   }
 
   function doResize(event: PointerEvent) {
@@ -216,14 +216,8 @@
       return;
     }
     const dx = event.clientX - resizing.x;
-    if (resizing.rect.docked) {
-      const delta = resizing.edge === Edge.E ? dx : -dx;
-      chatPanels.set(resize(chatPanels.layout, resizing.key, resizing.rect.w + delta, view));
-      return;
-    }
-    const area = { x: EDGE, y: EDGE, w: view.w - EDGE * 2, h: view.h - EDGE * 2 };
-    const next = resizeRect(resizing.rect, resizing.edge, dx, 0, area, { w: PANEL_MIN, h: resizing.rect.h });
-    chatPanels.set(resize(chatPanels.layout, resizing.key, next.w, view, { x: next.x, y: next.y }));
+    const dy = event.clientY - resizing.y;
+    chatPanels.set(resizePanel(chatPanels.layout, resizing.key, resizing.rect, resizing.edge, dx, dy, view));
   }
 
   function endResize(panel: Panel, event: PointerEvent) {
@@ -288,8 +282,9 @@
         {/if}
       </div>
       {#if !rect.docked}
-        <span class="edge w" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-edge" data-edge={Edge.W} onpointerdown={(event) => startResize(panel, Edge.W, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
-        <span class="edge e" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-edge" data-edge={Edge.E} onpointerdown={(event) => startResize(panel, Edge.E, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
+        {#each EDGES as edge (edge)}
+          <span class="edge {edge}" role="separator" aria-label="Resize chat" data-testid="panel-edge" data-edge={edge} style:cursor={EDGE_CURSORS[edge]} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
+        {/each}
       {/if}
     </section>
     {#if rect.docked}
@@ -367,20 +362,66 @@
 
   .edge {
     position: absolute;
-    top: 10px;
-    bottom: 10px;
     z-index: 2;
-    width: 8px;
-    cursor: ew-resize;
     touch-action: none;
+  }
+
+  .edge.n,
+  .edge.s {
+    left: 14px;
+    right: 14px;
+    height: 8px;
+  }
+
+  .edge.e,
+  .edge.w {
+    top: 14px;
+    bottom: 14px;
+    width: 8px;
+  }
+
+  .edge.n {
+    top: 0;
+  }
+
+  .edge.s {
+    bottom: 0;
+  }
+
+  .edge.e {
+    right: 0;
   }
 
   .edge.w {
     left: 0;
   }
 
-  .edge.e {
+  .edge.ne,
+  .edge.nw,
+  .edge.se,
+  .edge.sw {
+    width: 14px;
+    height: 14px;
+  }
+
+  .edge.ne {
+    top: 0;
     right: 0;
+  }
+
+  .edge.nw {
+    top: 0;
+    left: 0;
+  }
+
+  .edge.se {
+    bottom: 0;
+    right: 0;
+  }
+
+  .edge.sw {
+    bottom: 0;
+    left: 0;
   }
 
   header {
@@ -393,6 +434,10 @@
 
   .panel.dragging header {
     cursor: grabbing;
+  }
+
+  header :global([data-chat-grip]) {
+    z-index: 3;
   }
 
   header:hover :global([data-chat-grip]),

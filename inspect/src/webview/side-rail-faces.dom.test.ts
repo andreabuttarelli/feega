@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 const show = (chats: DeskChat[], open = true) => {
-  mounted = mount(SideRail, { target: document.body, props: { open, projects: [], chats, account: 'ada@x.test', team: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo } });
+  mounted = mount(SideRail, { target: document.body, props: { open, projects: [], chats, currentProject: 'shop', account: 'ada@x.test', team: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo } });
   flushSync();
 
   return [...document.querySelectorAll<HTMLButtonElement>('[data-testid=rail-chat]')];

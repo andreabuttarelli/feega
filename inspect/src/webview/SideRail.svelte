@@ -292,7 +292,7 @@
     chatPanels.set(setMode(opened, key, PanelMode.Overlay));
   }
 
-  const onScene = (chat: AllChat): boolean => openChats.taken(chat.chat, currentChat) || chat.open === true;
+  const onScene = (chat: AllChat): boolean => inView(chat) && openChats.taken(chat.chat, currentChat);
 
   function toggleArchive(chat: AllChat) {
     menu = null;

@@ -12,7 +12,7 @@ import { ToHost } from '../messages';
 import { EMPTY_PANELS, PanelMode } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
 import { openChats } from './open-chats.svelte';
-import { ChatState, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
+import { ChatState, DeskAct, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
 
 const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
@@ -153,14 +153,11 @@ describe('chat actions in the sidebar', () => {
     expect(onact).not.toHaveBeenCalled();
   });
 
-  it('marks a chat open in another project from DeskState', () => {
-    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1, { open: true })]);
+  it('leaves a chat of another project lit, its window is not on this scene', () => {
+    show([chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1, { open: true })]);
 
-    expect(row('other').getAttribute('aria-disabled')).toBe('true');
-    expect(row('other').textContent).toContain('open');
-    click(row('other'));
-
-    expect(onact).toHaveBeenCalledWith(DeskAct.Switch, 'blog', 'other');
+    expect(row('other').getAttribute('aria-disabled')).toBe('false');
+    expect(row('other').textContent).not.toContain('open');
   });
 
   it('offers open beside and float on hover for chats of the project in view', () => {
