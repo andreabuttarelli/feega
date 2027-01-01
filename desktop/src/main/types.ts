@@ -11,9 +11,9 @@ export enum TabStatus {
   Failed = 'failed'
 }
 
-export type ViewInfo = { id: string; title: string; closable: boolean };
+export type ViewInfo = { id: string; title: string; closable: boolean; kind?: string; split?: boolean; pinned?: boolean };
 
-export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string };
+export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string; branch?: string | null };
 
 export type RecentInfo = { dir: string; name: string; framework: string; at: number; exists: boolean };
 
@@ -131,6 +131,9 @@ export enum Channel {
   Desk = 'desk',
   DeskAct = 'desk-act',
   DeskSummary = 'desk-summary',
+  TakeTab = 'take-tab',
+  DeskShowTab = 'desk-show-tab',
+  DeskCloseTab = 'desk-close-tab',
   TakeAsks = 'take-asks',
   TakeChat = 'take-chat',
   QueueAsk = 'queue-ask',

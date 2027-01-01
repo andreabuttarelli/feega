@@ -172,7 +172,7 @@
   import { teamMenuOf } from './team-view';
   import { LogoPage, LogoPlace } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
-  import { DeskAct, ProjectKind, ProjectStatus, type MenuProject } from './project-menu';
+  import { DeskAct, ProjectKind, ProjectStatus, type DeskTabAsk, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
@@ -1780,6 +1780,7 @@ import { canvasSurface } from './canvas-surface';
 
   let workTabs = $state<WorkTab[]>(SHELL.tabs.map((kind) => newTab(kind, null, TABS[kind].label)));
   let workTab = $state(workTabs[0]?.id ?? '');
+  let workReady = $state(!hasHome);
   let closedTabs = $state<WorkTab[]>([]);
   let closedAll = $state(false);
   let layout = $state.raw<ViewLayout>(freshLayout(workTab));
@@ -2716,8 +2717,40 @@ import { canvasSurface } from './canvas-surface';
   let wantedChat = $state<string | null>(null);
   let asksTaken = false;
   let chatTaken = false;
+  let tabTaken = false;
 
   deskBridge?.onChat?.((chat) => (wantedChat = chat));
+  deskBridge?.onShowTab?.((tab) => showDeskTab(tab));
+  deskBridge?.onCloseTab?.((tab) => closeDeskTab(tab));
+
+  function applyTabAsk(ask: DeskTabAsk) {
+    if (ask.act === DeskAct.ShowTab) {
+      showDeskTab(ask.tab);
+      return;
+    }
+    closeDeskTab(ask.tab);
+  }
+
+  function showDeskTab(id: string) {
+    const entry = barTabs.find((one) => one.id === id);
+    if (!entry) {
+      return;
+    }
+    const target = entry.views ? tabOf(entry.views.focus) : tabOf(entry.id);
+    target && selectWork(target);
+  }
+
+  function closeDeskTab(id: string) {
+    barTabs.some((one) => one.id === id) && closeWork(id);
+  }
+
+  $effect(() => {
+    if (!chatLayout || !workReady || tabTaken || !deskBridge?.takeTab) {
+      return;
+    }
+    tabTaken = true;
+    void deskBridge.takeTab().then((asks) => asks.forEach(applyTabAsk));
+  });
 
   $effect(() => {
     if (!chatLayout || !chatLead || asksTaken || !deskBridge) {
@@ -2775,6 +2808,7 @@ import { canvasSurface } from './canvas-surface';
   let keptTitles: Record<string, string> = {};
 
   function resumeWork(work: WorkMemory | null) {
+    workReady = true;
     resumedWidth = work?.chatWidth ?? null;
     if (!work) {
       if (workTabs.length > 0) {
@@ -7599,11 +7633,28 @@ import { canvasSurface } from './canvas-surface';
   const closeView = (kind: ViewKind) => CLOSE_VIEW[kind]();
 
 
+  let reportedViews = '';
+
   $effect(() => {
     if (viewsAt !== Presentation.ShellTabs) {
       return;
     }
-    desktopShell?.views?.({ tabs: shellTabsOf(viewTabs).map(({ id, title, closable }) => ({ id, title, closable })), active: shown });
+    const state = chatLayout
+      ? {
+          tabs: tabOrdered(barTabs).map(({ id, title, pinned, kind, views }) => ({ id, title, closable: !pinned, kind, split: Boolean(views), pinned })),
+          active: groupNow?.id ?? fullLayout.shown,
+          branch: branchNow
+        }
+      : { tabs: shellTabsOf(viewTabs).map(({ id, title, closable }) => ({ id, title, closable })), active: shown };
+    if (chatLayout && !workReady) {
+      return;
+    }
+    const signature = JSON.stringify(state);
+    if (signature === reportedViews) {
+      return;
+    }
+    reportedViews = signature;
+    desktopShell?.views?.(state);
   });
 
   const sendView = viewSender((view) => toHost({ kind: ToHost.View, at: view }));

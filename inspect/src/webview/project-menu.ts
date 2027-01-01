@@ -9,7 +9,13 @@ export enum ProjectKind {
   Recent = 'recent'
 }
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null };
+export type DeskTab = { id: string; title: string; closable: boolean; kind?: string; split?: boolean; pinned?: boolean };
+
+export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null };
+
+export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab; tab: string };
+
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null };
 
 export type CloudProject = { id: string; name: string };
 
@@ -58,7 +64,9 @@ export enum DeskAct {
   CloseProject = 'close-project',
   OpenBrowser = 'open-browser',
   ShowFolder = 'show-folder',
-  ToggleRail = 'toggle-rail'
+  ToggleRail = 'toggle-rail',
+  ShowTab = 'show-tab',
+  CloseTab = 'close-tab'
 }
 
 export enum DropPage {
@@ -73,9 +81,12 @@ export type DeskBridge = {
   foldersOnly?: true;
   state: () => Promise<DeskState>;
   onState: (handle: (state: DeskState) => void) => void;
-  act: (act: DeskAct, key?: string, chat?: string) => void;
+  act: (act: DeskAct, key?: string, chat?: string, tab?: string) => void;
   onChat?: (handle: (chat: string) => void) => void;
   takeChat?: () => Promise<string | null>;
+  onShowTab?: (handle: (tab: string) => void) => void;
+  onCloseTab?: (handle: (tab: string) => void) => void;
+  takeTab?: () => Promise<DeskTabAsk[]>;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;

@@ -31,7 +31,10 @@ const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuP
     waiting: (summaries.get(tab.id) ?? IDLE).waiting,
     current: tab.id === state.active,
     at: 0,
-    icon: projectIcon(tab.dir)
+    icon: projectIcon(tab.dir),
+    tabs: tab.views,
+    activeTab: tab.view,
+    branch: tab.branch ?? null
   }));
 
 const recentProjects = (state: Desked): MenuProject[] => {

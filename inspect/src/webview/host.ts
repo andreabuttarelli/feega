@@ -1,7 +1,7 @@
 import type { CarriedDraft } from './carried-draft';
 import type { HomeBridge } from './home/home-bridge';
 import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../messages';
-import type { DeskBridge } from './project-menu';
+import type { DeskBridge, DeskTabs } from './project-menu';
 import { plain } from './plain';
 import { HostKind } from './views';
 import { activityAnnouncer } from './activity';
@@ -68,7 +68,7 @@ function socketLink(): SocketLink {
 
 export const inVscode = typeof acquireVsCodeApi === 'function';
 
-export type ShellViews = { tabs: { id: string; title: string; closable: boolean }[]; active: string };
+export type ShellViews = DeskTabs;
 
 export type PageSnapAsk = { url: string; width: number; height: number; scale: number; maxHeight: number; messages: Record<string, unknown>[] };
 export type PageSnapReply = { png: string; height: number; capped: boolean };

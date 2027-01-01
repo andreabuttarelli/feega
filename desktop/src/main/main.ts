@@ -42,7 +42,8 @@ import { chatLayoutOn, deskChats, deskState, homeView } from './desk';
 import { placeService } from './place';
 import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
-import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { stateChanged, stateText, tabRequests } from './desk-tabs';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
@@ -58,7 +59,7 @@ import pkg from '../../package.json';
 import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
-import { Channel, NodeStatus, TabStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, NodeStatus, TabStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
 import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
@@ -160,6 +161,7 @@ app.whenReady().then(() => {
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
   const summaries = new Map<string, DeskSummary>();
+  const tabAsks = tabRequests();
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
@@ -277,13 +279,13 @@ app.whenReady().then(() => {
 
   const pushDesk = (now: ReturnType<typeof state>) => {
     const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen);
-    const signature = JSON.stringify(desk);
-    if (signature === lastDesk) {
+    if (!stateChanged(lastDesk, desk)) {
       return;
     }
-    lastDesk = signature;
+    lastDesk = stateText(desk);
     for (const tab of now.tabs) {
-      tabs.send(tab.id, Channel.Desk, desk);
+      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen);
+      tabs.send(tab.id, Channel.Desk, own);
     }
     tabs.sendHome(Channel.Desk, desk);
   };
@@ -324,6 +326,7 @@ app.whenReady().then(() => {
       alerts.closed(id);
       dock.closed(id);
       askingTabs.delete(id);
+      tabAsks.forget(id);
       lastDesk = '';
       watchOpen();
       refreshChats();
@@ -648,12 +651,18 @@ app.whenReady().then(() => {
   ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
   ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
   ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
-  ipcMain.handle(Channel.Desk, () => {
+  ipcMain.handle(Channel.Desk, (event) => {
     const now = state();
     updateChats(now);
     watchOpen();
+    const id = tabs.tabOf(event.sender);
 
-    return deskState(now, summaries, process.platform, chatRows, settings.get().railOpen);
+    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen);
+  });
+  ipcMain.handle(Channel.TakeTab, (event) => {
+    const id = tabs.tabOf(event.sender);
+
+    return id ? tabAsks.take(id) : [];
   });
   ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
     const id = tabs.tabOf(event.sender);
@@ -721,7 +730,22 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  const DESK_ACTS: Record<DeskAct, (key: string, chat?: string) => unknown> = {
+  const sendTabAsk = (key: string, ask: DeskTabAsk) => tabs.send(key, ask.act === DeskAct.ShowTab ? Channel.DeskShowTab : Channel.DeskCloseTab, ask.tab);
+  const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
+    if (!tab || !tabs.list().some((one) => one.id === key)) {
+      return;
+    }
+    if (act === DeskAct.ShowTab) {
+      tabs.activate(key);
+    }
+    const ask = tabAsks.ask(key, act, tab);
+    if (ask) {
+      sendTabAsk(key, ask);
+    }
+  };
+  const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
+    [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
+    [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
@@ -785,7 +809,7 @@ app.whenReady().then(() => {
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
     }
   };
-  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string) => DESK_ACTS[act]?.(key, chat));
+  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
   const place = placeService({
     windows: () => tabs.list().map((tab) => ({ key: tab.id, dir: tab.dir, ready: tab.status === TabStatus.Ready })),
     send: (key, draft) => tabs.send(key, Channel.PlaceCarry, draft),
@@ -830,7 +854,9 @@ app.whenReady().then(() => {
     const id = tabs.tabOf(event.sender);
     id && tabs.play(id, on);
   });
-  ipcMain.on(Channel.Views, (event, state: { tabs: ViewInfo[]; active: string }) => tabs.views(event.sender, state));
+  ipcMain.on(Channel.Views, (event, state: DeskTabs) => {
+    tabs.views(event.sender, state);
+  });
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));

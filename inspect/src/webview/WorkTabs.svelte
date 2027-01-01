@@ -34,6 +34,9 @@
   import { Drop } from '../view-places';
   import { tabDrag } from './work-tabs.svelte';
   import { ordered, Pick, type BarTab, type Entry, type TabList, type Tab } from './tab-bar';
+  import { bridge, desk } from './desk-state.svelte';
+  import { DeskAct, type DeskTab } from './project-menu';
+  import { openGroups, shortcutTarget, tabShortcutOf, TabMove, visibleGroups, type FlatTab, type TabGroup, type TabShortcut } from './project-tabs';
 
   type PageAction = { id: string; label: string; run?: () => void; rows?: { id: string; label: string; run: () => void }[] };
 
@@ -85,8 +88,14 @@
 
   const BAR_GAP = 4;
   const BAR_REST = 36;
+  const GROUP_GAP = 4;
+  const GROUP_FAV = 32;
+  const GROUP_FOLDED = 44;
+  const GROUP_TAB_GAP = 2;
+  const DEFAULT_TAB_PX = 96;
   const fullWidths = new Map<string, number>();
   const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
+  const remoteKey = (group: TabGroup, tab: DeskTab) => `${group.key}|${tab.id}|${tab.title}`;
 
   const SEGMENTED = '.shell-bar';
   const FADE_PX = 32;
@@ -112,6 +121,32 @@
   let bar = $state<HTMLElement | null>(null);
   let small = $state.raw<string[]>([]);
   let rest = $state.raw<string[]>([]);
+  let collapsedGroups = $state.raw<string[]>([]);
+
+  const deskGroups = $derived.by<TabGroup[]>(() => {
+    const state = desk.state;
+    if (!state) {
+      return [];
+    }
+    const local = ordered(tabs).map((tab) => ({ id: tab.id, title: tab.title, closable: !tab.pinned, kind: tab.kind, split: Boolean(tab.views), pinned: tab.pinned }));
+    const base = openGroups(state.projects);
+    const current = base.find((group) => group.current);
+
+    return base.map((group) => (group === current ? { ...group, tabs: local, active } : group));
+  });
+
+  const tabGroups = $derived(visibleGroups(deskGroups));
+  const grouped = $derived(tabGroups.length > 1);
+  const currentKey = $derived(tabGroups.find((group) => group.current)?.key ?? null);
+
+  const navGroups = $derived.by<TabGroup[]>(() => {
+    if (grouped) {
+      return tabGroups;
+    }
+    const local = ordered(tabs).map((tab) => ({ id: tab.id, title: tab.title, closable: !tab.pinned, kind: tab.kind, split: Boolean(tab.views), pinned: tab.pinned }));
+
+    return [{ key: currentKey ?? '', name: '', icon: null, branch: null, current: true, active, tabs: local }];
+  });
 
   function takenBy(one: HTMLElement): number {
     if (one.matches('[data-testid=bar-items]')) {
@@ -121,6 +156,29 @@
     const parts = grows ? ([...one.children] as HTMLElement[]) : [one];
 
     return parts.reduce((sum, part) => sum + part.offsetWidth + BAR_GAP, grows ? BAR_GAP * 3 : 0);
+  }
+
+  const groupWidth = (group: TabGroup, shut: boolean): number => {
+    if (shut) {
+      return GROUP_FOLDED;
+    }
+    const list = group.current ? ordered(tabs) : group.tabs;
+    const width = group.current
+      ? ordered(tabs).reduce((sum, tab) => sum + (fullWidths.get(widthKey(tab)) ?? DEFAULT_TAB_PX), 0)
+      : group.tabs.reduce((sum, tab) => sum + (fullWidths.get(remoteKey(group, tab)) ?? DEFAULT_TAB_PX), 0);
+
+    return GROUP_FAV + width + Math.max(0, list.length - 1) * GROUP_TAB_GAP;
+  };
+
+  function fitGroups(room: number) {
+    const total = (shut: Set<string>) => tabGroups.reduce((sum, group) => sum + groupWidth(group, shut.has(group.key)), 0) + Math.max(0, tabGroups.length - 1) * GROUP_GAP;
+    const chosen = new Set<string>();
+    const spare = [...tabGroups].filter((group) => !group.current).reverse();
+    while (total(chosen) > room && spare.length > 0) {
+      chosen.add(spare.shift()!.key);
+    }
+    const next = tabGroups.filter((group) => chosen.has(group.key)).map((group) => group.key);
+    next.join() !== collapsedGroups.join() && (collapsedGroups = next);
   }
 
   function fitTabs() {
@@ -140,13 +198,20 @@
     const alone = strip.querySelector<HTMLElement>('[data-testid=tab-focus]');
     const pad = getComputedStyle(bar);
     const room = bar.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - BAR_GAP * 3 - [...others, ...(alone ? [alone] : [])].reduce((sum, one) => sum + takenBy(one), 0);
+    if (grouped) {
+      small = [];
+      rest = [];
+      fitGroups(room);
+      return;
+    }
+    collapsedGroups.length > 0 && (collapsedGroups = []);
     const next = fittedTabs(ordered(tabs).map((tab) => ({ id: tab.id, width: fullWidths.get(widthKey(tab)) ?? 0 })), active, room);
     next.small.join() !== small.join() && (small = next.small);
     next.rest.join() !== rest.join() && (rest = next.rest);
   }
 
   $effect(() => {
-    void [tabs, active, focus, topBar.items, pieces];
+    void [tabs, active, focus, topBar.items, pieces, grouped, tabGroups];
     fitTabs();
   });
 
@@ -172,6 +237,7 @@
   let slugAt = $state({ x: 0, y: 0 });
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
+  let groupContext = $state<{ key: string; name: string; x: number; y: number } | null>(null);
   let unfolded = $state<string | null>(null);
   let expanded = $state<string[]>([]);
 
@@ -193,6 +259,7 @@
     active;
     focus?.on;
     tabs.length;
+    tabGroups.length;
     const shown = strip?.querySelector<HTMLElement>(ACTIVE_TAB);
 
     if (strip && shown) {
@@ -226,6 +293,7 @@
     slugFor = null;
     slugQuery = '';
     context = null;
+    groupContext = null;
     unfolded = null;
   }
 
@@ -274,6 +342,42 @@
     tabDrag.id = null;
   }
 
+  const groupTip = (group: TabGroup): string => (group.branch ? `${group.name} / ${group.branch}` : group.name);
+
+  const remoteIcon = (tab: DeskTab) => {
+    const kind = tab.kind as SideTab | undefined;
+
+    return (kind && TABS[kind]?.icon) || TABS[SideTab.Page].icon;
+  };
+
+  function pickGroup(group: TabGroup) {
+    if (group.current) {
+      const entry = ordered(tabs).find((one) => one.id === group.active) ?? ordered(tabs).find((one) => one.id === active);
+      entry && onselect(entry);
+      return;
+    }
+    const tab = group.active || group.tabs.at(-1)?.id;
+    tab && bridge?.act(DeskAct.ShowTab, group.key, undefined, tab);
+  }
+
+  const openGroupTab = (group: TabGroup, tab: DeskTab) => bridge?.act(DeskAct.ShowTab, group.key, undefined, tab.id);
+  const closeGroupTab = (group: TabGroup, tab: DeskTab) => bridge?.act(DeskAct.CloseTab, group.key, undefined, tab.id);
+
+  function groupContextOf(event: MouseEvent, group: TabGroup) {
+    event.preventDefault();
+    close();
+    groupContext = { key: group.key, name: group.name, ...underItem(event.currentTarget as HTMLElement) };
+  }
+
+  function selectTarget(target: FlatTab) {
+    if (!grouped || target.project === (currentKey ?? '')) {
+      const tab = tabs.find((one) => one.id === target.tab);
+      tab && onselect(tab);
+      return;
+    }
+    bridge?.act(DeskAct.ShowTab, target.project, undefined, target.tab);
+  }
+
   function keys(event: KeyboardEvent) {
     const meta = event.metaKey || event.ctrlKey;
     if (meta && event.altKey && event.code === SPLIT_CODE) {
@@ -287,20 +391,31 @@
       menu = true;
       return;
     }
-    if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
+    if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      onreopen();
+      return;
+    }
+    const shortcut: TabShortcut | null = tabShortcutOf(event);
+    if (!shortcut) {
+      return;
+    }
+    if (shortcut.move === TabMove.Close) {
       event.preventDefault();
       focus?.on ? focus.close() : onclose(active);
       return;
     }
-    if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
+    const target = shortcutTarget(navGroups, currentKey, active, shortcut);
+    if (target) {
       event.preventDefault();
-      onreopen();
+      selectTarget(target);
     }
   }
 
   let menuEl = $state<HTMLElement | null>(null);
   let slugEl = $state<HTMLElement | null>(null);
   let ctxEl = $state<HTMLElement | null>(null);
+  let groupEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
     kind;
@@ -313,8 +428,8 @@
   });
 
   $effect(() => {
-    const el = slugEl ?? ctxEl;
-    const wanted = slugEl ? slugAt.x : context?.x;
+    const el = slugEl ?? ctxEl ?? groupEl;
+    const wanted = slugEl ? slugAt.x : (context?.x ?? groupContext?.x);
     if (!el || wanted === undefined) {
       return;
     }
@@ -322,14 +437,14 @@
   });
 
   $effect(() => {
-    if (!menu && !slugFor && !context) {
+    if (!menu && !slugFor && !context && !groupContext) {
       return;
     }
 
     return holdOpen({
       close,
       back: () => (kind !== null ? ((kind = null), true) : false),
-      inside: () => menuEl ?? slugEl ?? ctxEl,
+      inside: () => menuEl ?? slugEl ?? ctxEl ?? groupEl,
       ignore: () => [...document.querySelectorAll('[data-testid=tab-plus], [data-testid=slug-arrow]')]
     });
   });
@@ -366,6 +481,45 @@
   {#if tab.views}<GroupIcon views={tab.views} />{:else}<Icon size={14} />{/if}
 {/snippet}
 
+{#snippet localTab(tab: BarTab, project: string | null)}
+  {@const slug = tab.views ? null : lists(tab)}
+  <div
+    class="tab"
+    class:on={shownNow(tab)}
+    class:pinned={tab.pinned}
+    class:small={small.includes(tab.id)}
+    data-key={widthKey(tab)}
+    role="tab"
+    tabindex="0"
+    aria-selected={shownNow(tab)}
+    title={project ? `${tab.title}, ${project}` : slug ? `${slug.name}: ${tab.title}` : tab.title}
+    data-testid="tab"
+    data-project={project ?? undefined}
+    data-group={tab.views ? '' : undefined}
+    draggable="true"
+    ondragstart={() => (tabDrag.id = tab.id)}
+    ondragend={() => (tabDrag.id = null)}
+    ondragover={(event) => event.preventDefault()}
+    ondrop={(event) => droppedOn(event, tab.id)}
+    onclick={() => onselect(tab)}
+    onauxclick={(event) => aux(event, tab.id)}
+    oncontextmenu={(event) => contextOf(event, tab.id)}
+    onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
+  >
+    {#if tab.pinned}
+      <span class="lead"><span class="ico">{@render mark(tab)}</span></span>
+    {:else}
+      <span class="lead">
+        <span class="ico">{@render mark(tab)}</span>
+        <button type="button" class="x" title="close" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
+      </span>
+      <span class="name">{tab.title}</span>
+      {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
+      {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugAt = underItem(event.currentTarget.closest('.tab')!)), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet pageRow(one: MenuPage, group: string | null, child: boolean)}
   <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
 {/snippet}
@@ -373,43 +527,39 @@
 <div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
   <div class="track">
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
-    {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
-      {@const slug = tab.views ? null : lists(tab)}
-      <div
-        class="tab"
-        class:on={shownNow(tab)}
-        class:pinned={tab.pinned}
-        class:small={small.includes(tab.id)}
-        data-key={widthKey(tab)}
-        role="tab"
-        tabindex="0"
-        aria-selected={shownNow(tab)}
-        title={slug ? `${slug.name}: ${tab.title}` : tab.title}
-        data-testid="tab"
-        data-group={tab.views ? '' : undefined}
-        draggable="true"
-        ondragstart={() => (tabDrag.id = tab.id)}
-        ondragend={() => (tabDrag.id = null)}
-        ondragover={(event) => event.preventDefault()}
-        ondrop={(event) => droppedOn(event, tab.id)}
-        onclick={() => onselect(tab)}
-        onauxclick={(event) => aux(event, tab.id)}
-        oncontextmenu={(event) => contextOf(event, tab.id)}
-        onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
-      >
-        {#if tab.pinned}
-          <span class="lead"><span class="ico">{@render mark(tab)}</span></span>
-        {:else}
-          <span class="lead">
-            <span class="ico">{@render mark(tab)}</span>
-            <button type="button" class="x" title="close" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
-          </span>
-          <span class="name">{tab.title}</span>
-          {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugAt = underItem(event.currentTarget.closest('.tab')!)), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
-        {/if}
-      </div>
-    {/each}
+    {#if grouped}
+      {#each tabGroups as group (group.key)}
+        {@const shut = !group.current && collapsedGroups.includes(group.key)}
+        <div class="group-pill" class:current={group.current} data-testid="project-group" data-project={group.key} data-group-key={group.key} ondrop={(event) => event.stopPropagation()}>
+          <button type="button" class="fav-btn" title={groupTip(group)} aria-label={groupTip(group)} data-testid="group-fav" data-project={group.key} onclick={() => pickGroup(group)} oncontextmenu={(event) => groupContextOf(event, group)}>
+            {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
+            {#if shut}<span class="group-count" data-testid="group-count">{group.tabs.length}</span>{/if}
+          </button>
+          {#if !shut}
+            {#if group.current}
+              {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
+                {@render localTab(tab, group.name)}
+              {/each}
+            {:else}
+              {#each group.tabs as tab (tab.id)}
+                {@const Icon = remoteIcon(tab)}
+                <div class="tab" data-key={remoteKey(group, tab)} role="tab" tabindex="0" aria-selected="false" title={`${tab.title}, ${group.name}`} data-testid="tab" data-project={group.key} data-remote="true" onclick={() => openGroupTab(group, tab)} onkeydown={(event) => event.key === 'Enter' && openGroupTab(group, tab)}>
+                  <span class="lead">
+                    <span class="ico">{#if tab.split}<Columns2 size={14} />{:else}<Icon size={14} />{/if}</span>
+                    {#if tab.closable}<button type="button" class="x" title="close" aria-label="Close {tab.title}, {group.name}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), closeGroupTab(group, tab))}><X size={12} /></button>{/if}
+                  </span>
+                  <span class="name">{tab.title}</span>
+                </div>
+              {/each}
+            {/if}
+          {/if}
+        </div>
+      {/each}
+    {:else}
+      {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
+        {@render localTab(tab, null)}
+      {/each}
+    {/if}
     {#if focus}
       <div class="tab" class:on={focus.on} role="tab" tabindex="0" aria-selected={focus.on} title="{focus.name}, alone" data-testid="tab-focus" onclick={focus.show} onkeydown={(event) => event.key === 'Enter' && focus.show()}>
         <span class="lead">
@@ -549,6 +699,12 @@
       <button type="button" class="fm-row" data-testid="ctx-close" onclick={() => (onclose(context!.id), close())}>close</button>
     </div>
   {/if}
+
+  {#if groupContext}
+    <div class="fmenu menu ctx" style:left="{groupContext.x}px" style:top="{groupContext.y}px" data-testid="group-context" bind:this={groupEl}>
+      <button type="button" class="fm-row" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, groupContext!.key), close())}>Close project</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -587,10 +743,75 @@
   }
 
   .tab,
+  .fav-btn,
   .add,
   .wide,
   .menu {
     -webkit-app-region: no-drag;
+  }
+
+  .group-pill {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--ui-input);
+    transition: opacity 120ms ease;
+  }
+
+  .group-pill:not(.current) {
+    opacity: 0.55;
+  }
+
+  .group-pill:not(.current):hover {
+    opacity: 0.78;
+  }
+
+  .fav-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 28px;
+    height: var(--sh-h28);
+    padding: 0 4px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .fav-btn:hover {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+  }
+
+  .favicon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .favicon.fallback {
+    display: grid;
+    place-items: center;
+    background: var(--sh-raised);
+    color: var(--ui-text-2);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .group-count {
+    color: var(--ui-text-2);
+    font-size: 11px;
+    line-height: 1;
   }
 
   .tab {

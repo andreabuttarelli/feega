@@ -19,8 +19,10 @@ import type { HeardClick } from './clicks-heard';
 import { logFaults } from './editor-faults';
 import { watchEditor, type Log } from './editor-watch';
 import { Retry, retries } from './retries';
-import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
+import { Channel, TabStatus, type TabInfo } from './types';
 import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { viewsChanged } from './desk-tabs';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -599,11 +601,18 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     activate,
     tabOf,
     play: (id: string, on: boolean) => (on ? playing.add(id) : playing.delete(id)),
-    views: (contents: WebContents, state: { tabs: ViewInfo[]; active: string }) => {
+    views: (contents: WebContents, state: DeskTabs) => {
       const id = tabOf(contents);
-      if (id) {
-        patch(id, { views: state.tabs, view: state.active });
+      const tab = id ? tabs.get(id) : undefined;
+      if (!id || !tab) {
+        return;
       }
+      const branch = state.branch === undefined ? (tab.info.branch ?? null) : state.branch;
+      const next = { tabs: state.tabs, active: state.active, branch };
+      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null }, next)) {
+        return;
+      }
+      patch(id, { views: state.tabs, view: state.active, branch: next.branch });
     },
     pickView: (id: string, view: string) => {
       activate(id);

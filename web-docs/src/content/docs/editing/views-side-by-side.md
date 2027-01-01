@@ -7,6 +7,14 @@ sidebar:
 
 In the chat layout every view opens in a tab. Put two or more together and they become one tab, a group. The icon of the group draws how its views are arranged.
 
+## Tabs of every open project
+
+In the desktop app the tab bar shows the tabs of every open project, grouped by project. Each group starts with the project's favicon and sits in its own pill; the project in view is bright, the others are dimmer. With one project open the bar is the same as before, with no favicon.
+
+Click a tab of another project and that project comes forward with that tab active, its canvas, layers, properties and branch. Click a project's favicon to come back to its last tab. Right click the favicon to close the project. Close a tab of another project without leaving the one in view; closing the last tab of a group closes the group, not the project's running work.
+
+Groups follow the order projects were opened, and tabs keep their project's order. Drag a tab only inside its own group, and split views only inside one project. The bar scrolls sideways and keeps the active tab in view; other groups shrink to their favicon and a count when there is no room, never the active one. Cmd or Ctrl with 1 to 9, Ctrl+Tab and Ctrl+Shift+Tab, and Cmd or Ctrl+W move over all tabs in the order shown. Hover a tab to see its page and project.
+
 ## Put views together
 
 Drag a tab onto an edge of the open view. A blue preview shows where it lands: left, right, above or below. You can also right click a tab and choose where to split, or press `⌥⌘\` to put the next tab beside the open one and `⇧⌥⌘\` to put it below.

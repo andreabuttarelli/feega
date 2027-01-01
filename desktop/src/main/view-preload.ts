@@ -6,7 +6,7 @@ import { hearFolderDrops } from './folder-drop';
 import { Channel, Link } from './types';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
-import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webview/project-menu';
+import type { DeskAct, DeskState, DeskSummary, DeskTabAsk, DeskTabs } from '../../../inspect/src/webview/project-menu';
 
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
@@ -76,18 +76,21 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   saveFile: (ask: { name: string; data: string; mimeType?: string }): Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }> => ipcRenderer.invoke(Channel.SaveFile, ask),
   reveal: (file: string) => void ipcRenderer.invoke(Channel.RevealFile, file),
   openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
-  views: (state: { tabs: { id: string; title: string; closable: boolean }[]; active: string }) => void ipcRenderer.send(Channel.Views, state),
+  views: (state: DeskTabs) => void ipcRenderer.send(Channel.Views, state),
   immersive: (on: boolean) => void ipcRenderer.send(Channel.Immersive, on),
   playing: (on: boolean) => void ipcRenderer.send(Channel.Playing, on),
   desk: {
     state: (): Promise<DeskState> => ipcRenderer.invoke(Channel.Desk),
     onState: (handle: (state: DeskState) => void) => void ipcRenderer.on(Channel.Desk, (_event, state: DeskState) => handle(state)),
-    act: (act: DeskAct, key?: string, chat?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key, chat),
+    act: (act: DeskAct, key?: string, chat?: string, tab?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key, chat, tab),
     summary: (summary: DeskSummary) => void ipcRenderer.send(Channel.DeskSummary, summary),
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
     takeChat: (): Promise<string | null> => ipcRenderer.invoke(Channel.TakeChat),
     onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text)),
-    onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))
+    onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat)),
+    onShowTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskShowTab, (_event, tab: string) => handle(tab)),
+    onCloseTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskCloseTab, (_event, tab: string) => handle(tab)),
+    takeTab: (): Promise<DeskTabAsk[]> => ipcRenderer.invoke(Channel.TakeTab)
   },
   place: {
     toHome: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceHome, draft),
