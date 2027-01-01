@@ -58,6 +58,7 @@ import { projectOfChat } from '../cloud/chat-id';
 import { spaceOfChat } from '../cloud/personal';
 import { SpaceState, useSpace } from '../cloud/use-space';
 import { DirectOutcome, allAnswered, askDirect, type DirectTurn } from '../cloud/direct';
+import { clearReplies, dropReply, liveReplies, showReply, watchReplies } from '../cloud/live-replies';
 import { CLOUD_AGENT } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
@@ -215,7 +216,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const drawn = useRef<string | null>(null);
   const carried = useRef<string | null>(null);
   const [typing, setTyping] = useState(false);
-  const [liveReplies, setLiveReplies] = useState<Record<string, string>>({});
+  const arriving = useSyncExternalStore(watchReplies, liveReplies, liveReplies);
   useEffect(() => {
     if (id === NEW_CHAT) {
       return;
@@ -241,7 +242,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       waiting.current = [];
       mirrored.current = false;
       heard.current = false;
-      setLiveReplies({});
+      clearReplies();
     }
 
     carried.current = null;
@@ -249,7 +250,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), setLiveReplies({}), setLoaded(true)));
+    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), clearReplies(), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -376,13 +377,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
       merged.push(item);
-      const mid = item.kind === ItemKind.User ? item.mids?.find((one) => byMid.has(one) || one in liveReplies) : undefined;
+      const mid = item.kind === ItemKind.User ? item.mids?.find((one) => byMid.has(one) || one in arriving) : undefined;
       if (!mid) {
         continue;
       }
 
       seen.add(mid);
-      const reply = byMid.get(mid)?.reply ?? liveReplies[mid];
+      const reply = byMid.get(mid)?.reply ?? arriving[mid];
       if (reply && items[index + 1]?.kind !== ItemKind.Agent) {
         merged.push({ kind: ItemKind.Agent, text: reply });
       }
@@ -394,14 +395,14 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       }
 
       merged.push({ kind: ItemKind.User, text: one.text, context: null, mids: [one.mid] });
-      const reply = one.reply ?? liveReplies[one.mid];
+      const reply = one.reply ?? arriving[one.mid];
       if (reply) {
         merged.push({ kind: ItemKind.Agent, text: reply });
       }
     }
 
     return merged;
-  }, [waitingFirst, items, cloud, liveReplies]);
+  }, [waitingFirst, items, cloud, arriving]);
   const folded = useMemo(() => foldSteps(shown(foldImported(said.filter((item) => !hidden(item) || cards.has(item))), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [said, cards, detail, unfolded]);
   const rows = folded.rows;
   const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
@@ -630,20 +631,15 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const answer = askDirect({
         api: client,
         turns: [...earlier, { role: 'user', content: text }],
-        onText: (partial) => setLiveReplies((current) => ({ ...current, [mid]: partial }))
+        onText: (partial) => showReply(mid, partial)
       }).then((result) => {
         if (result.outcome === DirectOutcome.Answered) {
-          setLiveReplies((current) => ({ ...current, [mid]: result.text }));
+          showReply(mid, result.text);
 
           return result.text;
         }
 
-        setLiveReplies((current) => {
-          const next = { ...current };
-          delete next[mid];
-
-          return next;
-        });
+        dropReply(mid);
 
         return null;
       });
@@ -724,7 +720,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
                   <Text style={styles.waitingText}>{COMPUTER_OFF}</Text>
                 </View>
               )}
-              {cloudRow && cloud && <CloudWaiting wake={cloud} speaker={speaker ?? FEEGO} onRetry={() => void wake.retry(cloudRow.id)} answering={cloud.waiting.every((one) => one.reply !== undefined || one.mid in liveReplies)} />}
+              {cloudRow && cloud && <CloudWaiting wake={cloud} speaker={speaker ?? FEEGO} onRetry={() => void wake.retry(cloudRow.id)} answering={cloud.waiting.every((one) => one.reply !== undefined || one.mid in arriving)} />}
               {ONE_CHAT && move.phase === MovePhase.Opening ? <Text style={styles.moveNote}>{`Opening ${move.target}…`}</Text> : null}
               {ONE_CHAT && move.phase === MovePhase.Failed ? (
                 <View style={styles.held}>

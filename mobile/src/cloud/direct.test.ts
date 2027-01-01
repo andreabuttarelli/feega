@@ -113,6 +113,35 @@ describe('direct answers while the space wakes up', () => {
     expect(result).toEqual({ outcome: DirectOutcome.Failed });
   });
 
+  const open = (first: string, again?: string): StreamFetch => async () => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+
+    return {
+      ok: true,
+      status: 200,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes(first));
+          timer = again ? setInterval(() => controller.enqueue(bytes(again)), 2) : undefined;
+        },
+        cancel: () => clearInterval(timer)
+      })
+    };
+  };
+
+  it('finishes at message_stop even when the connection stays open', async () => {
+    const hi = sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } }) + sse({ type: 'message_stop' });
+    const result = await askDirect({ api: { base: 'x', token: 't' }, turns: [], onText: () => undefined, stallMs: 50, send: open(hi) });
+
+    expect(result).toEqual({ outcome: DirectOutcome.Answered, text: 'Hi' });
+  });
+
+  it('gives up after the total time even when pings keep arriving', async () => {
+    const result = await askDirect({ api: { base: 'x', token: 't' }, turns: [], onText: () => undefined, totalMs: 40, send: open(': ping\n\n', ': ping\n\n') });
+
+    expect(result).toEqual({ outcome: DirectOutcome.Failed });
+  });
+
   it('returns Failed when the stream ends without message_stop', async () => {
     const payload = sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Partial' } });
 
