@@ -7,12 +7,16 @@ import {
   EventKind,
   ItemKind,
   PeerKind,
+  PlanAct,
+  PlanState,
+  PlanWay,
   ProposalState,
   Route,
   ToolState,
   UpgradePhase,
   Verdict,
   CardKind,
+  type PlanRow,
   type Pictures,
   type FileView,
   type Attach,
@@ -256,6 +260,18 @@ const ROUTINES: Routine[] = [
   { id: 'morning-check', name: 'Morning check', enabled: true, trigger: 'every day at 09:00', agent: 'Agent', prompt: 'Look for broken pages and offer a fix for each one.', model: 'default', next: null, runsToday: 1, runsPerDay: 3, needsHost: false, history: [{ at: '2026-12-29T09:00:00.000Z', outcome: 'ok', note: 'No broken pages.' }], running: false },
   { id: 'copy-review', name: 'Copy review', enabled: false, trigger: 'every Friday at 17:00', agent: 'Agent', prompt: 'Read the new pages and suggest shorter copy.', model: 'default', next: null, runsToday: 0, runsPerDay: 1, needsHost: false, history: [], running: false }
 ];
+
+const SAMPLE_PLANS: PlanRow[] = [
+  { agent: 'claude', label: 'Claude', way: PlanWay.PasteCode, state: PlanState.Out, url: null, code: null, problem: null },
+  { agent: 'codex', label: 'Codex', way: PlanWay.ShowCode, state: PlanState.In, url: null, code: null, problem: null }
+];
+
+const SAMPLE_URL: Record<PlanWay, string> = {
+  [PlanWay.PasteCode]: 'https://claude.ai/oauth/authorize',
+  [PlanWay.ShowCode]: 'https://auth.openai.com/codex/device'
+};
+
+const SAMPLE_CODE = 'ABCD-1234';
 
 export class FixtureTransport implements Transport {
   readonly route = Route.Cloud;
@@ -590,5 +606,38 @@ export class FixtureTransport implements Transport {
 
   private emit(threadId: string, event: ThreadEvent): void {
     this.listeners.get(threadId)?.forEach((listener) => listener(event));
+  }
+
+  private planRows: PlanRow[] = SAMPLE_PLANS.map((row) => ({ ...row }));
+  private planWatchers = new Set<(rows: PlanRow[]) => void>();
+
+  plans(onChange: (rows: PlanRow[]) => void): Unsubscribe {
+    this.planWatchers.add(onChange);
+    onChange(this.planRows);
+
+    return () => {
+      this.planWatchers.delete(onChange);
+    };
+  }
+
+  plan(act: PlanAct, agent: string, _code?: string): void {
+    const nextOf = (row: PlanRow): PlanRow => {
+      if (row.agent !== agent) {
+        return row;
+      }
+
+      if (act === PlanAct.Start) {
+        const code = row.way === PlanWay.ShowCode ? SAMPLE_CODE : null;
+
+        return { ...row, state: PlanState.Waiting, url: SAMPLE_URL[row.way], code, problem: null };
+      }
+
+      const state = act === PlanAct.Code ? PlanState.In : PlanState.Out;
+
+      return { ...row, state, url: null, code: null, problem: null };
+    };
+
+    this.planRows = this.planRows.map(nextOf);
+    this.planWatchers.forEach((watch) => watch(this.planRows));
   }
 }
