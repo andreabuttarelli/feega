@@ -53,8 +53,8 @@ export const bannerOf = (run: RunView | null, entered: Entered | null, dismissed
   }
 
   const inside = entered?.run === run.id;
-  const row = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
-  if (!row || (!inside && dismissed.has(run.id))) {
+  const row: Row | null = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
+  if (!row || (row.dismissible && dismissed.has(run.id))) {
     return null;
   }
 
@@ -73,7 +73,7 @@ export const loadDismissedRuns = (): Set<string> => {
 
 export const saveDismissedRuns = (dismissed: ReadonlySet<string>): void => {
   try {
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...dismissed].slice(-KEPT_RUNS)));
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...new Set([...loadDismissedRuns(), ...dismissed])].slice(-KEPT_RUNS)));
   } catch {
     return;
   }

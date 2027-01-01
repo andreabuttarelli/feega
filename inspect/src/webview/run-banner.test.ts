@@ -57,6 +57,18 @@ describe('the finished run banner', () => {
     expect(bannerOf(run, enteredFor(run), dismissed)?.text).toContain('You are looking at its copy');
   });
 
+  it('does not hide a later failure of the same run', () => {
+    expect(bannerOf(runOf(RunStatus.Failed), null, new Set(['run-1']))?.text).toContain('Stopped');
+  });
+
+  it('keeps what another open chat dismissed', () => {
+    vi.stubGlobal('localStorage', memory());
+    saveDismissedRuns(new Set(['run-1']));
+    saveDismissedRuns(new Set(['run-2']));
+
+    expect([...loadDismissedRuns()]).toEqual(['run-1', 'run-2']);
+  });
+
   it('remembers the dismissal after a reload', () => {
     vi.stubGlobal('localStorage', memory());
     saveDismissedRuns(new Set(['run-1']));
