@@ -97,7 +97,11 @@ export const agentChoices = (current: CloudAgentState): AgentChoice[] => {
   return [...fixed, ...extras];
 };
 
-export const nextCloudAgent = (current: CloudAgentState, accounts: CloudAccount[]): CloudAgentState => {
+export const nextCloudAgent = (current: CloudAgentState, accounts: CloudAccount[], wanted?: string): CloudAgentState => {
+  if (wanted && accounts.some((one) => one.agent === wanted)) {
+    return { accounts, chosen: wanted };
+  }
+
   const before = new Set(current.accounts.map((one) => one.agent));
   const added = accounts.find((one) => !before.has(one.agent));
   if (added) {
@@ -142,9 +146,9 @@ export const watchCloudAgent = (listener: () => void): (() => void) => {
   return () => void listeners.delete(listener);
 };
 
-export async function seenPlans(rows: PlanRow[]): Promise<void> {
+export async function seenPlans(rows: PlanRow[], wanted?: string): Promise<void> {
   await load();
-  await persist(nextCloudAgent(state, connectedOf(rows)));
+  await persist(nextCloudAgent(state, connectedOf(rows), wanted));
 }
 
 export async function chooseCloudAgent(agent: string): Promise<void> {

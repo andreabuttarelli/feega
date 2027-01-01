@@ -55,6 +55,13 @@ describe('cloud agent rules', () => {
     expect(next).toEqual({ accounts: [{ agent: 'claude', label: 'Claude' }], chosen: 'claude' });
   });
 
+  it('picks the account the person tapped when several are already connected', () => {
+    const both = [{ agent: 'claude', label: 'Claude' }, { agent: 'codex', label: 'Codex' }];
+
+    expect(nextCloudAgent({ accounts: [], chosen: 'feega' }, both, 'codex').chosen).toBe('codex');
+    expect(nextCloudAgent({ accounts: [], chosen: 'feega' }, [both[0]], 'codex').chosen).toBe('claude');
+  });
+
   it('keeps the chosen account when the connected list has no new account', () => {
     const start = {
       accounts: [

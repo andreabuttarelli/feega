@@ -34,7 +34,7 @@ import { NoticeButton } from '../../src/ui/NoticeButton';
 import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
-import { SHEET_SETTLE_MS } from '../../src/ui/Sheet';
+import { useSettled } from '../../src/ui/use-settled';
 import { StartChip } from '../../src/ui/StartChip';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
@@ -77,6 +77,7 @@ function ChatsScreen() {
   const savedCloudAgent = useSyncExternalStore(watchCloudAgent, cloudAgentState, cloudAgentState);
   const [pickingCloud, setPickingCloud] = useState(false);
   const [connecting, setConnecting] = useState<string | null>(null);
+  const { settled, drop } = useSettled();
   const [joined, setJoined] = useState<Thread | null>(null);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
@@ -177,7 +178,7 @@ function ChatsScreen() {
                 <UndoPill />
                 {showCloudChip ? (
                   <View style={styles.start}>
-                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. Change`} onPress={() => setPickingCloud(true)} />
+                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. Change`} onPress={() => (drop(), setPickingCloud(true))} />
                   </View>
                 ) : null}
               </>
@@ -198,7 +199,7 @@ function ChatsScreen() {
           accounts={savedCloudAgent.accounts}
           selected={chosenCloudAgent}
           onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
-          onConnect={(agent) => (setPickingCloud(false), setTimeout(() => setConnecting(agent), SHEET_SETTLE_MS))}
+          onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}
           onClose={() => setPickingCloud(false)}
         />
       ) : null}

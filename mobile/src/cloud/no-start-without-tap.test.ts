@@ -32,13 +32,13 @@ describe('a Cloud machine starts only from a tap', () => {
 
     expect(using('<AccountsSheet').sort()).toEqual(['app/(tabs)/index.tsx', 'app/settings.tsx', 'src/ui/ThreadView.tsx']);
     expect(home).toContain('[connecting, setConnecting] = useState<string | null>(null)');
-    expect(home).toContain('onConnect={(agent) => (setPickingCloud(false), setTimeout(() => setConnecting(agent), SHEET_SETTLE_MS))}');
+    expect(home).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
     expect(home).toMatch(/\{connecting && own\.space \? <AccountsSheet/);
     expect(settings).toContain('[accounts, setAccounts] = useState(false)');
     expect(settings).toContain('onPress={() => setAccounts(true)}');
     expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
     expect(thread).toContain('[connecting, setConnecting] = useState<string | null>(null)');
-    expect(thread).toContain('onConnect={(agent) => (setPickingCloud(false), setTimeout(() => setConnecting(agent), SHEET_SETTLE_MS))}');
+    expect(thread).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
     expect(thread).toMatch(/\{connecting && ownSpace \? <AccountsSheet/);
   });
 

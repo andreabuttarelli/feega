@@ -42,6 +42,7 @@ import { AgentsSheet } from './AgentsSheet';
 import { AccountsSheet } from './AccountsSheet';
 import { CloudAgentSheet } from './CloudAgentSheet';
 import { SHEET_SETTLE_MS } from './Sheet';
+import { useSettled } from './use-settled';
 import { AiConsentSheet } from './AiConsentSheet';
 import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
@@ -194,6 +195,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [picking, setPicking] = useState(false);
   const [pickingCloud, setPickingCloud] = useState(false);
   const [connecting, setConnecting] = useState<string | null>(null);
+  const { settled, drop } = useSettled();
   const [choosing, setChoosing] = useState(false);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { roster, ready } = useRoster();
@@ -786,7 +788,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
-      {choosingStart ? <StartChips project={project} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={() => (ownCloud ? setPickingCloud(true) : setPicking(true))} /> : null}
+      {choosingStart ? <StartChips project={project} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={() => (ownCloud ? (drop(), setPickingCloud(true)) : setPicking(true))} /> : null}
       {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
@@ -859,7 +861,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         accounts={savedCloudAgent.accounts}
         selected={chosenCloudAgent}
         onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
-        onConnect={(agent) => (setPickingCloud(false), setTimeout(() => setConnecting(agent), SHEET_SETTLE_MS))}
+        onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}
         onClose={() => setPickingCloud(false)}
       />
     ) : null}

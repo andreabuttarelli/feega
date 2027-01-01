@@ -23,6 +23,7 @@ enum SheetPhase {
 
 const OPEN_FAILED = 'Could not open Feega Cloud right now.';
 const NO_ACCOUNTS = 'No accounts are available right now.';
+const NOT_HERE_YET = 'This one is not available for your account yet.';
 const GETTING_READY = 'Getting ready';
 const FIRST_LIST_MS = 15_000;
 const LEAD = 'Connect once. Feega does not save your sign in details.';
@@ -135,6 +136,7 @@ export function AccountsSheet({ space, start, onClose }: Props) {
   const [phase, setPhase] = useState<SheetPhase>(SheetPhase.Opening);
   const [failure, setFailure] = useState(OPEN_FAILED);
   const [rows, setRows] = useState<PlanRow[]>([]);
+  const [missing, setMissing] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const rowsRef = useRef<PlanRow[]>([]);
   const transportRef = useRef<Transport | null>(null);
@@ -197,10 +199,11 @@ export function AccountsSheet({ space, start, onClose }: Props) {
 
           rowsRef.current = next;
           setRows(next);
-          void seenPlans(next);
+          void seenPlans(next, startedRef.current ? undefined : start);
           if (start && !startedRef.current) {
             startedRef.current = true;
             const target = next.find((row) => row.agent === start);
+            setMissing(target ? null : start);
             if (target?.state === PlanState.Out) {
               transport.plan?.(PlanAct.Start, start);
             }
@@ -222,7 +225,12 @@ export function AccountsSheet({ space, start, onClose }: Props) {
     };
   }, [space.id, space.name, attempt]);
 
-  const send: Send = (act, agent, value) => transportRef.current?.plan?.(act, agent, value);
+  const send: Send = (act, agent, value) => {
+    if (act === PlanAct.Leave) {
+      void seenPlans(rowsRef.current.filter((row) => row.agent !== agent));
+    }
+    transportRef.current?.plan?.(act, agent, value);
+  };
 
   return (
     <Sheet title="Your AI accounts" titleCase={TitleCase.Kept} size={SheetSize.Tall} onClose={onClose}>
@@ -234,6 +242,7 @@ export function AccountsSheet({ space, start, onClose }: Props) {
           <Button label="Try again" onPress={() => setAttempt((count) => count + 1)} />
         </View>
       ) : null}
+      {phase === SheetPhase.Ready && missing && rows.length > 0 ? <SheetNote text={NOT_HERE_YET} /> : null}
       {phase === SheetPhase.Ready && rows.length === 0 ? <SheetNote text={NO_ACCOUNTS} /> : null}
       {phase === SheetPhase.Ready && rows.length > 0 ? (
         <SheetGroup>{rows.map((row) => <AccountCard key={row.agent} view={accountView(row)} send={send} />)}</SheetGroup>
