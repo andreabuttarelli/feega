@@ -108,7 +108,7 @@ const TOOLS: Tool[] = [
     hints: READS_FEEGA,
     description: "List the projects of the caller's Feega teams, with repo, branch and last edit.",
     input: {},
-    run: async ({ projects }, { orgIds }) => json(orgIds.length ? await projects.list(orgIds) : [])
+    run: async ({ projects }, caller) => json(caller.orgIds.length ? await projects.list(caller) : [])
   },
   {
     name: 'project_activity',
@@ -118,7 +118,7 @@ const TOOLS: Tool[] = [
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
       const found = await projectOf(ports, caller, project);
-      const presence = await ports.projects.presence(found);
+      const presence = await ports.projects.presence(found, caller);
 
       return json({ project: found.name, lastEditedAt: found.lastEditedAt, lastEditedBy: found.lastEditedBy, presence });
     }
@@ -176,7 +176,7 @@ const TOOLS: Tool[] = [
     input: { project: projectField },
     run: async (ports, caller, { project }) => {
       const found = await projectOf(ports, caller, project);
-      const [places, link] = await Promise.all([ports.live.places(found), ports.cloud.link(found, caller)]);
+      const [places, link] = await Promise.all([ports.live.places(found, caller), ports.cloud.link(found, caller)]);
 
       return text(openText(places, link, ports.cloud));
     }

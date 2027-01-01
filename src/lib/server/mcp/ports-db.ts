@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { OrgAction, rolesThatCan, SEAT_ROLES } from '$lib/org-roles';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
+import { canSee, type Visibility } from '$lib/server/cloud/sessions';
 import { projectsOf, type ProjectEntry } from '$lib/server/projects/list';
 import { listingOf, presenceOfEntry, projectInfoOf } from './entry-ports';
 import { placesOf, type PresenceRow, type SessionRow } from './places';
@@ -70,9 +71,9 @@ export async function dbEditOrgIds(userId: string): Promise<string[]> {
   return rows.map((row) => row.org_id);
 }
 
-async function projectsOfOrgs(orgIds: string[]): Promise<{ orgId: string; entry: ProjectEntry }[]> {
+async function projectsOfOrgs({ orgIds, userId }: Caller): Promise<{ orgId: string; entry: ProjectEntry }[]> {
   const db = serviceDb();
-  const perOrg = await Promise.all(orgIds.map(async (orgId) => (await projectsOf(orgId, db)).map((entry) => ({ orgId, entry }))));
+  const perOrg = await Promise.all(orgIds.map(async (orgId) => (await projectsOf(orgId, userId, db)).map((entry) => ({ orgId, entry }))));
 
   return perOrg.flat();
 }
@@ -80,17 +81,17 @@ async function projectsOfOrgs(orgIds: string[]): Promise<{ orgId: string; entry:
 const byRecentEdit = (a: ProjectInfo, b: ProjectInfo) => (b.lastEditedAt ?? '').localeCompare(a.lastEditedAt ?? '');
 
 export const dbProjects: ProjectsPort = {
-  list: async (orgIds) => (await projectsOfOrgs(orgIds)).map(({ orgId, entry }) => listingOf(orgId, entry)).sort(byRecentEdit),
+  list: async (caller) => (await projectsOfOrgs(caller)).map(({ orgId, entry }) => listingOf(orgId, entry)).sort(byRecentEdit),
 
-  find: async (orgIds, ref) => {
-    const all = await projectsOfOrgs(orgIds);
+  find: async (caller, ref) => {
+    const all = await projectsOfOrgs(caller);
     const found = all.find(({ entry }) => entry.id === ref) ?? all.find(({ entry }) => entry.name.toLowerCase() === ref.toLowerCase());
 
     return found ? projectInfoOf(found.orgId, found.entry) : null;
   },
 
-  presence: async (project): Promise<Presence[]> => {
-    const entries = await projectsOf(project.orgId, serviceDb());
+  presence: async (project, { userId }): Promise<Presence[]> => {
+    const entries = await projectsOf(project.orgId, userId, serviceDb());
 
     const entry = entries.find((candidate) => candidate.id === project.id);
 
@@ -107,18 +108,22 @@ export async function dbCloudFacts(project: ProjectInfo, { userId }: Caller): Pr
   return { role: member.role, plan: await planOf(serviceDb(), project.orgId) };
 }
 
-export async function placesIn(db: unknown, project: ProjectInfo): Promise<Place[]> {
+type SharedRow = SessionRow & { visibility: Visibility; host_user_id: string };
+
+export async function placesIn(db: unknown, project: ProjectInfo, { userId }: Caller): Promise<Place[]> {
   const table = (name: string) => (db as { from: (name: string) => Query }).from(name);
   const now = new Date();
   const [sessions, presence] = await Promise.all([
-    rowsOf(table('share_sessions').select('id, last_seen_at').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
+    rowsOf(table('share_sessions').select('id, last_seen_at, visibility, host_user_id').eq('team_project_id', project.id).eq('org_id', project.orgId).eq('status', 'live').gte('expires_at', now.toISOString())),
     rowsOf(table('project_presence').select('surface, last_seen_at').eq('project_id', project.id).eq('org_id', project.orgId))
   ]);
 
-  return placesOf({ sessions: sessions as SessionRow[], presence: presence as PresenceRow[] }, now);
+  const seen = (sessions as SharedRow[]).filter((session) => canSee(session, userId));
+
+  return placesOf({ sessions: seen, presence: presence as PresenceRow[] }, now);
 }
 
-export const dbPlaces = (project: ProjectInfo): Promise<Place[]> => placesIn({ from }, project);
+export const dbPlaces = (project: ProjectInfo, caller: Caller): Promise<Place[]> => placesIn({ from }, project, caller);
 
 export async function dbAccountOf(userId: string): Promise<Account> {
   const { data, error } = await serviceDb().auth.admin.getUserById(userId);
