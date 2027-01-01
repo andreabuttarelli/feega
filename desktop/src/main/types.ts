@@ -149,5 +149,10 @@ export enum Channel {
   HomeProduct = 'home-product',
   FlushWork = 'flush-work',
   AskAgent = 'ask-agent',
-  ShowRoute = 'show-route'
+  ShowRoute = 'show-route',
+  PlaceHome = 'place-home',
+  PlaceProject = 'place-project',
+  PlaceFolder = 'place-folder',
+  PlaceTake = 'place-take',
+  PlaceCarry = 'place-carry'
 }

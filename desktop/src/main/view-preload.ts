@@ -4,6 +4,7 @@ import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { hearClicks } from './clicks-heard';
 import { hearFolderDrops } from './folder-drop';
 import { Channel, Link } from './types';
+import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webview/project-menu';
 
@@ -86,6 +87,14 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
     onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text)),
     onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))
+  },
+  place: {
+    toHome: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceHome, draft),
+    toProject: (key: string, draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceProject, key, draft),
+    toFolder: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceFolder, draft),
+    take: (): Promise<CarriedDraft | null> => ipcRenderer.invoke(Channel.PlaceTake),
+    on: (handle: (draft: CarriedDraft) => void) => void ipcRenderer.on(Channel.PlaceCarry, (_event, draft: CarriedDraft) => handle(draft)),
+    url: (url: string) => void ipcRenderer.invoke(Channel.OpenUrl, url)
   },
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),
