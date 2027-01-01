@@ -1978,6 +1978,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening);
   };
 
+  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined);
+
   const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
 
   let handingFirst = false;
@@ -3807,6 +3809,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : startedIn(m)),
+    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), adoptedIn(m)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug)).then(firstRequestHandedOff)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),

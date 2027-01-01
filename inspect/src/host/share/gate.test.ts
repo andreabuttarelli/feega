@@ -235,6 +235,18 @@ describe('editGate', () => {
     expect(gate.check({ userId: 'guest-1', name: 'G', role: 'viewer' as const }, ask)).toMatchObject({ ok: false });
   });
 
+  it('refuses ai-adopt from anyone but the owner', () => {
+    const gate = editGate();
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const client = { userId: 'c', name: 'Cleo', role: 'client' as const };
+    const adopt = { kind: ToHost.AiAdopt, agent: 'opencode', request: 'phone-1', items: [] };
+
+    for (const who of [viewer, ada, guest, client]) {
+      expect(gate.check(who, adopt).ok, who.userId).toBe(false);
+    }
+    expect(gate.check(ada, adopt, Standing.Owner)).toEqual({ ok: true });
+  });
+
   it('keeps connected apps to the owner: nobody in a shared session can list, connect or disconnect them', () => {
     const gate = editGate(() => 0);
     const guest = { userId: 'guest-1', name: 'G', role: 'viewer' as const };

@@ -247,6 +247,29 @@ export type Imported = { chat: string } | { error: string };
 
 export type Session = { source: SessionSource; id: string; title: string; at: number; count: number; agent: string };
 
+export enum PlanState {
+  Out = 'out',
+  Opening = 'opening',
+  Waiting = 'waiting',
+  Checking = 'checking',
+  In = 'in',
+  Failed = 'failed'
+}
+
+export enum PlanWay {
+  PasteCode = 'paste-code',
+  ShowCode = 'show-code'
+}
+
+export enum PlanAct {
+  Start = 'start',
+  Code = 'code',
+  Cancel = 'cancel',
+  Leave = 'leave'
+}
+
+export type PlanRow = { agent: string; label: string; way: PlanWay; state: PlanState; url: string | null; code: string | null; problem: string | null };
+
 export type Unsubscribe = () => void;
 
 export type { Run } from '../state/runs';
@@ -306,4 +329,6 @@ export interface Transport {
   setMode(threadId: string, mode: string): Promise<void>;
   upgrade(threadId: string): Promise<void>;
   switchAgent(threadId: string, target: StartTarget): Promise<void>;
+  plans?(onChange: (rows: PlanRow[]) => void): Unsubscribe;
+  plan?(act: PlanAct, agent: string, code?: string): void;
 }

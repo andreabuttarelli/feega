@@ -21,8 +21,17 @@ const files = [...sources(join(ROOT, 'src')), ...sources(join(ROOT, 'app'))].fil
 const using = (needle: string) => files.filter((path) => readFileSync(path, 'utf8').includes(needle)).map((path) => path.replace(`${ROOT}/`, ''));
 
 describe('a Cloud machine starts only from a tap', () => {
-  it('reaches the start call from one hook and nowhere else', () => {
-    expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts'].sort());
+  it('reaches the start call from the hooks and the accounts sheet, nowhere else', () => {
+    expect(using('openCloud(').sort()).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts', 'src/ui/AccountsSheet.tsx']);
+  });
+
+  it('shows the accounts sheet only after its row is pressed', () => {
+    const settings = readFileSync(join(ROOT, 'app/settings.tsx'), 'utf8');
+
+    expect(using('<AccountsSheet')).toEqual(['app/settings.tsx']);
+    expect(settings).toContain('[accounts, setAccounts] = useState(false)');
+    expect(settings).toContain('onPress={() => setAccounts(true)}');
+    expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
   });
 
   it('starts one from a chat only when a message is sent or sent again', () => {
