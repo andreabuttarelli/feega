@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Locator } from 'playwright';
 
 process.env.LAYOUT_CHAT = '1';
 process.env.FEEGA_HOME = mkdtempSync(join(tmpdir(), 'beside-home-'));
@@ -13,6 +14,13 @@ const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.m
 const START_MS = 60_000;
 const STEP_MS = 10_000;
 const SETTLE_MS = 900;
+const MID_MOVE_MS = 60;
+const SHUFFLES = 4;
+const GAP_PX = 8;
+const EDGE_IN_PX = 6;
+const HEAD_IN_PX = 60;
+const LIFT_IN_PX = 10;
+const DRAG_STEPS = 12;
 const LATE_MS = 2500;
 const WIDE = { width: 1800, height: 1000 };
 const NARROW = { width: 1100, height: 800 };
@@ -49,6 +57,23 @@ const newFromList = async () => {
   await page.getByTestId('all-chats-new').click();
   await settle();
 };
+const dragHead = async (head: Locator, toX: number) => {
+  const box = (await head.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + HEAD_IN_PX, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + HEAD_IN_PX + LIFT_IN_PX, y);
+  await page.mouse.move(toX, y + HEAD_IN_PX, { steps: DRAG_STEPS });
+  await page.mouse.up();
+  await settle();
+};
+const gapKept = async (when: string) => {
+  await settle();
+  const a = (await main.boundingBox())!;
+  const b = (await page.locator('[data-testid="chat-panel"][data-mode="docked"]').boundingBox())!;
+  const [left, right] = a.x < b.x ? [a, b] : [b, a];
+  assert.equal(Math.round(right.x - left.x - left.width), GAP_PX, `the docked chats keep their gap ${when}`);
+};
 const mainKept = async () => assert.match((await main.textContent()) ?? '', /first words/, 'the main chat keeps its conversation');
 
 try {
@@ -67,12 +92,33 @@ try {
   await page.keyboard.type('typed after new chat');
   assert.equal(await panels.first().getByTestId('ai-input').inputValue(), 'typed after new chat', 'the new chat has the keyboard');
   await shot('1-docked-beside');
+  await gapKept('when the second one opens');
 
   await page.keyboard.press('Enter');
   await settle();
   await settle();
   assert.match((await panels.first().textContent()) ?? '', /typed after new chat/);
   assert.doesNotMatch((await main.textContent()) ?? '', /typed after new chat/);
+
+  for (let at = 0; at < SHUFFLES; at += 1) {
+    await main.getByTestId('chat-float-out').click();
+    await page.waitForTimeout(MID_MOVE_MS * at);
+    await main.getByTestId('float-back').dispatchEvent('click');
+    await gapKept(`after the main chat floats and docks, turn ${at}`);
+  }
+  for (let at = 0; at < SHUFFLES; at += 1) {
+    await panels.first().getByTestId('panel-float').click();
+    await main.getByTestId('chat-float-out').dispatchEvent('click');
+    await main.getByTestId('float-back').dispatchEvent('click');
+    await panels.first().getByTestId('panel-dock').dispatchEvent('click');
+    await gapKept(`after both chats float and dock, turn ${at}`);
+  }
+  for (const edge of [WIDE.width - EDGE_IN_PX, EDGE_IN_PX, WIDE.width - EDGE_IN_PX, EDGE_IN_PX]) {
+    await dragHead(main.getByTestId('chat-head'), edge);
+    await dragHead(panels.first().getByTestId('panel-head'), edge);
+    await gapKept(`after both chats are dragged to ${edge}`);
+    await shot(edge === EDGE_IN_PX ? '6-dragged-left' : '7-dragged-right');
+  }
 
   await page.keyboard.press('ControlOrMeta+n');
   await settle();
@@ -108,6 +154,7 @@ try {
   const shownAfter = await panels.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.chat).sort());
   assert.deepEqual(shownAfter, shownBefore, 'every panel comes back');
   await shot('4-after-reload');
+  await gapKept('after a reload');
 
   await page.addInitScript((late) => {
     window.addEventListener(

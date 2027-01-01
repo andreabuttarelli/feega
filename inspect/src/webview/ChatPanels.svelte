@@ -46,12 +46,18 @@
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
 
+  function restingBox(el: HTMLElement) {
+    const parentLeft = el.offsetParent?.getBoundingClientRect().left ?? 0;
+
+    return { left: parentLeft + el.offsetLeft, width: el.getBoundingClientRect().width };
+  }
+
   function measure() {
-    const found = document.querySelector('[data-testid="chat-column"]');
+    const found = document.querySelector<HTMLElement>('[data-testid="chat-column"]');
     if (!found) {
       return;
     }
-    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : found.getBoundingClientRect();
+    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : restingBox(found);
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = alone ? (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right) : box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
     const next = { x: box.left, w: box.width, side };
@@ -67,7 +73,7 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
-    found && watcher.observe(found);
+    [found, found?.parentElement].forEach((el) => el && watcher.observe(el));
     untrack(measure);
 
     return () => watcher.disconnect();
