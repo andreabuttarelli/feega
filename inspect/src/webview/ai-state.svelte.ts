@@ -65,9 +65,11 @@ export function claim(store: ChatState, onChat?: (chat: string) => void): string
   return request;
 }
 
+export const unclaim = (store: ChatState): void => [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+
 export function forget(store: ChatState) {
   columns.splice(0, columns.length, ...columns.filter((one) => one !== store));
-  [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
+  unclaim(store);
 }
 
 type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
@@ -148,6 +150,7 @@ export function aiHeard(message: ViewMessage) {
     }
     const wanted = message.request !== undefined && arrivals.has(message.request);
     const shown = (asked ? [asked] : columns.filter((store) => store.chat === message.chat)).filter((store) => wanted || !held.has(store));
+    wanted && shown.forEach(unclaim);
     shown.forEach((store) => snapshotInto(store, message));
     const foreign = message.elsewhere && ai.chat !== message.chat;
     !asked && shown.length === 0 && !foreign && !held.has(ai) && snapshotInto(ai, message);

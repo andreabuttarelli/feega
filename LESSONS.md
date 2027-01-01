@@ -2808,3 +2808,15 @@ Move: give the worktree its own copy (`cp -cR <target> mobile/node_modules`, APF
 Signal: a Claude hold settles far below the gateway's `cost`. The gateway streams zero input usage
 in `message_start` and the real one in `message_delta`, unlike Anthropic. Move: meter against a
 captured stream of the upstream in use, and compare settled millicredits with its reported cost.
+
+## The editor opens, then shows "This screen did not load"
+
+**Signal:** the page appears before the machine, then panel pieces answer 404 once it connects.
+**Cause:** the relay served the panel of one version and the machine holds the pieces of another.
+**Move:** release both from one commit, and keep the relay serving pieces the machine lacks.
+
+## A message written while the project opens vanishes when it connects
+
+**Signal:** two `ai-start` in the socket trace, the message goes to the first chat and the empty
+second one covers it. Unit tests are green. **Move:** trace `chat`, `request` and `slug` on the
+socket in the trial, and let one owner start the chat.

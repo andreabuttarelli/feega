@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ai, chatState, hold, release } from './ai-state.svelte';
+import { ai, aiHeard, chatState, claim, hold, release } from './ai-state.svelte';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
-import { ToHost } from '../messages';
+import { AiState, ToHost, ToView, type ViewMessage } from '../messages';
 import { chatDock } from './chat-dock.svelte';
 
 describe('the chat dock', () => {
@@ -56,5 +56,20 @@ describe('the chat dock', () => {
     expect(store.agent).toBe('feega');
     release(store);
     ai.agents = [];
+  });
+
+  it('shows one chat when the window had already asked for its own', () => {
+    const tohost = vi.fn();
+    const store = chatState();
+    const dock = chatDock({ tohost, chats: () => [], listed: () => true, first: { slug: DEFAULT_AGENTS[0].slug, store } });
+    const snapshot = (chat: string, request: string) => aiHeard({ kind: ToView.AiChat, chat, request, state: AiState.Ready, items: [], modes: [], mode: null, configs: [] } as unknown as ViewMessage);
+    const early = claim(store);
+
+    dock.show(DEFAULT_AGENTS[0]);
+    snapshot('early', early);
+    expect(store.chat).toBeNull();
+
+    snapshot('docked', tohost.mock.calls[0][0].request);
+    expect(store.chat).toBe('docked');
   });
 });

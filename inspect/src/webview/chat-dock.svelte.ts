@@ -1,7 +1,7 @@
 import { ToHost, type ChatRow, type HostMessage } from '../messages';
 import type { AgentDef } from '../agents/agent-def';
 import { openAgent, startAgent } from './agent-open';
-import { ai, chatState, claim, forget, isHeld, type ChatState } from './ai-state.svelte';
+import { ai, chatState, claim, forget, isHeld, unclaim, type ChatState } from './ai-state.svelte';
 import { startingAgent } from './ai-view';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
@@ -44,6 +44,7 @@ export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, chang
       return;
     }
 
+    unclaim(store);
     openAgent(def, chats(), claimed(store), store);
   }
 

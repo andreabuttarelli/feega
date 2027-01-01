@@ -20,4 +20,16 @@ describe('a chat that holds its messages', () => {
     expect(went).toEqual(['moved']);
     release(store);
   });
+
+  it('keeps the chat its messages went to when a start asked earlier answers later', () => {
+    const store = chatState();
+    const late = claim(store);
+    const own = claim(store, () => release(store));
+    hold(store);
+
+    aiHeard(snapshot('moved', own));
+    aiHeard(snapshot('empty', late));
+
+    expect(store.chat).toBe('moved');
+  });
 });

@@ -635,6 +635,9 @@
 
     autoPicked = true;
     store.agent = id;
+    if (untrack(() => openingChat.view.holding)) {
+      return;
+    }
     const opening = slug ? latestOf(openChats.free(ai.chats, store.chat), slug) : undefined;
     if (opening) {
       tohost({ kind: ToHost.AiOpen, chat: opening.id });
