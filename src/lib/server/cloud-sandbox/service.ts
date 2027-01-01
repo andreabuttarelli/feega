@@ -22,7 +22,7 @@ import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
 import { shasOfEntries } from './delta';
-import { OWN_PLANS_OFF } from './own-plans';
+import { OWN_PLANS_OFF, type OwnPlans } from './own-plans';
 import { versionOfTarball } from './host-package';
 import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
@@ -79,7 +79,7 @@ export type Deps = {
   env: Env;
   webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
-  ownPlans?: (orgId: string) => Promise<string>;
+  ownPlans?: OwnPlans;
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
   region: string;
@@ -283,7 +283,7 @@ type EnvInputs = { vars: Record<string, string>; ownPlans: string };
 export async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
   const [vars, ownPlans] = await Promise.all([
     deps.projectEnv(input.projectId),
-    deps.ownPlans?.(input.orgId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
+    deps.ownPlans?.(input.orgId, input.projectId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
   ]);
 
   return { vars, ownPlans };
