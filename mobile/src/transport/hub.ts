@@ -1,6 +1,6 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, NO_PROJECT, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { AWAY_NOTICE, isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
@@ -77,6 +77,15 @@ export class Hub implements Transport {
     const source = this.first();
 
     return join(source.id, await source.transport.start(text, target, attach));
+  }
+
+  async adopt(agent: string, items: AdoptItem[]): Promise<string> {
+    const source = this.first();
+    if (!source.transport.adopt) {
+      throw new Error('Not supported.');
+    }
+
+    return join(source.id, await source.transport.adopt(agent, items));
   }
 
   roster(): Promise<Roster> {

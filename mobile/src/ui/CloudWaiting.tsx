@@ -26,8 +26,8 @@ const lineOf = (wake: Wake, name: string): string => {
   return wake.result === Result.NeedsPlan ? NEEDS_PLAN : wake.line;
 };
 
-export function CloudWaiting({ wake, speaker, onRetry }: { wake: Wake; speaker: Speaker; onRetry: () => void }) {
-  if (wake.waiting.length === 0) {
+export function CloudWaiting({ wake, speaker, onRetry, answering = false }: { wake: Wake; speaker: Speaker; onRetry: () => void; answering?: boolean }) {
+  if (wake.waiting.length === 0 || answering) {
     return null;
   }
 

@@ -160,3 +160,157 @@ describe('a new chat in Cloud', () => {
     expect(asked).toEqual([['hi', { provider: 'feega' }, 'm1']]);
   });
 });
+
+describe('warming the space and direct replies', () => {
+  it('shares the running flight between warm and send', async () => {
+    let finishOpen!: (outcome: Outcome) => void;
+    const opened: string[] = [];
+    const delivered: string[] = [];
+    const wake = wakeOf({
+      store: memory(),
+      open: (project) => {
+        opened.push(project);
+
+        return new Promise<Outcome>((resolve) => {
+          finishOpen = resolve;
+        });
+      },
+      enter: async () => undefined,
+      deliver: async (_project, one) => (delivered.push(one.mid), 'cloud-p1|c1')
+    });
+
+    const warming = wake.warm('p1');
+    await new Promise((resolve) => setTimeout(resolve));
+    const sending = wake.send('p1', message('a'));
+    await new Promise((resolve) => setTimeout(resolve));
+    finishOpen(READY);
+    await Promise.all([warming, sending]);
+
+    expect(opened).toEqual(['p1']);
+    expect(delivered).toEqual(['a']);
+    expect(wake.of('p1')).toMatchObject({ phase: Phase.Idle, waiting: [] });
+  });
+
+  it('stays silent when warm fails with nothing waiting', async () => {
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => ({ result: Result.Failed, line: 'down' }),
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await wake.warm('p1');
+
+    expect(wake.of('p1')).toEqual({ phase: Phase.Idle, line: '', waiting: [] });
+  });
+
+  it('waits for a direct reply before delivering and groups leading replies into adopt', async () => {
+    const adopted: Waiting[][] = [];
+    const delivered: Waiting[] = [];
+    let replyA!: (text: string | null) => void;
+    let replyB!: (text: string | null) => void;
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        adopted.push(messages);
+
+        return 'cloud-p1|c1';
+      },
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return one.chat ?? 'cloud-p1|c2';
+      }
+    });
+
+    const ansA = new Promise<string | null>((resolve) => {
+      replyA = resolve;
+    });
+    const ansB = new Promise<string | null>((resolve) => {
+      replyB = resolve;
+    });
+
+    const sending = Promise.all([
+      wake.send('p1', message('a'), ansA),
+      wake.send('p1', message('b'), ansB),
+      wake.send('p1', message('c'))
+    ]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(adopted).toEqual([]);
+    expect(delivered).toEqual([]);
+
+    replyA('reply-a');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(adopted).toEqual([]);
+
+    replyB('reply-b');
+    await sending;
+
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0].map((one) => [one.mid, one.reply])).toEqual([
+      ['a', 'reply-a'],
+      ['b', 'reply-b']
+    ]);
+    expect(delivered.map((one) => [one.mid, one.chat])).toEqual([['c', 'cloud-p1|c1']]);
+    expect(wake.of('p1').waiting).toEqual([]);
+  });
+
+  it('reloads a saved reply from the store and adopts without re-answering', async () => {
+    const before = rig(() => new Promise<Outcome>(() => undefined));
+    void before.wake.send('p1', message('a'), Promise.resolve('saved-reply'));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const adopted: Waiting[][] = [];
+    const delivered: Waiting[] = [];
+    const after = wakeOf({
+      store: before.store,
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        adopted.push(messages);
+
+        return 'cloud-p1|c1';
+      },
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|c1';
+      }
+    });
+
+    await after.load();
+    expect(after.of('p1').waiting).toMatchObject([{ mid: 'a', reply: 'saved-reply' }]);
+
+    await after.retry('p1');
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0]).toMatchObject([{ mid: 'a', reply: 'saved-reply' }]);
+    expect(delivered).toEqual([]);
+    expect(after.of('p1').waiting).toEqual([]);
+  });
+
+  it('keeps everything waiting when adopt fails', async () => {
+    let fail = true;
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async () => {
+        if (fail) {
+          throw new Error('adopt failed');
+        }
+
+        return 'cloud-p1|c1';
+      },
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await wake.send('p1', message('a'), Promise.resolve('reply-a'));
+    expect(wake.of('p1')).toMatchObject({ phase: Phase.Refused, waiting: [{ mid: 'a', reply: 'reply-a' }] });
+
+    fail = false;
+    await wake.retry('p1');
+    expect(wake.of('p1')).toMatchObject({ phase: Phase.Idle, waiting: [] });
+  });
+});
