@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { memorySaved, emptySaved } from './autosave';
+import { wakeProbe } from './bootstrap';
 import { memoryCopies } from './copy';
 import { STUCK_MS } from './limits';
 import { sandboxStore, type SandboxRow } from './ledger-db';
@@ -112,7 +113,9 @@ function memoryProjects(clock: { nowMs: number } = { nowMs: NOW }): MachineProje
     return { ...row };
   };
 
-  return { find, list, claim, move };
+  const sharesOf = async (projectId: string): Promise<string[]> => rows.filter((row) => row.projectId === projectId).flatMap((row) => row.shareSessionId ?? []);
+
+  return { find, list, sharesOf, claim, move };
 }
 
 function inputFor(id: string, name: string, over: Partial<OpenInput> = {}): OpenInput {
@@ -677,6 +680,115 @@ describe('hosted projects on the personal machine', () => {
     const refusedEnv = await openHosted(badEnv.deps, inputFor(PROJ_A, 'shop'));
     expect(refusedEnv).toMatchObject({ outcome: Outcome.Refused, why: Refusal.EnvUnreadable });
     expect(await badEnv.store.byProject(PERSONAL)).toBeNull();
+  });
+
+  const statusInput = { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' };
+
+  const runningShop = async (state: SandboxState = SandboxState.Running) => {
+    const all = setup();
+    await openHosted(all.deps, inputFor(PROJ_A, 'shop'));
+    const machine = await all.makePersonalRunning();
+    const row = (await all.machineProjects.find(machine.id, PROJ_A))!;
+    const place = placeOf(PROJ_A, row.port);
+    all.answerDisk(place, 'complete');
+    await all.machineProjects.move(row.id, SandboxState.Creating, { state, startedAtMs: NOW, shareSessionId: 'sid-a' });
+    const shop = async () => (await all.machineProjects.find(machine.id, PROJ_A))!;
+    const starts = () => all.provider.calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes(pathsOf(place).pid) && JSON.stringify(call.args).includes('--port'));
+
+    return { ...all, machine, row, place, shop, starts };
+  };
+
+  it('does not start again a project stopped while it was coming up', async () => {
+    for (const disk of ['complete', 'empty'] as const) {
+      const { deps, machineProjects, provider, row, place, shop, answerDisk, expiredSids, closed } = await runningShop();
+      answerDisk(place, disk);
+      expiredSids.add('sid-a');
+      const start = deps.shares.start;
+      deps.shares.start = async (...args) => {
+        await machineProjects.move(row.id, SandboxState.Starting, { state: SandboxState.Stopped });
+
+        return start(...args);
+      };
+      const before = provider.calls.length;
+
+      await statusHosted(deps, statusInput);
+
+      const after = provider.calls.slice(before).filter((call) => call.op === 'run' && JSON.stringify(call.args).includes('--port'));
+      expect((await shop()).state).toBe(SandboxState.Stopped);
+      expect(after).toHaveLength(0);
+      expect(closed).toHaveLength(1);
+    }
+  });
+
+  it('does not time out a project restarted on a machine that has been on for long', async () => {
+    const { deps, clock, expiredSids, shop, provider, place } = await runningShop();
+    provider.answer(wakeProbe(place), { exitCode: 0, stdout: 'starting\n', stderr: '' });
+    clock.nowMs = NOW + 2 * STUCK_MS;
+    expiredSids.add('sid-a');
+
+    await statusHosted(deps, statusInput);
+    await statusHosted(deps, statusInput);
+
+    expect((await shop()).state).toBe(SandboxState.Starting);
+  });
+
+  it('ends a stop that was interrupted, even when the keys cannot be read', async () => {
+    const { deps, machineProjects, clock, row, shop, place, provider } = await runningShop();
+    await machineProjects.move(row.id, SandboxState.Running, { state: SandboxState.Stopping, stoppedAtMs: NOW });
+
+    await statusHosted(deps, statusInput);
+    expect((await shop()).state).toBe(SandboxState.Stopping);
+
+    clock.nowMs = NOW + STUCK_MS;
+    await statusHosted(deps, statusInput);
+    expect((await shop()).state).toBe(SandboxState.Stopped);
+
+    await machineProjects.move(row.id, SandboxState.Stopped, { state: SandboxState.Running });
+    provider.answer(stopHostScript(place), { exitCode: 1, stdout: '', stderr: '' });
+    deps.projectEnv = async () => Promise.reject(new Error('unreadable'));
+    expect(await stopHosted(deps, (await deps.store.byProject(PERSONAL))!, await shop())).toBe(StopResult.Unverified);
+    expect((await shop()).state).toBe(SandboxState.Failed);
+  });
+
+  it('remembers the newest commit asked for when it reopens a running project', async () => {
+    const { deps, expiredSids, shop } = await runningShop();
+    expiredSids.add('sid-a');
+
+    await openHosted(deps, inputFor(PROJ_A, 'shop', { sha: 'def5678' }));
+
+    expect((await shop()).headSha).toBe('def5678');
+    expect((await shop()).baseSha).toBe('abc1234');
+  });
+
+  it('brings a project up again when the machine restarted while it was starting', async () => {
+    for (const state of [SandboxState.Installing, SandboxState.Starting]) {
+      const { deps, store, machine, clock, starts } = await runningShop(state);
+      clock.nowMs = NOW + 60_000;
+      await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+
+      await Promise.all([statusHosted(deps, statusInput), statusHosted(deps, statusInput)]);
+
+      expect(starts()).toHaveLength(1);
+    }
+  });
+
+  it('says failed, not starting, when the keys cannot be read on the way up', async () => {
+    const { deps, store, machine, clock, shop } = await runningShop(SandboxState.Starting);
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+    deps.projectEnv = async () => Promise.reject(new Error('unreadable'));
+
+    await statusHosted(deps, statusInput).catch(() => null);
+
+    expect((await shop()).state).toBe(SandboxState.Failed);
+  });
+
+  it('does not say running while the machine is still waking', async () => {
+    const { deps, store, machine, clock } = await runningShop();
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+
+    expect((await openHosted(deps, inputFor(PROJ_A, 'shop'))).outcome).toBe(Outcome.Started);
   });
 
   it('keeps an already-listed project hosted when the team grows, only for its creator', async () => {
