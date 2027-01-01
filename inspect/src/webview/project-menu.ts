@@ -1,3 +1,5 @@
+import type { PublishMark } from './publish-button';
+
 export enum ProjectStatus {
   Starting = 'starting',
   Ready = 'ready',
@@ -15,7 +17,7 @@ export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null
 
 export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu; tab: string };
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null };
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
 
 export type CloudProject = { id: string; name: string };
 
@@ -75,7 +77,7 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
 
 export type DeskBridge = {
   shell?: 'tauri';

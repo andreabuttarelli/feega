@@ -24,7 +24,7 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
-import { stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
+import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
 import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
 import { nodeKeeper } from './own-node';
@@ -165,7 +165,11 @@ export function deskService({ store, platform, send, closed, start, home, access
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, peers: 0, used: 0, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries(), tabs: [], activeTab: '', branch: null, mainBranch: null });
+  const blank = (label: string, dir: string): Project => {
+    const saved = dir ? store.get().projectTabs[dir] ?? null : null;
+
+    return { label, dir, root: '', give: () => undefined, peers: 0, used: 0, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries(), tabs: saved?.tabs ?? [], activeTab: saved?.active ?? '', branch: saved?.branch ?? null, mainBranch: saved?.mainBranch ?? null };
+  };
 
   const add = (dir: string) => {
     const project = blank(`${OWN_WINDOW}${++made}`, dir);
@@ -282,10 +286,6 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
     project.windowed = false;
     project.loaded = false;
-    project.tabs = [];
-    project.activeTab = '';
-    project.branch = null;
-    project.mainBranch = null;
     tabAsks.forget(project.label);
     readyLabels.delete(project.label);
     lastStates.delete(project.label);
@@ -364,6 +364,8 @@ export function deskService({ store, platform, send, closed, start, home, access
         }
         project.status = TabStatus.Ready;
         project.url = url;
+        tabAsks.park(project.label);
+        readyLabels.delete(project.label);
         void saveWork(project).then(() => {
           if (gone(project, turn) || !project.windowed) {
             return;
@@ -466,6 +468,8 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const shut = (project: Project) => {
     behinds = behinds.filter((one) => one !== project);
+    tabAsks.forget(project.label);
+    readyLabels.delete(project.label);
     void project.stop();
   };
 
@@ -613,6 +617,10 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const reload = async () => {
     await Promise.all(projects.map(saveWork));
+    projects.forEach(({ label }) => {
+      tabAsks.park(label);
+      readyLabels.delete(label);
+    });
     projects.filter((project) => project.url).forEach(({ label, url }) => send({ do: Order.Navigate, label, url }));
   };
 
@@ -726,6 +734,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
     log('editor-gone', { label });
     if (life.crashed(label) === Retry.Again) {
+      tabAsks.park(label);
+      readyLabels.delete(label);
       send({ do: Order.Navigate, label, url: project.url });
       return;
     }
@@ -751,6 +761,14 @@ export function deskService({ store, platform, send, closed, start, home, access
     const ask = tabAsks.ask(project.label, act, tab);
     if (ask) {
       sendTabAsk(project, ask);
+      return;
+    }
+    if (act === DeskAct.CloseTab) {
+      const closed = closeTabIn(project.tabs, project.activeTab, tab);
+      project.tabs = closed.tabs;
+      project.activeTab = closed.active;
+      store.setTabs(project.dir, { tabs: project.tabs, active: project.activeTab, branch: project.branch, mainBranch: project.mainBranch });
+      tell();
     }
   };
   const routeMenu = (key: string, part?: string) => {
@@ -853,6 +871,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       project.activeTab = active;
       project.branch = next.branch;
       project.mainBranch = next.mainBranch;
+      store.setTabs(project.dir, { tabs, active, branch: next.branch, mainBranch: next.mainBranch });
       tell();
     },
     act: ({ act, key, chat, tab }) => ACTS[act]?.(key, chat, tab),
@@ -871,12 +890,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
-    summary: ({ label, working, waiting, editing }) => {
+    summary: ({ label, working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      project.summary = { working, waiting, editing };
+      project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit };
       refreshChats();
       tell();
     }

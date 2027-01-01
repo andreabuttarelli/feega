@@ -200,6 +200,7 @@
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
+  import TopBarPill from './TopBarPill.svelte';
   import { askGroupMenu } from './group-menu-open.svelte';
   import ChatsButton from './ChatsButton.svelte';
   import { activityOf } from './chats-dot';
@@ -2760,11 +2761,19 @@ import { canvasSurface } from './canvas-surface';
   deskBridge?.onChat?.((chat) => (wantedChat = chat));
   deskBridge?.onShowTab?.((tab) => showDeskTab(tab));
   deskBridge?.onCloseTab?.((tab) => closeDeskTab(tab));
-  deskBridge?.onProjectMenu?.((part) => askGroupMenu(part === 'add'));
+  deskBridge?.onProjectMenu?.((part) => applyMenuPart(part));
+
+  function applyMenuPart(part: string | null) {
+    if (part === 'publish') {
+      openPublishRow();
+      return;
+    }
+    askGroupMenu(part === 'add');
+  }
 
   function applyTabAsk(ask: DeskTabAsk) {
     if (ask.act === DeskAct.ProjectMenu) {
-      askGroupMenu(ask.tab === 'add');
+      applyMenuPart(ask.tab);
       return;
     }
     if (ask.act === DeskAct.ShowTab) {
@@ -3339,6 +3348,7 @@ import { canvasSurface } from './canvas-surface';
   let publishing = $state.raw<Publish>(NO_PUBLISH);
   let publishSummon = $state(0);
   const publishMark = $derived(publishMarkOf(publishing));
+  $effect(() => reportDesk({ publishMark, publishDisabled: waitingForHost, canPublish: !account.visitor && !atHome, hasGit: projectDrawn && treesState.view?.state !== GitState.Off }));
   let fieldHolds = $state.raw<Set<string>>(new Set());
   const access = $derived({ viewer: role === Role.Client ? Viewer.Client : Viewer.Developer, held: fieldHolds });
 
@@ -5840,6 +5850,8 @@ import { canvasSurface } from './canvas-surface';
 
     return roster.defs.find((each) => each.slug === slug) ?? roster.defs.find((each) => each.slug === QUICK_ASK_SLUG) ?? roster.defs[0] ?? null;
   }
+
+  const pillTitle = () => (atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : (workspaceView?.projects.find((app) => app.path === workspaceView?.current)?.name ?? projectName));
 
   function openPublishRow() {
     worktrees.switcher = false;
@@ -8463,8 +8475,6 @@ import { canvasSurface } from './canvas-surface';
       '|': () => toggleLeft(),
       h: () => e.shiftKey && picked && toggleFlag('hidden', picked.source),
       l: () => e.shiftKey && picked && toggleFlag('locked', picked.source),
-      '[': () => go(history.back()),
-      ']': () => go(history.forward()),
       r: reloadPage,
       k: () => (askTargetOf(chatNow.open) === AskTarget.Chat ? (chatFocus += 1) : quickRect && quickTick++)
     };
@@ -9106,8 +9116,12 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null}
-  <ChatColumn {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} {atHome} {phone} />
+  <ChatColumn {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={(phone || !deskBridge) && workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} {atHome} {phone} />
   {/if}
+{/snippet}
+
+{#snippet appChoice()}
+  <ProjectMenu workspace={workspaceView} onpick={pickApp} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} onchat={chatBoard} />{/snippet}
@@ -9117,11 +9131,22 @@ import { canvasSurface } from './canvas-surface';
   {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} oncancel={() => greeter.maker()?.cancel()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
+{#snippet contextMenu()}
+  {#if atHome}<MenuRows groups={homeMenu(home.view?.recents ?? [], greeter.ports)} onclose={() => (worktrees.switcher = false)} />{/if}
+  {#if workspaceView?.projects.length}<ProjectMenu inline workspace={workspaceView} onpick={(path) => ((worktrees.switcher = false), pickApp(path))} />{/if}
+  {#if projectDrawn && treesState.view?.state !== GitState.Off}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
+  {#if !account.visitor && !atHome}<button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={waitingForHost} onclick={openPublishRow}><span class="fm-name">publish {pillTitle()}</span></button>{/if}
+{/snippet}
+
+{#snippet topPublish()}
+  {#if !account.visitor}<span class="publish-anchor"><PublishButton publish={publishing} disabled={waitingForHost} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} trigger={PublishTrigger.Hidden} summon={publishSummon} /></span>{/if}
+{/snippet}
+
 {#snippet topRow()}
   <div class="bar-lead">
     {#if railOn}<button type="button" class="rail-toggle" aria-label="Toggle sidebar" aria-expanded={railOpen} data-testid="rail-toggle" onclick={toggleRail}><PanelLeft size={16} /></button>{/if}
     {#if headerLogo}<span class="mark-slot" data-testid="header-logo">{@render headerLogo(LogoPlace.Header)}</span>{/if}
-    {#if !account.visitor}<span class="publish-anchor"><PublishButton publish={publishing} disabled={waitingForHost} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} trigger={PublishTrigger.Hidden} summon={publishSummon} /></span>{/if}
+    <TopBarPill shell={Boolean(deskBridge)} {atHome} project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} {publishMark} publish={topPublish} />
     <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
   </div>
   {@render workTabsRow()}
@@ -9560,12 +9585,6 @@ import { canvasSurface } from './canvas-surface';
   .rail-toggle:hover {
     background: var(--ui-hover);
     color: var(--ui-text);
-  }
-
-  .pill-publish {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
   }
 
   .publish-anchor {

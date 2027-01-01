@@ -1,23 +1,52 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import TopBarPill from './TopBarPill.svelte';
 
-const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+const menu = createRawSnippet(() => ({ render: () => '<button type="button">open a folder</button>' }));
 
-const snippet = (name: string): string => {
-  const start = app.indexOf(`{#snippet ${name}()}`);
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as never;
 
-  return start < 0 ? '' : app.slice(start, app.indexOf('{/snippet}', start));
+let mounted: ReturnType<typeof mount> | null = null;
+
+afterEach(() => {
+  mounted && unmount(mounted);
+  mounted = null;
+  document.body.innerHTML = '';
+});
+
+const show = (shell: boolean, atHome: boolean) => {
+  mounted = mount(TopBarPill, {
+    target: document.body,
+    props: { shell, atHome, project: atHome ? 'what are we making?' : 'shop', branch: atHome ? null : 'dev', open: false, onopen: () => undefined, menu }
+  });
+  flushSync();
 };
 
-describe('the desktop chat top bar', () => {
-  it('has no project pill and no app list', () => {
-    const top = snippet('topRow');
+describe('the chat top bar project pill', () => {
+  it('draws the project pill without a desktop shell', () => {
+    show(false, false);
 
-    expect(top).not.toContain('ContextPill');
-    expect(top).not.toContain('pill-publish');
-    expect(top).not.toContain('project-name');
-    expect(top).not.toContain('ProjectMenu');
-    expect(app).toContain('<ChatColumn {barred} alone={chatSolo}');
-    expect(app).not.toContain('apps={workspaceView');
+    expect(document.querySelector('[data-testid=context-pill]')).not.toBeNull();
+    expect(document.querySelector('[data-testid=project-name]')?.textContent).toBe('shop');
+    expect(document.querySelector('[data-testid=context-pill]')?.textContent).toContain('dev');
+  });
+
+  it('draws no project pill in a project with a desktop shell', () => {
+    show(true, false);
+
+    expect(document.querySelector('[data-testid=context-pill]')).toBeNull();
+    expect(document.querySelector('[data-testid=project-name]')).toBeNull();
+  });
+
+  it('keeps the pill at home with a desktop shell so recent projects stay reachable', () => {
+    show(true, true);
+
+    expect(document.querySelector('[data-testid=context-pill]')).not.toBeNull();
+    expect(document.querySelector('[data-testid=project-name]')?.textContent).toBe('what are we making?');
   });
 });

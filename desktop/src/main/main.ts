@@ -331,6 +331,16 @@ app.whenReady().then(() => {
       watchOpen();
       refreshChats();
     },
+    reloaded: (id) => {
+      askingTabs.delete(id);
+      tabAsks.park(id);
+    },
+    evicted: (id) => {
+      askingTabs.delete(id);
+      tabAsks.forget(id);
+    },
+    moved: (from, to) => tabAsks.move(from, to),
+    saved: (dir, state) => settings.setTabs(dir, state),
     recents: () => settings.get().recents.map((recent) => recent.dir),
     busy: (id) => Boolean(summaries.get(id)?.working || summaries.get(id)?.waiting),
     log,
@@ -746,6 +756,10 @@ app.whenReady().then(() => {
     const ask = tabAsks.ask(key, act, tab);
     if (ask) {
       sendTabAsk(key, ask);
+      return;
+    }
+    if (act === DeskAct.CloseTab) {
+      tabs.removeView(key, tab);
     }
   };
   const routeMenu = (key: string, part?: string) => {
@@ -995,7 +1009,7 @@ app.whenReady().then(() => {
 
     const plan = reopenPlan(settings.get(), existsSync);
     if (chatNow()) {
-      plan.dirs.forEach(tabs.doze);
+      plan.dirs.forEach((dir) => tabs.doze(dir, settings.get().projectTabs[dir] ?? null));
       tabs.activate(plan.active && tabs.idOf(plan.active));
 
       return plan.dirs.length;

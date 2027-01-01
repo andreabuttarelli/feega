@@ -36,6 +36,12 @@ describe('groups of project tabs', () => {
     expect(visibleGroups(groups).map((group) => group.key)).toEqual(['shop']);
   });
 
+  it('keeps the current project with no tabs and the other open projects', () => {
+    const groups = openGroups([project('shop', true, []), project('blog', false, ['Home'])]);
+
+    expect(visibleGroups(groups).map((group) => group.key)).toEqual(['shop', 'blog']);
+  });
+
   it('flattens tabs across groups in the order shown', () => {
     const groups = visibleGroups(openGroups([project('shop', true, ['Home', 'About']), project('blog', false, ['Home'])]));
 

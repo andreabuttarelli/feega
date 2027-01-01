@@ -1,6 +1,7 @@
+import { PublishMark } from './publish-button';
 import { ProjectKind, type DeskTab, type MenuProject } from './project-menu';
 
-export type TabGroup = { key: string; name: string; icon: string | null; branch: string | null; mainBranch: string | null; folder: string | null; current: boolean; active: string; tabs: DeskTab[] };
+export type TabGroup = { key: string; name: string; icon: string | null; branch: string | null; mainBranch: string | null; folder: string | null; current: boolean; active: string; tabs: DeskTab[]; publishMark: PublishMark; publishDisabled: boolean; canPublish: boolean; hasGit: boolean };
 
 export type FlatTab = { project: string; tab: string };
 
@@ -29,10 +30,14 @@ export const openGroups = (projects: MenuProject[]): TabGroup[] =>
       folder: project.folder ?? null,
       current: project.current,
       active: project.activeTab ?? project.tabs?.[0]?.id ?? '',
-      tabs: project.tabs ?? []
+      tabs: project.tabs ?? [],
+      publishMark: project.publishMark ?? PublishMark.None,
+      publishDisabled: project.publishDisabled ?? false,
+      canPublish: project.canPublish ?? false,
+      hasGit: project.hasGit ?? project.branch !== null
     }));
 
-export const visibleGroups = (groups: TabGroup[]): TabGroup[] => groups.filter((group) => group.tabs.length > 0);
+export const visibleGroups = (groups: TabGroup[]): TabGroup[] => groups.filter((group) => group.tabs.length > 0 || group.current);
 
 export const sharedGroups = (groups: TabGroup[], group: TabGroup): TabGroup[] => (group.folder ? groups.filter((other) => other.key !== group.key && other.folder === group.folder) : []);
 

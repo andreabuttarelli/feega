@@ -95,7 +95,12 @@
     hasGit?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark = PublishMark.None, canPublish = false, publishDisabled = false, onpublish, onmanage, oncompare, hasGit = true }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
+
+  const markOf = (group: TabGroup): PublishMark => (group.current && publishMark !== undefined ? publishMark : group.publishMark);
+  const canPublishOf = (group: TabGroup): boolean => (group.current && canPublish !== undefined ? canPublish : group.canPublish);
+  const disabledOf = (group: TabGroup): boolean => (group.current && publishDisabled !== undefined ? publishDisabled : group.publishDisabled);
+  const hasGitOf = (group: TabGroup): boolean => (group.current && hasGit !== undefined ? hasGit : group.hasGit);
 
   const MIDDLE = 1;
   const SPLIT_CODE = 'Backslash';
@@ -164,7 +169,7 @@
     }
     const local = ordered(tabs).map((tab) => ({ id: tab.id, title: tab.title, closable: !tab.pinned, kind: tab.kind, split: Boolean(tab.views), pinned: tab.pinned }));
 
-    return [{ key: currentKey ?? singleGroup?.key ?? '', name: singleGroup?.name ?? '', icon: singleGroup?.icon ?? null, branch: singleGroup?.branch ?? null, mainBranch: singleGroup?.mainBranch ?? null, folder: singleGroup?.folder ?? null, current: true, active, tabs: local }];
+    return [{ key: currentKey ?? singleGroup?.key ?? '', name: singleGroup?.name ?? '', icon: singleGroup?.icon ?? null, branch: singleGroup?.branch ?? null, mainBranch: singleGroup?.mainBranch ?? null, folder: singleGroup?.folder ?? null, current: true, active, tabs: local, publishMark: singleGroup?.publishMark ?? PublishMark.None, publishDisabled: singleGroup?.publishDisabled ?? false, canPublish: singleGroup?.canPublish ?? false, hasGit: singleGroup?.hasGit ?? true }];
   });
 
   function takenBy(one: HTMLElement): number {
@@ -383,11 +388,7 @@
     event.preventDefault();
     event.stopPropagation();
     close();
-    if (group.current || group.branch !== null) {
-      groupMenu = { key: group.key, ...underItem(event.currentTarget as HTMLElement) };
-      return;
-    }
-    bridge?.act(DeskAct.ProjectMenu, group.key);
+    groupMenu = { key: group.key, ...underItem(event.currentTarget as HTMLElement) };
   }
 
   function openAdd(group: TabGroup | null, event: MouseEvent) {
@@ -454,6 +455,14 @@
       event.preventDefault();
       splitActive(event.shiftKey ? Drop.Below : Drop.Right);
       return;
+    }
+    if (meta && !event.shiftKey && !event.altKey) {
+      const move = event.code === 'BracketRight' || event.key === ']' ? TabMove.Next : event.code === 'BracketLeft' || event.key === '[' ? TabMove.Previous : null;
+      if (move) {
+        event.preventDefault();
+        move === TabMove.Next ? onforward?.() : onback?.();
+        return;
+      }
     }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
       event.preventDefault();
@@ -699,7 +708,7 @@
         <div class="group-pill" class:current={group.current} data-testid="project-group" data-project={group.key} data-group-key={group.key} ondrop={(event) => event.stopPropagation()}>
           <button type="button" class="fav-btn" title={groupTip(group)} aria-label={groupTip(group)} data-testid="group-fav" data-project={group.key} onclick={(event) => openGroup(event, group)} oncontextmenu={(event) => openGroup(event, group)}>
             {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
-            {#if group.current && publishMark !== PublishMark.None}<span class="publish-dot {publishMark}" data-testid="publish-dot" data-mark={publishMark}></span>{/if}
+            {#if markOf(group) !== PublishMark.None}<span class="publish-dot {markOf(group)}" data-testid="publish-dot" data-mark={markOf(group)}></span>{/if}
             {#if shut}<span class="group-count" data-testid="group-count">{group.tabs.length}</span>{/if}
           </button>
           {#if !shut}
@@ -728,7 +737,7 @@
       {#if singleGroup}
         <button type="button" class="fav-btn single-fav" title={groupTip(singleGroup)} aria-label={groupTip(singleGroup)} data-testid="group-fav" data-project={singleGroup.key} onclick={(event) => openGroup(event, singleGroup)} oncontextmenu={(event) => openGroup(event, singleGroup)}>
           {#if singleGroup.icon}<img class="favicon" src={singleGroup.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(singleGroup.name[0] ?? '?').toUpperCase()}</span>{/if}
-          {#if publishMark !== PublishMark.None}<span class="publish-dot {publishMark}" data-testid="publish-dot" data-mark={publishMark}></span>{/if}
+          {#if markOf(singleGroup) !== PublishMark.None}<span class="publish-dot {markOf(singleGroup)}" data-testid="publish-dot" data-mark={markOf(singleGroup)}></span>{/if}
         </button>
         {@render branchTag(singleGroup)}
       {/if}
@@ -819,16 +828,20 @@
           {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
           <span class="group-name">{group.name}</span>
         </div>
-        {#if group.current && hasGit}
+        {#if group.current && hasGitOf(group)}
           <WorktreeSwitcher onclose={close} oncompare={oncompare} onmanage={onmanage} />
+        {:else if group.branch && hasGitOf(group)}
+          <button type="button" class="fm-row group-branch-row" data-testid="group-branch" onclick={() => (bridge?.act(DeskAct.ProjectMenu, group.key), close())}><GitBranchIcon size={13} /><span class="fm-name">{group.branch}</span></button>
         {:else if group.branch}
           <div class="group-branch-row" data-testid="group-branch"><GitBranchIcon size={13} /><span>{group.branch}</span></div>
+        {:else if hasGitOf(group) && !group.current}
+          <button type="button" class="fm-row" data-testid="group-branch" onclick={() => (bridge?.act(DeskAct.ProjectMenu, group.key), close())}><GitBranchIcon size={13} /><span class="fm-name">branch</span></button>
         {/if}
         {#if peers.length > 0}<p class="group-shared" data-testid="shared-branch">Shared with {peers.map((one) => one.name).join(', ')}</p>{/if}
-        {#if canPublish}
-          <button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={publishDisabled} onclick={() => (group.current ? (onpublish?.(), close()) : (bridge?.act(DeskAct.Switch, group.key), close()))}><span class="fm-name">publish {group.name}</span></button>
+        {#if canPublishOf(group)}
+          <button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={disabledOf(group)} onclick={() => (group.current ? (onpublish?.(), close()) : (bridge?.act(DeskAct.ProjectMenu, group.key, undefined, 'publish'), close()))}><span class="fm-name">publish {group.name}</span></button>
         {/if}
-        <button type="button" class="fm-row" role="menuitem" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, group.key), close())}>Close project</button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, group.key), close())}>close project</button>
       {/if}
     </div>
   {/if}

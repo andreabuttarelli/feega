@@ -1,8 +1,10 @@
-import type { DeskTabAsk, DeskTabs } from '../../../inspect/src/webview/project-menu';
+import type { DeskTab, DeskTabAsk, DeskTabs } from '../../../inspect/src/webview/project-menu';
 
 export type TabRequests = {
   ask: (project: string, act: DeskTabAsk['act'], tab: string) => DeskTabAsk | null;
   take: (project: string) => DeskTabAsk[];
+  park: (project: string) => void;
+  move: (from: string, to: string) => void;
   forget: (project: string) => void;
 };
 
@@ -31,11 +33,38 @@ export const tabRequests = (): TabRequests => {
 
       return asks;
     },
+    park(project) {
+      ready.delete(project);
+    },
+    move(from, to) {
+      if (ready.delete(from)) {
+        ready.add(to);
+      }
+      const asks = held.get(from);
+      if (asks) {
+        held.set(to, [...asks, ...(held.get(to) ?? [])]);
+        held.delete(from);
+      }
+    },
     forget(project) {
       ready.delete(project);
       held.delete(project);
     }
   };
+};
+
+export const closeTabIn = (tabs: DeskTab[], active: string, id: string): { tabs: DeskTab[]; active: string } => {
+  const at = tabs.findIndex((tab) => tab.id === id);
+  if (at < 0) {
+    return { tabs, active };
+  }
+  const next = tabs.filter((tab) => tab.id !== id);
+  if (active !== id) {
+    return { tabs: next, active };
+  }
+  const picked = next[at] ?? next[at - 1] ?? next[0];
+
+  return { tabs: next, active: picked?.id ?? '' };
 };
 
 export const stateText = (state: unknown): string => JSON.stringify(state);

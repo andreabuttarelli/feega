@@ -932,4 +932,64 @@ describe('the chats in the sidebar', () => {
 
     expect(orders.filter((order) => order.do === Order.State)).toHaveLength(before);
   });
+
+  it('remembers the tabs of every project and shows them for a project not woken yet', async () => {
+    const first = service();
+    await opened(first, shop);
+    await opened(first, blog);
+    const remembered = [{ id: 'home', title: 'Home', closable: true, kind: 'page' }];
+    first.hear({ say: 'views', label: 'project-1', tabs: remembered, active: 'home', branch: 'main', mainBranch: 'main' });
+    await first.close();
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: remembered, active: 'home' });
+    hosts = [];
+    orders = [];
+
+    const second = service();
+    second.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    second.hear({ say: 'loaded', label: 'project-2' });
+    const state = last(Order.State) as { state: { projects: { key: string; tabs?: { id: string }[] }[] } };
+
+    expect(state.state.projects.find((project) => project.key === 'project-1')?.tabs?.map((tab) => tab.id)).toEqual(['home']);
+  });
+
+  it('closes a tab of a project not woken yet at once, without waking it', async () => {
+    const store = settingsStore(data);
+    store.setTabs(shop, {
+      tabs: [
+        { id: 'home', title: 'Home', closable: true, kind: 'page' },
+        { id: 'about', title: 'About', closable: true, kind: 'page' }
+      ],
+      active: 'home'
+    });
+    store.remember([shop, blog], blog);
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    desk.hear({ say: 'loaded', label: 'project-2' });
+    const before = hosts.length;
+
+    desk.hear({ say: 'act', label: 'project-2', act: DeskAct.CloseTab, key: 'project-1', tab: 'about' });
+    await settled();
+
+    expect(hosts).toHaveLength(before);
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: [{ id: 'home' }], active: 'home' });
+  });
+
+  it('holds tab actions again while an editor reloads', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.takeTab('project-1');
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'home' });
+    expect(last(Order.Push)).toMatchObject({ event: 'show-tab', payload: 'home' });
+    orders = [];
+
+    await desk.reload();
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'about' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'show-tab')).toEqual([]);
+    expect(desk.takeTab('project-1')).toEqual([{ act: DeskAct.ShowTab, tab: 'about' }]);
+  });
 });

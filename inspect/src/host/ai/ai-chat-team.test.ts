@@ -17,6 +17,8 @@ import { ItemKind } from './transcript';
 import { Hold, holdOf } from '../../welcome/setup-guard';
 import { Mode } from '../governance/policy-table';
 import { PRESETS, Policy, answerOf } from './permission-policy';
+import type { ToolFacts } from '../governance/action-class';
+import type { OptionView } from './agent-session';
 import type { Alert } from './agent-alert';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
@@ -40,8 +42,8 @@ const eventually = async (check: () => boolean) => {
 
 type Opening = { denied: string[] | undefined; mode: Mode };
 
-const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
-const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
+const APP_EDIT: ToolFacts = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
+const CHOICES: OptionView[] = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
 
 function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?: (paths: string[]) => Promise<boolean>, keeper?: string) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
@@ -51,7 +53,11 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
   let members = team;
   let clock = 1000;
   let ids = 0;
-  const open: OpenAgent = (_launch, deps) => (openings.push({ denied: deps.denied, mode: answerOf(deps.policy(), APP_EDIT, CHOICES).mode }), openAcpAgent)({ command: process.execPath, args: [FAKE] }, deps);
+  const open: OpenAgent = (_launch, deps) => {
+    openings.push({ denied: deps.denied, mode: answerOf(deps.policy(), APP_EDIT, CHOICES).mode });
+
+    return openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+  };
   const chat = aiChat({
     ...(keeper && { keeper }),
     root: () => root,
@@ -93,7 +99,7 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
 
 type Rig = ReturnType<typeof setup>;
 
-const delivered = async (t: Rig, from: string, to: string, text: string, reply = ReplyTo.Poll): Promise<Extract<Sent, { ok: true }>> => {
+const delivered = async (t: Rig, from: string, to: string, text: string, reply: ReplyTo = ReplyTo.Poll): Promise<Extract<Sent, { ok: true }>> => {
   const result = await t.chat.message({ from, to, text, reply });
   if (!result.ok) {
     throw new Error(result.error);

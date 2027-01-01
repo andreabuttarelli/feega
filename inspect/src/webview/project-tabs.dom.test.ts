@@ -232,3 +232,76 @@ it('shows no apps in the plus menu without several apps', () => {
   expect(document.querySelectorAll('[data-testid=tab-app]')).toHaveLength(0);
   expect(document.querySelector('[data-testid=tab-add]')).not.toBeNull();
 });
+
+it('keeps the current group with favicon and plus when its last tab is closed, beside the others', () => {
+  show(state([project('shop', true, [], 'data:image/svg+xml,shop', 'main'), project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', 'dev')]), []);
+
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-testid=project-group]')];
+  expect(groups).toHaveLength(2);
+  expect(groups[0].querySelector('[data-testid=group-fav]')).not.toBeNull();
+  expect(groups[0].querySelector('[data-testid=tab-plus]')).not.toBeNull();
+  expect(groups[1].querySelector('[data-testid=tab]')?.getAttribute('title')).toBe('Home, blog');
+});
+
+it('opens the menu of a project without git in place', () => {
+  const local = { ...newTab(SideTab.Page, '/', 'Home'), id: 'shop-home' };
+  show(state([project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main'), project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', null, { hasGit: false })]), [local]);
+
+  const fav = [...document.querySelectorAll<HTMLElement>('[data-testid=group-fav]')].find((one) => one.dataset.project === 'blog')!;
+  click(fav);
+
+  expect(document.querySelector('[data-testid=group-context]')).not.toBeNull();
+  expect(mockDesk.bridge.act).not.toHaveBeenCalled();
+});
+
+it('brings a project forward with its menu or publish panel from a non-current favicon menu', () => {
+  const local = { ...newTab(SideTab.Page, '/', 'Home'), id: 'shop-home' };
+  show(
+    state([
+      project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main', { publishMark: PublishMark.Running, publishDisabled: true, canPublish: true }),
+      project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', 'dev', { publishMark: PublishMark.Failed, publishDisabled: false, canPublish: true })
+    ]),
+    [local],
+    { publishMark: PublishMark.Running, canPublish: true, publishDisabled: true }
+  );
+
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-testid=project-group]')];
+  expect(groups[0].querySelector<HTMLElement>('[data-testid=publish-dot]')?.dataset.mark).toBe(PublishMark.Running);
+  expect(groups[1].querySelector<HTMLElement>('[data-testid=publish-dot]')?.dataset.mark).toBe(PublishMark.Failed);
+
+  click(groups[1].querySelector<HTMLElement>('[data-testid=group-fav]')!);
+  expect(document.querySelector('[data-testid=group-context]')).not.toBeNull();
+  expect(document.querySelector<HTMLElement>('[data-testid=publish-row]')?.disabled).toBe(false);
+  click(document.querySelector<HTMLElement>('[data-testid=group-branch]')!);
+  expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ProjectMenu, 'blog');
+
+  mockDesk.bridge.act.mockClear();
+  click(groups[1].querySelector<HTMLElement>('[data-testid=group-fav]')!);
+  click(document.querySelector<HTMLElement>('[data-testid=publish-row]')!);
+  expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ProjectMenu, 'blog', undefined, 'publish');
+});
+
+it('keeps Cmd+[ and Cmd+] for back and forward and Cmd+Shift+] for the next tab', () => {
+  const local = { ...newTab(SideTab.Page, '/', 'Home'), id: 'shop-home' };
+  const onback = vi.fn();
+  const onforward = vi.fn();
+  show(state([project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main'), project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', 'dev')]), [local], { onback, onforward });
+
+  const press = (key: string, code: string, shiftKey = false) => {
+    const event = new KeyboardEvent('keydown', { key, code, metaKey: true, shiftKey, bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    flushSync();
+
+    return event;
+  };
+
+  press('[', 'BracketLeft');
+  press(']', 'BracketRight');
+  expect(onback).toHaveBeenCalledTimes(1);
+  expect(onforward).toHaveBeenCalledTimes(1);
+
+  mockDesk.bridge.act.mockClear();
+  press(']', 'BracketRight', true);
+  expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ShowTab, 'blog', undefined, 'blog-home');
+  expect(onforward).toHaveBeenCalledTimes(1);
+});

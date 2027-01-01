@@ -22,7 +22,7 @@ import { Retry, retries } from './retries';
 import { Channel, TabStatus, type TabInfo } from './types';
 import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
-import { viewsChanged } from './desk-tabs';
+import { closeTabIn, viewsChanged } from './desk-tabs';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -60,7 +60,7 @@ const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, 
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -156,6 +156,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (!tab) {
       return;
     }
+    config.evicted?.(id);
     playing.delete(id);
     order.includes(id) && order.splice(order.indexOf(id), 1);
     spare = spare === id ? null : spare;
@@ -233,12 +234,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
   };
 
-  const seat = (dir: string, root: string, place: (id: string) => void) => {
+  const seat = (dir: string, root: string, place: (id: string) => void, carry: Partial<TabInfo> = {}) => {
     const id = spare ?? raise();
     const tab = tabs.get(id)!;
     const before = active === null ? null : (tabs.get(active)?.view ?? null);
     spare = null;
-    tab.info = { ...tab.info, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
+    tab.info = { ...tab.info, ...carry, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
     place(id);
     if (before) {
       cover = active;
@@ -279,7 +280,8 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   const wake = async (id: string) => {
-    const { dir } = tabs.get(id)!.info;
+    const old = tabs.get(id)!.info;
+    const { dir } = old;
     const root = await projectRootAt(dir);
     if (!tabs.has(id)) {
       return;
@@ -289,15 +291,27 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       patch(id, { status: TabStatus.Failed, message: GONE });
       return;
     }
-    seat(dir, root, (seated) => {
-      order.splice(order.indexOf(id), 1, seated);
-      tabs.delete(id);
-    });
+    seat(
+      dir,
+      root,
+      (seated) => {
+        order.splice(order.indexOf(id), 1, seated);
+        tabs.delete(id);
+        config.moved?.(id, seated);
+      },
+      { views: old.views, view: old.view, branch: old.branch, mainBranch: old.mainBranch }
+    );
   };
 
-  const doze = (dir: string) => {
+  const doze = (dir: string, saved: DeskTabs | null = null) => {
     const id = `tab-${++next}`;
-    tabs.set(id, { ...EMPTY_SEAT, info: { id, dir, name: basename(dir), status: TabStatus.Asleep, message: '', log: [], url: '', views: [], view: ViewKind.Editor }, view: null, stop: async () => undefined, origins: null });
+    tabs.set(id, {
+      ...EMPTY_SEAT,
+      info: { id, dir, name: basename(dir), status: TabStatus.Asleep, message: '', log: [], url: '', views: saved?.tabs ?? [], view: saved?.active ?? '', branch: saved?.branch ?? null, mainBranch: saved?.mainBranch ?? null },
+      view: null,
+      stop: async () => undefined,
+      origins: null
+    });
     order.push(id);
     changed();
   };
@@ -424,6 +438,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const heard = clickWatch({ log: config.log, stuck: offerReload });
     view.webContents.ipc.on(Channel.ClickHeard, (_event, click: HeardClick) => heard(click));
     logFaults(view.webContents, () => tabs.get(id)?.info.url ?? '', config.log);
+    view.webContents.on('did-start-loading', () => config.reloaded?.(id));
     view.webContents.on('did-finish-load', () => {
       const tab = tabs.get(id);
       if (tab) {
@@ -614,6 +629,20 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         return;
       }
       patch(id, { views: state.tabs, view: state.active, branch: next.branch, mainBranch: next.mainBranch });
+      config.saved?.(tab.info.dir, next);
+    },
+    removeView: (id: string, tabId: string) => {
+      const tab = tabs.get(id);
+      if (!tab) {
+        return;
+      }
+      const closed = closeTabIn(tab.info.views, tab.info.view, tabId);
+      const next = { tabs: closed.tabs, active: closed.active, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null };
+      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null }, next)) {
+        return;
+      }
+      patch(id, { views: closed.tabs, view: closed.active });
+      config.saved?.(tab.info.dir, next);
     },
     pickView: (id: string, view: string) => {
       activate(id);

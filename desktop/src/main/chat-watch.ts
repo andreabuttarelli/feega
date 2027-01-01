@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 
 const SETTLE_MS = 500;
@@ -6,8 +6,8 @@ const FEEGA_DIR = '.feega';
 const CHATS_DIR = join(FEEGA_DIR, 'chats');
 const INDEX_FILE = 'index.json';
 
-type Target = { path: string; name: string };
-type Watching = Target & { watcher: FSWatcher };
+type Target = { root: string; path: string; name: string };
+type Watching = Target & { watcher: FSWatcher; stamp: string };
 
 const rootOf = (dir: string): string | null => {
   try {
@@ -17,17 +17,25 @@ const rootOf = (dir: string): string | null => {
   }
 };
 
+const stampOf = (root: string): string => {
+  try {
+    return readFileSync(join(root, CHATS_DIR, INDEX_FILE), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
 const targetOf = (root: string): Target => {
   const chats = join(root, CHATS_DIR);
   if (existsSync(chats)) {
-    return { path: chats, name: INDEX_FILE };
+    return { root, path: chats, name: INDEX_FILE };
   }
   const feega = join(root, FEEGA_DIR);
   if (existsSync(feega)) {
-    return { path: feega, name: 'chats' };
+    return { root, path: feega, name: 'chats' };
   }
 
-  return { path: root, name: FEEGA_DIR };
+  return { root, path: root, name: FEEGA_DIR };
 };
 
 export function chatWatch(onChange: () => void) {
@@ -41,8 +49,19 @@ export function chatWatch(onChange: () => void) {
     }
     timer = setTimeout(() => {
       timer = undefined;
+      const before = new Map([...watchers.values()].map((watching) => [watching.root, watching.stamp]));
       sync(dirs);
-      onChange();
+      let changed = false;
+      for (const watching of watchers.values()) {
+        const stamp = stampOf(watching.root);
+        if (stamp !== (before.get(watching.root) ?? '')) {
+          changed = true;
+        }
+        watching.stamp = stamp;
+      }
+      if (changed) {
+        onChange();
+      }
     }, SETTLE_MS);
     timer.unref?.();
   };
@@ -79,7 +98,7 @@ export function chatWatch(onChange: () => void) {
           }
           settle();
         });
-        const watching = { ...target, watcher };
+        const watching = { ...target, watcher, stamp: stampOf(target.root) };
         watcher.on('error', () => {
           close(watching);
           settle();

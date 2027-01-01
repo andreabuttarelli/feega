@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { mergeRecents, type EditorRecent } from './editor-recents';
 import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
+import type { PublishMark } from '../../../inspect/src/webview/publish-button';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
 import { allChats, chatsProject, type AllChat, type AllChatsProject, type IndexedProject } from '../../../inspect/src/host/chats/all-chats';
@@ -22,22 +23,30 @@ export type Desked = Pick<ShellState, 'tabs' | 'active' | 'recents' | 'home' | '
 export const chatLayoutOn = (state: Pick<ShellState, 'editor'>): boolean => inChatLayout(state.editor);
 
 const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuProject[] =>
-  state.tabs.map((tab) => ({
-    key: tab.id,
-    kind: ProjectKind.Open,
-    name: tab.name,
-    status: STATUS[tab.status],
-    working: (summaries.get(tab.id) ?? IDLE).working,
-    waiting: (summaries.get(tab.id) ?? IDLE).waiting,
-    current: tab.id === state.active,
-    at: 0,
-    icon: projectIcon(tab.dir),
-    folder: tab.dir,
-    tabs: tab.views,
-    activeTab: tab.view,
-    branch: tab.branch ?? null,
-    mainBranch: tab.mainBranch ?? null
-  }));
+  state.tabs.map((tab) => {
+    const summary = summaries.get(tab.id) ?? IDLE;
+
+    return {
+      key: tab.id,
+      kind: ProjectKind.Open,
+      name: tab.name,
+      status: STATUS[tab.status],
+      working: summary.working,
+      waiting: summary.waiting,
+      current: tab.id === state.active,
+      at: 0,
+      icon: projectIcon(tab.dir),
+      folder: tab.dir,
+      tabs: tab.views,
+      activeTab: tab.view,
+      branch: tab.branch ?? null,
+      mainBranch: tab.mainBranch ?? null,
+      publishMark: summary.publishMark ?? ('none' as PublishMark),
+      publishDisabled: summary.publishDisabled ?? false,
+      canPublish: summary.canPublish ?? false,
+      hasGit: summary.hasGit ?? Boolean(tab.branch)
+    };
+  });
 
 const recentProjects = (state: Desked): MenuProject[] => {
   const open = new Set(state.tabs.map((tab) => tab.dir));
