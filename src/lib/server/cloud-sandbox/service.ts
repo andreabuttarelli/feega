@@ -49,6 +49,9 @@ import { machineFor } from './spare';
 import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import { EMPTY_TREE, isOwnRepo } from './own-files';
+import type { MachineProjects } from './machine-projects';
+import type { Place } from './places';
+import { isHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean; own?: boolean };
@@ -92,11 +95,15 @@ export type Deps = {
   credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
   ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
   archive?: { url: string; deltaUrl?: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
+  machineProjects?: MachineProjects;
+  alone?: (orgId: string) => Promise<boolean>;
+  personalSpace?: (orgId: string, userId: string) => Promise<string>;
+  savePlace?: (row: SandboxRow, projectId: string, place: Place) => Promise<boolean>;
 };
 
 type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; kind: CopyKind; oldSha: string | null } | null };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null; personalOf?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -213,7 +220,7 @@ async function rivalsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promi
   return Promise.all(own.map(async (row) => ({ id: row.id, projectId: row.projectId, startedAtMs: row.startedAtMs ?? row.createdAtMs, visitors: row.shareSessionId ? await deps.shares.visitors(row.shareSessionId, input.userId) : 0 })));
 }
 
-async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
+export async function sharedFor(deps: Deps, input: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Promise<SharedSession> {
   return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id }, deps.nowMs());
 }
 
@@ -226,7 +233,7 @@ const FREE_SPACE_ENV = 'FEEGA_FREE_SPACE';
 
 type EnvInputs = { vars: Record<string, string>; ownPlans: string };
 
-async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
+export async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
   const [vars, ownPlans] = await Promise.all([
     deps.projectEnv(input.projectId),
     deps.ownPlans?.(input.orgId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
@@ -235,7 +242,7 @@ async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
   return { vars, ownPlans };
 }
 
-async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs: EnvInputs): Promise<Record<string, string>> {
+export async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs: EnvInputs): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
   const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
   const names = Object.keys(inputs.vars);
@@ -243,7 +250,7 @@ async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs:
   return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...(share.own && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
 
-async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
+export async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   return buildEnv(deps, share, input, await envInputsOf(deps, input));
 }
 
@@ -270,7 +277,7 @@ async function fetchHost(deps: Deps, name: string): Promise<boolean> {
 
 export const msSince = (startMs: number): number => Math.max(0, Math.round(performance.now() - startMs));
 
-async function closeShare(deps: Deps, share: SharedSession | null): Promise<void> {
+export async function closeShare(deps: Deps, share: SharedSession | null): Promise<void> {
   if (!share) {
     return;
   }
@@ -335,7 +342,7 @@ const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?
 
 const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!isOwnRepo(input.project.repo) && !deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
-const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (!isOwnRepo(input.project.repo) && deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+export const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (!isOwnRepo(input.project.repo) && deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
 
 type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
 
@@ -552,7 +559,7 @@ async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null
   }
 }
 
-async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
+export async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
   if (isOwnRepo(input.project.repo)) {
     if (saved?.copy) {
@@ -950,6 +957,12 @@ const lowercased = (input: OpenInput): OpenInput => ({ ...input, project: { ...i
 
 export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opened> {
   const input = lowercased(opening);
+  if (oneMachineOn(deps.env) && !input.personalOf && deps.machineProjects && deps.alone && deps.personalSpace) {
+    if (await isHosted({ env: deps.env, store: deps.store, projectId: input.project.id, orgId: input.orgId, personalOf: input.personalOf, alone: deps.alone })) {
+      return openHosted(deps as HostedDeps, input);
+    }
+  }
+
   const why = REFUSAL_OF[availabilityOf(input.orgId, deps.env)];
   if (why) {
     return refused(why);

@@ -27,6 +27,7 @@ import { settle } from './settled';
 import { Access, type AccessPort } from './write-access';
 import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
 import { StopCause, StopResult, Switched, activity, msSince, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
+import { activityHosted, isHosted, statusHosted, stopHosted, type HostedDeps } from './hosted-project';
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
@@ -42,7 +43,19 @@ type Installations = { writeInstallations?: AccessPort['installations']; install
 
 const portOf = (hub: Installations | null): AccessPort | null => (hub?.writeInstallations && hub.installationRepos ? { installations: hub.writeInstallations, repos: hub.installationRepos } : null);
 
-type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null; branch: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
+type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null; branch: string | null; personalOf?: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
+
+async function hostedFor(found: Known): Promise<{ deps: HostedDeps; personalId: string } | null> {
+  const { deps, project, userId } = found;
+  if (!deps.machineProjects || !deps.alone || !deps.personalSpace) {
+    return null;
+  }
+  if (!(await isHosted({ env: deps.env, store: deps.store, projectId: project.id, orgId: project.orgId, personalOf: project.personalOf, alone: deps.alone }))) {
+    return null;
+  }
+
+  return { deps: deps as HostedDeps, personalId: await deps.personalSpace(project.orgId, userId) };
+}
 
 async function known(call: Call, body: Record<string, unknown>, action: OrgAction): Promise<Known | Response> {
   const opened = await openProject(call.sessionToken ?? '', body.project, action);
@@ -163,7 +176,8 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
     allowance,
-    appDir
+    appDir,
+    personalOf: project.personalOf
   });
   const openMs = msSince(openStart);
   const limit = await limitReplyOf({ db: supabase, opened, orgId: project.orgId, userId, current: allowance, ladder: TIER_LADDER });
@@ -244,6 +258,14 @@ export async function statusHandler(call: Call, body: Record<string, unknown>): 
     return found;
   }
 
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    const repo = found.project.repo ?? ownRepoOf(found.project.id);
+    const status = await statusHosted(hosted.deps, { personalId: hosted.personalId, project: { id: found.project.id, name: found.project.name, repo }, userId: found.userId, orgId: found.project.orgId, sha: null });
+
+    return json({ ...status, bar: savedViewOf(status.saved, { nowMs: found.deps.nowMs(), member: found.canEdit }) });
+  }
+
   await recheckAccess(call, found);
   const status = await statusOf(found.deps, { projectId: found.project.id });
 
@@ -252,8 +274,16 @@ export async function statusHandler(call: Call, body: Record<string, unknown>): 
 
 export async function activityHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
   const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
 
-  return found instanceof Response ? found : json(await activity(found.deps, { projectId: found.project.id, userId: found.userId }));
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    return json(await activityHosted(hosted.deps, { personalId: hosted.personalId, projectId: found.project.id, userId: found.userId }));
+  }
+
+  return json(await activity(found.deps, { projectId: found.project.id, userId: found.userId }));
 }
 
 export async function stayHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
@@ -295,6 +325,16 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   const found = await known(call, body, OrgAction.Edit);
   if (found instanceof Response) {
     return found;
+  }
+
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    const machine = await hosted.deps.store.byProject(hosted.personalId);
+    const proj = machine ? await hosted.deps.machineProjects.find(machine.id, found.project.id) : null;
+    const stopped = machine && proj ? await stopHosted(hosted.deps, machine, proj) : StopResult.Stopped;
+    const failure = STOP_FAILURE[stopped];
+
+    return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
   }
 
   const row = await found.deps.store.byProject(found.project.id);

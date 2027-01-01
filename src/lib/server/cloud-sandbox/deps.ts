@@ -22,7 +22,9 @@ import type { Deps } from './service';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sparesDb } from './spares-db';
-import { ownPlansOf } from './own-plans';
+import { isAlone, ownPlansOf } from './own-plans';
+import { machineProjectsDb } from './machine-projects';
+import { openPersonal } from '$lib/server/projects/personal';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
 import { issueTicket } from './tarball-ticket';
@@ -55,6 +57,9 @@ export function sandboxDeps(): Deps | null {
     provider: routedProvider({ providers, current: kind, kindOf: async (name) => (await store.byName(name))?.provider ?? null }),
     kind,
     store,
+    machineProjects: machineProjectsDb(db),
+    alone: (orgId) => isAlone(db, orgId),
+    personalSpace: (orgId, userId) => openPersonal(db, { orgId, userId }, new Date()),
     spares: sparesDb(db),
     shares: sharesDb(db, secret, closeOnRelay),
     env,
