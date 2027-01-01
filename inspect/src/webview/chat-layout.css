@@ -484,6 +484,13 @@ body:has(.shell.chat-layout) {
   line-height: var(--sh-chat-line);
 }
 
+.shell.chat-layout [data-testid='ai-panel'] .working .doing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .shell.chat-layout .px {
   display: grid;
   flex: none;
