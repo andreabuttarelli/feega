@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { DiffAction, Kind, type DiffRow, type Skipped } from '@feega/live-edit/import-kinds';
@@ -40,7 +41,7 @@
 </script>
 
 {#snippet value(row: DiffRow, text: string | null)}
-  {#if text === null}<span class="none">none</span>{:else}<span class="val" title={text}>{#if isColour(row)}<i class="swatch" style:background={text}></i>{/if}<span>{text}</span></span>{/if}
+  {#if text === null}<span class="none">none</span>{:else}<span class="val" title={text}>{#if isColour(row)}<i class="swatch" style:background={paintValue(text)}></i>{/if}<span>{text}</span></span>{/if}
 {/snippet}
 
 {#snippet line(row: DiffRow)}

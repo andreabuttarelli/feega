@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { oneValue, paintValue } from './css-value';
   import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
@@ -132,7 +133,7 @@
     <div class="layer" class:off={!fill.visible} data-field="fill-layer">
       <Popover.Root>
         <Popover.Trigger class="swatch-button" aria-label="Edit fill">
-          <span class="swatch" style={`background: ${layerCss(fill)}`}></span>
+          <span class="swatch" style={`background: ${fill.kind === FillKind.Image ? oneValue(layerCss(fill)) : paintValue(layerCss(fill))}`}></span>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content class="fill-popover" {...beside()} sideOffset={8} collisionPadding={8}>
@@ -165,7 +166,7 @@
               </label>
               <input bind:this={fileInput} type="file" accept="image/*" hidden aria-label="Image file" onchange={uploaded} />
             {:else}
-              <div class="bar" style={`background: ${layerCss({ ...fill, kind: FillKind.Linear, angle: '90deg' } as Fill)}`}></div>
+              <div class="bar" style={`background: ${paintValue(layerCss({ ...fill, kind: FillKind.Linear, angle: '90deg' } as Fill))}`}></div>
               {#if fill.kind === FillKind.Radial}
                 <label class="line">Shape <input type="text" value={fill.shape} onchange={(e) => replace(i, { ...fill, shape: e.currentTarget.value })} /></label>
               {:else}
