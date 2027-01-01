@@ -41,13 +41,13 @@ await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout
 const input = page.locator('[data-testid=ai-input]');
 await input.fill('park');
 await input.press('Enter');
-await page.locator('[data-testid=run-banner]').waitFor({ timeout: 15_000 });
+await page.locator('[data-testid=chat-footer-follow]').waitFor({ timeout: 15_000 });
 await page.waitForTimeout(Number(process.env.PREWAIT_MS ?? 0));
 
 const shots = process.env.SHOTS_DIR;
 shots && mkdirSync(shots, { recursive: true });
 const started = Date.now();
-await page.locator('[data-testid=run-banner-follow]').click();
+await page.locator('[data-testid=chat-footer-follow]').click();
 if (shots) {
   await page.waitForTimeout(150);
   await page.screenshot({ path: join(shots, 'pending.png') });

@@ -30,7 +30,7 @@ The preset you pick in the AI tab (**Ask every time**, **Allow edits, ask for co
 
 An agent's row wins over the project default. The file can only make your preset stricter: a row that would allow more than the preset you picked is ignored. Unknown classes and answers are ignored. `approve` stays `block` whatever the file says.
 
-The table applies to agents that ask Feega for permission. Feega starts every agent in its mode that asks, and moves one that started in its own auto mode back. An agent you put in its own auto or bypass mode does not ask: the chat header says "Rules off" while it runs that way.
+The table applies to agents that ask Feega for permission. Feega starts every agent in its mode that asks, and moves one that started in its own auto mode back. An agent you put in its own auto or bypass mode does not ask.
 
 ## Hard blocks
 

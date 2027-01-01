@@ -121,7 +121,7 @@
   import type { AcpAgent } from '../host/ai/acp-agents';
   import { placeNow } from './opening.svelte';
   import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
-  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -144,7 +144,7 @@
   import ChatFooter from './ChatFooter.svelte';
   import { worktreeOf } from './chat-worktree';
   import RunBanner from './RunBanner.svelte';
-  import { BannerAction } from './run-banner';
+  import { BannerAction, loadDismissedRuns, saveDismissedRuns } from './run-banner';
   import { branch } from './branch-state.svelte';
   import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
   import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
@@ -533,6 +533,11 @@
   const dismissUpgrade = (key: string) => {
     dismissedUpgrades = new Set([...dismissedUpgrades, key]);
     saveDismissed(dismissedUpgrades);
+  };
+  let dismissedRuns = $state(loadDismissedRuns());
+  const dismissRun = (id: string) => {
+    dismissedRuns = new Set([...dismissedRuns, id]);
+    saveDismissedRuns(dismissedRuns);
   };
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
@@ -1203,8 +1208,6 @@
       <button type="button" class="gate-button" data-testid="phone-gate-button" onclick={GATE_ACTIONS[gate.button.action]}>{gate.button.label}</button>
     </div>
   {/if}
-  {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
-
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
@@ -1396,7 +1399,7 @@
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
-  <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <RunBanner {run} entered={ai.entered} dismissed={dismissedRuns} onaction={bannerAct} ondismiss={() => run && dismissRun(run.id)} />
   {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
@@ -2013,20 +2016,6 @@
 
   :global(.agent-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
-  }
-
-  .rules-off {
-    position: absolute;
-    z-index: 2;
-    top: var(--rail-top, 40px);
-    left: 0;
-    right: 0;
-    margin: 0;
-    padding: 6px 12px;
-    font-size: 12px;
-    color: var(--ui-warning, #e8a33d);
-    background: color-mix(in srgb, var(--ui-warning, #e8a33d) 10%, transparent);
-    border-bottom: 1px solid var(--ui-divider);
   }
 
   header :global(.agent-title) {
