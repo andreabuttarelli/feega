@@ -2,6 +2,8 @@
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
   import { PASTE_NAME } from '../pasted-text';
+  import DownloadButton from './DownloadButton.svelte';
+  import { textFile } from './chat-save';
 
   type Props = { text: string; editable: boolean; onsave: (text: string) => void; onput: () => void; onclose: () => void };
 
@@ -29,6 +31,7 @@
     <pre data-testid="pasted-read">{text}</pre>
   {/if}
   <div class="actions">
+    <DownloadButton file={textFile('Pasted text.txt', text)} text always />
     {#if editable}<button type="button" class="action" data-testid="pasted-put" onclick={put}>Put in message</button>{/if}
     <button type="button" class="primary" data-testid="pasted-done" onclick={done}>{editable ? 'Done' : 'Close'}</button>
   </div>

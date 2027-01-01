@@ -9,6 +9,10 @@ import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webvi
 
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
+window.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.dataset.platform = process.platform;
+});
+
 const pathOf = (file: File): string => webUtils.getPathForFile(file);
 
 const opensFolder = hearFolderDrops(window, { pathOf, open: (paths) => ipcRenderer.send(Channel.FoldersDropped, paths) });
@@ -69,6 +73,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   capturePage: (ask: { url: string; width: number; height: number; scale: number }): Promise<string | null> => ipcRenderer.invoke(Channel.CapturePage, ask),
   snapPage: (ask: { url: string; width: number; height: number; scale: number; maxHeight: number; messages: object[] }): Promise<{ png: string; height: number; capped: boolean } | null> => ipcRenderer.invoke(Channel.CapturePageSnap, ask),
   savePng: (ask: { name: string; png: string }): Promise<string | null> => ipcRenderer.invoke(Channel.SavePng, ask),
+  saveFile: (ask: { name: string; data: string; mimeType?: string }): Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }> => ipcRenderer.invoke(Channel.SaveFile, ask),
   reveal: (file: string) => void ipcRenderer.invoke(Channel.RevealFile, file),
   openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
   views: (state: { tabs: { id: string; title: string; closable: boolean }[]; active: string }) => void ipcRenderer.send(Channel.Views, state),

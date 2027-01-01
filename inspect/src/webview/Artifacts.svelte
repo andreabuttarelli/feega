@@ -1,7 +1,4 @@
 <script lang="ts">
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import X from '@lucide/svelte/icons/x';
   import FileText from '@lucide/svelte/icons/file-text';
   import SquarePlus from '@lucide/svelte/icons/square-plus';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -14,7 +11,9 @@
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
   import { markdown } from './ai-markdown';
-  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
+  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard, type ViewerCard } from './artifact-view';
+  import ChatViewer from './ChatViewer.svelte';
+  import DownloadButton from './DownloadButton.svelte';
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
   import { openDocument, showSteps } from './view-actions.svelte';
@@ -80,26 +79,15 @@
   const lightbox = $derived(lightboxOf(cards));
   const lightboxAt = $derived(lightbox.findIndex((card) => card.key === opened));
   const fullOf = (card: ArtifactCard) => ARTIFACT_VIEWS[card.kind]?.full ?? Full.Nothing;
+  const viewerOf = (card: ArtifactCard): ViewerCard | null => (card.bytes ? { key: card.key, name: card.name, path: card.path, bytes: card.bytes, full: fullOf(card) } : null);
+  const viewerCard = $derived(openCard ? viewerOf(openCard) : null);
+  const lightboxCards = $derived(lightbox.flatMap((card) => viewerOf(card) ?? []));
 
   const step = (by: number) => (opened = lightbox[stepped(lightboxAt, by, lightbox.length)].key);
 
-  function keys(event: KeyboardEvent) {
-    if (!opened) {
-      return;
-    }
-    if (event.key === 'Escape') {
-      opened = null;
-    } else if (event.key === 'ArrowLeft' && lightboxAt >= 0) {
-      step(-1);
-    } else if (event.key === 'ArrowRight' && lightboxAt >= 0) {
-      step(1);
-    }
-  }
-
+  const fileOf = (card: ArtifactCard) => ({ name: card.name, mimeType: card.bytes!.mimeType, data: card.bytes!.data });
   const scaled = (width: number) => (width ? width / FRAME_WIDTH_PX : 0);
 </script>
-
-<svelte:window onkeydown={keys} />
 
 {#snippet reveal(card: ArtifactCard)}
   <button type="button" class="name" title={card.path ?? card.name} disabled={!card.path} onclick={() => card.path && onshow(card.path, FileShow.Reveal)}>{card.name}</button>
@@ -126,6 +114,7 @@
 {#snippet head(card: ArtifactCard)}
   <div class="head">
     {@render reveal(card)}
+    {#if card.bytes}<DownloadButton file={fileOf(card)} small />{/if}
     {@render board(card)}
   </div>
 {/snippet}
@@ -168,6 +157,7 @@
         {/if}
       {/if}
     </div>
+    {#if card.bytes}<DownloadButton file={fileOf(card)} small />{/if}
     {@render board(card)}
   </div>
   {#if text === null}
@@ -184,7 +174,7 @@
       {@const spec = stillOf(card)!}
       {@const Icon = STILL_ICONS[spec.kind]}
       {@const blank = card.bytes ? isBlankStill(card.bytes.data) : false}
-      <div class="still" data-testid="chat-still">
+      <div class="still has-download" data-testid="chat-still">
         {#if card.bytes && !blank}
           <div class="frame-pic">
             <button type="button" class="pic" aria-label="Enlarge {labelOf(spec)}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={labelOf(spec)} /></button>
@@ -199,6 +189,7 @@
           <Icon size={12} />
           <span class="name" title={labelOf(spec)}>{labelOf(spec)}</span>
           {#if card.bytes && !blank && changedSince(drawnAt(card.now), previews.changedAt)}<span class="since" data-testid="chat-still-changed">changed since</span>{/if}
+          {#if card.bytes && !blank}<DownloadButton file={fileOf(card)} small />{/if}
         </div>
       </div>
     {/each}
@@ -208,7 +199,7 @@
 {#if thumbs.length}
   <div class="grid" class:column data-testid="chat-thumbs">
     {#each thumbs as card (card.key)}
-      <div class="thumb">
+      <div class="thumb has-download">
         {#if card.bytes}
           <button type="button" class="open" aria-label="Enlarge {card.name}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={card.name} /></button>
         {:else}
@@ -221,7 +212,7 @@
 {/if}
 
 {#each others as card (card.key)}
-  <div class="card" class:doc={column} data-testid="chat-artifact" data-kind={card.kind}>
+  <div class="card has-download" class:doc={column} data-testid="chat-artifact" data-kind={card.kind}>
     {#if column}
       {@render paper(card)}
     {:else}
@@ -231,30 +222,8 @@
   </div>
 {/each}
 
-{#if openCard?.bytes}
-  <div class="overlay" role="dialog" aria-modal="true" aria-label={openCard.name} data-testid="chat-viewer">
-    <button type="button" class="backdrop" aria-label="Close" onclick={() => (opened = null)}></button>
-    <div class="top">
-      <span class="title">{openCard.name}</span>
-      {#if fullOf(openCard) === Full.Lightbox && lightbox.length > 1}<span class="count" data-testid="chat-viewer-count">{lightboxAt + 1} / {lightbox.length}</span>{/if}
-      {#if openCard.path}
-        <button type="button" class="action" data-testid="chat-viewer-reveal" onclick={() => openCard.path && onshow(openCard.path, FileShow.Reveal)}>Reveal in Finder</button>
-        <button type="button" class="action" data-testid="chat-viewer-open" onclick={() => openCard.path && onshow(openCard.path, FileShow.Open)}>Open</button>
-      {/if}
-      <button type="button" class="action icon" aria-label="Close" onclick={() => (opened = null)}><X size={14} /></button>
-    </div>
-    {#if fullOf(openCard) === Full.Lightbox}
-      {#if lightbox.length > 1}
-        <button type="button" class="step prev" aria-label="Previous image" data-testid="chat-viewer-prev" onclick={() => step(-1)}><ChevronLeft size={18} /></button>
-        <button type="button" class="step next" aria-label="Next image" data-testid="chat-viewer-next" onclick={() => step(1)}><ChevronRight size={18} /></button>
-      {/if}
-      <img class="stage" src={dataUrl(openCard.bytes)} alt={openCard.name} />
-    {:else if fullOf(openCard) === Full.Frame}
-      <iframe class="stage page" title={openCard.name} sandbox="" srcdoc={textOf(openCard.bytes)}></iframe>
-    {:else if fullOf(openCard) === Full.Reader}
-      <div class="stage reader" data-testid="chat-reader">{@html markdown(textOf(openCard.bytes))}</div>
-    {/if}
-  </div>
+{#if viewerCard}
+  <ChatViewer card={viewerCard} images={lightboxCards} index={lightboxAt} onstep={step} onclose={() => (opened = null)} onshow={onshow} />
 {/if}
 
 <style>
@@ -753,128 +722,4 @@
     text-overflow: ellipsis;
   }
 
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    grid-template-rows: auto 1fr;
-    place-items: center;
-    padding: 8px;
-  }
-
-  .backdrop {
-    all: unset;
-    position: absolute;
-    inset: 0;
-    background: color-mix(in srgb, var(--ui-bg) 88%, transparent);
-    cursor: zoom-out;
-  }
-
-  .top {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    justify-self: stretch;
-  }
-
-  .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .count {
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .action {
-    all: unset;
-    display: inline-grid;
-    place-items: center;
-    padding: 4px 8px;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  .action:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .stage {
-    position: relative;
-    z-index: 1;
-    max-width: 100%;
-    max-height: 100%;
-    border-radius: var(--ui-radius-md);
-  }
-
-  .page {
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: white;
-  }
-
-  .reader {
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    padding: 14px 16px;
-    overflow: auto;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .reader :global(pre) {
-    overflow: auto;
-    padding: 8px;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-  }
-
-  .reader :global(table) {
-    border-collapse: collapse;
-  }
-
-  .reader :global(th),
-  .reader :global(td) {
-    padding: 2px 8px;
-    border: 1px solid var(--ui-divider);
-  }
-
-  .step {
-    all: unset;
-    position: absolute;
-    top: 50%;
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    cursor: pointer;
-  }
-
-  .prev {
-    left: 8px;
-  }
-
-  .next {
-    right: 8px;
-  }
 </style>

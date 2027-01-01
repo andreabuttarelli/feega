@@ -272,6 +272,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.FilesFound]: Show.Nobody,
   [ToView.MessageRefused]: Show.Nobody,
   [ToView.ArtifactData]: Show.Nobody,
+  [ToView.FileSaved]: Show.Nobody,
   [ToView.PreviewFresh]: Show.Nobody,
   [ToView.AiChats]: Show.Nobody,
   [ToView.ImportSessions]: Show.Nobody,

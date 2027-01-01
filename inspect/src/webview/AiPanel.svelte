@@ -130,8 +130,11 @@
   import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
   import { artifactBytes, fileLookup, forgetArtifacts, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
-  import { dataUrl } from './artifact-view';
+  import { dataUrl, Full, type ViewerCard } from './artifact-view';
   import Artifacts from './Artifacts.svelte';
+  import ChatViewer from './ChatViewer.svelte';
+  import DownloadButton from './DownloadButton.svelte';
+  import { textFile } from './chat-save';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt, takeBackAt, connectsAt } from './chat-activity';
@@ -219,7 +222,7 @@
   let files = $state<Attached[]>([]);
   let refusals = $state<string[]>([]);
   let dragging = $state(false);
-  let zoomed = $state<Picture | null>(null);
+  let zoomed = $state<{ cards: ViewerCard[]; index: number } | null>(null);
   let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
   let underHeader = $state(false);
@@ -284,6 +287,31 @@
 
   const toolPictures = (images: { hash: string }[] | undefined) =>
     (images ?? []).flatMap(({ hash }) => (ai.pictures[hash] ? [{ key: hash, name: 'Screenshot', ...ai.pictures[hash] }] : []));
+
+  const pictureCard = (picture: Picture, key: string, name: string): ViewerCard => ({ key, name, path: null, bytes: { mimeType: picture.mimeType, data: picture.data }, full: Full.Lightbox });
+
+  function openSentImage(images: { hash: string }[], key: string) {
+    const cards = images.flatMap((image, at) => {
+      const picture = ai.pictures[image.hash];
+
+      return picture ? [pictureCard(picture, image.hash, `image-${at + 1}`)] : [];
+    });
+    if (cards.length) {
+      zoomed = { cards, index: Math.max(0, cards.findIndex((card) => card.key === key)) };
+    }
+  }
+
+  function openDraftImage(at: number) {
+    zoomed = { cards: pictures.map((picture, n) => pictureCard(picture, `draft-${n}`, `image-${n + 1}`)), index: at };
+  }
+
+  function stepZoom(by: number) {
+    if (!zoomed) {
+      return;
+    }
+    const total = zoomed.cards.length;
+    zoomed = { ...zoomed, index: (zoomed.index + by + total) % total };
+  }
 
   $effect(() => {
     if (store.state === AiState.Ready) {
@@ -1221,7 +1249,10 @@
               {#each item.images as image, at (at)}
                 {@const loaded = ai.pictures[image.hash]}
                 {#if loaded}
-                  <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                  <span class="sent-shot has-download">
+                    <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => openSentImage(item.images ?? [], image.hash)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                    <span class="sent-dl"><DownloadButton file={{ name: `image-${at + 1}`, mimeType: loaded.mimeType, data: loaded.data }} small /></span>
+                  </span>
                 {:else if ai.missing[image.hash]}
                   <span class="sent-image-missing" data-testid="ai-image-missing">picture not available</span>
                 {:else}
@@ -1238,7 +1269,7 @@
           {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
-            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
+            <span class="chip has-download" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', paste.text)} small /></span>
           {/each}
           {/if}
         </div>
@@ -1377,14 +1408,14 @@
       <div class="shots pasted" data-testid="ai-pasted">
         {#each pasted.items as _, at (at)}
           {@const view = pasted.summary(at)}
-          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
+          <span class="chip has-download" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', pasted.items[at].text)} small /><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
         {/each}
       </div>
     {/if}
     {#if files.length}
       <div class="shots" data-testid="ai-files">
         {#each files as file, at (at)}
-          <span class="chip" data-testid="ai-file-chip" title={'path' in file ? file.path : file.name}><FileIcon size={11} /><span class="chip-name">{file.name}</span><button type="button" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, i) => i !== at))}><X size={11} /></button></span>
+          <span class="chip has-download" data-testid="ai-file-chip" title={'path' in file ? file.path : file.name}><FileIcon size={11} /><span class="chip-name">{file.name}</span>{#if 'data' in file}<DownloadButton file={{ name: file.name, mimeType: mimeOfName(file.name) || 'application/octet-stream', data: file.data }} small />{/if}<button type="button" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, i) => i !== at))}><X size={11} /></button></span>
         {/each}
       </div>
     {/if}
@@ -1392,14 +1423,18 @@
       <div class="shots" data-testid="ai-stills">
         {#each previews.attached as one (one.key)}
           {@const bytes = one.path ? artifactBytes(one.path) : null}
-          <span class="chip" data-testid="ai-still-chip" title={labelOf(one.spec)}>{#if bytes}<img class="still-thumb" src={dataUrl(bytes)} alt="" />{/if}<span class="chip-name">{one.drawing ? 'Drawing...' : labelOf(one.spec)}</span><button type="button" aria-label="Remove {labelOf(one.spec)}" onclick={() => dropAttachment(one.key)}><X size={10} /></button></span>
+          <span class="chip has-download" data-testid="ai-still-chip" title={labelOf(one.spec)}>{#if bytes}<img class="still-thumb" src={dataUrl(bytes)} alt="" />{/if}<span class="chip-name">{one.drawing ? 'Drawing...' : labelOf(one.spec)}</span>{#if bytes}<DownloadButton file={{ name: labelOf(one.spec), mimeType: bytes.mimeType, data: bytes.data }} small />{/if}<button type="button" aria-label="Remove {labelOf(one.spec)}" onclick={() => dropAttachment(one.key)}><X size={10} /></button></span>
         {/each}
       </div>
     {/if}
     {#if pictures.length}
       <div class="shots" data-testid="ai-shots">
         {#each pictures as picture, at (at)}
-          <span class="shot"><img src="data:{picture.mimeType};base64,{picture.data}" alt="Image {at + 1}" /><button type="button" aria-label="Remove image {at + 1}" onclick={() => (pictures = removePicture(pictures, at))}><X size={10} /></button></span>
+          <span class="shot has-download">
+            <button type="button" class="shot-open" aria-label="Enlarge image {at + 1}" onclick={() => openDraftImage(at)}><img src="data:{picture.mimeType};base64,{picture.data}" alt="Image {at + 1}" /></button>
+            <span class="shot-dl"><DownloadButton file={{ name: `image-${at + 1}`, mimeType: picture.mimeType, data: picture.data }} small /></span>
+            <button type="button" class="remove" aria-label="Remove image {at + 1}" onclick={() => (pictures = removePicture(pictures, at))}><X size={10} /></button>
+          </span>
         {/each}
       </div>
     {/if}
@@ -1685,7 +1720,7 @@
 </div>
 
 {#if zoomed}
-  <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
+  <ChatViewer card={zoomed.cards[zoomed.index]} images={zoomed.cards} index={zoomed.index} onstep={stepZoom} onclose={() => (zoomed = null)} testid="chat-viewer" backdropTestid="ai-zoom" backdropLabel="Close the image" />
 {/if}
 
 <RefCard />
@@ -2645,6 +2680,17 @@
     gap: 4px;
   }
 
+  .sent-shot {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .sent-dl {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+
   .sent-image {
     all: unset;
     display: inline-flex;
@@ -2672,23 +2718,6 @@
     object-fit: cover;
   }
 
-  .zoom {
-    all: unset;
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--ui-bg) 85%, transparent);
-    cursor: zoom-out;
-  }
-
-  .zoom img {
-    max-width: 92%;
-    max-height: 92%;
-    border-radius: var(--ui-radius-md);
-  }
-
   .shot {
     position: relative;
     display: inline-flex;
@@ -2696,6 +2725,19 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     background: var(--ui-input);
+  }
+
+  .shot-open {
+    all: unset;
+    display: flex;
+    height: 100%;
+    cursor: zoom-in;
+  }
+
+  .shot-dl {
+    position: absolute;
+    top: 2px;
+    left: 2px;
   }
 
   .still-thumb {
@@ -2711,7 +2753,7 @@
     object-fit: cover;
   }
 
-  .shot button {
+  .shot .remove {
     all: unset;
     position: absolute;
     top: 2px;

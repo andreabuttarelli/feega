@@ -778,6 +778,7 @@ export enum ToHost {
   ArtifactGet = 'artifact-get',
   PreviewRefresh = 'preview-refresh',
   ShowFile = 'show-file',
+  SaveFile = 'save-file',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
   GitRefCard = 'git-ref-card',
@@ -1236,6 +1237,7 @@ export enum ToView {
   Patch = 'patch',
   AiPolicy = 'ai-policy',
   ArtifactData = 'artifact-data',
+  FileSaved = 'file-saved',
   PreviewFresh = 'preview-fresh',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
@@ -1730,6 +1732,7 @@ export type HostMessage =
   | { kind: ToHost.ArtifactGet; file: string }
   | { kind: ToHost.PreviewRefresh; from: string; spec: { kind: string; target: string; extra?: string } }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
+  | { kind: ToHost.SaveFile; id: string; name: string; data: string; mimeType?: string }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
@@ -1956,6 +1959,7 @@ export type ViewMessage =
   | { kind: ToView.MessageRefused; of: string; reason: string }
   | { kind: ToView.PreviewFresh; from: string; path: string | null }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
+  | { kind: ToView.FileSaved; id: string; ok: boolean; file?: string; cancelled?: boolean; reason?: string }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }

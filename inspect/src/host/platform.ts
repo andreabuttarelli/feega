@@ -30,6 +30,7 @@ import type { Adapters } from './ai/adapters';
 import type { AlertPort } from './ai/agent-alert';
 import type { NudgePort } from './report-nudge';
 import type { SettingKey, SettingValue, Settings } from '../settings';
+import type { SaveAsk, SaveResult } from './save-file';
 
 type Thenable<T> = PromiseLike<T>;
 
@@ -98,6 +99,7 @@ export type Platform = Transport & {
   copyText?: (text: string) => Promise<unknown>;
   revealSource?: (root: string, at: Source) => Promise<unknown>;
   showFile?: (path: string, how: FileShow) => unknown;
+  saveFile?: (ask: SaveAsk) => Promise<SaveResult>;
   showDiff: (path: string, before: string) => Promise<unknown>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   remoteWrite?: (path: string) => Promise<boolean>;
