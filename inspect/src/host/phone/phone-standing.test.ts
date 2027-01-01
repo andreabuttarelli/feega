@@ -364,6 +364,14 @@ describe('a conversation the phone hands to the host', () => {
     expect(adopted({ extra: true })).toEqual({ kind: 'ai-adopt', agent: 'opencode', request: 'phone-1', items: [{ role: 'user', text: 'Shrink the hero', mid: 'm1' }, { role: 'agent', text: 'Done.' }] });
   });
 
+  it('keeps a valid optional chat and refuses an invalid one', () => {
+    expect(adopted({ chat: 'chat-1' })).toEqual({ kind: 'ai-adopt', agent: 'opencode', request: 'phone-1', chat: 'chat-1', items: [{ role: 'user', text: 'Shrink the hero', mid: 'm1' }, { role: 'agent', text: 'Done.' }] });
+    expect(adopted({ chat: 'bad id' })).toBeNull();
+    expect(adopted({ chat: '' })).toBeNull();
+    expect(adopted({ chat: null })).toBeNull();
+    expect(adopted({ chat: 'x'.repeat(201) })).toBeNull();
+  });
+
   it.each(['rm -rf', 5, null])('refuses the agent %j', (agent) => {
     expect(adopted({ agent })).toBeNull();
   });

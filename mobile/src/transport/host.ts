@@ -71,6 +71,8 @@ const ACCEPT_WAIT_MS = 30_000;
 const ADOPT_WAIT_MS = 5000;
 const ADOPT_TRIES = 2;
 
+const NOT_KEPT = 'The answer is not in the chat yet.';
+
 enum AdoptEnd {
   Made = 'made',
   Refused = 'refused',
@@ -542,9 +544,9 @@ export class HostTransport implements Transport {
     return chat;
   }
 
-  async adopt(agent: string, items: AdoptItem[]): Promise<string> {
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
     for (let left = ADOPT_TRIES; left > 0; left--) {
-      const adopted = await this.adoptOnce(agent, items);
+      const adopted = await this.adoptOnce(agent, items, chat);
       if (adopted.end === AdoptEnd.Made) {
         return adopted.chat;
       }
@@ -554,16 +556,20 @@ export class HostTransport implements Transport {
       }
     }
 
+    if (chat !== undefined) {
+      throw new Error(NOT_KEPT);
+    }
+
     return this.adoptFallback(agent, items);
   }
 
-  private adoptOnce(agent: string, items: AdoptItem[]): Promise<Adopted> {
+  private adoptOnce(agent: string, items: AdoptItem[], chat?: string): Promise<Adopted> {
     const request = nextRequest();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const silent = new Promise<Adopted>((resolve) => {
       timer = setTimeout(() => resolve({ end: AdoptEnd.Silent }), ADOPT_WAIT_MS);
     });
-    const asked = this.ask<Adopted>({ kind: 'ai-adopt', agent, request, items }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? { end: AdoptEnd.Made, chat: String(message.chat) } : undefined));
+    const asked = this.ask<Adopted>({ kind: 'ai-adopt', agent, request, items, ...(chat !== undefined && { chat }) }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? { end: AdoptEnd.Made, chat: String(message.chat) } : undefined));
     const answered = asked.catch((error): Adopted => {
       if (this.lost) {
         throw error;

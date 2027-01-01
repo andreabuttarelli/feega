@@ -1682,7 +1682,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string; newChat?: true }
-  | { kind: ToHost.AiAdopt; agent: AcpId; request: string; items: AdoptItem[] }
+  | { kind: ToHost.AiAdopt; agent: AcpId; request: string; items: AdoptItem[]; chat?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }

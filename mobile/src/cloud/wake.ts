@@ -18,7 +18,7 @@ export type WakePorts = {
   open: (project: string) => Promise<Outcome>;
   enter: (project: string) => Promise<void>;
   deliver: (project: string, message: Waiting) => Promise<string>;
-  adopt?: (project: string, messages: Waiting[]) => Promise<string>;
+  adopt?: (project: string, messages: Waiting[], chat: string | null) => Promise<string>;
   pause?: (ms: number) => Promise<unknown>;
 };
 
@@ -35,11 +35,11 @@ export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, 
 
 const plain = (line: string): string => (!line || HIDDEN_WORDS.test(line) ? RETRY_LINE : line);
 
-const leadingReplied = (list: Waiting[]): Waiting[] => {
+const leadingReplied = (list: Waiting[], chat: string | null): Waiting[] => {
   const group: Waiting[] = [];
 
   for (const one of list) {
-    if (one.reply === undefined || one.chat !== null) {
+    if (one.reply === undefined || one.chat !== chat) {
       break;
     }
 
@@ -49,9 +49,9 @@ const leadingReplied = (list: Waiting[]): Waiting[] => {
   return group;
 };
 
-const leadingPending = (list: Waiting[], answering: Map<string, Promise<void>>): Promise<void> | undefined => {
+const leadingPending = (list: Waiting[], chat: string | null, answering: Map<string, Promise<void>>): Promise<void> | undefined => {
   for (const one of list) {
-    if (one.chat !== null) {
+    if (one.chat !== chat) {
       return undefined;
     }
 
@@ -159,16 +159,18 @@ export function wakeOf({ store, open, enter, deliver, adopt, pause = realPause }
         continue;
       }
 
-      if (adopt && !made.get(project) && head.chat === null && head.reply !== undefined) {
-        const nextPending = leadingPending(of(project).waiting, answering);
+      if (adopt && head.reply !== undefined) {
+        const nextPending = leadingPending(of(project).waiting, head.chat, answering);
         if (nextPending) {
           await nextPending;
           continue;
         }
 
-        const group = leadingReplied(of(project).waiting);
-        const chat = await adopt(project, group);
-        made.set(project, chat);
+        const group = leadingReplied(of(project).waiting, head.chat);
+        const chat = await adopt(project, group, head.chat ?? made.get(project) ?? null);
+        if (head.chat === null) {
+          made.set(project, chat);
+        }
         set(project, { waiting: of(project).waiting.slice(group.length) });
         await save();
         continue;

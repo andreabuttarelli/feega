@@ -20,4 +20,4 @@ export const showReply = (mid: string, text: string): void => publish({ ...repli
 
 export const dropReply = (mid: string): void => publish(Object.fromEntries(Object.entries(replies).filter(([one]) => one !== mid)));
 
-export const clearReplies = (): void => publish({});
+export const keepReplies = (mids: string[]): void => publish(Object.fromEntries(Object.entries(replies).filter(([one]) => mids.includes(one))));

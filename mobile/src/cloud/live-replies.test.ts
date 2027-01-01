@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clearReplies, dropReply, liveReplies, showReply, watchReplies } from './live-replies';
+import { dropReply, keepReplies, liveReplies, showReply, watchReplies } from './live-replies';
 
 it('keeps a reply that is still arriving for whoever comes back to the chat', () => {
   const leave = watchReplies(() => undefined);
@@ -13,6 +13,15 @@ it('keeps a reply that is still arriving for whoever comes back to the chat', ()
   dropReply('m1');
   expect(liveReplies()).toEqual({ m2: 'x' });
 
-  clearReplies();
+  keepReplies([]);
   expect(liveReplies()).toEqual({});
+});
+
+it('keeps only the replies of messages still waiting', () => {
+  showReply('m1', 'done');
+  showReply('m2', 'half');
+
+  keepReplies(['m2']);
+
+  expect(liveReplies()).toEqual({ m2: 'half' });
 });

@@ -79,7 +79,16 @@ export class Hub implements Transport {
     return join(source.id, await source.transport.start(text, target, attach));
   }
 
-  async adopt(agent: string, items: AdoptItem[]): Promise<string> {
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    if (chat !== undefined) {
+      const { source, local } = this.owner(chat);
+      if (!source.transport.adopt) {
+        throw new Error('Not supported.');
+      }
+
+      return join(source.id, await source.transport.adopt(agent, items, local));
+    }
+
     const source = this.first();
     if (!source.transport.adopt) {
       throw new Error('Not supported.');
