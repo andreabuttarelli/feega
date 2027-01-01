@@ -2757,6 +2757,7 @@ import { canvasSurface } from './canvas-surface';
   let asksTaken = false;
   let chatTaken = false;
   let tabTaken = false;
+  let tabsApplied = $state(false);
 
   deskBridge?.onChat?.((chat) => (wantedChat = chat));
   deskBridge?.onShowTab?.((tab) => showDeskTab(tab));
@@ -2797,11 +2798,18 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(() => {
-    if (!chatLayout || !workReady || tabTaken || !deskBridge?.takeTab) {
+    if (!chatLayout || !workReady || tabTaken) {
       return;
     }
     tabTaken = true;
-    void deskBridge.takeTab().then((asks) => asks.forEach(applyTabAsk));
+    if (!deskBridge?.takeTab) {
+      tabsApplied = true;
+      return;
+    }
+    void deskBridge.takeTab().then((asks) => {
+      asks.forEach(applyTabAsk);
+      tabsApplied = true;
+    });
   });
 
   $effect(() => {
@@ -7700,7 +7708,7 @@ import { canvasSurface } from './canvas-surface';
           mainBranch: treesState.view?.base ?? null
         }
       : { tabs: shellTabsOf(viewTabs).map(({ id, title, closable }) => ({ id, title, closable })), active: shown };
-    if (chatLayout && !workReady) {
+    if (chatLayout && (!workReady || !tabsApplied)) {
       return;
     }
     const signature = JSON.stringify(state);
@@ -9114,14 +9122,14 @@ import { canvasSurface } from './canvas-surface';
 
 {/snippet}
 
+{#snippet appChoice()}
+  <ProjectMenu workspace={workspaceView} onpick={pickApp} />
+{/snippet}
+
 {#snippet chatColumn()}
   {#if paneId === null}
   <ChatColumn {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={(phone || !deskBridge) && workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} {atHome} {phone} />
   {/if}
-{/snippet}
-
-{#snippet appChoice()}
-  <ProjectMenu workspace={workspaceView} onpick={pickApp} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} onchat={chatBoard} />{/snippet}

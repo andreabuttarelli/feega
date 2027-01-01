@@ -157,7 +157,7 @@ it('opens the favicon menu with branch, publish dot, publish row and close proje
   expect(document.querySelector('[data-testid=publish-row]')?.textContent).toContain('publish shop');
   expect(document.querySelector('[data-testid=group-close-project]')).not.toBeNull();
   click(document.querySelector<HTMLElement>('[data-testid=publish-row]')!);
-  expect(props.onpublish).toHaveBeenCalled();
+  expect((props as { onpublish: ReturnType<typeof vi.fn> }).onpublish).toHaveBeenCalled();
   expect(document.querySelector('[data-testid=group-context]')).toBeNull();
 });
 
@@ -191,7 +191,7 @@ it('says the branch is shared with another app in the same folder, not a worktre
 
   const wt = [...document.querySelectorAll<HTMLElement>('[data-testid=group-fav]')].find((one) => one.dataset.project === 'wt')!;
   click(wt);
-  expect(document.querySelector<HTMLElement>('[data-testid=group-branch]')?.textContent).toContain('hero');
+  expect(document.querySelector<HTMLElement>('[data-testid=group-context] [data-testid=group-branch]')?.textContent).toContain('hero');
   expect(document.querySelector('[data-testid=shared-branch]')).toBeNull();
 });
 
@@ -272,7 +272,7 @@ it('brings a project forward with its menu or publish panel from a non-current f
   click(groups[1].querySelector<HTMLElement>('[data-testid=group-fav]')!);
   expect(document.querySelector('[data-testid=group-context]')).not.toBeNull();
   expect(document.querySelector<HTMLElement>('[data-testid=publish-row]')?.disabled).toBe(false);
-  click(document.querySelector<HTMLElement>('[data-testid=group-branch]')!);
+  click(document.querySelector<HTMLElement>('[data-testid=group-context] [data-testid=group-branch]')!);
   expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ProjectMenu, 'blog');
 
   mockDesk.bridge.act.mockClear();

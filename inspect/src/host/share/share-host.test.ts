@@ -33,7 +33,7 @@ function apiStub(over: Partial<ShareApi> = {}) {
     heartbeat: async (id) => (calls.beats.push(id), { ok: true }),
     profileName: async () => 'Grace',
     cloudPlan: async () => ({ state: 'solo_free', editors: 1, seats: 0, shareLink: true, shareOrg: true }),
-    hostTicket: async (id) => ({ ticket: `ticket-for-${id}`, expiresIn: 60 }),
+    hostTicket: async () => Promise.reject(new Error('no ticket')),
     ...over
   };
   return { api, calls };

@@ -425,11 +425,11 @@
     if (ask.n === menuSeen) {
       return;
     }
-    menuSeen = ask.n;
     const group = tabGroups.find((one) => one.current) ?? null;
     if (!group) {
       return;
     }
+    menuSeen = ask.n;
     close();
     if (ask.add) {
       menuAt = { x: 24, y: 52 };
