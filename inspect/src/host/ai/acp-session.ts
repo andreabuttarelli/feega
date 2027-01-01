@@ -531,6 +531,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     id: sessionId,
     resumed: resumed !== null,
     images: takesImages,
+    directories: takesDirectories,
     working: false,
     flush: emitter.flush,
     seen: () => 0,

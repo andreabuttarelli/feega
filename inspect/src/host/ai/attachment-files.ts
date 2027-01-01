@@ -1,16 +1,18 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, posix, relative, sep } from 'node:path';
 import { Kind, kindOf, mentionOf, type Attached } from '../../attachments';
+import { chatAttachmentsDir } from '../chat-folder';
+import { feegaHome } from '../feega-home';
 
-const ATTACHMENTS_DIR = '.feega/attachments';
-const IGNORE_FILE = '.gitignore';
-const IGNORE_ALL = '*\n';
 const BASE64 = 'base64';
 const FALLBACK_NAME = 'file';
+const SAFE_CHAT = /^[A-Za-z0-9_-]+$/;
 
-type Placement = { root: string; chat: string; files: Attached[] };
+type Placement = { root: string; chat: string; files: Attached[]; home?: string };
 
 const safeName = (name: string): string => basename(name.replace(/\\/g, '/')) || FALLBACK_NAME;
+
+const safeChat = (chat: string): string | null => (SAFE_CHAT.test(chat) ? chat : null);
 
 function freshName(name: string, taken: Set<string>): string {
   const dot = name.lastIndexOf('.');
@@ -40,8 +42,8 @@ async function referenced(root: string, path: string): Promise<string> {
   return mentionOf(Kind.Reference, insideRoot(root, path) ?? path);
 }
 
-export async function placeFiles({ root, chat, files }: Placement): Promise<string[]> {
-  const folder = join(root, ATTACHMENTS_DIR, chat);
+export async function placeFiles({ root, chat, files, home = feegaHome() }: Placement): Promise<string[]> {
+  const folder = chatAttachmentsDir(root, chat, home);
   const taken = new Set<string>();
   const mentions: string[] = [];
 
@@ -52,11 +54,20 @@ export async function placeFiles({ root, chat, files }: Placement): Promise<stri
     }
 
     await mkdir(folder, { recursive: true });
-    await writeFile(join(root, ATTACHMENTS_DIR, IGNORE_FILE), IGNORE_ALL);
     const name = freshName(safeName(file.name), taken);
-    await writeFile(join(folder, name), Buffer.from(file.data, BASE64));
-    mentions.push(mentionOf(kindOf(name, ''), posix.join(ATTACHMENTS_DIR, chat, name)));
+    const path = join(folder, name);
+    await writeFile(path, Buffer.from(file.data, BASE64));
+    mentions.push(mentionOf(kindOf(name, ''), path));
   }
 
   return mentions;
+}
+
+export async function removeAttachments(root: string, chat: string, home = feegaHome()): Promise<void> {
+  const name = safeChat(chat);
+  if (name === null) {
+    return;
+  }
+
+  await rm(chatAttachmentsDir(root, name, home), { recursive: true, force: true });
 }
