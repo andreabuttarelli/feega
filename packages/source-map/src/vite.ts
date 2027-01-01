@@ -15,7 +15,7 @@ import { withOwnStyles } from './own-styles.ts';
 import { variantServing } from './variants-serve.ts';
 
 const BRIDGE_PATH = fileURLToPath(new URL('./bridge.js', import.meta.url));
-const VITE_CLIENT = /\/vite\/dist\/client\/client\.mjs$/;
+const VITE_CLIENT = /\/(?:vite\/dist|dist\/vite)\/client\/client\.mjs$/;
 const MOUNT_RUNTIME_DIR = fileURLToPath(new URL('.', import.meta.url));
 const PROVIDERS_SUFFIX = `?${PROVIDERS_QUERY}`;
 const PASS_THROUGH = 'export function Providers({ children }) {\n  return children;\n}\n';
