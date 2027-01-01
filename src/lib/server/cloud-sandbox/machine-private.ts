@@ -1,6 +1,7 @@
-import { APP_DIR, BASELINE_FILE, CHATS_FILE, COLLECT_CHATS, ENV_EXAMPLES, MACHINE_MADE_FILE, PRIVATE_FILE, PRIVATE_LIST, filesGuard } from './bootstrap';
+import { COLLECT_CHATS, ENV_EXAMPLES, filesGuard } from './bootstrap';
 import type { Run } from './collect';
 import { readBase64 } from './copy';
+import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { FEEGA_DIR, findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 export type Private = { list: string; bytes: Uint8Array | null; chats: string | null };
@@ -10,55 +11,61 @@ const MAX_PRIVATE_BYTES = 40_000_000;
 const NOTHING = '0';
 const MISSED = 'missed';
 
-const listScript = (): string => {
+const listScript = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
   const dirs = PRIVATE_DIRS.map((dir) => `-path '*/${FEEGA_DIR}/${dir}/*'`).join(' -o ');
   const examples = ENV_EXAMPLES.map((name) => `! -name '${name}'`).join(' ');
 
-  const personal = `if [ "$env" -nt ${BASELINE_FILE} ] || git check-ignore -q "$env" || printf '%s\\n' "$carried" | grep -qxF "\${env#./}"; then echo "$env"; fi`;
+  const personal = `if [ "$env" -nt ${p.baseline} ] || git check-ignore -q "$env" || printf '%s\\n' "$carried" | grep -qxF "\${env#./}"; then echo "$env"; fi`;
 
   return [
-    `cd ${APP_DIR}`,
-    `carried=$(cut -d' ' -f2- ${PRIVATE_LIST} 2>/dev/null || true)`,
-    `: > ${PRIVATE_LIST}`,
-    `${filesGuard()} || { echo ${NOTHING}; exit 0; }`,
+    `cd ${p.app}`,
+    `carried=$(cut -d' ' -f2- ${p.privateList} 2>/dev/null || true)`,
+    `: > ${p.privateList}`,
+    `${filesGuard(place)} || { echo ${NOTHING}; exit 0; }`,
     `{ find . -name node_modules -prune -o -type f \\( ${dirs} \\) -print; find . \\( ${findPrunes('.')} \\) -prune -o -type f \\( -name '.env' -o -name '.env.*' \\) ${examples} -print | while IFS= read -r env; do ${personal}; done; } | sed 's|^[.]/||' | sort -u | while IFS= read -r file; do`,
-    `  grep -qxF "$(git hash-object "$file") $file" ${MACHINE_MADE_FILE} 2>/dev/null || echo "$(stat -c %s "$file") $file"`,
-    `done > ${PRIVATE_LIST}`,
-    `[ -s ${PRIVATE_LIST} ] || { echo ${NOTHING}; exit 0; }`,
-    `cut -d' ' -f2- ${PRIVATE_LIST} | tar czf ${PRIVATE_FILE} -T - || exit 1`,
-    `stat -c %s ${PRIVATE_FILE}`
+    `  grep -qxF "$(git hash-object "$file") $file" ${p.machineMade} 2>/dev/null || echo "$(stat -c %s "$file") $file"`,
+    `done > ${p.privateList}`,
+    `[ -s ${p.privateList} ] || { echo ${NOTHING}; exit 0; }`,
+    `cut -d' ' -f2- ${p.privateList} | tar czf ${p.private} -T - || exit 1`,
+    `stat -c %s ${p.private}`
   ].join('\n');
 };
 
-export async function holdsPrivate(run: Run): Promise<boolean> {
-  const files = (await run(listScript())).trim();
-  const chats = (await run(`node -e '${COLLECT_CHATS}' ${CHATS_FILE}`)).trim();
-  await run(`rm -f ${PRIVATE_FILE} ${CHATS_FILE}`);
+export async function holdsPrivate(run: Run, place: Place = LEGACY_PLACE): Promise<boolean> {
+  const p = pathsOf(place);
+  const files = (await run(listScript(place))).trim();
+  const chats = (await run(`node -e '${COLLECT_CHATS}' ${p.chats}`)).trim();
+  await run(`rm -f ${p.private} ${p.chats}`);
 
   return files !== NOTHING || chats !== NOTHING;
 }
 
-export async function privateOf(run: Run): Promise<Private | null> {
-  const size = Number((await run(listScript())).trim() || NaN);
-  const chatSize = Number((await run(`node -e '${COLLECT_CHATS}' ${CHATS_FILE}`)).trim() || NaN);
+export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<Private | null> {
+  const p = pathsOf(place);
+  const size = Number((await run(listScript(place))).trim() || NaN);
+  const chatSize = Number((await run(`node -e '${COLLECT_CHATS}' ${p.chats}`)).trim() || NaN);
   if (!Number.isFinite(size) || !Number.isFinite(chatSize) || size + chatSize > MAX_PRIVATE_BYTES) {
     return null;
   }
 
-  const list = await run(`cat ${PRIVATE_LIST}`);
-  const bytes = size === 0 ? null : Buffer.from(await readBase64(run, PRIVATE_FILE), 'base64');
-  const chats = chatSize === 0 ? null : Buffer.from(await readBase64(run, CHATS_FILE), 'base64').toString();
-  await run(`rm -f ${PRIVATE_FILE} ${CHATS_FILE}`);
+  const list = await run(`cat ${p.privateList}`);
+  const bytes = size === 0 ? null : Buffer.from(await readBase64(run, p.private), 'base64');
+  const chats = chatSize === 0 ? null : Buffer.from(await readBase64(run, p.chats), 'base64').toString();
+  await run(`rm -f ${p.private} ${p.chats}`);
   const whole = (bytes === null || bytes.length === size) && (chats === null || Buffer.byteLength(chats) === chatSize);
 
   return whole ? { list, bytes, chats } : null;
 }
 
-export const carriedProbe = (): string =>
-  [
-    `cd ${APP_DIR}`,
-    `[ -f ${PRIVATE_LIST} ] && [ ! -f ${CHATS_FILE} ] || { echo ${MISSED}; exit 0; }`,
-    `while IFS=' ' read -r size file; do [ -f "$file" ] && [ "$(stat -c %s "$file")" -ge "$size" ] || echo ${MISSED}; done < ${PRIVATE_LIST} | head -n 1`
+export const carriedProbe = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return [
+    `cd ${p.app}`,
+    `[ -f ${p.privateList} ] && [ ! -f ${p.chats} ] || { echo ${MISSED}; exit 0; }`,
+    `while IFS=' ' read -r size file; do [ -f "$file" ] && [ "$(stat -c %s "$file")" -ge "$size" ] || echo ${MISSED}; done < ${p.privateList} | head -n 1`
   ].join('\n');
+};
 
 export const carriedAll = (stdout: string): boolean => stdout.trim() !== MISSED;
