@@ -19,6 +19,7 @@ import { Outcome, StopCause, StopResult, openSandbox, statusOf, stopSandbox, typ
 import { settle } from './settled';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
+import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 import { realBox, type RealBox } from './testing/real-box';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -74,6 +75,7 @@ function fakeProjects(initial: MachineProjectRow[] = [], failList = false): Mach
 
       return rows.filter((one) => one.sandboxId === sandboxId);
     },
+    sharesOf: async (projectId) => rows.filter((one) => one.projectId === projectId).flatMap((one) => one.shareSessionId ?? []),
     claim: async () => null,
     move: async (id, fromState, patch) => {
       const idx = rows.findIndex((one) => one.id === id && one.state === fromState);
@@ -126,8 +128,8 @@ async function seedDeps(over: Partial<Deps> = {}, rowOver: Partial<SandboxRow> =
     },
     NOW - 60_000
   );
-  const moved = (await store.move(row.id, [SandboxState.Creating], SandboxState.Running, { startedAtMs: NOW - 50_000, lastActivityAtMs: NOW - 40_000, deadlineAtMs: NOW + 60_000, ...rowOver }))!;
-  await provider.create({ name: moved.providerName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'allow-all' });
+  const moved = (await store.move(row!.id, [SandboxState.Creating], SandboxState.Running, { startedAtMs: NOW - 50_000, lastActivityAtMs: NOW - 40_000, deadlineAtMs: NOW + 60_000, ...rowOver }))!;
+  await provider.create({ name: moved.providerName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'deny-all' });
 
   const shares = {
     hosting: async () => null,
@@ -145,10 +147,10 @@ async function seedDeps(over: Partial<Deps> = {}, rowOver: Partial<SandboxRow> =
     store,
     shares,
     saved,
-    env: { SANDBOX_ALLOWED_ORGS: ORG, SANDBOX_IDLE_DELETE: '2025-01-01' },
+    env: { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj', SANDBOX_IDLE_DELETE: '2025-01-01' },
     projectEnv: async () => ({}),
     nowMs: () => NOW,
-    host: { spec: '1.0.0' },
+    host: { spec: 'feega@1.0.0' },
     region: 'fra1',
     ...over
   };
@@ -307,7 +309,7 @@ describe('rebuild and retire with neighbours', () => {
     const { deps, provider, saved, row } = await seedDeps({ repoOf: async () => 'acme/one' });
     const oldName = row.providerName;
     const newName = 'fs-new';
-    await provider.create({ name: newName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'allow-all' });
+    await provider.create({ name: newName, tags: { app: 'feega-sandbox', org: ORG, project: OWN }, timeoutMs: 60_000, networkPolicy: 'deny-all' });
     provider.setStage(newName, Stage.Ready);
     await saved.put(OWN, { ...emptySaved(ORG, SHA_A, NOW), taken: [oldName] });
     await saved.put(ONE, emptySaved(ORG, SHA_B, NOW));
@@ -330,7 +332,7 @@ describe('rebuild and retire with neighbours', () => {
     const { deps, provider, store, saved, row } = await seedDeps({ repoOf: async () => 'acme/one' });
     const oldName = row.providerName;
     provider.kill(oldName);
-    await store.move(row.id, [SandboxState.Running], SandboxState.Stopped);
+    await store.move(row.id, [SandboxState.Running], SandboxState.Failed);
     await saved.put(OWN, { ...emptySaved(ORG, SHA_A, NOW), taken: [oldName] });
     await saved.put(ONE, { ...emptySaved(ORG, SHA_B, NOW), taken: [oldName] });
     deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Running })]);
@@ -340,14 +342,14 @@ describe('rebuild and retire with neighbours', () => {
       if (script.includes('write-tree')) {
         return { exitCode: 0, stdout: NOT_FETCHED, stderr: '' };
       }
+      if (script.startsWith('node -e')) {
+        return { exitCode: 0, stdout: '0', stderr: '' };
+      }
       if (script.includes('.feega-private.list')) {
         return { exitCode: 0, stdout: script.includes('stat -c %s') ? String(privateBytes.length) : `${privateBytes.length} .env\n`, stderr: '' };
       }
       if (script.includes('base64')) {
         return { exitCode: 0, stdout: privateBytes.toString('base64'), stderr: '' };
-      }
-      if (script.includes('COLLECT_CHATS') || script.includes('chats.json')) {
-        return { exitCode: 0, stdout: '0', stderr: '' };
       }
 
       return origRun(name, cmd);
@@ -358,17 +360,17 @@ describe('rebuild and retire with neighbours', () => {
       orgId: ORG,
       project: { id: OWN, name: 'own', repo: 'acme/own' },
       sha: SHA_A,
-      githubToken: null,
-      account: { emailConfirmed: true, createdAtMs: 0 },
-      allowance: { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 8, skipsAccountAge: true, onCloudPlan: true }
+      githubToken: 'gh_secret',
+      account: TRUSTED_ACCOUNT,
+      allowance: ROOMY_ALLOWANCE
     };
 
     const opened = await openSandbox(deps, input);
-    expect(opened.outcome).toBe(Outcome.Started);
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
 
     const writes = provider.calls.filter((call) => call.op === 'write');
-    expect(writes.some((call) => (call.args as { path: string }).path === pOne.private)).toBe(true);
-    expect(writes.some((call) => (call.args as { path: string }).path === pOne.privateList)).toBe(true);
+    expect(writes.some((call) => call.args === pOne.private)).toBe(true);
+    expect(writes.some((call) => call.args === pOne.privateList)).toBe(true);
 
     const root = join(box.app, '..');
     const relRoot = placeOne.root.slice('/vercel/'.length);

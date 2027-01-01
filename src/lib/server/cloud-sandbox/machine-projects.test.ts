@@ -46,6 +46,24 @@ async function addProject(db: PGlite, name: string): Promise<string> {
   return rows[0].id;
 }
 
+describe('before the table exists', () => {
+  it('lists no projects, so every machine keeps being saved as today', async () => {
+    const db = await PGlite.create({ extensions: { pgcrypto } });
+    await db.exec(STUBS);
+    const store = machineProjectsDb(pgliteDb(db));
+
+    expect(await store.list(SANDBOX)).toEqual([]);
+    expect(await store.sharesOf(PERSONAL)).toEqual([]);
+  });
+
+  it('still refuses to guess when the table cannot be read', async () => {
+    const { db, store } = await open();
+    await db.exec('alter table public.cloud_machine_projects rename column port to door; alter table public.cloud_machine_projects rename column sandbox_id to box;');
+
+    await expect(store.list(SANDBOX)).rejects.toThrow('cloud machine projects');
+  });
+});
+
 describe('claiming a project on a sandbox', () => {
   it('claims the lowest free port and returns the same row to a second claim', async () => {
     const { db, store } = await open();

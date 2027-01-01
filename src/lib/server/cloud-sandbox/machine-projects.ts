@@ -48,6 +48,7 @@ const FIRST_PORT = 4702;
 const LAST_PORT = 4799;
 const PORT_COUNT = LAST_PORT - FIRST_PORT + 1;
 const UNIQUE_VIOLATION = '23505';
+const TABLE_MISSING: ReadonlySet<string | undefined> = new Set(['42P01', 'PGRST205']);
 
 const COLUMNS: Record<keyof MachineProjectPatch, string> = {
   state: 'state',
@@ -126,6 +127,9 @@ export function machineProjectsDb(db: SupabaseClient): MachineProjects {
 
   const many = async (query: PromiseLike<{ data: unknown; error: Failure | null }>): Promise<Raw[]> => {
     const { data, error } = await query;
+    if (TABLE_MISSING.has(error?.code)) {
+      return [];
+    }
     check(error);
 
     return (data ?? []) as Raw[];
