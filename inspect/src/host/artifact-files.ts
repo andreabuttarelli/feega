@@ -2,6 +2,9 @@ import { open, readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { FileKind, MIME_OF_EXTENSION, extensionOf, fileKindOf } from '../file-kind';
 import { projectFile } from './file-refs';
+import { artifactsDir, attachmentsDir, verifiedFile } from './chat-folder';
+import { previewDirOf } from './preview-store';
+import { feegaHome } from './feega-home';
 
 const MEGABYTE = 1024 * 1024;
 const BASE64 = 'base64';
@@ -10,6 +13,8 @@ const MAGIC_BYTES = 16;
 const SVG_WINDOW = 1024;
 
 export type Artifact = { mimeType: string; data: string };
+
+export type FileOptions = { home?: string; extraRoots?: string[] };
 
 export const ARTIFACT_LIMITS: Partial<Record<FileKind, number>> = {
   [FileKind.Image]: 8 * MEGABYTE,
@@ -57,7 +62,7 @@ export async function headOf(path: string): Promise<Buffer> {
   }
 }
 
-export async function referencedFile(root: string, path: string): Promise<string | null> {
+export async function referencedFile(root: string, path: string, { home = feegaHome(), extraRoots = [] }: FileOptions = {}): Promise<string | null> {
   if (hasParent(path)) {
     return null;
   }
@@ -66,18 +71,22 @@ export async function referencedFile(root: string, path: string): Promise<string
     return inProject;
   }
 
-  try {
-    return (await stat(path)).isFile() ? path : null;
-  } catch {
-    return null;
+  const folders = [attachmentsDir(root, home), artifactsDir(root, home), previewDirOf(home, root), ...extraRoots];
+  for (const folder of folders) {
+    const found = await verifiedFile(folder, path);
+    if (found !== null) {
+      return found;
+    }
   }
+
+  return null;
 }
 
-export async function artifactFile(root: string, path: string): Promise<Artifact | null> {
+export async function artifactFile(root: string, path: string, options: FileOptions = {}): Promise<Artifact | null> {
   const kind = fileKindOf(path);
   const limit = ARTIFACT_LIMITS[kind];
   const sniff = SIGNATURES[kind];
-  const allowed = limit && sniff ? await referencedFile(root, path) : null;
+  const allowed = limit && sniff ? await referencedFile(root, path, options) : null;
   if (!limit || !sniff || allowed === null) {
     return null;
   }

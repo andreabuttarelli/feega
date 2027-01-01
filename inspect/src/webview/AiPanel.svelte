@@ -564,7 +564,7 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
-  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path) || path.startsWith('/'));
   let artifactsHeld = false;
 
   $effect(() => {

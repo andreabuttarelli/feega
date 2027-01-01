@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { chatAttachmentsDir } from '../chat-folder';
 import { FileShape, PHONE_MESSAGE_BYTES, phoneFile, showable, type Shrink } from './phone-file';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
 const MEGABYTE = 1024 * 1024;
 
 let root: string;
+let attached: string;
 
 const noShrink: Shrink = async () => null;
 
@@ -32,6 +34,9 @@ beforeAll(() => {
   writeFileSync(join(base, 'outside.txt'), 'outside');
   symlinkSync(join(base, 'outside.txt'), join(root, 'src', 'leak.txt'));
   symlinkSync(join(root, '.env'), join(root, 'src', 'innocent.txt'));
+  attached = join(chatAttachmentsDir(root, 'c1'), 'uploaded.txt');
+  mkdirSync(chatAttachmentsDir(root, 'c1'), { recursive: true });
+  writeFileSync(attached, 'from chat');
 });
 
 describe('a file a phone asked for', () => {
@@ -126,6 +131,24 @@ describe('a file a phone may not have', () => {
     const reply = await ask('.env');
 
     expect(reply.ok === false && reply.reason.length > 10).toBe(true);
+  });
+});
+
+describe('a file the phone reads from a chat attachment', () => {
+  it('sends the file of that chat', async () => {
+    expect(await phoneFile({ root, chat: 'c1', path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: true, shape: FileShape.Text, text: 'from chat' });
+  });
+
+  it('refuses the same file from another chat, or without a chat', async () => {
+    expect(await phoneFile({ root, chat: 'c2', path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
+    expect(await phoneFile({ root, path: attached, line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
+    expect(await phoneFile({ root, chat: 'c1', path: '/etc/hosts', line: 1, rid: 'r1' }, noShrink)).toMatchObject({ ok: false });
+  });
+
+  it('shows it on the computer only for its chat', async () => {
+    expect(await showable(root, attached, 'c1')).toBe(attached);
+    expect(await showable(root, attached, 'c2')).toBeNull();
+    expect(await showable(root, attached)).toBeNull();
   });
 });
 

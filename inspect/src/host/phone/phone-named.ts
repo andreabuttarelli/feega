@@ -20,7 +20,7 @@ const escaped = (path: string): string => path.replace(/[.*+?^${}()|[\]\\]/g, '\
 const mentions = (text: string, forms: string[]): boolean => forms.some((form) => new RegExp(`(?<![\\w./-])${escaped(form)}(?![\\w-]|\\.\\w)`).test(text));
 
 const wordsOf = (item: Item): string[] => {
-  if (item.kind === ItemKind.Agent) {
+  if (item.kind === ItemKind.Agent || item.kind === ItemKind.User) {
     return [item.text];
   }
   if (item.kind !== ItemKind.Tool) {

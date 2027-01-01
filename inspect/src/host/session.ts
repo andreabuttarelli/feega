@@ -244,13 +244,12 @@ import { appSwitch, plannedRoot } from './app-root';
 import type { Attached } from '../attachments';
 import type { Picture } from './ai/agent-session';
 import { NO_APP_NOTE } from './ai/no-app-note';
-import { ARTIFACT_NOTE } from './ai/artifact-note';
+import { artifactNote } from './ai/artifact-note';
 import { phoneTip } from './ai/phone-tip';
 import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
 import { namedInChat } from './phone/phone-named';
 import { shrinkPicture } from './phone/phone-shrink';
-import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
 import type { SavedProbes } from './ai/provider-probes';
@@ -279,7 +278,8 @@ import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host
 import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
-import { placeFiles } from './ai/attachment-files';
+import { placeFiles, removeAttachments } from './ai/attachment-files';
+import { artifactsDir } from './chat-folder';
 import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
@@ -396,7 +396,7 @@ import { heldPages } from './page-holds';
 import { WhereField } from '../webview/editor-mode';
 
 const ADAPTER_DIR = 'feega-adapters';
-const CHAT_IMAGES_DIR = 'feega-chat-images';
+const CHAT_IMAGES_DIR = 'chat-images';
 const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const MEMORY_ASK_MS = 5 * 60_000;
@@ -886,7 +886,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records).catch((error) => platform.log(`Feega: chats not saved: ${error}`)) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
-    images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
+    removeAttachments: (dir, chat) => removeAttachments(dir, chat),
+    images: imageStore({ dir: platform.chatImagesDir ?? join(stateDirFor(root), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
@@ -898,12 +899,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         return inFreeSpace ? CLOUD_FREE_NOTE : FREE_NOTE;
       }
 
+      const artifacts = artifactsDir(root);
       const [brief, tip] = await Promise.all([
         workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
-        phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
+        phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices }),
+        mkdir(artifacts, { recursive: true }).catch(() => undefined)
       ]);
 
-      return [brief, folder ? NO_APP_NOTE : null, ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
+      return [brief, folder ? NO_APP_NOTE : null, artifactNote(root, artifacts), checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
@@ -983,6 +986,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
+  const worktreeRoots = (): string[] => {
+    const now = runsNow;
+    if (!now) {
+      return [];
+    }
+
+    return now.list().flatMap((run) => {
+      const found = now.enterable(run.id);
+
+      return found ? [found.dir] : [];
+    });
+  };
   let repeated: string | null = null;
   let pageReady = false;
   const unheard: ViewMessage[] = [];
@@ -3721,10 +3736,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
-      const file = await showable(root, m.path);
+      const file = await showable(root, m.path, m.chat);
       file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
     },
-    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, chat: m.chat, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -3835,7 +3850,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiUpgradeSwitch]: (m) => void ai.upgradeModel(m.chat, author?.userId),
     [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request, m.have, author?.userId),
     [ToHost.FileRefs]: async (m) => {
-      const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
+      const options = { extraRoots: worktreeRoots() };
+      const found = await Promise.all(m.paths.map((path) => referencedFile(root, path, options)));
       found.forEach((file) => file !== null && referenced.add(file));
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
     },
@@ -3848,9 +3864,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitRefCard]: async (m) => post({ kind: ToView.GitRefCard, token: m.token, card: await refsNow.card(m.token) }),
     [ToHost.GitRefSee]: async (m) => post({ kind: ToView.GitRefSee, see: await refsNow.see(m.token, m.confirmed) }),
     [ToHost.FilesFind]: async (m) => post({ kind: ToView.FilesFound, request: m.request ?? null, files: await findFiles(root, m.query) }),
-    [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file) : null }),
+    [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file, { extraRoots: worktreeRoots() }) : null }),
     [ToHost.ShowFile]: async (m) => {
-      const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
+      const file = referenced.has(m.file) ? await referencedFile(root, m.file, { extraRoots: worktreeRoots() }) : null;
       file !== null && platform.showFile?.(isAbsolute(file) ? file : join(root, file), m.how);
     },
     [ToHost.SaveFile]: async (m) => {
@@ -3860,13 +3876,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FileSaved, id: m.id, ...answer });
     },
     [ToHost.OpenFile]: async (m) => {
-      const file = await projectFile(root, m.file);
-      if (file !== null) {
-        await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
+      const file = referenced.has(m.file) ? await referencedFile(root, m.file, { extraRoots: worktreeRoots() }) : null;
+      if (file === null) {
         return;
       }
-      const outside = isAbsolute(m.file) ? await referencedFile(root, m.file) : null;
-      outside !== null && platform.showFile?.(outside, FileShow.Reveal);
+      if (isAbsolute(file)) {
+        platform.showFile?.(file, FileShow.Reveal);
+        return;
+      }
+      await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title, author?.userId),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat, author?.userId),

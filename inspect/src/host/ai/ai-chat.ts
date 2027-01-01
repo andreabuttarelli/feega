@@ -241,6 +241,7 @@ export type AiChatDeps = {
   store: ChatStore;
   images: ImageStore;
   attachments?: (root: string, chat: string, files: Attached[]) => Promise<string[]>;
+  removeAttachments?: (root: string, chat: string) => Promise<void>;
   now: () => number;
   newId: () => string;
   created: (chats: number, live: number) => void;
@@ -637,6 +638,7 @@ export function aiChat(deps: AiChatDeps) {
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.worksIn ?? deps.root();
 
   const homeOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.record.home ?? deps.root();
+  const projectOf = (chat: Chat): string => chat.record.cwd ?? chat.record.home ?? deps.root();
 
   const elsewhere = (chat: Chat): boolean => rootOf(chat) !== deps.root();
 
@@ -1719,7 +1721,7 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
-    const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
+    const mentions = files.length ? ((await deps.attachments?.(projectOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
     const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.free?.(rootOf(chat)) ? null : deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
@@ -2758,6 +2760,7 @@ export function aiChat(deps: AiChatDeps) {
     switcher.forget(id);
     persist();
     await deps.images.release(referenced());
+    await deps.removeAttachments?.(projectOf(chat), id);
     if (active === id) {
       active = null;
       snapshot(undefined);

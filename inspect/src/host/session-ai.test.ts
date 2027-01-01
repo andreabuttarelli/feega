@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, Approver, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AdapterState, AiState, Approver, FileShow, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { ProjectChoice, Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { writeFirstRequest } from './first-request';
+import { placeFiles } from './ai/attachment-files';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
@@ -187,6 +188,45 @@ describe('the AI panel in the session', () => {
     expect(asked[0]).toMatchObject({ text: expect.stringContaining('brief.txt') });
     expect(readdirSync(imagesDir)).toHaveLength(1);
     expect(exists('.feega/first-request.json')).toBe(false);
+    await session.stop();
+  });
+
+  it('resolves files of old project chats and new global attachments, and refuses any other path on disk', async () => {
+    const shown: string[] = [];
+    const opened: string[] = [];
+    const { send, dir, sent, session } = setup(['/bin/opencode'], true, [], undefined, undefined, {
+      showFile: (path: string) => void shown.push(path),
+      openSource: async (_root: string, at: { file: string }) => void opened.push(at.file)
+    });
+    const oldDir = join(dir, '.feega/attachments/chat-1');
+    mkdirSync(oldDir, { recursive: true });
+    const old = '.feega/attachments/chat-1/brief.md';
+    writeFileSync(join(dir, old), '# old');
+    const [mention] = await placeFiles({ root: dir, chat: 'c1', files: [{ name: 'new.md', data: Buffer.from('# new').toString('base64') }] });
+    const fresh = mention!.slice(1);
+    const outside = join(mkdtempSync(join(tmpdir(), 'outside-')), 'secret.md');
+    writeFileSync(outside, '# secret');
+
+    await send({ kind: ToHost.FileRefs, paths: [old, fresh, outside] });
+
+    const refs = sent.filter((m) => m.kind === ToView.FileRefs).at(-1);
+    expect(refs && refs.kind === ToView.FileRefs && refs.resolved).toEqual({ [old]: old, [fresh]: fresh, [outside]: null });
+
+    await send({ kind: ToHost.ArtifactGet, file: old });
+    await send({ kind: ToHost.ArtifactGet, file: fresh });
+    await send({ kind: ToHost.ArtifactGet, file: outside });
+    const arts = sent.filter((m) => m.kind === ToView.ArtifactData);
+    expect(arts.map((m) => (m.kind === ToView.ArtifactData ? [m.file, m.artifact?.data] : []))).toEqual([
+      [old, Buffer.from('# old').toString('base64')],
+      [fresh, Buffer.from('# new').toString('base64')],
+      [outside, undefined]
+    ]);
+
+    await send({ kind: ToHost.ShowFile, file: fresh, how: FileShow.Reveal });
+    await send({ kind: ToHost.OpenFile, file: outside });
+    await send({ kind: ToHost.OpenFile, file: old });
+    expect(shown).toEqual([fresh]);
+    expect(opened).toEqual([old]);
     await session.stop();
   });
 
