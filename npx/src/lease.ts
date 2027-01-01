@@ -1,4 +1,4 @@
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
+import { ToHost, ToView, type ChatRow, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
 import { leaseHost, type LeaseHost, type LeaseMode } from '../../inspect/src/lease/host';
 import type { Transport } from '../../inspect/src/host/platform';
 
@@ -7,9 +7,16 @@ export const LEASE_TICK_MS = 15_000;
 const PERSON_USE: ReadonlySet<string> = new Set([ToHost.Active, ToHost.Edit, ToHost.EditMany, ToHost.AiSend, ToHost.AiAnswer, ToHost.AgentRunApprove, ToHost.Selected, ToHost.View]);
 const AGENT_WORK: ReadonlySet<string> = new Set([ToView.AgentStep, ToView.AgentPoint]);
 
-export function leasedTransport(transport: Transport, host: LeaseHost): Transport {
-  return {
+const isWorking = (chats: ChatRow[]): boolean => chats.some((chat) => chat.running && !chat.waiting);
+
+export function leasedTransport(transport: Transport, host: LeaseHost): { transport: Transport; beat: () => void } {
+  let working = false;
+
+  const leased: Transport = {
     send: (message) => {
+      if (message.kind === ToView.AiChats) {
+        working = isWorking(message.chats);
+      }
       if (AGENT_WORK.has(message.kind)) {
         host.use();
       }
@@ -28,6 +35,8 @@ export function leasedTransport(transport: Transport, host: LeaseHost): Transpor
         return message.kind === ToHost.Active ? undefined : handle(message);
       })
   };
+
+  return { transport: leased, beat: () => (working ? host.use() : undefined) };
 }
 
 type Api = { lease: (mode: LeaseMode) => Promise<{ stopsInMs: number | null; because?: 'idle' | 'cap' }> };
@@ -42,7 +51,11 @@ export function sandboxLeased(transport: Transport, api: Api, timers: Timers = r
     report: (mode) => api.lease(mode),
     warn: (seconds, because) => void transport.send({ kind: ToView.StillThere, seconds, because } satisfies ViewMessage)
   });
-  timers.every(() => void host.tick(), LEASE_TICK_MS);
+  const leased = leasedTransport(transport, host);
+  timers.every(() => {
+    leased.beat();
+    void host.tick();
+  }, LEASE_TICK_MS);
 
-  return leasedTransport(transport, host);
+  return leased.transport;
 }

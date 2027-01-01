@@ -16,8 +16,8 @@ describe('the sandbox limits', () => {
     expect(MAX_SESSION_MS + HOLD_FOR_SAVE_MS).toBeLessThanOrEqual(5 * HOUR_MS);
   });
 
-  it('let Agent37 sleep a machine in half an hour if the reaper never runs, but not before the reaper would stop it', () => {
-    expect(AGENT37_IDLE_SECONDS * SECOND_MS).toBeLessThanOrEqual(30 * MINUTE_MS);
+  it('let Agent37 sleep a machine in ten minutes if the reaper never runs, but not before the reaper would stop it', () => {
+    expect(AGENT37_IDLE_SECONDS * SECOND_MS).toBeLessThanOrEqual(10 * MINUTE_MS);
     expect(AGENT37_IDLE_SECONDS * SECOND_MS).toBeGreaterThan(IDLE_WINDOW_MS + REAP_GRACE_MS);
   });
 

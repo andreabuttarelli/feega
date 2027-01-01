@@ -11,10 +11,10 @@ function rig() {
   const received: HostMessage[] = [];
   const base: Transport = { send: (message) => void sent.push(message), receive: (handle) => void (handler = handle) };
   const host: LeaseHost = { use: () => void events.push('use'), stay: async () => void events.push('stay'), tick: async () => undefined };
-  const transport = leasedTransport(base, host);
+  const { transport, beat } = leasedTransport(base, host);
   transport.receive((message) => void received.push(message));
 
-  return { events, sent, received, transport, hear: (message: HostMessage) => handler(message) };
+  return { events, sent, received, transport, beat, hear: (message: HostMessage) => handler(message) };
 }
 
 describe('the editor channel seen by the machine lease', () => {
@@ -39,6 +39,21 @@ describe('the editor channel seen by the machine lease', () => {
     transport.send({ kind: ToView.AgentStep, entry: {} } as unknown as ViewMessage);
 
     expect(events).toEqual(['use']);
+  });
+
+  it('counts a silent agent as use for as long as it works', () => {
+    const { events, beat, transport } = rig();
+    const say = (running: boolean, waiting = false) => transport.send({ kind: ToView.AiChats, chats: [{ id: 'a', running: false, waiting: false }, { id: 'b', running, waiting }] } as unknown as ViewMessage);
+
+    say(true);
+    beat();
+    beat();
+    say(true, true);
+    beat();
+    say(false);
+    beat();
+
+    expect(events).toEqual(['use', 'use']);
   });
 
   it('does not count idle traffic', () => {
