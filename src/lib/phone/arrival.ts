@@ -19,14 +19,22 @@ const SCANNED_SCREEN = { [Device.Phone]: Screen.GetApp, [Device.Computer]: Scree
 
 export type Arriving = { device: Device; scanned: Computer | null; pending: Computer | null; last: Computer | null; signedIn: boolean };
 
-export type Arrival = { screen: Screen.GetApp | Screen.ScanWithPhone | Screen.Busy; computer: Computer };
+export type Arrival = { screen: Screen.GetApp | Screen.ScanWithPhone | Screen.Busy; computer: Computer | null };
 
 export function arrivalOf({ device, scanned, pending, last, signedIn }: Arriving): Arrival | null {
   if (scanned) {
     return { screen: SCANNED_SCREEN[device], computer: scanned };
   }
 
-  const computer = pending ?? (signedIn ? last : null);
+  if (pending) {
+    return { screen: Screen.Busy, computer: pending };
+  }
+
+  if (device === Device.Phone) {
+    return { screen: Screen.GetApp, computer: signedIn ? last : null };
+  }
+
+  const computer = signedIn ? last : null;
 
   return computer ? { screen: Screen.Busy, computer } : null;
 }

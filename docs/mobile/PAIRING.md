@@ -68,7 +68,7 @@ The computer shows a QR. It is an `https://oh.feega.app/pair#<host id>.<key prin
 
 ## In the desktop app
 
-The phone button in the side rail shows this same link, and renews it every 120 seconds while the popover is open. With `FEEGA_PHONE_QR=0` it shows the TestFlight link. With the app installed the iPhone Camera opens the app, through `apple-app-site-association`. Without it, `/pair` offers TestFlight and asks to scan again, or to continue in the browser. Opened on a computer, `/pair` with a code draws that same link as a QR in the browser, for the iPhone to scan. The page drops the fragment as soon as it loads and keeps only the host id and key print, never the code.
+The phone button in the side rail shows one QR code, always: the pairing link once ready, otherwise the `/pair` page with no code. It renews the link every 120 seconds while the popover is open. With the app installed the iPhone Camera opens the app, through `apple-app-site-association`; without it, `/pair` offers TestFlight and asks to scan again, or to continue in the browser. One code does both. Opened on a computer, `/pair` with a code draws that same link as a QR in the browser, for the iPhone to scan. The page drops the fragment as soon as it loads and keeps only the host id and key print, never the code.
 
 ## What it grants, and for how long
 
