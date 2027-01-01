@@ -22,4 +22,4 @@ export function backgroundHeard(message: ViewMessage) {
 const watched = backgroundWatch(Date.now);
 
 export const backgroundItems = (): BackgroundItem[] =>
-  watched.update({ subagents: ai.subagents, runs: ai.runs, routines: background.routines, chats: ai.chats, activeChat: ai.chat, names: Object.fromEntries(roster.defs.map((def) => [def.slug, (ai.chat && ai.chats.find((one) => one.id === ai.chat)?.slug === def.slug && nameOf(ai.chats, ai.chat)) || shownDefName(def)])) });
+  watched.update({ subagents: ai.subagents, commands: ai.commands, runs: ai.runs, routines: background.routines, chats: ai.chats, activeChat: ai.chat, names: Object.fromEntries(roster.defs.map((def) => [def.slug, (ai.chat && ai.chats.find((one) => one.id === ai.chat)?.slug === def.slug && nameOf(ai.chats, ai.chat)) || shownDefName(def)])) });

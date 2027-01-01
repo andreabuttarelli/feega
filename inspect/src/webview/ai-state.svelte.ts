@@ -14,13 +14,13 @@ import type { QueuedView } from '../host/ai/message-queue';
 import { NO_UPGRADE, type Upgrade } from '../host/ai/model-upgrade';
 import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
-import type { SubagentView } from '../host/ai/subagents';
+import type { CommandView, SubagentView } from '../host/ai/subagents';
 import type { Entered } from '../host/agent-runs/entry';
 import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 import type { Pasted } from '../pasted-text';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; compact: CompactSettings; credits: AiCredits | null; creditsHeard: boolean; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; goals: Goal[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], compact: NO_COMPACT, credits: null, creditsHeard: false, state: AiState.Idle, agent: null, items: [], mirror: null, modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], goals: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; compact: CompactSettings; credits: AiCredits | null; creditsHeard: boolean; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; goals: Goal[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; commands: CommandView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], compact: NO_COMPACT, credits: null, creditsHeard: false, state: AiState.Idle, agent: null, items: [], mirror: null, modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], goals: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], commands: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; mirror: Mirror<Item> | null; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; images: boolean; draft: string | null; pasted: Pasted[]; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
 
@@ -187,6 +187,7 @@ export function aiHeard(message: ViewMessage) {
     ai.runs = message.runs;
   } else if (message.kind === ToView.Subagents) {
     ai.subagents = message.subagents;
+    ai.commands = message.commands ?? [];
   } else if (message.kind === ToView.AgentEntered) {
     ai.entered = message.entered;
   } else if (message.kind === ToView.TreeSwitch) {

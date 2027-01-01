@@ -16,7 +16,7 @@ import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
-import { AgentEventKind, ConfigCategory, type Launch, type OpenAgent } from './agent-session';
+import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type Launch, type OpenAgent } from './agent-session';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
 import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
@@ -1736,6 +1736,44 @@ describe('connecting in the background', () => {
     await sending;
     t.chat.close();
   });
+
+  it('does not close a chat while a background task is live, and closes it after the task ends', async () => {
+    let emit: (event: AgentEvent) => void = () => undefined;
+    let closed = 0;
+    const t = setup({
+      idleMs: 100,
+      open: async (_launch, deps) => {
+        emit = (event) => deps.emit(event);
+        return {
+          id: 's1',
+          resumed: false,
+          images: false,
+          working: false,
+          seen: () => 0,
+          send: async () => {
+            deps.emit({ kind: AgentEventKind.Tool, tool: { id: 'bg-1', title: 'sleep 30', kind: 'execute', status: ToolStatus.Done, diffs: [], command: 'sleep 30', background: true } });
+            deps.emit({ kind: AgentEventKind.Done, reason: 'end_turn' });
+          },
+          cancel: async () => undefined,
+          setMode: async () => undefined,
+          setConfig: async () => undefined,
+          answer: () => undefined,
+          close: () => (closed += 1),
+          stop: () => undefined
+        };
+      }
+    });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('start', null);
+    await done(t, 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(closed).toBe(0);
+
+    emit({ kind: AgentEventKind.Task, task: { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 30', status: 'sleep 30', command: 'sleep 30', state: TaskState.Done } });
+    await eventually(() => closed === 1);
+    t.chat.close();
+  });
 });
 
 describe('a pick made while the agent is warming', () => {
@@ -2131,7 +2169,7 @@ describe('adopting a conversation from the phone', () => {
       [{ role: 'user', text: 'Next', mid: 'm2' }, { role: 'agent', text: 'Sure.' }],
       'phone-2',
       undefined,
-      other
+      other ?? undefined
     );
 
     expect(fromUnknown).not.toBe('missing-chat');

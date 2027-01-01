@@ -424,7 +424,11 @@ export function aiChat(deps: AiChatDeps) {
     post({ kind: ToView.AiChats, chats: rows(), active, ...(draft && { draft: rowOf(draft) }) });
   };
 
-  const subagents = subagentTracker(deps.now);
+  function postSubagents() {
+    post({ kind: ToView.Subagents, subagents: subagents.list(), commands: subagents.commands() });
+  }
+
+  const subagents = subagentTracker(deps.now, () => postSubagents());
 
   const switcher = modelSwitch({
     chats: () => live().map((chat) => ({ id: chat.record.id, agent: chat.record.agent })),
@@ -441,8 +445,6 @@ export function aiChat(deps: AiChatDeps) {
       chat && deliver(chat, { kind: AgentEventKind.Notice, text });
     }
   });
-
-  const postSubagents = () => post({ kind: ToView.Subagents, subagents: subagents.list() });
 
   const filed = new Map<string, string>();
   const shelved = new Set<string>();
@@ -541,12 +543,12 @@ export function aiChat(deps: AiChatDeps) {
 
   const rest = (chat: Chat) => {
     unrest(chat);
-    if (!chat.live || chat.busy || chat.opening) {
+    if (!chat.live || chat.busy || chat.opening || subagents.active(chat.record.id)) {
       return;
     }
     chat.idle = setTimeout(() => {
       chat.idle = null;
-      if (chat.busy || chat.opening) {
+      if (chat.busy || chat.opening || subagents.active(chat.record.id)) {
         return;
       }
       chat.live?.close();
@@ -879,7 +881,11 @@ export function aiChat(deps: AiChatDeps) {
     post({ kind: ToView.AiEvent, event: event.kind === AgentEventKind.Config && usesGateway(record.agent) ? { ...event, options: record.configs } : event, chat: record.id, agent: from ?? record.agent });
     event.kind === AgentEventKind.Permission && postChats();
     event.kind === AgentEventKind.Permission && event.rewrites && void reconfirmed(chat, event, event.rewrites);
-    subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
+    if (subagents.heard(record.id, event)) {
+      postSubagents();
+      rest(chat);
+      void switchWhenIdle(chat);
+    }
     chat.writing = writing(chat.writing, event);
     if (isStep(event)) {
       atStep(chat);
@@ -924,7 +930,7 @@ export function aiChat(deps: AiChatDeps) {
     if (live().length < MAX_LIVE) {
       return true;
     }
-    const idle = live().find((c) => !c.busy && c.record.id !== active);
+    const idle = live().find((c) => !c.busy && c.record.id !== active && !subagents.active(c.record.id));
     idle?.live?.close();
     if (idle) {
       idle.live = null;

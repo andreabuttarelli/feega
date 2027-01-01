@@ -13,7 +13,8 @@ import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
 import { taintOf, taintOfPrompt, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
-import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
+import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type TaskView, type ToolView } from './agent-session';
+import { taskWatch } from './task-watch';
 import { importSeal } from './import-seal';
 import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
@@ -50,21 +51,41 @@ const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
 
 const commandOf = (input: unknown): string | undefined => {
   const given = (input as { command?: unknown } | null | undefined)?.command;
+  if (typeof given === 'string') {
+    return given;
+  }
+  if (!Array.isArray(given)) {
+    return undefined;
+  }
+  const parts = given.filter((part): part is string => typeof part === 'string');
+  if (!parts.length) {
+    return undefined;
+  }
+  const script = parts.length >= 3 && /^-[a-z]*c$/.test(parts[1] ?? '') ? parts[2]! : parts.join(' ');
 
-  return typeof given === 'string' ? given : undefined;
+  return script;
 };
 
 const recordOf = (input: unknown): Record<string, unknown> | undefined => (input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined);
 
-const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
+const backgroundOf = (input: unknown): boolean => {
+  const record = recordOf(input);
+
+  return record?.run_in_background === true || record?.background === true || typeof record?.backgroundTaskId === 'string' || typeof record?.background_task_id === 'string';
+};
+
+const SUBAGENT_TOOLS = new Set(['Task', 'Agent', 'Subagent', 'subagent', 'spawn_agent']);
+
+const SUBAGENT_KEYS = ['subagent_type', 'agent_type', 'subagentType'];
 
 type ClaudeMeta = { toolName?: unknown; parentToolUseId?: unknown };
 
 const claudeMetaOf = (update: ToolCall | ToolCallUpdate): ClaudeMeta | undefined => (update._meta as { claudeCode?: ClaudeMeta } | null | undefined)?.claudeCode;
 
 const subagentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
-  const input = update.rawInput as { description?: unknown; subagent_type?: unknown } | null | undefined;
-  const named = SUBAGENT_TOOLS.has(String(claudeMetaOf(update)?.toolName)) || typeof input?.subagent_type === 'string';
+  const input = recordOf(update.rawInput);
+  const name = claudeMetaOf(update)?.toolName ?? update.name;
+  const named = SUBAGENT_TOOLS.has(String(name)) || SUBAGENT_KEYS.some((key) => typeof input?.[key] === 'string');
   if (!named) {
     return undefined;
   }
@@ -171,8 +192,10 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const underOpened = asOpened([given.cwd, ...given.directories]);
   const baseEnv = childEnvOf(process.env);
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...baseEnv, ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
+  const watch = child.pid ? taskWatch({ pid: child.pid, emit: (task) => deps.emit({ kind: AgentEventKind.Task, task }) }) : null;
   given.abort?.addEventListener('abort', () => (child.pid ? killTree(child.pid) : child.kill()));
   const tools = new Map<string, ToolView>();
+  const subagentTasks = new Map<string, TaskView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
   let taint: TaintSource[] = [];
@@ -234,21 +257,41 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const toolOf = (update: ToolCall | ToolCallUpdate): ToolView => {
     const known = tools.get(update.toolCallId);
     const pictures = update.content ? picturesOf(update.content) : [];
+    const kind = update.kind ?? known?.kind ?? 'other';
+    const title = update.title ?? known?.title ?? '';
+    const command = commandOf(update.rawInput) ?? known?.command ?? (kind === 'execute' && title ? title : undefined);
+    const background = backgroundOf(update.rawInput) || backgroundOf(update.rawOutput) || backgroundOf(known?.input) || known?.background === true;
     const next: ToolView = {
       id: update.toolCallId,
-      title: update.title ?? known?.title ?? '',
-      kind: update.kind ?? known?.kind ?? 'other',
+      title,
+      kind,
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
       diffs: update.content ? diffsOf(update.content).map((diff) => ({ ...diff, path: underOpened(diff.path) })) : (known?.diffs ?? []),
-      command: commandOf(update.rawInput) ?? known?.command,
+      command,
       paths: update.locations ? update.locations.map((at) => underOpened(at.path)) : known?.paths,
       input: recordOf(update.rawInput) ?? known?.input,
       subagent: subagentOf(update) ?? known?.subagent,
       parent: parentOf(update) ?? known?.parent,
+      ...(background && { background: true }),
       images: pictures.length ? pictures.map(pictureRef) : known?.images
     };
     tools.set(next.id, next);
     return pictures.length ? { ...next, pictures } : next;
+  };
+
+  const taskOf = (update: SessionNotification['update']): TaskView | null => {
+    if (update.sessionUpdate !== 'subagent_update') {
+      return null;
+    }
+    const known = subagentTasks.get(update.sessionId);
+    const state = update.state?.state;
+    const end = state === 'idle';
+    const title = update.title ?? update.description ?? known?.title ?? '';
+    const status = update.description ?? state ?? known?.status ?? '';
+    const task: TaskView = { id: update.sessionId, kind: TaskKind.Subagent, title, status, state: end ? TaskState.Done : TaskState.Running };
+    end ? subagentTasks.delete(update.sessionId) : subagentTasks.set(update.sessionId, task);
+
+    return task;
   };
 
   const updated = ({ update }: SessionNotification) => {
@@ -265,6 +308,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
       const tool = toolOf(update);
       deps.emit({ kind: AgentEventKind.Tool, tool });
+      watch?.tool(tool);
       textsOf(update.content).forEach(seal.heard);
       if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
         tainted(taintOf(tool));
@@ -277,6 +321,9 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       deps.emit({ kind: AgentEventKind.Usage, used: update.used, size: update.size });
     } else if (update.sessionUpdate === 'plan') {
       deps.emit({ kind: AgentEventKind.Plan, entries: update.entries.map((e) => ({ content: e.content, status: e.status })) });
+    } else {
+      const task = taskOf(update);
+      task && deps.emit({ kind: AgentEventKind.Task, task });
     }
   };
 
@@ -338,6 +385,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const connection = app.connect(ndJsonStream(Writable.toWeb(child.stdin!), Readable.toWeb(child.stdout!.pipe(jsonLines(heard))) as ReadableStream<Uint8Array>));
 
   void closed.then((reason) => {
+    watch?.stop();
     if (opened && !closing) {
       deps.emit({ kind: AgentEventKind.Failed, reason });
     }
@@ -501,6 +549,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     setConfig,
     close: () => {
       closing = true;
+      watch?.stop();
       connection.close();
       child.kill();
     },
