@@ -10025,6 +10025,7 @@ export type Database = {
         Returns: {
           install_id: string
         }[]
+      }
       cloud_chat_list: {
         Args: { p_limit: number; p_project: string }
         Returns: {
@@ -10040,7 +10041,6 @@ export type Database = {
           project_id: string
           updated_at: string
         }[]
-      }
       }
       admin_countries: {
         Args: { p_from: string; p_to: string }
