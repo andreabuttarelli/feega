@@ -75,7 +75,6 @@ describe('kept chats client', () => {
       title: 'Hello',
       agentName: 'feega',
       machineChat: null,
-      createdBy: 'u1',
       updatedAt: '2026-01-01T00:00:00Z',
       pending: 1
     };
@@ -151,11 +150,10 @@ describe('kept chats client', () => {
         projectId: PROJECT,
         agentName: 'feega',
         machineChat: null,
-        createdBy: 'u1',
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z'
       },
-      turns: [{ mid: 'm1', role: 'user', text: 'hi', authorId: 'u1', createdAt: '2026-01-01T00:00:00Z', moved: false }]
+      turns: [{ mid: 'm1', role: 'user', text: 'hi', createdAt: '2026-01-01T00:00:00Z', moved: false }]
     };
     const { api } = fakeApi({ status: 200, body: detail });
 

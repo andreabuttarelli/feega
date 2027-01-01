@@ -12,6 +12,9 @@ import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
 import { chatLedger } from './chat-ledger';
+import { chatAuthorReader } from '../chats/chat-files';
+import { machinePerson } from '../machine-credential';
+import { refused } from './verdict';
 import { approverOf, Place, Standing, standingOf } from './standing';
 import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
@@ -83,6 +86,7 @@ export type ShareClientOptions = {
   elsewhere?: Elsewhere;
   ownerRecheckMs?: number;
   place?: Place;
+  machineOwner?: string;
   attach?: { limits?: LogLimits; now?: () => number };
 };
 
@@ -152,14 +156,15 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
-  const chats = chatLedger();
+  const authors = chatAuthorReader(() => projectRoot);
+  const chats = chatLedger({ authorOf: (chat) => authors(chat) ?? elsewhere?.authorOf?.(chat), fallbackOwner: machineOwner ?? (place === Place.CloudMachine ? machinePerson(process.env) : undefined) });
   const streams = new Map<string, Stream>();
   const sockets = new Map<string, Seat>();
   const grants = grantLedger();
@@ -261,10 +266,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     const standing = standingOf(visitor, place);
     const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName, standing);
-    seen.text !== null && standing === Standing.Owner && target === Target.Editor && (seen.text = chats.hears(visitor.userId, seen.text));
     const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
-    const text = elsewhere && provenPhone(leg.seat) && target === Target.Editor ? elsewhere.hears(filtered.text) : filtered.text;
+    let text = elsewhere && provenPhone(leg.seat) && target === Target.Editor ? elsewhere.hears(filtered.text) : filtered.text;
+    text !== null && standing === Standing.Owner && target === Target.Editor && (text = chats.hears(visitor.userId, text));
     text !== null && told(leg, text);
   }
 
@@ -501,8 +506,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     const standing = standingOf(visitor, place);
-    const verdict = gate.check(visitor, message, standing);
-    verdict.ok && standing === Standing.Owner && chats.asked(visitor.userId, message);
+    let verdict = gate.check(visitor, message, standing);
+    if (verdict.ok && standing === Standing.Owner && !chats.mayWrite(visitor.userId, message)) {
+      verdict = refused('only the author can change this chat');
+    }
     if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
       signal(visitor, message as { kind: string; at?: unknown });
       return;

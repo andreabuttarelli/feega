@@ -12,9 +12,9 @@ export function createFakeStore(): FakeChatDb {
   let nextTurnId = 1;
 
   const store: ChatStore = {
-    async list(projectId: string, limit: number): Promise<ChatListRow[]> {
+    async list(projectId: string, authorId: string, limit: number): Promise<ChatListRow[]> {
       const matched = [...chats.values()]
-        .filter((chat) => chat.projectId === projectId)
+        .filter((chat) => chat.projectId === projectId && chat.createdBy === authorId)
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
         .slice(0, limit);
 

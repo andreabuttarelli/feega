@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { can, OrgAction } from '$lib/org-roles';
+import { OrgAction } from '$lib/org-roles';
 import {
   CHAT_LIST_LIMIT,
   CHAT_TITLE_MAX,
@@ -19,7 +19,6 @@ const NO_STORE = { 'cache-control': 'private, no-store' };
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
-const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
@@ -78,7 +77,7 @@ async function openById(deps: ChatDeps, request: Request, id: string, action: Or
 
   const store = deps.store();
   const chat = await store.find(id);
-  if (!chat) {
+  if (!chat || chat.createdBy !== who) {
     return notFound();
   }
 
@@ -109,12 +108,12 @@ export async function listChats(deps: ChatDeps, request: Request, url: URL): Pro
   }
 
   const projectId = url.searchParams.get('project') ?? '';
-  const access = await deps.gate.open(tokenOf(request), projectId, OrgAction.View);
+  const access = await deps.gate.open(tokenOf(request), projectId, OrgAction.Edit);
   if (access instanceof Response) {
     return hideNotFound(access);
   }
 
-  const rows = await deps.store().list(access.project.id, CHAT_LIST_LIMIT);
+  const rows = await deps.store().list(access.project.id, access.userId, CHAT_LIST_LIMIT);
   const chats = rows.map((row) => ({
     id: row.id,
     title: titleOf(row, secret),
@@ -129,7 +128,7 @@ export async function listChats(deps: ChatDeps, request: Request, url: URL): Pro
 }
 
 export async function getChat(deps: ChatDeps, request: Request, id: string): Promise<Response> {
-  const opened = await openById(deps, request, id, OrgAction.View);
+  const opened = await openById(deps, request, id, OrgAction.Edit);
   if (opened instanceof Response) {
     return opened;
   }
@@ -180,7 +179,7 @@ export async function putChat(deps: ChatDeps, request: Request, id: string): Pro
   const store = deps.store();
   const nowIso = deps.now();
   const existing = await store.find(id);
-  if (existing && existing.projectId !== access.project.id) {
+  if (existing && (existing.projectId !== access.project.id || existing.createdBy !== who)) {
     return notFound();
   }
 
@@ -195,7 +194,7 @@ export async function putChat(deps: ChatDeps, request: Request, id: string): Pro
       machineChat: input.machineChat ?? null,
       nowIso
     });
-    if (chat.projectId !== access.project.id) {
+    if (chat.projectId !== access.project.id || chat.createdBy !== access.userId) {
       return notFound();
     }
   } else {
@@ -239,18 +238,12 @@ export async function markMoved(deps: ChatDeps, request: Request, id: string): P
 }
 
 export async function deleteChat(deps: ChatDeps, request: Request, id: string): Promise<Response> {
-  const opened = await openById(deps, request, id, OrgAction.View);
+  const opened = await openById(deps, request, id, OrgAction.Edit);
   if (opened instanceof Response) {
     return opened;
   }
 
-  const { store, chat, access } = opened;
-  const mayDelete = chat.createdBy === access.userId || can(access.role, OrgAction.ManageMembers);
-  if (!mayDelete) {
-    return answer({ error: 'forbidden' }, HTTP_FORBIDDEN);
-  }
-
-  await store.remove(chat.id);
+  await opened.store.remove(opened.chat.id);
 
   return answer({ ok: true });
 }

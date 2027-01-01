@@ -23,7 +23,6 @@ const kept = (overrides: Partial<KeptChatRow> = {}): KeptChatRow => ({
   title: 'Kept chat',
   agentName: 'feega',
   machineChat: null,
-  createdBy: 'user-1',
   updatedAt: new Date(3000).toISOString(),
   pending: 1,
   ...overrides
@@ -116,7 +115,6 @@ describe('converting kept turns', () => {
     mid,
     role,
     text,
-    authorId: 'u1',
     createdAt: '2026-01-01T00:00:00Z',
     moved
   });

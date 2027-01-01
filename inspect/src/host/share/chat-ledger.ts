@@ -1,55 +1,123 @@
-import { ToHost, ToView } from '../../messages';
+import { ToView } from '../../messages';
 
-type Wire = { kind?: unknown; chat?: unknown; chats?: unknown; active?: unknown; [field: string]: unknown };
+type Wire = { kind?: unknown; chat?: unknown; chats?: unknown; active?: unknown; draft?: unknown; for?: unknown; author?: unknown; id?: unknown; [field: string]: unknown };
 
-const CLAIM_WINDOW_MS = 30_000;
-const CLOCK_SLACK_MS = 1000;
+export type ChatLedgerOptions = {
+  authorOf?: (chat: string) => string | undefined;
+  fallbackOwner?: string;
+};
 
-const STARTS: ReadonlySet<unknown> = new Set([ToHost.AiStart, ToHost.AiAdopt, ToHost.AiSend, ToHost.WelcomeStart]);
+type Visible = (chat: unknown) => boolean;
+type Remember = (row: unknown) => void;
+type Filter = (message: Wire, visible: Visible) => Wire | null;
 
-const OF_ONE_CHAT: ReadonlySet<unknown> = new Set([ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiChange, ToView.AiQueue, ToView.AiUpgrade]);
+const isObject = (value: unknown): value is Wire => typeof value === 'object' && value !== null;
 
-type Pending = { userId: string; atMs: number };
+const rowsOf = (value: unknown): Wire[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
-export function chatLedger(now: () => number = Date.now) {
-  const owners = new Map<string, string>();
-  let pending: Pending[] = [];
+const keptByChat = (value: unknown, visible: Visible): Wire[] => rowsOf(value).filter((row) => visible(row.chat));
 
-  const visible = (userId: string, chat: unknown): boolean => typeof chat !== 'string' || !owners.has(chat) || owners.get(chat) === userId;
+const filterAiChats = (message: Wire, visible: Visible, remember: Remember): Wire => {
+  const { draft, ...rest } = message;
+  const rows = rowsOf(message.chats);
+  rows.forEach((row) => remember(row));
+  remember(draft);
+  const chats = rows.filter((row) => visible(row.id));
+  const keepDraft = isObject(draft) && visible(draft.id);
 
-  const startedAfterAsking = (updatedAt: unknown): boolean => pending.length > 0 && typeof updatedAt === 'number' && updatedAt >= pending[0].atMs - CLOCK_SLACK_MS;
+  return { ...rest, chats, active: visible(message.active) ? message.active : null, ...(keepDraft ? { draft } : {}) };
+};
 
-  function claim(chat: string): void {
-    pending = pending.filter(({ atMs }) => now() - atMs < CLAIM_WINDOW_MS);
-    const next = pending.shift();
-    next && owners.set(chat, next.userId);
+const proposalWords = (row: Wire, visible: Visible): Wire => {
+  if (typeof row.chat !== 'string' || visible(row.chat)) {
+    return row;
   }
+  const rest = { ...row };
+  delete rest.ask;
+  delete rest.sees;
+
+  return rest;
+};
+
+const proposalRows = (message: Wire, visible: Visible): Wire => {
+  const overview = isObject(message.overview) ? message.overview : undefined;
+  const decided = overview && Array.isArray(overview.decided) ? { ...overview, decided: rowsOf(overview.decided).map((row) => proposalWords(row, visible)) } : overview;
+
+  return { ...message, proposals: rowsOf(message.proposals).map((row) => proposalWords(row, visible)), ...(decided ? { overview: decided } : {}) };
+};
+
+const cardVisible = (card: Wire, visible: Visible): boolean => typeof card.chat !== 'string' || card.chat === '' || visible(card.chat);
+
+const FILTERS: Record<string, Filter> = {
+  [ToView.AgentRuns]: (message, visible) => ({ ...message, runs: keptByChat(message.runs, visible) }),
+  [ToView.Subagents]: (message, visible) => ({ ...message, subagents: keptByChat(message.subagents, visible) }),
+  [ToView.Alert]: (message, visible) => (isObject(message.alert) && typeof message.alert.chat === 'string' && !visible(message.alert.chat) ? null : message),
+  [ToView.Approvals]: (message, visible) => ({ ...message, approvals: keptByChat(message.approvals, visible) }),
+  [ToView.Proposals]: (message, visible) => proposalRows(message, visible),
+  [ToView.Swipes]: (message, visible) => ({ ...message, cards: rowsOf(message.cards).filter((card) => cardVisible(card, visible)) }),
+  [ToView.SwipesChange]: (message, visible) => (isObject(message.card) && !cardVisible(message.card, visible) ? null : message)
+};
+
+export function chatLedger(options: ChatLedgerOptions = {}) {
+  const { authorOf: readAuthor, fallbackOwner } = options;
+  const seenAuthors = new Map<string, string>();
+
+  const remember: Remember = (row) => {
+    if (isObject(row) && typeof row.id === 'string' && typeof row.author === 'string' && row.author !== '') {
+      seenAuthors.set(row.id, row.author);
+    }
+  };
+
+  const visible =
+    (userId: string): Visible =>
+    (chat): boolean => {
+      if (typeof chat !== 'string' || chat === '') {
+        return true;
+      }
+      let author: string | undefined;
+      try {
+        author = readAuthor?.(chat) ?? undefined;
+      } catch {
+        author = undefined;
+      }
+      const owner = author ?? seenAuthors.get(chat) ?? fallbackOwner;
+
+      return owner === undefined || owner === userId;
+    };
+
+  const filters: Record<string, Filter> = {
+    ...FILTERS,
+    [ToView.AiChats]: (message, allow) => filterAiChats(message, allow, remember),
+    [ToView.AiChat]: (message) => {
+      if (typeof message.chat === 'string' && typeof message.author === 'string' && message.author !== '') {
+        remember({ id: message.chat, author: message.author });
+      }
+
+      return message;
+    }
+  };
 
   return {
-    asked(userId: string, message: Wire): void {
-      if (STARTS.has(message.kind) && message.chat === undefined) {
-        pending.push({ userId, atMs: now() });
-      }
+    mayWrite(userId: string, message: { kind?: unknown; chat?: unknown }): boolean {
+      return typeof message.chat !== 'string' || visible(userId)(message.chat);
     },
 
     hears(userId: string, text: string): string | null {
       const message = JSON.parse(text) as Wire;
-
-      if (message.kind === ToView.AiChats) {
-        const rows: { id?: unknown; updatedAt?: unknown }[] = Array.isArray(message.chats) ? message.chats : [];
-        rows.forEach((row) => typeof row.id === 'string' && !owners.has(row.id) && startedAfterAsking(row.updatedAt) && claim(row.id));
-        const chats = rows.filter((row) => visible(userId, row.id));
-
-        return JSON.stringify({ ...message, chats, active: visible(userId, message.active) ? message.active : null });
+      const allow = visible(userId);
+      const filter = typeof message?.kind === 'string' && Object.hasOwn(filters, message.kind) ? filters[message.kind] : undefined;
+      const kept = filter ? filter(message, allow) : message;
+      if (!kept) {
+        return null;
+      }
+      if (typeof kept.for === 'string' && kept.for !== userId) {
+        return null;
+      }
+      if (typeof kept.chat === 'string' && !allow(kept.chat)) {
+        return null;
       }
 
-      if (!OF_ONE_CHAT.has(message.kind) || typeof message.chat !== 'string') {
-        return text;
-      }
-
-      owners.has(message.chat) || claim(message.chat);
-
-      return visible(userId, message.chat) ? text : null;
+      return kept === message ? text : JSON.stringify(kept);
     }
   };
 }

@@ -5,7 +5,7 @@ import type { Offer } from './starters';
 
 export const BOOK_FILE = join(SIGNALS_DIR, 'asks.json');
 
-export type Pending = Offer & { id: string; text: string; tokens: number; askedAt: number; delivered: boolean; open: boolean };
+export type Pending = Offer & { id: string; text: string; tokens: number; askedAt: number; delivered: boolean; open: boolean; chat?: string };
 
 export type Book = { until: Record<string, number>; pending: Pending[] };
 

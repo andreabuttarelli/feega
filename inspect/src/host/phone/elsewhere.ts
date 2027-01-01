@@ -30,6 +30,7 @@ export const LOOK_AGAIN_MS = 30_000;
 export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; settle?: () => Promise<unknown> };
 
 export type Elsewhere = {
+  authorOf: (chat: string) => string | undefined;
   hears: (text: string | null) => string | null;
   says: (message: Wire, phone: AwayPhone) => boolean;
   gone: (phone: AwayPhone) => void;
@@ -264,6 +265,11 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   return {
+    authorOf: (chat) => {
+      const found = resolve(chat);
+
+      return found ? rowsOf(found.project).find((each) => each.id === found.id)?.author : undefined;
+    },
     gone: (phone) => {
       unwatch(phone);
       lines?.gone(phone);

@@ -5,6 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MachineSize } from '$lib/machine-rates';
+import type { TurnRole } from '$lib/server/cloud-chats/ports';
 import { loadSchema } from '../../../../scripts/pglite-schema.mjs';
 import { Subject } from './anomaly';
 import { ProviderKind } from './provider';
@@ -18,12 +19,15 @@ const SWITCH_ON_BY_HAND = join(process.cwd(), 'docs/runbooks/agent37-switch-on.s
 
 const values = (enumeration: Record<string, string>): string[] => Object.values(enumeration);
 
+const TURN_ROLES: Record<TurnRole, string> = { user: 'user', assistant: 'assistant' };
+
 const WRITTEN_BY_CODE: Record<string, string[]> = {
   'cloud_sandboxes.provider': values(ProviderKind),
   'cloud_sandboxes.size': values(MachineSize),
   'cloud_sandboxes.state': values(SandboxState),
   'cloud_machine_projects.state': values(SandboxState),
-  'cloud_sandbox_flags.subject_kind': values(Subject)
+  'cloud_sandbox_flags.subject_kind': values(Subject),
+  'cloud_chat_turns.role': Object.values(TURN_ROLES)
 };
 
 const TEXT_FROM_THE_PROVIDER = ['cloud_sandbox_sessions.stop_reason'];

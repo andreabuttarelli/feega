@@ -10027,7 +10027,7 @@ export type Database = {
         }[]
       }
       cloud_chat_list: {
-        Args: { p_limit: number; p_project: string }
+        Args: { p_author: string; p_limit: number; p_project: string }
         Returns: {
           agent_name: string
           created_at: string

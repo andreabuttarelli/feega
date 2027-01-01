@@ -1,3 +1,4 @@
+import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChatMeta } from '../ai/ai-chat';
@@ -12,6 +13,48 @@ const SNIPPET_SIDE = 60;
 const ELLIPSIS = '…';
 
 export type ChatRow = ChatMeta & { archived: boolean };
+
+type AuthorRow = { author?: unknown };
+
+const liveAuthors = new Map<string, string>();
+
+export const rememberAuthors = (metas: readonly { id: string; author?: string }[]): void => {
+  for (const meta of metas) {
+    if (meta.author) {
+      liveAuthors.set(meta.id, meta.author);
+    }
+  }
+};
+
+export function chatAuthorReader(root: () => string | undefined): (chat: string) => string | undefined {
+  let cached: { path: string; stamp: string; authors: Map<string, string> } | null = null;
+
+  return (chat) => {
+    const live = liveAuthors.get(chat);
+    if (live) {
+      return live;
+    }
+    const dir = root();
+    if (!dir) {
+      return undefined;
+    }
+    const path = join(dir, DIR, INDEX_FILE);
+    let stamp: string;
+    try {
+      const found = statSync(path);
+      stamp = `${found.mtimeMs}:${found.size}`;
+    } catch {
+      return undefined;
+    }
+    if (cached?.path !== path || cached.stamp !== stamp) {
+      const rows = JSON.parse(readFileSync(path, 'utf8')) as Record<string, AuthorRow>;
+      const authors = new Map(Object.entries(rows).flatMap(([id, row]) => (typeof row?.author === 'string' && row.author ? [[id, row.author] as const] : [])));
+      cached = { path, stamp, authors };
+    }
+
+    return cached.authors.get(chat);
+  };
+}
 
 export type Hit = { id: string; title: string; archived: boolean; file: string; line: number; snippet: string };
 
@@ -52,7 +95,7 @@ function firstMatch(item: Item, wanted: string): string | null {
   return null;
 }
 
-export function chatFiles(root: string) {
+export function chatFiles(root: string, keeper?: string) {
   let line: Promise<unknown> = Promise.resolve();
 
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -99,18 +142,24 @@ export function chatFiles(root: string) {
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
 
-  const save = (meta: ChatMeta, items: Item[]): Promise<void> =>
-    serial(async () => {
+  const save = (meta: ChatMeta, items: Item[]): Promise<void> => {
+    rememberAuthors([meta]);
+
+    return serial(async () => {
       safe(meta.id);
       if (items.length === 0 && !(meta.id in (await index()))) {
+        await remember([meta], null);
         return;
       }
       await writeTranscript(meta.id, items);
       await remember([meta], null);
     });
+  };
 
-  const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}): Promise<void> =>
-    serial(async () => {
+  const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}): Promise<void> => {
+    rememberAuthors(metas);
+
+    return serial(async () => {
       for (const meta of metas) {
         safe(meta.id);
         if (items[meta.id]) {
@@ -119,14 +168,22 @@ export function chatFiles(root: string) {
       }
       await remember(metas, true);
     });
+  };
 
-  async function search(query: string, limit: number): Promise<Hit[]> {
+  async function search(query: string, limit: number, from?: string): Promise<Hit[]> {
     const wanted = query.trim().toLowerCase();
     if (!wanted) {
       return [];
     }
 
-    const rows = Object.values(await index()).sort((a, b) => b.updatedAt - a.updatedAt);
+    const all = await index();
+    if (keeper !== undefined && (from === undefined || !Object.hasOwn(all, from))) {
+      return [];
+    }
+    const owner = from === undefined ? undefined : (all[from]?.author ?? keeper);
+    const rows = Object.values(all)
+      .filter((row) => owner === undefined || (row.author ?? keeper) === owner)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
     const hits: Hit[] = [];
     for (const row of rows) {
       const items = await read(row.id);
@@ -151,14 +208,14 @@ export function chatFiles(root: string) {
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
 
-export function chatFilesOf(root: () => string): ChatFiles {
+export function chatFilesOf(root: () => string, keeper?: string): ChatFiles {
   const at = new Map<string, ChatFiles>();
   const here = (): ChatFiles => {
-    const found = at.get(root()) ?? chatFiles(root());
+    const found = at.get(root()) ?? chatFiles(root(), keeper);
     at.set(root(), found);
 
     return found;
   };
 
-  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit) => here().search(query, limit), pathOf: (id) => here().pathOf(id) };
+  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
 }

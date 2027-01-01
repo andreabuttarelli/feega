@@ -60,6 +60,7 @@ import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
 import { fileAccountStore } from '../../inspect/src/host/account';
+import { machinePerson } from '../../inspect/src/host/machine-credential';
 import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { Place } from '../../inspect/src/host/share/standing';
@@ -567,12 +568,13 @@ async function main(): Promise<number> {
   const wired = wiring.transport(editor.transport);
   const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(sandboxWork(wired, accountApi), accountApi) : wired;
   let activeTransport = transport;
-  const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
+  const machineOwner = hostMode.mode === HostMode.Sandbox ? machinePerson(hostEnv) : undefined;
+  const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, machineOwner });
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner }));
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
@@ -657,7 +659,7 @@ async function main(): Promise<number> {
 
   if (waitsForFiles && filesMark) {
     const post = (message: ViewMessage) => void transport.send(message);
-    waitingAi = withStage(homeAi({ mode: HomeAiMode.ListOnly, post }), post);
+    waitingAi = withStage(homeAi({ mode: HomeAiMode.ListOnly, post, keeper: machineOwner }), post);
     const waiting = waitTransport(transport, waitingAi);
     say(OPENS_NO_FILES);
     const earlyShare = ports.share.control({ onPresence: () => undefined, onAgents: () => undefined, onEnded: () => undefined });
@@ -683,7 +685,7 @@ async function main(): Promise<number> {
     return KEEP_RUNNING;
   }
   if (args.waits) {
-    waitingAi = homeAi({ account: homeAccountOf(account, accountApi), adapterDir: adapterDirOf(hostEnv), post: (message) => void transport.send(message) });
+    waitingAi = homeAi({ account: homeAccountOf(account, accountApi), adapterDir: adapterDirOf(hostEnv), post: (message) => void transport.send(message), keeper: machineOwner });
     const post = (message: ViewMessage) => void transport.send(message);
     const waiting = waitTransport(transport, waitingAi, homeApps({ api: accountApi.apps, signedIn: async () => Boolean(await account.read()), post, openExternal: openUrl, log: say }));
     say(upLine(editor.url));

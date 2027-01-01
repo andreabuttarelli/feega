@@ -32,7 +32,6 @@ export type KeptTurnInput = {
 };
 
 export type KeptTurn = KeptTurnInput & {
-  authorId: string | null;
   createdAt: string;
   moved: boolean;
 };
@@ -42,7 +41,6 @@ export type KeptChatRow = {
   title: string;
   agentName: string | null;
   machineChat: string | null;
-  createdBy: string;
   updatedAt: string;
   pending: number;
 };
@@ -52,7 +50,6 @@ export type KeptChatMeta = {
   projectId: string;
   agentName: string | null;
   machineChat: string | null;
-  createdBy: string;
   createdAt: string;
   updatedAt: string;
 };

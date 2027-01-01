@@ -3,7 +3,7 @@ import { OpKind, type Op } from '../../memory/memory-ops';
 import type { Hit } from '../chats/chat-files';
 import { Outcome, type Listed, type MemoryAsk, type Reply } from '../memory/memory-host';
 
-export type MemoryState = { write: (ask: MemoryAsk) => Promise<Reply>; list: (ask: { chat: string; scope: Scope }) => Promise<Listed>; search: (query: string, limit: number) => Promise<Hit[]> };
+export type MemoryState = { write: (ask: MemoryAsk) => Promise<Reply>; list: (ask: { chat: string; scope: Scope }) => Promise<Listed>; search: (query: string, limit: number, chat?: string) => Promise<Hit[]> };
 
 const BAD_CALL = 'A memory call needs a chat, a scope of shared or agent, and an action of remember, update or forget with the words it needs: text to remember, match to find a note.';
 const SEARCH_LIMIT = 10;
@@ -53,7 +53,8 @@ export const memoryRoutes = (state: MemoryState): Record<string, (query: URLSear
   '/memory/search': async (query) => {
     const words = query.get('q')?.trim();
     const limit = Math.min(Number(query.get('limit')) || SEARCH_LIMIT, SEARCH_LIMIT_MAX);
+    const chat = query.get('chat') ?? undefined;
 
-    return words ? { chats: await state.search(words, limit) } : { error: BAD_SEARCH };
+    return words ? { chats: await state.search(words, limit, chat) } : { error: BAD_SEARCH };
   }
 });
