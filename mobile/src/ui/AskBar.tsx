@@ -1,5 +1,5 @@
 import { ArrowUp } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PROMPT_PLACEHOLDER } from '../../../packages/chat-mirror/src/prompt';
 import { BAR_MARGIN } from '../state/float-bar';
@@ -20,10 +20,13 @@ type Props = {
 };
 
 export function AskBar({ lead, above, onAbove, lift, onPress }: Props) {
+  const [height, setHeight] = useState(0);
+  const measured = (next: number) => (setHeight(next), onAbove(next));
+
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: lift }]}>
-      <BarFade lift={lift} />
-      <View pointerEvents="box-none" style={styles.above} onLayout={(event) => onAbove(event.nativeEvent.layout.height)}>
+      <BarFade lift={lift} above={height} />
+      <View pointerEvents="box-none" style={styles.above} onLayout={(event) => measured(event.nativeEvent.layout.height)}>
         {above}
       </View>
       <View pointerEvents="box-none" style={styles.row}>
