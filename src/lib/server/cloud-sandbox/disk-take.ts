@@ -34,19 +34,19 @@ export async function runningAgain(provider: SandboxProvider, name: string): Pro
   return false;
 }
 
-async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Run) => Promise<T>): Promise<T | null> {
+async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Run) => Promise<T>, missed: T): Promise<T> {
   try {
     const { state } = await provider.view(name);
     if (state === RunState.Stopped) {
       await provider.start(name);
     }
     if (state === RunState.Missing || !(await runningAgain(provider, name))) {
-      return null;
+      return missed;
     }
 
     return await work(async (script) => (await provider.run(name, { cmd: 'bash', args: ['-c', script] })).stdout);
   } catch {
-    return null;
+    return missed;
   } finally {
     await provider.stop(name).catch(() => undefined);
   }
@@ -120,25 +120,51 @@ async function saveNow(deps: MachineDeps, target: SaveTarget): Promise<void> {
 export async function diskOf(deps: MachineDeps, target: SaveTarget, name: string): Promise<Disk> {
   const saving = savingOf(target);
   const named = { ...saving, row: { ...saving.row, providerName: name } };
-  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, named, run));
+  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, named, run), false);
 
   return stored ? Disk.Stored : Disk.Unproven;
 }
 
+const UNPROVEN: Taken = { private: null, disk: Disk.Unproven };
+
+async function taking(deps: MachineDeps, saving: Saving, run: Run): Promise<Taken> {
+  const { row, place: where } = saving;
+  const kept = await privateOf(run, where);
+  const stored = await bringWebEdits(deps, saving)
+    .then(() => isStored(deps, saving, run))
+    .then(async (already) => already || (await saveNow(deps, saving), isStored(deps, saving, run)))
+    .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
+
+  return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
+}
+
 export async function takeDisk(deps: MachineDeps, target: SaveTarget): Promise<Taken> {
   const saving = savingOf(target);
-  const { row, place: where } = saving;
-  const taken = await onDisk(deps.provider, row.providerName, async (run): Promise<Taken> => {
-    const kept = await privateOf(run, where);
-    const stored = await bringWebEdits(deps, saving)
-      .then(() => isStored(deps, saving, run))
-      .then(async (already) => already || (await saveNow(deps, saving), isStored(deps, saving, run)))
-      .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
 
-    return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
-  });
+  return onDisk(deps.provider, saving.row.providerName, (run) => taking(deps, saving, run), UNPROVEN);
+}
 
-  return taken ?? { private: null, disk: Disk.Unproven };
+export async function takeDisks(deps: MachineDeps, targets: SaveTarget[]): Promise<Taken[]> {
+  const savings = targets.map(savingOf);
+  if (savings.length === 0) {
+    return [];
+  }
+
+  const missed = () => savings.map(() => UNPROVEN);
+
+  return onDisk(
+    deps.provider,
+    savings[0].row.providerName,
+    async (run) => {
+      const taken: Taken[] = [];
+      for (const saving of savings) {
+        taken.push(await taking(deps, saving, run).catch(() => UNPROVEN));
+      }
+
+      return taken;
+    },
+    missed()
+  );
 }
 
 export async function noteClean(deps: MachineDeps, target: SaveTarget): Promise<void> {

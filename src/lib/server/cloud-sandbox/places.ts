@@ -19,7 +19,7 @@ export function placeOf(projectId: string, port: number): Place {
   return { root: `${PROJECTS_ROOT}/${projectId}`, port };
 }
 
-const isLegacy = ({ root }: Place): boolean => root === LEGACY_ROOT;
+export const isLegacy = ({ root }: Place): boolean => root === LEGACY_ROOT;
 
 export const makeRoot = (place: Place): string[] => (isLegacy(place) ? [] : [`mkdir -p ${place.root}`]);
 
