@@ -1,6 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { SideTab } from './chat-layout';
-import { newTab, parsed, remembered } from './tab-bar';
+import { closed, newTab, parsed, remembered, reopened } from './tab-bar';
+
+describe('closing the last tab', () => {
+  it('leaves no tabs and can be reopened', () => {
+    const page = newTab(SideTab.Page, null, 'page');
+    const result = closed([page], page.id, page.id);
+
+    expect(result.tabs).toEqual([]);
+    expect(result.active).toBe('');
+    expect(result.gone?.id).toBe(page.id);
+    expect(reopened(result.tabs, remembered([], result.gone!)).tabs.map((tab) => tab.kind)).toEqual([SideTab.Page]);
+  });
+});
+
+describe('saved tabs', () => {
+  it('restores zero tabs as zero', () => {
+    const saved = parsed(JSON.stringify({ tabs: [], active: '', closed: [] }));
+
+    expect(saved?.tabs).toEqual([]);
+    expect(saved?.active).toBe('');
+  });
+
+  it('returns nothing when nothing was saved', () => {
+    expect(parsed(null)).toBeNull();
+  });
+});
 
 describe('compare tab', () => {
   it('is not restored after a reload', () => {
