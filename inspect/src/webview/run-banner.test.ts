@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunStatus, type RunView } from '../host/agent-runs/run-view';
 import type { Entered } from '../host/agent-runs/entry';
-import { BannerAction, bannerOf } from './run-banner';
+import { BannerAction, bannerOf, loadDismissedRuns, saveDismissedRuns } from './run-banner';
 
 const runOf = (status: RunStatus, id = 'run-1'): RunView => ({
   id,
@@ -21,6 +21,16 @@ const runOf = (status: RunStatus, id = 'run-1'): RunView => ({
 
 const enteredFor = (run: RunView): Entered => ({ run: run.id, agent: run.agent, label: run.id.slice(0, 4), following: run.status === RunStatus.Working });
 
+const memory = () => {
+  const values = new Map<string, string>();
+
+  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('the working run banner', () => {
   it('is not shown while the run works in its own copy', () => {
     expect(bannerOf(runOf(RunStatus.Working), null)).toBeNull();
@@ -30,5 +40,27 @@ describe('the working run banner', () => {
     const run = runOf(RunStatus.Working);
 
     expect(bannerOf(run, enteredFor(run))?.buttons).toEqual([{ action: BannerAction.Back, label: 'Go back' }]);
+  });
+});
+
+describe('the finished run banner', () => {
+  it('can be dismissed without taking either action', () => {
+    expect(bannerOf(runOf(RunStatus.Review), null)?.dismissible).toBe(true);
+  });
+
+  it('stays dismissed for that run and returns for a new one', () => {
+    const run = runOf(RunStatus.Review);
+    const dismissed = new Set([run.id]);
+
+    expect(bannerOf(run, null, dismissed)).toBeNull();
+    expect(bannerOf(runOf(RunStatus.Review, 'run-2'), null, dismissed)?.text).toContain('Finished');
+    expect(bannerOf(run, enteredFor(run), dismissed)?.text).toContain('You are looking at its copy');
+  });
+
+  it('remembers the dismissal after a reload', () => {
+    vi.stubGlobal('localStorage', memory());
+    saveDismissedRuns(new Set(['run-1']));
+
+    expect(loadDismissedRuns().has('run-1')).toBe(true);
   });
 });

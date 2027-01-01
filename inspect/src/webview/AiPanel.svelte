@@ -144,7 +144,7 @@
   import ChatFooter from './ChatFooter.svelte';
   import { worktreeOf } from './chat-worktree';
   import RunBanner from './RunBanner.svelte';
-  import { BannerAction } from './run-banner';
+  import { BannerAction, loadDismissedRuns, saveDismissedRuns } from './run-banner';
   import { branch } from './branch-state.svelte';
   import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
   import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
@@ -534,6 +534,11 @@
   const dismissUpgrade = (key: string) => {
     dismissedUpgrades = new Set([...dismissedUpgrades, key]);
     saveDismissed(dismissedUpgrades);
+  };
+  let dismissedRuns = $state(loadDismissedRuns());
+  const dismissRun = (id: string) => {
+    dismissedRuns = new Set([...dismissedRuns, id]);
+    saveDismissedRuns(dismissedRuns);
   };
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
@@ -1397,7 +1402,7 @@
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
-  <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <RunBanner {run} entered={ai.entered} dismissed={dismissedRuns} onaction={bannerAct} ondismiss={() => run && dismissRun(run.id)} />
   {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
