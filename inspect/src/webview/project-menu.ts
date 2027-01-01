@@ -37,6 +37,7 @@ export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
   chats: DeskChat[];
+  railOpen: boolean;
   signedIn: boolean;
   fullScreen: boolean;
   platform: string;
@@ -56,7 +57,8 @@ export enum DeskAct {
   CheckUpdates = 'check-updates',
   CloseProject = 'close-project',
   OpenBrowser = 'open-browser',
-  ShowFolder = 'show-folder'
+  ShowFolder = 'show-folder',
+  ToggleRail = 'toggle-rail'
 }
 
 export enum DropPage {
@@ -73,6 +75,7 @@ export type DeskBridge = {
   onState: (handle: (state: DeskState) => void) => void;
   act: (act: DeskAct, key?: string, chat?: string) => void;
   onChat?: (handle: (chat: string) => void) => void;
+  takeChat?: () => Promise<string | null>;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;

@@ -630,9 +630,9 @@ describe('the ACP session', () => {
   });
 
   describe('remote tool servers', () => {
-    const REMOTE = [
-      { name: 'web', type: 'http' as const, url: 'https://web.dev/mcp', headers: { Authorization: 'Bearer t' } },
-      { name: 'old', type: 'sse' as const, url: 'https://old.dev/sse', headers: {} }
+    const REMOTE: McpServerSpec[] = [
+      { name: 'web', type: 'http', url: 'https://web.dev/mcp', headers: { Authorization: 'Bearer t' } },
+      { name: 'old', type: 'sse', url: 'https://old.dev/sse', headers: {} }
     ];
 
     it('hands over the http servers with their headers and drops the kinds the agent does not take', async () => {

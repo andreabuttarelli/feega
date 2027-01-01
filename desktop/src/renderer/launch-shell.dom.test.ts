@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { launchRail, type LaunchPorts } from './launch-shell';
+import { launchView, projectRail, Situation, type LaunchPorts } from './launch-shell';
 import { NodeStatus, type ShellState } from '../main/types';
 
 const state: ShellState = {
@@ -24,18 +24,29 @@ const portsOf = (overrides: Partial<LaunchPorts> = {}): LaunchPorts => ({
   ...overrides
 });
 
-describe('launchRail phone button', () => {
-  it('places the phone button above account and calls its port', () => {
-    const phone = vi.fn();
-    const rail = launchRail(state, portsOf({ phone }));
-    const button = rail.querySelector<HTMLButtonElement>('[data-testid=rail-phone]');
-    const account = rail.querySelector<HTMLButtonElement>('[data-testid=rail-account]');
+describe('launch rail ownership', () => {
+  it('lets the home page draw the rail while it covers the window', () => {
+    const root = projectRail(state, portsOf()).build();
 
-    expect(button).not.toBeNull();
-    expect(button?.title).toBe('Feega on your iPhone');
-    expect(button?.nextElementSibling).toBe(account);
+    expect(root.querySelector('.launch-rail')).toBeNull();
+  });
+
+  it('draws no logo or phone button in the launch view', () => {
+    const node = { status: NodeStatus.Problem, message: 'no node' };
+    const root = launchView({ ...state, node }, portsOf(), Situation.NoNode).build();
+
+    expect(root.querySelector('.launch-rail')).not.toBeNull();
+    expect(root.querySelector('[data-testid=rail-logo]')).toBeNull();
+    expect(root.querySelector('[data-testid=rail-phone]')).toBeNull();
+  });
+
+  it('keeps the launch view account button wired', () => {
+    const account = vi.fn();
+    const node = { status: NodeStatus.Problem, message: 'no node' };
+    const root = launchView({ ...state, node }, portsOf({ account }), Situation.NoNode).build();
+    const button = root.querySelector<HTMLButtonElement>('[data-testid=rail-account]');
 
     button?.click();
-    expect(phone).toHaveBeenCalledTimes(1);
+    expect(account).toHaveBeenCalledTimes(1);
   });
 });

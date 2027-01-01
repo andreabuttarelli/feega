@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import type { ChatRow } from './chat-files';
 import type { FeegoLook } from '../../../../packages/faces/src';
 import { ChatState, type DeskChat } from '../../webview/project-menu';
+import { ownerVisible } from '../share/chat-ledger';
 
 export { ChatState };
 
@@ -22,6 +23,7 @@ export type AllChatsProject = {
   open?: boolean;
   working?: boolean;
   waiting?: number;
+  indexed?: IndexedProject | null;
 };
 
 export type AllChatsOptions = {
@@ -76,6 +78,12 @@ const textOf = (path: string | null): string | null => {
 
 export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
 
+export const dirKey = (dir: string): string | null => {
+  const root = real(dir);
+
+  return root ? projectKey(root) : null;
+};
+
 const newestOf = (text: string, limit: number): ChatRow[] => {
   try {
     return Object.values(JSON.parse(text) as Record<string, IndexRow>)
@@ -88,30 +96,42 @@ const newestOf = (text: string, limit: number): ChatRow[] => {
   }
 };
 
+const projects = new Map<string, IndexedProject>();
+
 export const chatsProject = (dir: string): IndexedProject | null => {
+  const known = projects.get(dir);
+  if (known) {
+    return known;
+  }
   const root = real(dir);
   const chats = root && inside(root, CHATS_DIR);
+  if (!root || !chats) {
+    return null;
+  }
+  const found = { dir: root, chats, key: projectKey(root) };
+  projects.set(dir, found);
 
-  return root && chats ? { dir: root, chats, key: projectKey(root) } : null;
+  return found;
 };
 
 export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
   const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
 
   return (project: IndexedProject): ChatRow[] => {
-    if (real(project.dir) === null) {
+    let stamp: string;
+    try {
+      const found = statSync(join(project.chats, INDEX_FILE));
+      stamp = `${found.mtimeMs}:${found.size}`;
+    } catch {
       return read.get(project.key)?.rows ?? [];
+    }
+    const known = read.get(project.key);
+    if (known?.stamp === stamp) {
+      return known.rows;
     }
     const path = inside(project.chats, INDEX_FILE);
     if (!path) {
       return [];
-    }
-
-    const { mtimeMs, size } = statSync(path);
-    const stamp = `${mtimeMs}:${size}`;
-    const known = read.get(project.key);
-    if (known?.stamp === stamp) {
-      return known.rows;
     }
 
     const rows = newestOf(textOf(path) ?? '', limit);
@@ -122,6 +142,12 @@ export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
 };
 
 const sharedReader = indexReader();
+
+export const chatExists = (dir: string, chat: string): boolean => {
+  const found = chatsProject(dir);
+
+  return Boolean(found && sharedReader(found).some((row) => row.id === chat && !row.archived));
+};
 
 const asProject = (value: string | AllChatsProject, fallback: ChatState): AllChatsProject =>
   typeof value === 'string' ? { key: value, dir: value, name: basename(value), icon: null, state: fallback } : value;
@@ -154,24 +180,18 @@ const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
 const ownerOf = (options: AllChatsOptions): string | null | undefined =>
   options.viewer ?? options.me ?? options.owner ?? options.userId ?? options.viewerId ?? options.person;
 
-const visibleTo = (row: ChatRow, owner: string | null | undefined, fallback: string | undefined): boolean => {
-  const author = (row as IndexRow).author ?? fallback;
-
-  return author === undefined || (owner !== null && owner !== undefined && author === owner);
-};
-
 export function allChats(input: AllChatsInput, extra: AllChatsOptions | string | null = {}): AllChat[] {
   const settings = typeof extra === 'string' ? { viewer: extra } : (extra ?? {});
-  const { projects, options } = normalize(input, settings);
+  const { projects: listed, options } = normalize(input, settings);
   const reader = options.reader ?? sharedReader;
   const owner = ownerOf(options);
   const limit = options.limit ?? CHAT_ROWS_LIMIT;
   const seen = new Set<string>();
 
-  return projects
+  return listed
     .flatMap((project) => {
       const key = project.key ?? project.dir;
-      const found = chatsProject(project.dir);
+      const found = project.indexed === undefined ? chatsProject(project.dir) : project.indexed;
       if (!found || seen.has(found.key)) {
         return [];
       }
@@ -179,7 +199,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       const state = projectState(project);
 
       return reader(found)
-        .filter((row) => !row.archived && visibleTo(row, owner, options.fallbackOwner))
+        .filter((row) => !row.archived && ownerVisible((row as IndexRow).author ?? options.fallbackOwner, owner))
         .map((row): AllChat => ({
           project: key,
           projectName: project.name ?? basename(project.dir),

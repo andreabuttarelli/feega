@@ -61,7 +61,8 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
       placeHome: (draft) => desk().placeHome(draft),
       placeProject: (key, draft) => desk().placeProject(key, draft),
       placeFolder: (draft) => desk().placeFolder(draft),
-      placeTake: (label) => desk().placeTake(label)
+      placeTake: (label) => desk().placeTake(label),
+      takeChat: (label) => desk().takeChat(label)
     },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),

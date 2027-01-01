@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
-import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
 import { Asker, askingLine, deniedLine, FolderAccess, folderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
@@ -8,14 +7,14 @@ import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home
 import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { idleWatch, roomFor } from '../../../desktop/src/main/behind';
 import { working } from '../../../inspect/src/host/peer/kept';
-import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskChats, deskState } from '../../../desktop/src/main/desk';
 import { placeService } from '../../../desktop/src/main/place';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
-import type { AllChat } from '../../../inspect/src/host/chats/all-chats';
+import { chatWatch } from '../../../desktop/src/main/chat-watch';
+import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
@@ -122,7 +121,6 @@ const READY_POLL_MS = 50;
 const READY_LIMIT_MS = 75_000;
 const LOOK_MS = 30_000;
 const CHAT_PUSH_MS = 500;
-const CHAT_POLL_MS = 1000;
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
 const OWN_WINDOW = 'project-';
@@ -151,8 +149,10 @@ export function deskService({ store, platform, send, closed, start, home, access
   let update = UpdateState.Idle;
   const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
-  const chatsByDir = new Map<string, string>();
-  const chatsByLabel = new Map<string, string>();
+  const chatsByKey = new Map<string, string>();
+  const readyLabels = new Set<string>();
+  const lastStates = new Map<string, string>();
+  let lastHome: string | null = null;
   let chatRows: AllChat[] = [];
   let chatSig = '';
   let chatAt = 0;
@@ -171,34 +171,79 @@ export function deskService({ store, platform, send, closed, start, home, access
     return project;
   };
 
-  const tell = () => {
+  const shape = (active: string | null) => {
     const known: Recent[] = store.get().recents;
     const recents = known.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
-    const shown = seated().filter((one) => one.windowed);
-    const shape = (active: string | null) => ({ tabs, active, recents, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } });
-    const nextChats = deskChats(shape(shown[0]?.label ?? null), summaries, home?.userId?.() ?? null);
-    const sig = JSON.stringify(nextChats);
-    if (sig !== chatSig) {
-      const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
-      if (wait > 0) {
-        chatTimer ??= setTimeout(() => {
-          chatTimer = undefined;
-          tell();
-        }, wait);
-      } else {
-        chatRows = nextChats;
-        chatSig = sig;
-        chatAt = Date.now();
-      }
-    }
-    for (const project of shown) {
-      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, summaries, platform, chatRows);
-      send({ do: Order.State, label: project.label, state: { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn } });
-    }
-    home?.changed();
+
+    return { tabs, active, recents, summaries, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } };
   };
+
+  const updateChats = (): boolean => {
+    const built = shape(current);
+    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null);
+    const sig = JSON.stringify(nextChats);
+    if (sig === chatSig) {
+      return false;
+    }
+    const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
+    if (wait > 0) {
+      chatTimer ??= setTimeout(() => {
+        chatTimer = undefined;
+        refreshChats();
+      }, wait);
+      return false;
+    }
+    chatRows = nextChats;
+    chatSig = sig;
+    chatAt = Date.now();
+    return true;
+  };
+
+  const tell = () => {
+    const built = shape(current);
+    const shown = seated().filter((one) => one.windowed);
+    for (const project of shown) {
+      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen);
+      const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn };
+      const sig = JSON.stringify(full);
+      if (lastStates.get(project.label) === sig) {
+        continue;
+      }
+      lastStates.set(project.label, sig);
+      send({ do: Order.State, label: project.label, state: full });
+    }
+    const mark = projects.map((project) => `${project.label}:${project.dir}`).join('|');
+    if (mark !== lastHome) {
+      lastHome = mark;
+      home?.changed();
+    }
+  };
+
+  function refreshChats(): void {
+    if (updateChats()) {
+      tell();
+    }
+  }
+
+  const forgetChat = (project: string, chat: string) => {
+    const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
+    if (next.length === chatRows.length) {
+      refreshChats();
+      return;
+    }
+    chatRows = next;
+    chatSig = JSON.stringify(next);
+    chatAt = Date.now();
+    tell();
+  };
+
+  const watcher = chatWatch(refreshChats);
+
+  function watchOpen(): void {
+    watcher.sync(projects.map((project) => project.dir).filter(Boolean));
+  }
 
   const remember = () => {
     if (quitting) {
@@ -234,6 +279,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
     project.windowed = false;
     project.loaded = false;
+    readyLabels.delete(project.label);
+    lastStates.delete(project.label);
   };
 
   const arrive = async (from: HomePorts, { dir, label }: Project, root: string) => {
@@ -467,7 +514,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const recent = (dir: string) => store.get().recents.some((each) => each.dir === dir);
 
-  const keyOf = (dir: string) => (existsSync(dir) ? projectKey(realpathSync(dir)) : null);
+  const keyOf = (dir: string) => (existsSync(dir) ? dirKey(dir) : null);
 
   const reach = async (asker: Project, key: string) => {
     const dir = store.get().recents.find((each) => keyOf(each.dir) === key)?.dir;
@@ -502,6 +549,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.root = root;
     project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
     projects.push(project);
+    watchOpen();
+    refreshChats();
     await arrive(home, project, root);
     project.give(root);
     store.visit(dir);
@@ -517,6 +566,8 @@ export function deskService({ store, platform, send, closed, start, home, access
       behinds = behinds.filter((project) => project !== hidden);
       projects.push(hidden);
       store.visit(dir);
+      watchOpen();
+      refreshChats();
     }
     const known = projects.find((project) => project.dir === dir);
     if (known) {
@@ -528,7 +579,10 @@ export function deskService({ store, platform, send, closed, start, home, access
       return sit(dir);
     }
     store.visit(dir);
-    switchTo(add(dir));
+    const added = add(dir);
+    watchOpen();
+    refreshChats();
+    switchTo(added);
     remember();
 
     return OPENED;
@@ -614,6 +668,8 @@ export function deskService({ store, platform, send, closed, start, home, access
       return;
     }
     projects = projects.filter((one) => one !== project);
+    watchOpen();
+    refreshChats();
     if (current === label) {
       leave(label, '');
       const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
@@ -636,6 +692,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     const settings = store.get();
     const plan = settings.preferences.reopenOnLaunch ? reopenPlan(settings, existsSync) : { dirs: [], active: null };
     plan.dirs.forEach(add);
+    watchOpen();
+    refreshChats();
     const last = projects.find((project) => project.dir === (plan.active ?? plan.dirs[0]));
     if (!last) {
       idle('');
@@ -671,22 +729,43 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.Switch]: (key, chat) => {
       const project = byLabel(key);
       if (project) {
-        if (chat) {
-          chatsByLabel.set(project.label, chat);
+        if (chat && !chatExists(project.dir, chat)) {
+          forgetChat(project.label, chat);
+          return;
         }
-        switchTo(project);
-        if (chat && project.loaded) {
-          chatsByLabel.delete(project.label);
+        if (!chat) {
+          switchTo(project);
+          return;
+        }
+        const normalized = keyOf(project.dir);
+        if (project.loaded && readyLabels.has(project.label)) {
+          switchTo(project);
           send({ do: Order.Push, label: project.label, event: 'open-chat', payload: chat });
+          return;
         }
+        normalized && chatsByKey.set(normalized, chat);
+        switchTo(project);
+        return;
+      }
+      if (chat && !chatExists(key, chat)) {
+        forgetChat(key, chat);
         return;
       }
       if (store.get().recents.some((recent) => recent.dir === key) && existsSync(key)) {
         if (chat) {
-          chatsByDir.set(key, chat);
+          const normalized = keyOf(key);
+          normalized && chatsByKey.set(normalized, chat);
         }
         open(key);
       }
+    },
+    [DeskAct.ToggleRail]: () => {
+      const open = !store.get().railOpen;
+      store.setRailOpen(open);
+      if (open) {
+        updateChats();
+      }
+      tell();
     },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
     [DeskAct.InstallUpdate]: () => send({ do: Order.Install }),
@@ -726,12 +805,6 @@ export function deskService({ store, platform, send, closed, start, home, access
         return;
       }
       project.loaded = true;
-      const pendingChat = chatsByLabel.get(label) ?? chatsByDir.get(project.dir);
-      if (pendingChat) {
-        chatsByLabel.delete(label);
-        chatsByDir.delete(project.dir);
-        send({ do: Order.Push, label, event: 'open-chat', payload: pendingChat });
-      }
       offerProduct(project);
       void welcome(project);
       tellEased(project);
@@ -747,6 +820,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         return;
       }
       project.summary = { working, waiting, editing };
+      refreshChats();
       tell();
     }
   };
@@ -772,6 +846,22 @@ export function deskService({ store, platform, send, closed, start, home, access
     pick: () => pick?.() ?? Promise.resolve(null)
   });
 
+  const takeChat = (label: string): string | null => {
+    const project = byLabel(label);
+    if (!project) {
+      return null;
+    }
+    readyLabels.add(label);
+    const key = keyOf(project.dir);
+    const chat = key ? (chatsByKey.get(key) ?? null) : null;
+    if (!key || !chat) {
+      return null;
+    }
+    chatsByKey.delete(key);
+
+    return chatExists(project.dir, chat) ? chat : null;
+  };
+
   return {
     open,
     reload,
@@ -791,6 +881,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
     projects: () => projects.map(({ label, dir }) => ({ label, dir })),
     current: () => current,
+    takeChat,
     hear: (heard: Heard) => {
       if (!(heard.say in HEARD)) {
         console.error(`desk: unknown message ${heard.say}`);
@@ -798,9 +889,10 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       (HEARD[heard.say] as (one: Heard) => void)(heard);
     },
-    refresh: () => tell(),
+    refresh: () => refreshChats(),
     close: async () => {
       quitting = true;
+      watcher.stop();
       await Promise.all([...projects, ...behinds].map((project) => project.stop()));
       await Promise.all(starting);
     }
@@ -902,7 +994,6 @@ export async function serve(data: string) {
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
   setInterval(desk.weigh, WEIGH_MS).unref();
   setInterval(() => desk.look(Date.now()), desk.lookEvery).unref();
-  setInterval(() => desk.refresh(), CHAT_POLL_MS).unref();
 
   const lines = createInterface({ input: process.stdin });
   lines.on('line', (line) => {
@@ -913,6 +1004,13 @@ export async function serve(data: string) {
     }
     if (heard.say === 'picked') {
       screen.picked(heard.id, heard.dir);
+      return;
+    }
+    if (heard.say === 'focus') {
+      system.hear(heard);
+      if (heard.focused) {
+        desk.refresh();
+      }
       return;
     }
     void (system.hears(heard.say) ? system.hear(heard as SystemHeard) : desk.hear(heard as Heard));

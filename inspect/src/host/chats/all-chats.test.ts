@@ -18,6 +18,9 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
+import { ToView } from '../../messages';
+import { localChatsOf } from '../../webview/local-chats';
+import { chatLedger } from '../share/chat-ledger';
 import { ChatState, allChats, type AllChatsProject } from './all-chats';
 
 const project = (name: string, over: Partial<AllChatsProject> = {}): AllChatsProject => {
@@ -65,6 +68,18 @@ describe('all chats', () => {
     const rows = allChats({ projects: [shared], viewer: 'ada' });
 
     expect(rows.map((row) => row.chat)).toEqual(['mine', 'local']);
+  });
+
+  it('leaves another person chat out of the sidebar, the share list and the list without a shell', () => {
+    const shared = project('shared');
+    const rows = [chat('mine', 30, { author: 'ada' }), chat('theirs', 40, { author: 'bo' })];
+    writeIndex(shared, rows);
+    expect(allChats({ projects: [shared], viewer: 'ada' }).map((row) => row.chat)).toEqual(['mine']);
+    const authors: Record<string, string> = { mine: 'ada', theirs: 'bo' };
+    const ledger = chatLedger({ authorOf: (id) => authors[id] });
+    const heard = JSON.parse(ledger.hears('ada', JSON.stringify({ kind: ToView.AiChats, chats: [{ id: 'mine' }, { id: 'theirs' }], active: null }))!) as { chats: { id: string }[] };
+    expect(heard.chats.map((row) => row.id)).toEqual(['mine']);
+    expect(localChatsOf(rows as never, 'shared', 'shared', 'ada').map((row) => row.chat)).toEqual(['mine']);
   });
 
   it('keeps at most two hundred chats', () => {

@@ -66,3 +66,12 @@ describe('the last session', () => {
     expect(settingsStore(dir).get()).toMatchObject({ openDirs: ['/a', '/b'], activeDir: '/b' });
   });
 });
+
+describe('the sidebar', () => {
+  it('remembers open or closed across projects', () => {
+    const dir = fresh();
+    expect(settingsStore(dir).get().railOpen).toBe(false);
+    settingsStore(dir).setRailOpen(true);
+    expect(settingsStore(dir).get().railOpen).toBe(true);
+  });
+});

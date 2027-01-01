@@ -2090,8 +2090,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let listedApps: AppFilter | null = null;
   let refreshListedApps = async () => {};
 
-  const postAccount = (state: AccountState, email?: string) => {
-    const mark = email ? `${state}:${email}` : state;
+  const postAccount = (state: AccountState, email?: string, userId?: string) => {
+    const mark = email || userId ? `${state}:${email ?? ''}:${userId ?? ''}` : state;
     if (mark === accountShown) {
       return;
     }
@@ -2101,7 +2101,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (signedIn !== was) {
       ai.refreshProviders();
     }
-    return post({ kind: ToView.Account, state, email });
+    return post({ kind: ToView.Account, state, email, ...(userId && { userId }) });
   };
 
   async function showAccount() {
@@ -2110,7 +2110,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (epoch !== accountEpoch) {
       return;
     }
-    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email);
+    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email, account?.user.id);
   }
 
   function showAccountAgain() {
@@ -2150,7 +2150,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await platform.account.write(outcome.account);
     usage?.signedIn();
-    await postAccount(AccountState.SignedIn, outcome.account.user.email);
+    await postAccount(AccountState.SignedIn, outcome.account.user.email, outcome.account.user.id);
     await teams.show();
     await github.show();
     await profile.show();
