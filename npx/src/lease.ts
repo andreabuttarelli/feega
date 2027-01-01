@@ -67,8 +67,8 @@ export function sandboxLeased(transport: Transport, api: Api, timers: Timers = r
   });
   const leased = leasedTransport(transport, host, Date.now);
   timers.every(() => {
-    leased.beat();
     void host.tick();
+    leased.beat();
   }, LEASE_TICK_MS);
 
   return leased.transport;
