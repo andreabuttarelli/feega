@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { memorySaved, emptySaved } from './autosave';
 import { autosaveAll } from './autosave-all';
 import { NOT_FETCHED, Stage } from './bootstrap';
+import { COPY_TTL_MS, memoryCopies } from './copy';
 import { DiskState, diskStateProbe } from './hosted-project';
 import { sandboxStore, type SandboxRow } from './ledger-db';
 import type { MachineProjectRow, MachineProjects } from './machine-projects';
@@ -383,17 +384,135 @@ describe('rebuild and retire with neighbours', () => {
     expect(after?.state).toBe(SandboxState.Creating);
   });
 
+  const rebuiltInput: OpenInput = {
+    userId: USER,
+    orgId: ORG,
+    project: { id: OWN, name: 'own', repo: 'acme/own' },
+    sha: SHA_A,
+    githubToken: 'gh_secret',
+    account: TRUSTED_ACCOUNT,
+    allowance: ROOMY_ALLOWANCE
+  };
+
+  const diskAnswers = (provider: ReturnType<typeof fakeProvider>, fail: (script: string) => boolean = () => false) => {
+    const privateBytes = Buffer.from('tar-bytes');
+    const origRun = provider.run.bind(provider);
+    provider.run = async (name, cmd) => {
+      const script = cmd.args![1] ?? '';
+      if (fail(script)) {
+        throw new Error('cannot read');
+      }
+      if (script.includes('write-tree')) {
+        return { exitCode: 0, stdout: NOT_FETCHED, stderr: '' };
+      }
+      if (script.startsWith('node -e')) {
+        return { exitCode: 0, stdout: '0', stderr: '' };
+      }
+      if (script.includes('.feega-private.list')) {
+        return { exitCode: 0, stdout: script.includes('stat -c %s') ? String(privateBytes.length) : `${privateBytes.length} .env\n`, stderr: '' };
+      }
+      if (script.includes('base64')) {
+        return { exitCode: 0, stdout: privateBytes.toString('base64'), stderr: '' };
+      }
+
+      return origRun(name, cmd);
+    };
+  };
+
+  const stoppedWithTwo = async (fail?: (script: string) => boolean) => {
+    const { deps, provider, store, saved, row } = await seedDeps({ repoOf: async (id) => `acme/${id}` });
+    const oldName = row.providerName;
+    provider.kill(oldName);
+    await store.move(row.id, [SandboxState.Running], SandboxState.Failed);
+    await saved.put(OWN, { ...emptySaved(ORG, SHA_A, NOW), taken: [oldName] });
+    await saved.put(ONE, { ...emptySaved(ORG, SHA_B, NOW), taken: [oldName] });
+    await saved.put(TWO, { ...emptySaved(ORG, SHA_C, NOW), taken: [oldName] });
+    deps.machineProjects = fakeProjects([
+      projectRow({ sandboxId: row.id, projectId: ONE, port: 4702 }),
+      projectRow({ sandboxId: row.id, projectId: TWO, port: 4703 })
+    ]);
+    diskAnswers(provider, fail);
+    provider.calls.length = 0;
+
+    return { deps, provider, oldName };
+  };
+
+  it('wakes the old machine once and stops it once for every neighbour', async () => {
+    const { deps, provider, oldName } = await stoppedWithTwo();
+
+    const opened = await openSandbox(deps, rebuiltInput);
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect(provider.calls.filter((call) => call.op === 'start' && call.name === oldName)).toHaveLength(1);
+    expect(provider.calls.filter((call) => call.op === 'stop' && call.name === oldName)).toHaveLength(1);
+    const writes = provider.calls.filter((call) => call.op === 'write');
+    expect(writes.some((call) => call.args === pathsOf(placeOf(ONE, 4702)).privateList)).toBe(true);
+    expect(writes.some((call) => call.args === pathsOf(placeOf(TWO, 4703)).privateList)).toBe(true);
+  });
+
+  it('stops the old machine once even when one project cannot be read', async () => {
+    const failed = pathsOf(placeOf(ONE, 4702)).privateList;
+    const { deps, provider, oldName } = await stoppedWithTwo((script) => script.includes(failed));
+
+    const opened = await openSandbox(deps, rebuiltInput);
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect(provider.calls.filter((call) => call.op === 'start' && call.name === oldName)).toHaveLength(1);
+    expect(provider.calls.filter((call) => call.op === 'stop' && call.name === oldName)).toHaveLength(1);
+    const writes = provider.calls.filter((call) => call.op === 'write');
+    expect(writes.some((call) => call.args === pathsOf(placeOf(TWO, 4703)).privateList)).toBe(true);
+  });
+
   it('keeps an idle machine when a stopped neighbour is unproven', async () => {
     const oldMs = NOW - UNUSED_DELETE_MS - UNUSED_NOTICE_MS - 1_000;
     const { deps, saved, row } = await seedDeps(
       { alert: async () => undefined, repoOf: async () => 'acme/one' },
-      { lastActivityAtMs: oldMs }
+      { lastActivityAtMs: oldMs, startedAtMs: oldMs }
     );
     await saved.put(OWN, { ...emptySaved(ORG, SHA_A, oldMs), cleanAtMs: oldMs + 100, noticedAtMs: oldMs + 100 });
     await saved.put(ONE, { ...emptySaved(ORG, SHA_B, oldMs), cleanAtMs: null });
     deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Stopped })]);
 
     expect(await retire(deps, { ...row, lastActivityAtMs: oldMs })).toBe(Retired.Kept);
+  });
+
+  it('deletes an idle machine when a neighbour copy is newer than that project', async () => {
+    const machineLife = NOW - UNUSED_DELETE_MS - 10 * 24 * 3_600_000;
+    const neighbourLife = NOW - UNUSED_DELETE_MS - 20 * 24 * 3_600_000;
+    const copyAt = NOW - UNUSED_DELETE_MS - 15 * 24 * 3_600_000;
+    const { deps, saved, row } = await seedDeps(
+      { alert: async () => undefined, repoOf: async (id) => ownRepoOf(id) },
+      { lastActivityAtMs: machineLife, startedAtMs: machineLife }
+    );
+    const copies = memoryCopies();
+    const path = `${ORG}/${ONE}/copy.tgz`;
+    await copies.put(path, new Uint8Array([1, 2, 3]));
+    deps.copies = copies;
+    await saved.put(OWN, { ...emptySaved(ORG, SHA_A, machineLife), cleanAtMs: machineLife, noticedAtMs: machineLife });
+    await saved.put(ONE, { ...emptySaved(ORG, SHA_B, neighbourLife), copy: { path, expiresAtMs: copyAt + COPY_TTL_MS } });
+    deps.machineProjects = fakeProjects([
+      projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Stopped, startedAtMs: neighbourLife, lastActivityAtMs: neighbourLife })
+    ]);
+
+    expect(await retire(deps, row)).toBe(Retired.Deleted);
+  });
+
+  const idleFor = async (neighbour: Partial<MachineProjectRow>, cleanAtMs: number | null) => {
+    const life = NOW - UNUSED_DELETE_MS - 10 * 24 * 3_600_000;
+    const { deps, saved, row } = await seedDeps({ alert: async () => undefined, repoOf: async () => 'acme/one' }, { lastActivityAtMs: life, startedAtMs: life });
+    await saved.put(OWN, { ...emptySaved(ORG, SHA_A, life), cleanAtMs: life, noticedAtMs: life });
+    await saved.put(ONE, { ...emptySaved(ORG, SHA_B, life), cleanAtMs });
+    deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Stopped, ...neighbour })]);
+
+    return retire(deps, row);
+  };
+
+  it('keeps an idle machine when nothing says a neighbour was saved and its last use is unknown', async () => {
+    expect(await idleFor({ startedAtMs: null, lastActivityAtMs: null }, null)).toBe(Retired.Kept);
+  });
+
+  it('keeps a machine whose neighbour was used recently', async () => {
+    expect(await idleFor({ startedAtMs: NOW - 3_600_000, lastActivityAtMs: NOW - 3_600_000 }, NOW)).toBe(Retired.Kept);
   });
 });
 

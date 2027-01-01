@@ -76,14 +76,35 @@ export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<
   return whole ? { list, bytes, chats } : null;
 }
 
-export const carriedProbe = (place: Place = LEGACY_PLACE): string => {
+const unpackedCarried = (place: Place): string[] => {
   const p = pathsOf(place);
 
   return [
     `cd ${p.app}`,
     `[ -f ${p.privateList} ] && [ ! -f ${p.chats} ] || { echo ${MISSED}; exit 0; }`,
     `while IFS=' ' read -r size file; do [ -f "$file" ] && [ "$(stat -c %s "$file")" -ge "$size" ] || echo ${MISSED}; done < ${p.privateList} | head -n 1`
-  ].join('\n');
+  ];
+};
+
+const waitingCarried = (place: Place): string[] => {
+  const p = pathsOf(place);
+
+  return [
+    `[ -f ${p.privateList} ] && [ -f ${p.chats} ] || { echo ${MISSED}; exit 0; }`,
+    `if [ -s ${p.privateList} ]; then`,
+    `  [ -f ${p.private} ] || { echo ${MISSED}; exit 0; }`,
+    `  listing=$(tar tzf ${p.private} 2>/dev/null) || { echo ${MISSED}; exit 0; }`,
+    `  while IFS=' ' read -r size file; do [ -n "$file" ] || continue; printf '%s\\n' "$listing" | grep -qxF -- "$file" || echo ${MISSED}; done < ${p.privateList} | head -n 1`,
+    `fi`
+  ];
+};
+
+export const carriedProbe = (place: Place = LEGACY_PLACE): string => {
+  if (place.root === LEGACY_PLACE.root) {
+    return unpackedCarried(place).join('\n');
+  }
+
+  return [`if ${filesGuard(place)}; then`, ...unpackedCarried(place).map((line) => `  ${line}`), 'else', ...waitingCarried(place).map((line) => `  ${line}`), 'fi'].join('\n');
 };
 
 export const carriedAll = (stdout: string): boolean => stdout.trim() !== MISSED;

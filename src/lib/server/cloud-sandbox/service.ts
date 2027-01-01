@@ -42,7 +42,7 @@ import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSe
 import { DUE, Due } from './due';
 import { Holder, holderOf } from './saved-proof';
 import { carriedAll, carriedProbe, type Private } from './machine-private';
-import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, noteClean, type Taken } from './disk-take';
+import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisks, noteClean, type Taken } from './disk-take';
 import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
 import { machineFor } from './spare';
@@ -50,7 +50,7 @@ import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { MachineProjects } from './machine-projects';
-import { LEGACY_PLACE, pathsOf, type Place } from './places';
+import { isLegacy, LEGACY_PLACE, pathsOf, type Place } from './places';
 import { isHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
 import { NeighbourScope, neighboursOf, type RepoReader } from './neighbours';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
@@ -481,17 +481,19 @@ type TakenOther = { saving: Saving; private: Private | null };
 type TakenAll = Taken & { others: TakenOther[] };
 
 const NO_PRIVATE: TakenAll = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored, others: [] };
+const NO_CHATS = '{}';
 
 async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
   const machines = machinesOf(deps);
   const others = await neighboursOf(deps, row, NeighbourScope.All);
-  const taken = await takeDisk(machines, row);
-  await markDisk(machines, row, row.providerName, taken.disk);
+  const taken = await takeDisks(machines, [row, ...others]);
+  const own = taken[0];
+  await markDisk(machines, row, row.providerName, own.disk);
 
   const kept: TakenOther[] = [];
-  let disk = taken.disk;
-  for (const one of others) {
-    const oneTaken = await takeDisk(machines, one);
+  let disk = own.disk;
+  for (const [index, one] of others.entries()) {
+    const oneTaken = taken[index + 1];
     await markDisk(machines, one, row.providerName, oneTaken.disk);
     if (oneTaken.disk !== Disk.Stored) {
       disk = Disk.Unproven;
@@ -499,7 +501,7 @@ async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
     kept.push({ saving: one, private: oneTaken.private });
   }
 
-  return { private: taken.private, disk, others: kept };
+  return { private: own.private, disk, others: kept };
 }
 
 async function handOver(deps: Deps, name: string, kept: Private | null, place: Place = LEGACY_PLACE): Promise<void> {
@@ -511,8 +513,9 @@ async function handOver(deps: Deps, name: string, kept: Private | null, place: P
   if (kept.bytes) {
     await deps.provider.write(name, p.private, kept.bytes);
   }
-  if (kept.chats) {
-    await deps.provider.write(name, p.chats, kept.chats);
+  const chats = kept.chats ?? (isLegacy(place) ? null : NO_CHATS);
+  if (chats) {
+    await deps.provider.write(name, p.chats, chats);
   }
 
   await deps.provider.write(name, p.privateList, kept.list);

@@ -1,12 +1,14 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate } from './bootstrap';
 import { carriedAll, carriedProbe, holdsPrivate, privateOf, type Private } from './machine-private';
+import { pathsOf, placeOf } from './places';
 import { Fetched, realBox, type RealBox } from './testing/real-box';
 
 const CHAT = '.feega/chats/ada/today.json';
 const PICTURE = '.feega/attachments/a b.png';
+const NEIGHBOUR = '44444444-4444-4444-8444-444444444444';
 
 const boxes: RealBox[] = [];
 
@@ -29,6 +31,12 @@ const oldMachine = (): RealBox => {
 };
 
 const at = (box: RealBox, path: string): string => join(box.app, '..', path.replace('/vercel/', ''));
+
+const putAt = (box: RealBox, path: string, content: string | Uint8Array): void => {
+  const target = at(box, path);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, content);
+};
 
 async function rebuiltWith(kept: Private): Promise<RealBox> {
   const box = boxOf();
@@ -98,5 +106,57 @@ describe('what only the machine holds, on a rebuild', () => {
     fresh.write(CHAT, 'one and two');
 
     expect(await arrived(fresh)).toBe(true);
+  });
+
+  it('counts a waiting neighbour as carried only when its archive holds every listed path and chats are there', async () => {
+    const old = oldMachine();
+    old.write(CHAT, '{"said":"hello"}');
+    old.write(PICTURE, 'png');
+    old.write('.env.local', 'KEY=mine\n');
+    const kept = (await privateOf(old.run))!;
+    const place = placeOf(NEIGHBOUR, 4702);
+    const p = pathsOf(place);
+    const arrivedAt = async (box: RealBox) => carriedAll(await box.run(carriedProbe(place)));
+    const waiting = (): RealBox => {
+      const box = boxOf(Fetched.Nothing);
+      putAt(box, p.private, kept.bytes!);
+      putAt(box, p.privateList, kept.list);
+      putAt(box, p.chats, '{"a":1}');
+
+      return box;
+    };
+
+    expect(await arrivedAt(waiting())).toBe(true);
+
+    const noArchive = boxOf(Fetched.Nothing);
+    putAt(noArchive, p.privateList, kept.list);
+    putAt(noArchive, p.chats, '{"a":1}');
+    expect(await arrivedAt(noArchive)).toBe(false);
+
+    const unreadable = waiting();
+    putAt(unreadable, p.private, 'not a tar');
+    expect(await arrivedAt(unreadable)).toBe(false);
+
+    const partial = boxOf();
+    partial.write(CHAT, '{"said":"hello"}');
+    const lacking = waiting();
+    putAt(lacking, p.private, (await privateOf(partial.run))!.bytes!);
+    expect(await arrivedAt(lacking)).toBe(false);
+
+    const noChats = boxOf(Fetched.Nothing);
+    putAt(noChats, p.private, kept.bytes!);
+    putAt(noChats, p.privateList, kept.list);
+    expect(await arrivedAt(noChats)).toBe(false);
+  });
+
+  it('does not count a waiting neighbour as carried when its chats are missing, even without private files', async () => {
+    const place = placeOf(NEIGHBOUR, 4702);
+    const p = pathsOf(place);
+    const box = boxOf(Fetched.Nothing);
+    putAt(box, p.privateList, '');
+    expect(carriedAll(await box.run(carriedProbe(place)))).toBe(false);
+
+    putAt(box, p.chats, '{}');
+    expect(carriedAll(await box.run(carriedProbe(place)))).toBe(true);
   });
 });
