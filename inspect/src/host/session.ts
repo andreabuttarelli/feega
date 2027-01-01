@@ -250,6 +250,7 @@ import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
 import { namedInChat } from './phone/phone-named';
 import { shrinkPicture } from './phone/phone-shrink';
+import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
 import type { SavedProbes } from './ai/provider-probes';
@@ -279,7 +280,7 @@ import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { placeFiles, removeAttachments } from './ai/attachment-files';
-import { artifactsDir } from './chat-folder';
+import { artifactsDir, chatAttachmentFile } from './chat-folder';
 import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
@@ -986,18 +987,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
-  const worktreeRoots = (): string[] => {
-    const now = runsNow;
-    if (!now) {
-      return [];
-    }
-
-    return now.list().flatMap((run) => {
-      const found = now.enterable(run.id);
-
-      return found ? [found.dir] : [];
-    });
-  };
   let repeated: string | null = null;
   let pageReady = false;
   const unheard: ViewMessage[] = [];
@@ -3736,10 +3725,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
-      const file = await showable(root, m.path, m.chat);
-      file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
+      const dir = ai.projectOf(m.chat);
+      const file = await showable(dir, m.path, m.chat);
+      file !== null && (await platform.openSource(dir, { file, line: m.line ?? 1, col: 1 }));
     },
-    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, chat: m.chat, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root: ai.projectOf(m.chat), chat: m.chat, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -3850,8 +3840,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiUpgradeSwitch]: (m) => void ai.upgradeModel(m.chat, author?.userId),
     [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request, m.have, author?.userId),
     [ToHost.FileRefs]: async (m) => {
-      const options = { extraRoots: worktreeRoots() };
-      const found = await Promise.all(m.paths.map((path) => referencedFile(root, path, options)));
+      const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
       found.forEach((file) => file !== null && referenced.add(file));
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
     },
@@ -3864,9 +3853,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitRefCard]: async (m) => post({ kind: ToView.GitRefCard, token: m.token, card: await refsNow.card(m.token) }),
     [ToHost.GitRefSee]: async (m) => post({ kind: ToView.GitRefSee, see: await refsNow.see(m.token, m.confirmed) }),
     [ToHost.FilesFind]: async (m) => post({ kind: ToView.FilesFound, request: m.request ?? null, files: await findFiles(root, m.query) }),
-    [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file, { extraRoots: worktreeRoots() }) : null }),
+    [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file) : null }),
     [ToHost.ShowFile]: async (m) => {
-      const file = referenced.has(m.file) ? await referencedFile(root, m.file, { extraRoots: worktreeRoots() }) : null;
+      const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
       file !== null && platform.showFile?.(isAbsolute(file) ? file : join(root, file), m.how);
     },
     [ToHost.SaveFile]: async (m) => {
@@ -3876,15 +3865,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FileSaved, id: m.id, ...answer });
     },
     [ToHost.OpenFile]: async (m) => {
-      const file = referenced.has(m.file) ? await referencedFile(root, m.file, { extraRoots: worktreeRoots() }) : null;
-      if (file === null) {
+      const file = await projectFile(root, m.file);
+      if (file !== null) {
+        await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
         return;
       }
-      if (isAbsolute(file)) {
-        platform.showFile?.(file, FileShow.Reveal);
-        return;
-      }
-      await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
+      const outside = isAbsolute(m.file) ? await referencedFile(root, m.file) : null;
+      outside !== null && platform.showFile?.(outside, FileShow.Reveal);
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title, author?.userId),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat, author?.userId),
@@ -3988,7 +3975,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.owns(id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, {
+      root,
+      ownsChat: (id) => ai.owns(id),
+      sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id),
+      decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id),
+      names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await chatAttachmentFile(ai.projectOf(chat), chat, path)) !== null,
+      offers: offersAgent
+    });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

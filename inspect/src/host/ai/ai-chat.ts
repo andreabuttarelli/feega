@@ -2895,6 +2895,12 @@ export function aiChat(deps: AiChatDeps) {
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string, author?: string): boolean => (load(), owned(chats.get(id), author)),
+    projectOf: (id: string) => {
+      load();
+      const chat = chats.get(id);
+
+      return chat ? projectOf(chat) : deps.root();
+    },
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
       const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);

@@ -11,6 +11,7 @@ import { ProjectChoice, Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { writeFirstRequest } from './first-request';
 import { placeFiles } from './ai/attachment-files';
+import { chatAttachmentsDir } from './chat-folder';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
@@ -191,7 +192,7 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
-  it('resolves files of old project chats and new global attachments, and refuses any other path on disk', async () => {
+  it('resolves project files, global attachments and a file outside the project', async () => {
     const shown: string[] = [];
     const opened: string[] = [];
     const { send, dir, sent, session } = setup(['/bin/opencode'], true, [], undefined, undefined, {
@@ -210,7 +211,7 @@ describe('the AI panel in the session', () => {
     await send({ kind: ToHost.FileRefs, paths: [old, fresh, outside] });
 
     const refs = sent.filter((m) => m.kind === ToView.FileRefs).at(-1);
-    expect(refs && refs.kind === ToView.FileRefs && refs.resolved).toEqual({ [old]: old, [fresh]: fresh, [outside]: null });
+    expect(refs && refs.kind === ToView.FileRefs && refs.resolved).toEqual({ [old]: old, [fresh]: fresh, [outside]: outside });
 
     await send({ kind: ToHost.ArtifactGet, file: old });
     await send({ kind: ToHost.ArtifactGet, file: fresh });
@@ -219,16 +220,80 @@ describe('the AI panel in the session', () => {
     expect(arts.map((m) => (m.kind === ToView.ArtifactData ? [m.file, m.artifact?.data] : []))).toEqual([
       [old, Buffer.from('# old').toString('base64')],
       [fresh, Buffer.from('# new').toString('base64')],
-      [outside, undefined]
+      [outside, Buffer.from('# secret').toString('base64')]
     ]);
 
     await send({ kind: ToHost.ShowFile, file: fresh, how: FileShow.Reveal });
     await send({ kind: ToHost.OpenFile, file: outside });
     await send({ kind: ToHost.OpenFile, file: old });
-    expect(shown).toEqual([fresh]);
+    expect(shown).toEqual([fresh, outside]);
     expect(opened).toEqual([old]);
     await session.stop();
   });
+
+  it('lets the phone read an attachment of its chat and refuses a typed path or another chat attachment', async () => {
+    const t = setup();
+    const typed = join(t.dir, 'src', 'Page.svelte');
+    const adopted = async (request: string, mid: string) => {
+      await t.send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request, items: [{ role: 'user', text: `look at @${typed}`, mid }, { role: 'agent', text: 'ok' }] });
+      await eventually(() => t.sent.some((m) => m.kind === ToView.AiChat && m.request === request));
+      const snap = t.sent.findLast((m): m is Extract<ViewMessage, { kind: ToView.AiChat }> => m.kind === ToView.AiChat && m.request === request)!;
+
+      return snap.chat!;
+    };
+    const fromPhone = async (message: Record<string, unknown>) => {
+      const before = t.sent.length;
+      await t.send({ ...message, via: 'phone' } as unknown as HostMessage);
+      await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused));
+
+      return t.sent.slice(before).find((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused)!;
+    };
+    const attach = async (chat: string, name: string) => {
+      const [mention] = await placeFiles({ root: t.dir, chat, files: [{ name, data: Buffer.from('from chat').toString('base64') }] });
+
+      return mention!.slice(1);
+    };
+    const chat = await adopted('p1', 'm1');
+    const other = await adopted('p2', 'm2');
+    const mine = await attach(chat, 'note.txt');
+    const theirs = await attach(other, 'note.txt');
+    const ask = (id: string, path: string) => ({ kind: ToHost.PhoneFile, chat: id, path, line: 1, rid: 'r1' });
+
+    const typedReply = await fromPhone(ask(chat, typed));
+    expect(typedReply.kind).toBe(ToView.MessageRefused);
+
+    const mineReply = await fromPhone(ask(chat, mine));
+    expect(mineReply).toMatchObject({ kind: ToView.PhoneFileData, ok: true, text: 'from chat' });
+
+    const theirsReply = await fromPhone(ask(chat, theirs));
+    expect(theirsReply.kind).toBe(ToView.MessageRefused);
+    await t.session.stop();
+  });
+
+  it('uses the chat folder key for placing, the phone and deleting when the chat has its own folder', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, project: NO_PROJECT, newChat: true });
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiChats && m.chats.some((row) => row.id)));
+    const row = t.sent.findLast((m): m is Extract<ViewMessage, { kind: ToView.AiChats }> => m.kind === ToView.AiChats)!.chats.at(-1)!;
+    const chat = row.id;
+    const cwd = row.cwd!;
+    const at = join(chatAttachmentsDir(cwd, chat), 'note.txt');
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [], chat, files: [{ name: 'note.txt', data: Buffer.from('hello').toString('base64') }] });
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Done));
+    expect(existsSync(at)).toBe(true);
+    expect(existsSync(join(chatAttachmentsDir(t.dir, chat), 'note.txt'))).toBe(false);
+
+    const before = t.sent.length;
+    await t.send({ kind: ToHost.PhoneFile, chat, path: at, line: 1, rid: 'r1', via: 'phone' } as unknown as HostMessage);
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused));
+    expect(t.sent.slice(before).find((m) => m.kind === ToView.PhoneFileData)).toMatchObject({ ok: true, text: 'hello' });
+
+    await t.send({ kind: ToHost.AiDelete, chat });
+    await eventually(() => !existsSync(at));
+    await t.session.stop();
+  });
+
 
   it('does not greet a person whose project started from a request, even after a reload', async () => {
     const { send, dir, events, sent, session } = setup();
