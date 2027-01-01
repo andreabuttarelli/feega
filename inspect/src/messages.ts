@@ -441,6 +441,12 @@ export enum FileShow {
   Open = 'open'
 }
 
+export enum AiListReason {
+  Background = 'background',
+  Focus = 'focus',
+  Again = 'again'
+}
+
 export enum ToHost {
   Active = 'active',
   Stay = 'stay',
@@ -1666,7 +1672,7 @@ export type HostMessage =
   | { kind: ToHost.Tags; guessed: boolean }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
-  | { kind: ToHost.AiList }
+  | { kind: ToHost.AiList; reason?: AiListReason }
   | { kind: ToHost.AiWake; chat?: string }
   | { kind: ToHost.ImportList }
   | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }
