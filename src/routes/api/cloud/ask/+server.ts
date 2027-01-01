@@ -66,8 +66,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('forbidden', Http.Forbidden);
   }
 
-  const parsed = await request.json().catch(() => null);
-  const turns = validTurns(parsed);
+  const turns = validTurns(await request.json().catch(() => null));
   if (!turns) {
     return reject('invalid_turns', Http.BadRequest);
   }
