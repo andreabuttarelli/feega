@@ -6,6 +6,8 @@ import { notOffered, offered, proxyDeps } from '$lib/server/ai-credits/proxy-env
 import { Http, reject } from '$lib/server/cloud/access';
 import { openingCaller } from '$lib/server/cloud/opening-caller';
 
+const VIEWER = 'viewer';
+const LIVE = 'live';
 const MIN_TURNS = 1;
 const MAX_TURNS = 40;
 const MAX_CHARS = 60_000;
@@ -56,6 +58,9 @@ export const POST: RequestHandler = async ({ request, url }) => {
   const caller = await openingCaller(request, OrgAction.Edit);
   if (caller instanceof Response) {
     return caller;
+  }
+  if (caller.role === VIEWER || caller.session.status !== LIVE) {
+    return reject('forbidden', Http.Forbidden);
   }
 
   const parsed = await request.json().catch(() => null);

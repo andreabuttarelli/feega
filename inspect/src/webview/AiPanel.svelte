@@ -741,7 +741,7 @@
     attempted = true;
     const blocked = blockNow();
     if (blocked) {
-      if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, context: context !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
+      if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
         openingChat.ask(question);
         text = '';
         pasted.clear();

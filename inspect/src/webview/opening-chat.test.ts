@@ -55,10 +55,10 @@ function rig(replies: StreamReply[], handOverMs?: number) {
 
 describe('opening chat', () => {
   it('takes only plain text with no chosen chat', () => {
-    const plain = { pictures: 0, files: 0, chip: false, context: false, attachments: 0, chat: null };
+    const plain = { pictures: 0, files: 0, chip: false, attachments: 0, chat: null };
 
     expect(isPlainOpening(plain)).toBe(true);
-    expect([{ pictures: 1 }, { files: 1 }, { chip: true }, { context: true }, { attachments: 1 }, { chat: 'c1' }].map((one) => isPlainOpening({ ...plain, ...one }))).toEqual(Array(6).fill(false));
+    expect([{ pictures: 1 }, { files: 1 }, { chip: true }, { attachments: 1 }, { chat: 'c1' }].map((one) => isPlainOpening({ ...plain, ...one }))).toEqual(Array(5).fill(false));
   });
 
   it('answers one at a time with the earlier turns', async () => {
@@ -133,9 +133,24 @@ describe('opening chat', () => {
     chat.ask('change it');
     await settle();
     chat.connect(target);
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(sent).toMatchObject([{ kind: ToHost.AiAdopt }, { kind: ToHost.AiSend, mid: 'm2', run: AcpId.Feega }]);
+    expect(chat.view().holding).toBe(false);
+  });
+
+  it('sends every waiting message when the project never takes the answers', async () => {
+    const { chat, target, sent, arrive } = rig([streamOf(TEXT('one') + END), streamOf(WORK)], 20);
+    chat.ask('first');
+    await settle();
+    chat.ask('change it');
+    await settle();
+    chat.ask('and then');
+    chat.connect(target);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    arrive('c1');
+
+    expect(sent.slice(1)).toMatchObject([{ mid: 'm2', run: AcpId.Feega }, { mid: 'm3', chat: 'c1' }]);
     expect(chat.view().holding).toBe(false);
   });
 });

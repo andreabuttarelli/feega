@@ -37,7 +37,6 @@ export type PlainInput = {
   pictures: number;
   files: number;
   chip: boolean;
-  context: boolean;
   attachments: number;
   chat: string | null;
 };
@@ -68,7 +67,7 @@ export type OpeningDeps = {
 };
 
 export const isPlainOpening = (input: PlainInput): boolean =>
-  input.pictures === 0 && input.files === 0 && !input.chip && !input.context && input.attachments === 0 && input.chat === null;
+  input.pictures === 0 && input.files === 0 && !input.chip && input.attachments === 0 && input.chat === null;
 
 export const openingTurns = (pairs: OpeningPair[], question: string): DirectTurn[] => [
   ...pairs.flatMap((pair): DirectTurn[] => [
@@ -114,10 +113,12 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
   let pairs: OpeningPair[] = [];
   let current: OpeningCurrent | null = null;
   let pending: OpeningWait[] = [];
+  let moving: OpeningWait | null = null;
+  let adopting = false;
   let target: ConnectTarget | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const active = () => pairs.length > 0 || pending.length > 0 || current !== null;
+  const active = () => pairs.length > 0 || pending.length > 0 || current !== null || moving !== null;
 
   const view = (): OpeningView => ({
     active: active(),
@@ -125,7 +126,7 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
     thinking: current !== null && current.partial.length === 0,
     waiting: phase === OpeningPhase.Waiting,
     holding: active() && phase !== OpeningPhase.Done,
-    items: openingItems(pairs, current, pending)
+    items: openingItems(pairs, current, moving ? [moving, ...pending] : pending)
   });
 
   const emit = () => deps.onUpdate?.(view());
@@ -139,7 +140,11 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
 
   function startChat(to: ConnectTarget) {
     const [first, ...rest] = pending;
+    moving = first;
     pending = rest;
+    adopting = false;
+    timer = setTimeout(giveUp, handOverMs);
+    emit();
     to.host({ ...messageOf(first), run: to.agent, slug: to.slug, request: to.claim(arrived) });
   }
 
@@ -151,11 +156,11 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
     clearTimeout(timer);
     const { host, said } = target;
     const left = pending;
-    const idle = pairs.length > 0;
+    moving = null;
     pending = [];
     turnTo(OpeningPhase.Done);
     left.forEach((wait, at) => {
-      if (idle && at === 0) {
+      if (adopting && at === 0) {
         said(wait.question, wait.mid);
       }
       host({ ...messageOf(wait), chat });
@@ -167,20 +172,23 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
       return;
     }
 
-    const to = target;
-    turnTo(OpeningPhase.Done);
     if (pending.length > 0) {
-      startChat(to);
+      startChat(target);
+      return;
     }
+
+    turnTo(OpeningPhase.Done);
   }
 
   function handOver(to: ConnectTarget) {
     turnTo(OpeningPhase.Handing);
-    timer = setTimeout(giveUp, handOverMs);
     if (pairs.length === 0) {
       startChat(to);
       return;
     }
+
+    adopting = true;
+    timer = setTimeout(giveUp, handOverMs);
 
     to.host({ kind: ToHost.AiAdopt, agent: OPENING_AGENT, request: to.claim(arrived), items: adoptItemsOf(pairs) });
   }
