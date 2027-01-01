@@ -137,4 +137,13 @@ describe('charging running machines by the minute', () => {
     expect(out.exhausted).toEqual(['o1']);
     expect(charged.get('s1')).toBe(0);
   });
+
+  it('names the project and the opener once for all the minutes it charged', async () => {
+    const { charging } = setup([machine({ projectId: 'proj-1', createdBy: 'user-1' })]);
+    const seen: unknown[] = [];
+
+    await chargeMachines({ ...charging, tag: async (requestIds, meta) => void seen.push({ requestIds, meta }) }, START + 2 * MINUTE_MS);
+
+    expect(seen).toEqual([{ requestIds: ['machine:s1:1000:0', 'machine:s1:1000:1'], meta: { projectId: 'proj-1', spentBy: 'user-1' } }]);
+  });
 });
