@@ -1781,7 +1781,7 @@ import { canvasSurface } from './canvas-surface';
   let closedAll = $state(false);
   let layout = $state.raw<ViewLayout>(freshLayout(workTab));
   let viewRoom = $state.raw<Room>({ w: window.innerWidth, h: window.innerHeight });
-  const noTabs = $derived(workTabs.length === 0);
+  const noTabs = $derived(closedAll && workTabs.length === 0);
   const tabIds = $derived(workTabs.map((tab) => tab.id));
   const fullLayout = $derived(settled(layout, tabIds, workTab));
   const groupNow = $derived(openGroup(fullLayout));
