@@ -10,7 +10,6 @@ import { supabase } from './auth/supabase';
 import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
 import { AWAY_MS, Reachable, Search, reachableOf } from './cloud/away';
-import { forgetCloudAgent } from './state/cloud-agent';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { connectOwnComputer, leftComputers } from './transport/auto-connect';
@@ -581,7 +580,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await Promise.all([...kept.current.values()].map(async (opened) => (await opened).snapshots.forget()));
         await clearDeviceFiles();
         await book.forgetAll();
-        await forgetCloudAgent();
         await supabase.auth.signOut();
       }
     }),

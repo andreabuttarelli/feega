@@ -1,15 +1,12 @@
 import { join } from 'node:path';
 import { Agent, FEEGA_MODELS, type FeegaModel } from '../../../../src/lib/ai-models';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../sources';
-import { OPENCODE_PROVIDERS } from '../../opencode-providers';
 import { feegaHome } from '../feega-home';
 import type { RelayLease } from './credits-relay';
-import { envOpenCodeKeyStore } from './opencode-key';
 
 const PROVIDER = 'feega';
 const PROVIDER_PACKAGE = '@ai-sdk/openai-compatible';
 const ENABLED = '1';
-const FREE_PROVIDER = 'opencode';
 const ASK_ALL = 'ask';
 const XDG_DATA_HOME = 'XDG_DATA_HOME';
 const OPENCODE_DATA = 'opencode-data';
@@ -55,21 +52,4 @@ export function openCodeEnv(lease: RelayLease, picked: FeegaModel): Record<strin
   }
 
   return env;
-}
-
-export function ownOpenCodeEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const keys = envOpenCodeKeyStore(env);
-  const latest = keys?.latest();
-  const provider = OPENCODE_PROVIDERS.find((item) => item.id === latest);
-  if (!keys || !provider) {
-    return {};
-  }
-
-  const config = {
-    autoupdate: false,
-    model: `${provider.id}/${provider.model}`,
-    ...(!keys.connected().includes(FREE_PROVIDER) && { disabled_providers: [FREE_PROVIDER] })
-  };
-
-  return { OPENCODE_CONFIG_CONTENT: JSON.stringify(config), OPENCODE_DISABLE_AUTOUPDATE: ENABLED };
 }

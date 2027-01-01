@@ -12,7 +12,6 @@ import { useSpace } from '../src/cloud/use-space';
 import { agentNameOf } from '../src/state/ai-consent';
 import { color, space, type } from '../src/theme';
 import { LinkState, STATE_LINE } from '../src/transport/reconnect';
-import { AccountsSheet } from '../src/ui/AccountsSheet';
 import { AgentsSheet } from '../src/ui/AgentsSheet';
 import { Column } from '../src/layout';
 import { Centered } from '../src/ui/Centered';
@@ -53,8 +52,6 @@ export default function Settings() {
   const update = useUpdate();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
-  const [accounts, setAccounts] = useState(false);
-  useEffect(() => void (space || setAccounts(false)), [space]);
   const consent = useAiConsent();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
   const appVersion = Constants.expoConfig?.version ?? '';
@@ -79,7 +76,6 @@ export default function Settings() {
             />
           ))}
           {linked.length ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
-          {space ? <Row title="Your AI accounts" note="Use your own Claude or Codex in Feega Cloud" chevron onPress={() => setAccounts(true)} /> : null}
           <Row title="Add a place to run" note="Feega Cloud or your own computer" chevron onPress={() => router.push('/connect')} />
         </Section>
 
@@ -125,7 +121,6 @@ export default function Settings() {
         </Section>
       </Centered>
       {agents ? <AgentsSheet onClose={() => setAgents(false)} /> : null}
-      {accounts && space ? <AccountsSheet space={space} onClose={() => setAccounts(false)} /> : null}
     </Screen>
   );
 }

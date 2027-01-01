@@ -22,7 +22,6 @@ import type { Deps } from './service';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sparesDb } from './spares-db';
-import { isAlone, ownPlansOf } from './own-plans';
 import { machineProjectsDb } from './machine-projects';
 import { openPersonal } from '$lib/server/projects/personal';
 import { sharesDb } from './shares-db';
@@ -38,6 +37,13 @@ const NO_HOST_PACKAGE = 'Agent37 machines refused: SANDBOX_HOST_PACKAGE must be 
 const ARCHIVE_ORIGIN = 'https://oh.feega.app';
 const ARCHIVE_PATH = '/api/v1/cloud/sandbox/tarball';
 const DELTA_PATH = '/api/v1/cloud/sandbox/delta';
+const ALONE = 1;
+
+async function isAlone(db: ReturnType<typeof sandboxDb>, orgId: string): Promise<boolean> {
+  const { count, error } = await db.from('orgs_members').select('user_id', { count: 'exact', head: true }).eq('org_id', orgId);
+
+  return !error && count === ALONE;
+}
 
 export function sandboxDeps(): Deps | null {
   const providers = providersOf();
@@ -83,7 +89,6 @@ export function sandboxDeps(): Deps | null {
     shares: sharesDb(db, secret, closeOnRelay, machineProjectsDb(db).sharesOf),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
-    ownPlans: ownPlansOf(db, env.SANDBOX_OWN_PLANS) ?? undefined,
     nowMs: Date.now,
     host: { spec: hostPackageOf(env.SANDBOX_HOST_PACKAGE, deployedVersion()), ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,

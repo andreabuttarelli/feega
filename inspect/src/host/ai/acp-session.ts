@@ -1,6 +1,5 @@
 import { coalesced } from './chunk-coalescer';
 import { childEnvOf } from '../child-env';
-import { cleanEnv } from './plan-login';
 import { tellingLine } from './telling-line';
 import { execFileSync, spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
@@ -170,7 +169,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const emitter = coalesced(given.emit);
   const deps: AgentDeps = { ...given, cwd: realFolder(given.cwd), directories: given.directories.map(realFolder), emit: emitter };
   const underOpened = asOpened([given.cwd, ...given.directories]);
-  const baseEnv = launch.cleanEnv ? cleanEnv(childEnvOf(process.env)) : childEnvOf(process.env);
+  const baseEnv = childEnvOf(process.env);
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...baseEnv, ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   given.abort?.addEventListener('abort', () => (child.pid ? killTree(child.pid) : child.kill()));
   const tools = new Map<string, ToolView>();

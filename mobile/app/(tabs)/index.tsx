@@ -7,18 +7,17 @@ import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
 import { SpaceState, useSpace } from '../../src/cloud/use-space';
 import { Column, Nav } from '../../src/layout';
-import { activeAgent, chooseCloudAgent, cloudAgentState, cloudStartLine, watchCloudAgent } from '../../src/state/cloud-agent';
 import { barLift, listInset } from '../../src/state/float-bar';
 import { lastModels, watchModels } from '../../src/state/last-models';
+import { modelLine } from '../../src/state/new-chat';
 import { TABLET_HOME } from '../../src/state/tablet-home';
+import { CLOUD_AGENT } from '../../src/cloud/wake';
 import type { Thread } from '../../src/transport/types';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
-import { AccountsSheet } from '../../src/ui/AccountsSheet';
 import { AskBar } from '../../src/ui/AskBar';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
-import { CloudAgentSheet } from '../../src/ui/CloudAgentSheet';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
 import { DeckView } from '../../src/ui/DeckView';
@@ -34,7 +33,6 @@ import { NoticeButton } from '../../src/ui/NoticeButton';
 import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
-import { useSettled } from '../../src/ui/use-settled';
 import { StartChip } from '../../src/ui/StartChip';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
@@ -74,16 +72,10 @@ function ChatsScreen() {
   const own = useSpace();
   const { roster } = useRoster();
   const models = useSyncExternalStore(watchModels, lastModels, lastModels);
-  const savedCloudAgent = useSyncExternalStore(watchCloudAgent, cloudAgentState, cloudAgentState);
-  const [pickingCloud, setPickingCloud] = useState(false);
-  useEffect(() => void (own.space || setPickingCloud(false)), [own.space]);
-  const [connecting, setConnecting] = useState<string | null>(null);
-  const { settled, drop } = useSettled();
   const [joined, setJoined] = useState<Thread | null>(null);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
-  const chosenCloudAgent = activeAgent(savedCloudAgent);
-  const cloudLine = cloudStartLine(savedCloudAgent, roster.providers, models);
+  const cloudLine = modelLine(CLOUD_AGENT, roster.providers, models);
   const showCloudChip = own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
 
   const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
@@ -179,7 +171,7 @@ function ChatsScreen() {
                 <UndoPill />
                 {showCloudChip ? (
                   <View style={styles.start}>
-                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. Change`} onPress={() => (drop(), setPickingCloud(true))} />
+                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. In Cloud, Feega answers`} />
                   </View>
                 ) : null}
               </>
@@ -195,16 +187,6 @@ function ChatsScreen() {
           <DeckView card={card} />
         </View>
       ) : null}
-      {pickingCloud && own.space ? (
-        <CloudAgentSheet
-          accounts={savedCloudAgent.accounts}
-          selected={chosenCloudAgent}
-          onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
-          onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}
-          onClose={() => setPickingCloud(false)}
-        />
-      ) : null}
-      {connecting && own.space ? <AccountsSheet space={own.space} start={connecting} onClose={() => setConnecting(null)} /> : null}
     </Screen>
   );
 }

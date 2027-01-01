@@ -23,7 +23,6 @@ import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
 import { shasOfEntries } from './delta';
-import { OWN_PLANS_OFF, type OwnPlans } from './own-plans';
 import { versionOfTarball } from './host-package';
 import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
@@ -82,7 +81,6 @@ export type Deps = {
   env: Env;
   webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
-  ownPlans?: OwnPlans;
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
   region: string;
@@ -278,18 +276,14 @@ type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string } & InSp
 
 const hostedOf = ({ userId, orgId, project, spaceId }: Pick<OpenInput, 'userId' | 'orgId' | 'project'> & InSpace): Hosted => ({ userId, orgId, projectId: project.id, spaceId });
 
-const OWN_PLANS_ENV = 'FEEGA_OWN_PLANS';
 const FREE_SPACE_ENV = 'FEEGA_FREE_SPACE';
 
-type EnvInputs = { vars: Record<string, string>; ownPlans: string };
+type EnvInputs = { vars: Record<string, string> };
 
 export async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
-  const [vars, ownPlans] = await Promise.all([
-    deps.projectEnv(input.projectId),
-    deps.ownPlans?.(input.orgId, input.spaceId ?? input.projectId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
-  ]);
+  const vars = await deps.projectEnv(input.projectId);
 
-  return { vars, ownPlans };
+  return { vars };
 }
 
 export async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs: EnvInputs): Promise<Record<string, string>> {
@@ -297,7 +291,7 @@ export async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, 
   const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
   const names = Object.keys(inputs.vars);
 
-  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...(share.own && !input.spaceId && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), ...(share.own && !input.spaceId && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
 
 export async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {

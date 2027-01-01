@@ -21,25 +21,8 @@ const files = [...sources(join(ROOT, 'src')), ...sources(join(ROOT, 'app'))].fil
 const using = (needle: string) => files.filter((path) => readFileSync(path, 'utf8').includes(needle)).map((path) => path.replace(`${ROOT}/`, ''));
 
 describe('a Cloud machine starts only from a tap', () => {
-  it('reaches the start call from the hooks and the accounts sheet, nowhere else', () => {
-    expect(using('openCloud(').sort()).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts', 'src/ui/AccountsSheet.tsx']);
-  });
-
-  it('shows the accounts sheet only after its row is pressed', () => {
-    const home = readFileSync(join(ROOT, 'app/(tabs)/index.tsx'), 'utf8');
-    const settings = readFileSync(join(ROOT, 'app/settings.tsx'), 'utf8');
-    const thread = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
-
-    expect(using('<AccountsSheet').sort()).toEqual(['app/(tabs)/index.tsx', 'app/settings.tsx', 'src/ui/ThreadView.tsx']);
-    expect(home).toContain('[connecting, setConnecting] = useState<string | null>(null)');
-    expect(home).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
-    expect(home).toMatch(/\{connecting && own\.space \? <AccountsSheet/);
-    expect(settings).toContain('[accounts, setAccounts] = useState(false)');
-    expect(settings).toContain('onPress={() => setAccounts(true)}');
-    expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
-    expect(thread).toContain('[connecting, setConnecting] = useState<string | null>(null)');
-    expect(thread).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
-    expect(thread).toMatch(/\{connecting && ownSpace \? <AccountsSheet/);
+  it('reaches the start call from the hooks, nowhere else', () => {
+    expect(using('openCloud(').sort()).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts']);
   });
 
   it('starts one from a chat only when a message is sent or sent again', () => {

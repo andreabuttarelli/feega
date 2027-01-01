@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { modelOf } from '../../../../src/lib/ai-models';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../sources';
-import { fileOpenCodeKeyStore, opencodeKeyPath } from './opencode-key';
+import { opencodeKeyPath } from './opencode-key';
 import { cleanEnv } from './plan-login';
-import { openCodeEnv, ownOpenCodeEnv } from './opencode-config';
+import { openCodeEnv } from './opencode-config';
 
 const LEASE = { url: 'http://127.0.0.1:4321', secret: 'lease-secret' };
 const KEY = 'sk-person-key-123456';
@@ -66,22 +66,5 @@ describe('OpenCode own plan and Feega models', () => {
     const feega = openCodeEnv(LEASE, modelOf('openai/gpt-6.2-sol')!);
 
     expect(feega.XDG_DATA_HOME).toBeUndefined();
-  });
-
-  it('starts on the provider connected last, never on a free model nobody chose', () => {
-    const dir = tempDir();
-    const keys = fileOpenCodeKeyStore(join(dir, 'opencode', 'auth.json'));
-    keys.write('anthropic', KEY);
-    keys.write('deepseek', KEY);
-    keys.write('anthropic', KEY);
-
-    const config = JSON.parse(ownOpenCodeEnv({ XDG_DATA_HOME: dir }).OPENCODE_CONFIG_CONTENT);
-
-    expect(config.model).toBe('anthropic/claude-sonnet-5-5');
-    expect(config.disabled_providers).toEqual(['opencode']);
-  });
-
-  it('leaves OpenCode alone without a key', () => {
-    expect(ownOpenCodeEnv({ XDG_DATA_HOME: tempDir() })).toEqual({});
   });
 });

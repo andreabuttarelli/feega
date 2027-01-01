@@ -1,15 +1,15 @@
 import * as Linking from 'expo-linking';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LEGAL } from '../legal';
-import { consentCopy, type RunsOn } from '../state/ai-consent';
+import { consentCopy } from '../state/ai-consent';
 import { color, face, font, prose, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 import { Sheet } from './Sheet';
 
-type Props = { provider: string; runsOn: RunsOn; onAllow: () => void; onDecline: () => void };
+type Props = { provider: string; onAllow: () => void; onDecline: () => void };
 
-export function AiConsentSheet({ provider, runsOn, onAllow, onDecline }: Props) {
-  const copy = consentCopy(provider, runsOn);
+export function AiConsentSheet({ provider, onAllow, onDecline }: Props) {
+  const copy = consentCopy(provider);
 
   return (
     <Sheet title={copy.title} onClose={onDecline}>

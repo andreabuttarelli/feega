@@ -398,23 +398,3 @@ describe('a phone saving a never-suggest rule', () => {
     expect(phoneSays({ kind: 'never-again-add', text: 'x'.repeat(501) })).toBeNull();
   });
 });
-
-describe('signing in to an AI account from the phone', () => {
-  it.each(['plan-start', 'plan-cancel', 'plan-leave'])('lets %s name a known agent and nothing else', (kind) => {
-    expect(phoneSays({ kind, agent: 'claude', extra: true })).toEqual({ kind, agent: 'claude' });
-    expect(phoneSays({ kind, agent: 'rm -rf' })).toBeNull();
-  });
-
-  it('passes a pasted code of a sensible length', () => {
-    expect(phoneSays({ kind: 'plan-code', agent: 'claude', code: 'abc#def' })).toEqual({ kind: 'plan-code', agent: 'claude', code: 'abc#def' });
-    expect(phoneSays({ kind: 'plan-code', agent: 'claude', code: 'x'.repeat(4001) })).toBeNull();
-    expect(phoneSays({ kind: 'plan-code', agent: 'claude' })).toBeNull();
-  });
-
-  it('shows the phone only the fields it draws', () => {
-    const row = { agent: 'claude', label: 'Claude', way: 'paste-code', state: 'waiting', url: 'https://claude.ai', code: null, problem: null };
-
-    expect(phoneSays({ kind: 'plans-list' })).toEqual({ kind: 'plans-list' });
-    expect(JSON.parse(phoneHears(JSON.stringify({ kind: 'plans', plans: [{ ...row, token: 'secret' }] }))!)).toEqual({ kind: 'plans', plans: [row] });
-  });
-});

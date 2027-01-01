@@ -9,6 +9,8 @@ sidebar:
 
 It works in the VS Code extension and in `npx feega`.
 
+The agent works where the project is. On your computer, your own Claude Code, Codex or OpenCode answers; in Feega Cloud, only Feega AI answers, paid with your workspace's credits.
+
 ## Agents ask first
 
 Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, [the first setup](/getting-started/first-opening/), [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.
