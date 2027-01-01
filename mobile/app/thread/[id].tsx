@@ -20,6 +20,7 @@ import { isAway } from '../../src/transport/away';
 import { dresser } from '../../src/state/dress';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { usePhone } from '../../src/ui/use-phone';
+import { headProjectOf } from '../../src/state/chat-route';
 import { recallVoice, recentProject, rememberFace, useTeam } from '../../src/ui/use-team';
 
 enum Sheet {
@@ -57,10 +58,11 @@ function Chat({ id, project, on, draft, scroll, fixed }: Params) {
   const dress = useMemo(() => dresser((look) => transport.setFace(id, look).then(() => rememberFace(leg.chat, look)), setDressed, setFailure), [transport, id, leg.chat]);
 
   const known = thread ?? recallVoice(leg.chat);
-  const where = leg.project ?? known?.project ?? project ?? recentProject();
+  const named = leg.project ?? known?.project ?? project;
+  const where = named ?? recentProject();
   const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, on: undefined, draft: undefined, scroll: undefined, ...params }));
   const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : NEW_CHAT;
-  const head = phone ? <ChatHead speaker={speaker} project={where} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
+  const head = phone ? <ChatHead speaker={speaker} project={headProjectOf(named)} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
   const dressable = id !== 'new' && !isAway(leg.chat) && Boolean(known?.persona);
 
   return (
