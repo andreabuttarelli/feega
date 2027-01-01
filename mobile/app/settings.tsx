@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
@@ -54,6 +54,7 @@ export default function Settings() {
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
   const [accounts, setAccounts] = useState(false);
+  useEffect(() => void (space || setAccounts(false)), [space]);
   const consent = useAiConsent();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
   const appVersion = Constants.expoConfig?.version ?? '';

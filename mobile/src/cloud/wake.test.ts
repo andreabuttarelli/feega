@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Result, type Outcome } from './open';
-import { Phase, startInCloud, wakeOf, type WakeStore, type Waiting } from './wake';
+import { Phase, startInCloud, startsIn, wakeOf, type WakeStore, type Waiting } from './wake';
 
 const message = (mid: string, chat: string | null = null): Waiting => ({ mid, text: mid, chat, at: 1 });
 const READY: Outcome = { result: Result.Ready, sid: 's' };
@@ -369,5 +369,25 @@ describe('warming the space and direct replies', () => {
     fail = false;
     await wake.retry('p1');
     expect(wake.of('p1')).toMatchObject({ phase: Phase.Idle, waiting: [] });
+  });
+});
+
+describe('a new chat that is still leaving for the Cloud', () => {
+  it('belongs there until its chat is opened', async () => {
+    let arrive = (_outcome: Outcome) => undefined as void;
+    const { wake } = rig(() => new Promise<Outcome>((done) => (arrive = done)));
+
+    expect(startsIn(wake, 'p1')).toBe(false);
+
+    const going = wake.send('p1', message('a'));
+    await new Promise((done) => setTimeout(done));
+    expect(startsIn(wake, 'p1')).toBe(true);
+
+    arrive(READY);
+    await going;
+    expect(startsIn(wake, 'p1')).toBe(true);
+
+    wake.settle('p1');
+    expect(startsIn(wake, 'p1')).toBe(false);
   });
 });
