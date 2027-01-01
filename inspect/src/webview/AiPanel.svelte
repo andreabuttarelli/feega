@@ -1705,9 +1705,9 @@
   <PlanLogin
     rows={ai.plans}
     onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
-    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
+    oncode={(agent, code, provider) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code, ...(provider ? { provider } : {}) }))}
     oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
-    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
+    onleave={(agent, provider) => tohost({ kind: ToHost.PlanLeave, agent, ...(provider ? { provider } : {}) })}
     onclose={() => (planLoginOpen = false)}
   />
 {/if}

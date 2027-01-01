@@ -3,6 +3,7 @@ import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
 import { NEVER_AGAIN_MAX_CHARS, NeverWhere } from '../../never-again/never-again';
+import { isOpenCodeProvider } from '../../opencode-providers';
 import { AcpId } from '../ai/acp-agents';
 import { ImportSource } from '../import-chat/sources';
 import { Policy } from '../ai/permission-policy';
@@ -242,7 +243,11 @@ const MAX_SIGN_IN_CODE = 4_000;
 
 const planAct: Said = (message) => (isOneOf(AcpId, message.agent) ? pick(message, ['kind', 'agent']) : null);
 
-const planCode: Said = (message) => (isOneOf(AcpId, message.agent) && isShort(message.code, MAX_SIGN_IN_CODE) ? pick(message, ['kind', 'agent', 'code']) : null);
+const validProvider = (value: unknown): boolean => value === undefined || isOpenCodeProvider(value);
+
+const planLeave: Said = (message) => (isOneOf(AcpId, message.agent) && validProvider(message.provider) ? pick(message, ['kind', 'agent', 'provider']) : null);
+
+const planCode: Said = (message) => (isOneOf(AcpId, message.agent) && isShort(message.code, MAX_SIGN_IN_CODE) && validProvider(message.provider) ? pick(message, ['kind', 'agent', 'code', 'provider']) : null);
 
 const MAX_RUN_FILES = 30;
 const MAX_DIFF_LINES = 200;
@@ -336,7 +341,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'plan-start': planAct,
     'plan-code': planCode,
     'plan-cancel': planAct,
-    'plan-leave': planAct,
+    'plan-leave': planLeave,
     setting,
     'settings-ask': passing
   },
@@ -348,8 +353,18 @@ const ROUTINE_FIELDS = ['id', 'name', 'enabled', 'trigger', 'agent', 'prompt', '
 const routines: Heard = (message) => ({ ...pick(message, ['kind', 'problems', 'note']), routines: asRows(message.routines).map((row) => pick(row, ROUTINE_FIELDS)) });
 
 const PLAN_FIELDS = ['agent', 'label', 'way', 'state', 'url', 'code', 'problem'];
+const PROVIDER_FIELDS = ['id', 'label', 'url', 'connected'];
 
-const plans: Heard = (message) => ({ kind: message.kind, plans: asRows(message.plans).map((row) => pick(row, PLAN_FIELDS)) });
+const planRow = (row: Wire): Wire => {
+  const base = pick(row, PLAN_FIELDS);
+  if (!Array.isArray(row.providers)) {
+    return base;
+  }
+
+  return { ...base, providers: row.providers.map((item) => pick(item as Wire, PROVIDER_FIELDS)) };
+};
+
+const plans: Heard = (message) => ({ kind: message.kind, plans: asRows(message.plans).map(planRow) });
 
 const whole: Heard = (message) => message;
 

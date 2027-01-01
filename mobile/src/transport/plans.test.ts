@@ -47,14 +47,18 @@ describe('HostTransport plans', () => {
 
     transport.plan(PlanAct.Start, 'claude');
     transport.plan(PlanAct.Code, 'claude', 'abc-123');
+    transport.plan(PlanAct.Code, 'opencode', 'sk-ant-123', 'anthropic');
     transport.plan(PlanAct.Cancel, 'claude');
     transport.plan(PlanAct.Leave, 'codex');
+    transport.plan(PlanAct.Leave, 'opencode', undefined, 'anthropic');
 
     expect(sent).toEqual([
       { kind: 'plan-start', agent: 'claude' },
       { kind: 'plan-code', agent: 'claude', code: 'abc-123' },
+      { kind: 'plan-code', agent: 'opencode', code: 'sk-ant-123', provider: 'anthropic' },
       { kind: 'plan-cancel', agent: 'claude' },
-      { kind: 'plan-leave', agent: 'codex' }
+      { kind: 'plan-leave', agent: 'codex' },
+      { kind: 'plan-leave', agent: 'opencode', provider: 'anthropic' }
     ]);
   });
 });

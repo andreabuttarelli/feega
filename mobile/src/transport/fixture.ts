@@ -16,6 +16,7 @@ import {
   UpgradePhase,
   Verdict,
   CardKind,
+  type PlanProvider,
   type PlanRow,
   type Pictures,
   type FileView,
@@ -262,14 +263,39 @@ const ROUTINES: Routine[] = [
   { id: 'copy-review', name: 'Copy review', enabled: false, trigger: 'every Friday at 17:00', agent: 'Agent', prompt: 'Read the new pages and suggest shorter copy.', model: 'default', next: null, runsToday: 0, runsPerDay: 1, needsHost: false, history: [], running: false }
 ];
 
+const SAMPLE_PROVIDERS: PlanProvider[] = [
+  { id: 'opencode-go', label: 'OpenCode Go', url: 'https://opencode.ai/auth', connected: false },
+  { id: 'opencode', label: 'OpenCode Zen', url: 'https://opencode.ai/auth', connected: false },
+  { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/keys', connected: false },
+  { id: 'anthropic', label: 'Anthropic', url: 'https://console.anthropic.com/settings/keys', connected: false },
+  { id: 'openai', label: 'OpenAI', url: 'https://platform.openai.com/api-keys', connected: false },
+  { id: 'google', label: 'Google Gemini', url: 'https://aistudio.google.com/apikey', connected: false },
+  { id: 'deepseek', label: 'DeepSeek', url: 'https://platform.deepseek.com/api_keys', connected: false },
+  { id: 'xai', label: 'xAI', url: 'https://console.x.ai', connected: false },
+  { id: 'groq', label: 'Groq', url: 'https://console.groq.com/keys', connected: false },
+  { id: 'mistral', label: 'Mistral', url: 'https://console.mistral.ai/api-keys', connected: false },
+  { id: 'moonshotai', label: 'Moonshot AI', url: 'https://platform.moonshot.ai/console/api-keys', connected: false },
+  { id: 'zai', label: 'Z.AI', url: 'https://z.ai/manage-apikey/apikey-list', connected: false },
+  { id: 'vercel', label: 'Vercel AI Gateway', url: 'https://vercel.com/dashboard/ai-gateway', connected: false },
+  { id: 'cerebras', label: 'Cerebras', url: 'https://cloud.cerebras.ai', connected: false },
+  { id: 'togetherai', label: 'Together AI', url: 'https://api.together.ai/settings/api-keys', connected: false },
+  { id: 'fireworks-ai', label: 'Fireworks AI', url: 'https://fireworks.ai/account/api-keys', connected: false },
+  { id: 'cohere', label: 'Cohere', url: 'https://dashboard.cohere.com/api-keys', connected: false },
+  { id: 'huggingface', label: 'Hugging Face', url: 'https://huggingface.co/settings/tokens', connected: false },
+  { id: 'minimax', label: 'MiniMax', url: 'https://platform.minimax.io', connected: false },
+  { id: 'alibaba', label: 'Alibaba', url: 'https://modelstudio.console.alibabacloud.com', connected: false }
+];
+
 const SAMPLE_PLANS: PlanRow[] = [
   { agent: 'claude', label: 'Claude', way: PlanWay.PasteCode, state: PlanState.Out, url: null, code: null, problem: null },
-  { agent: 'codex', label: 'Codex', way: PlanWay.ShowCode, state: PlanState.In, url: null, code: null, problem: null }
+  { agent: 'codex', label: 'Codex', way: PlanWay.ShowCode, state: PlanState.In, url: null, code: null, problem: null },
+  { agent: 'opencode', label: 'OpenCode', way: PlanWay.Key, state: PlanState.Out, url: null, code: null, problem: null, providers: SAMPLE_PROVIDERS }
 ];
 
 const SAMPLE_URL: Record<PlanWay, string> = {
   [PlanWay.PasteCode]: 'https://claude.ai/oauth/authorize',
-  [PlanWay.ShowCode]: 'https://auth.openai.com/codex/device'
+  [PlanWay.ShowCode]: 'https://auth.openai.com/codex/device',
+  [PlanWay.Key]: 'https://opencode.ai/auth'
 };
 
 const SAMPLE_CODE = 'ABCD-1234';
@@ -613,7 +639,7 @@ export class FixtureTransport implements Transport {
     this.listeners.get(threadId)?.forEach((listener) => listener(event));
   }
 
-  private planRows: PlanRow[] = SAMPLE_PLANS.map((row) => ({ ...row }));
+  private planRows: PlanRow[] = SAMPLE_PLANS.map((row) => ({ ...row, ...(row.providers ? { providers: row.providers.map((item) => ({ ...item })) } : {}) }));
   private planWatchers = new Set<(rows: PlanRow[]) => void>();
 
   plans(onChange: (rows: PlanRow[]) => void): Unsubscribe {
@@ -625,7 +651,7 @@ export class FixtureTransport implements Transport {
     };
   }
 
-  plan(act: PlanAct, agent: string, _code?: string): void {
+  plan(act: PlanAct, agent: string, _code?: string, provider?: string): void {
     const nextOf = (row: PlanRow): PlanRow => {
       if (row.agent !== agent) {
         return row;
@@ -635,6 +661,22 @@ export class FixtureTransport implements Transport {
         const code = row.way === PlanWay.ShowCode ? SAMPLE_CODE : null;
 
         return { ...row, state: PlanState.Waiting, url: SAMPLE_URL[row.way], code, problem: null };
+      }
+
+      if (row.providers) {
+        const providers = row.providers.map((item) => {
+          if (act === PlanAct.Code && item.id === (provider ?? 'opencode-go')) {
+            return { ...item, connected: true };
+          }
+          if (act === PlanAct.Leave && (provider === undefined || item.id === provider)) {
+            return { ...item, connected: false };
+          }
+
+          return item;
+        });
+        const anyIn = providers.some((item) => item.connected);
+
+        return { ...row, providers, state: anyIn ? PlanState.In : PlanState.Out, url: null, code: null, problem: null };
       }
 
       const state = act === PlanAct.Code ? PlanState.In : PlanState.Out;

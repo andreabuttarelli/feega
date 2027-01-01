@@ -1,27 +1,175 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { PlanState, PlanWay, type PlanRow } from '../../plan-login';
+import { DEFAULT_OPENCODE_PROVIDER, isOpenCodeProvider, OPENCODE_PROVIDERS } from '../../opencode-providers';
+import { PlanState, PlanWay, type PlanProvider, type PlanRow } from '../../plan-login';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../sources';
 import { feegaHome } from '../feega-home';
 import { endWithEngine, killTree } from '../process-tree';
 import { NAMES_ENV } from '../redact';
+import { envOpenCodeKeyStore } from './opencode-key';
 import { AcpId } from './acp-agents';
 
 export type PlanCommand = { command: string; args: string[] };
+
+export type PlanPortContext = {
+  env: NodeJS.ProcessEnv;
+  active: boolean;
+  run: PlanRun;
+  spawn?: PlanSpawn;
+};
+
+export type PlanPortOps = {
+  opening: () => void;
+  waiting: (url: string, code: string | null, problem: string | null) => void;
+  attach: (proc: PlanProc) => void;
+  output: (chunk: string) => void;
+  exited: () => Promise<void>;
+  fail: (problem: string) => void;
+  checking: () => void;
+  problem: (problem: string) => void;
+  in: () => void;
+  finish: () => void;
+  write: (text: string) => void;
+};
+
+export type PlanPort = {
+  cloudOnly?: true;
+  status: (ctx: PlanPortContext) => Promise<boolean>;
+  leave: (ctx: PlanPortContext, provider?: string) => Promise<boolean>;
+  begin: (ctx: PlanPortContext, ops: PlanPortOps) => void;
+  submit: (ctx: PlanPortContext, ops: PlanPortOps, text: string, provider?: string) => void;
+  providers?: (ctx: PlanPortContext) => PlanProvider[];
+};
 
 export type PlanSpec = {
   label: string;
   command: string;
   args: string[];
   way: PlanWay;
-  status: PlanCommand;
-  leave: PlanCommand;
+  status?: PlanCommand;
+  leave?: PlanCommand;
   hosts: string[];
   install?: PlanCommand;
+  port: PlanPort;
 };
 
+type ProgramSpecInput = Omit<PlanSpec, 'port'> & { status: PlanCommand; leave: PlanCommand };
+
+enum LeaveResult {
+  Ok = 'ok',
+  Failed = 'failed'
+}
+
+const runStatus = async (run: PlanRun, status: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
+  try {
+    return await run(status.command, [...status.args], env);
+  } catch {
+    return -1;
+  }
+};
+
+const confirmLeave = async (run: PlanRun, leave: PlanCommand, status: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
+  let exitCode = -1;
+
+  try {
+    exitCode = await run(leave.command, [...leave.args], env);
+  } catch {
+    exitCode = -1;
+  }
+
+  if (exitCode === EXIT_OK) {
+    return EXIT_OK;
+  }
+
+  return (await runStatus(run, status, env)) > EXIT_OK ? EXIT_OK : exitCode;
+};
+
+const programPort = (input: ProgramSpecInput): PlanPort => ({
+  status: async (ctx) => (await runStatus(ctx.run, input.status, ctx.env)) === EXIT_OK,
+  leave: async (ctx) => (await confirmLeave(ctx.run, input.leave, input.status, ctx.env)) === EXIT_OK,
+  begin: (ctx, ops) => {
+    if (!ctx.spawn) {
+      ops.fail(START_FAILED_PROBLEM);
+      return;
+    }
+    let proc: PlanProc;
+    try {
+      proc = ctx.spawn(input.command, [...input.args], ctx.env);
+    } catch {
+      ops.fail(START_FAILED_PROBLEM);
+      return;
+    }
+    ops.attach(proc);
+    ops.opening();
+    proc.onData(ops.output);
+    proc.onError(() => ops.fail(START_FAILED_PROBLEM));
+    proc.onExit(() => void ops.exited());
+  },
+  submit: (_ctx, ops, text) => {
+    if (input.way !== PlanWay.PasteCode) {
+      return;
+    }
+    const trimmed = text.trim();
+    if (!PASTE_CODE_PATTERN.test(trimmed)) {
+      ops.problem(INVALID_CODE_PROBLEM);
+      return;
+    }
+    ops.checking();
+    ops.write(`${trimmed}\n`);
+  }
+});
+
+const clearKey = (env: NodeJS.ProcessEnv, provider?: string): boolean => {
+  const store = envOpenCodeKeyStore(env);
+
+  return !store || store.clear(provider);
+};
+
+const providersOf = (ctx: PlanPortContext): PlanProvider[] => {
+  const connected = new Set(ctx.active ? (envOpenCodeKeyStore(ctx.env)?.connected() ?? []) : []);
+
+  return OPENCODE_PROVIDERS.map((entry) => ({ ...entry, connected: connected.has(entry.id) }));
+};
+
+const keyPort = (signInUrl: string): PlanPort => ({
+  cloudOnly: true,
+  status: (ctx) => Promise.resolve(ctx.active && (envOpenCodeKeyStore(ctx.env)?.connected().length ?? 0) > 0),
+  leave: (ctx, provider) => Promise.resolve(!ctx.active || clearKey(ctx.env, provider)),
+  providers: providersOf,
+  begin: (_ctx, ops) => {
+    ops.waiting(signInUrl, null, null);
+  },
+  submit: (ctx, ops, text, provider) => {
+    if (!ctx.active) {
+      return;
+    }
+    const target = provider ?? DEFAULT_OPENCODE_PROVIDER;
+    if (!isOpenCodeProvider(target)) {
+      ops.problem(UNKNOWN_PROVIDER_PROBLEM);
+      return;
+    }
+    const trimmed = text.trim();
+    if (!PASTE_CODE_PATTERN.test(trimmed)) {
+      ops.problem(INVALID_KEY_PROBLEM);
+      return;
+    }
+    const store = envOpenCodeKeyStore(ctx.env);
+    if (!store || !store.write(target, trimmed)) {
+      ops.problem(KEY_SAVE_PROBLEM);
+      return;
+    }
+    ops.finish();
+    ops.in();
+  }
+});
+
+const onCloudHost = (): boolean => process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
+
+const programSpec = (input: ProgramSpecInput): PlanSpec => ({ ...input, port: programPort(input) });
+
 export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
-  [AcpId.Claude]: {
+  [AcpId.Claude]: programSpec({
     label: 'Claude',
     command: 'claude',
     args: ['auth', 'login', '--claudeai'],
@@ -30,8 +178,8 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
     leave: { command: 'claude', args: ['auth', 'logout'] },
     hosts: ['claude.ai', 'claude.com', 'platform.claude.com'],
     install: { command: 'npm', args: ['i', '-g', '@anthropic-ai/claude-code'] }
-  },
-  [AcpId.Codex]: {
+  }),
+  [AcpId.Codex]: programSpec({
     label: 'Codex',
     command: 'codex',
     args: ['login', '--device-auth'],
@@ -40,8 +188,8 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
     leave: { command: 'codex', args: ['logout'] },
     hosts: ['auth.openai.com'],
     install: { command: 'npm', args: ['i', '-g', '@openai/codex@0.177.4'] }
-  },
-  [AcpId.Antigravity]: {
+  }),
+  [AcpId.Antigravity]: programSpec({
     label: 'Antigravity',
     command: 'agy',
     args: ['login', '--no-browser'],
@@ -49,6 +197,15 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
     status: { command: 'agy', args: ['login', '--status'] },
     leave: { command: 'agy', args: ['logout'] },
     hosts: ['accounts.google.com', 'antigravity.google']
+  }),
+  [AcpId.OpenCode]: {
+    label: 'OpenCode',
+    command: 'opencode',
+    args: [],
+    way: PlanWay.Key,
+    hosts: ['opencode.ai'],
+    install: { command: 'npm', args: ['i', '-g', 'opencode-ai@1.19.6'] },
+    port: keyPort('https://opencode.ai/auth')
   }
 };
 
@@ -72,7 +229,7 @@ const END_URL_PATTERN = /https:\/\/[^\s<>"')\]]+/gi;
 const DEVICE_CODE_PATTERN = /(?<![A-Z0-9-])[A-Z0-9]{4}-[A-Z0-9]{4,5}(?![A-Z0-9-])/;
 const PASTE_CODE_PATTERN = /^[A-Za-z0-9_#.~/+=-]{6,2000}$/;
 const TRAILING_PUNCT = /[.,;:!?]+$/;
-const STRIPPED_PREFIXES = ['ANTHROPIC_', 'OPENAI_', 'CLAUDE_CODE_', 'FEEGA_'];
+const STRIPPED_PREFIXES = ['ANTHROPIC_', 'OPENAI_', 'CLAUDE_CODE_', 'FEEGA_', 'OPENCODE_'];
 const STRIPPED_KEYS = new Set(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
 const KEPT_KEYS = new Set(['PATH', 'HOME', 'USER', 'SHELL', 'LANG', 'TMPDIR']);
 const BROWSER_NOOP = '/bin/true';
@@ -81,6 +238,9 @@ const START_FAILED_PROBLEM = 'Could not start sign-in.';
 const SIGN_IN_FAILED_PROBLEM = 'Sign-in did not complete.';
 const SIGN_OUT_FAILED_PROBLEM = 'Could not sign out.';
 const INVALID_CODE_PROBLEM = 'That code does not look valid. Paste the full code from your browser.';
+const INVALID_KEY_PROBLEM = 'That key does not look valid. Paste the full key from opencode.ai.';
+const UNKNOWN_PROVIDER_PROBLEM = 'That provider is not supported.';
+const KEY_SAVE_PROBLEM = 'Could not save the key. Try again.';
 const EXIT_OK = 0;
 
 export enum ReadMode {
@@ -170,30 +330,6 @@ export type ClearOffDeps = {
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
 };
 
-async function runStatus(run: PlanRun, spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> {
-  try {
-    return await run(spec.status.command, [...spec.status.args], env);
-  } catch {
-    return -1;
-  }
-}
-
-async function confirmLeave(run: PlanRun, spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> {
-  let exitCode = -1;
-
-  try {
-    exitCode = await run(spec.leave.command, [...spec.leave.args], env);
-  } catch {
-    exitCode = -1;
-  }
-
-  if (exitCode === EXIT_OK) {
-    return EXIT_OK;
-  }
-
-  return (await runStatus(run, spec, env)) > EXIT_OK ? EXIT_OK : exitCode;
-}
-
 export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   if (!deps.isCloud || deps.enabled) {
     return false;
@@ -204,6 +340,7 @@ export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   }
 
   const env = cleanEnv(deps.env ? deps.env() : process.env);
+  const active = deps.env !== undefined || onCloudHost();
   let allConfirmed = true;
 
   for (const [, spec] of specEntries()) {
@@ -211,9 +348,9 @@ export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
       continue;
     }
 
-    const exitCode = await confirmLeave(deps.run, spec, env);
+    const left = await spec.port.leave({ env, active, run: deps.run });
 
-    if (exitCode !== EXIT_OK) {
+    if (!left) {
       allConfirmed = false;
     }
   }
@@ -245,9 +382,9 @@ export type PlanLoginDeps = {
 export type PlanLogins = {
   list: () => Promise<PlanRow[]>;
   start: (agent: string, actorId?: string) => Promise<void>;
-  code: (agent: string, text: string) => void;
+  code: (agent: string, text: string, provider?: string) => void;
   cancel: (agent: string) => void;
-  leave: (agent: string) => Promise<void>;
+  leave: (agent: string, provider?: string) => Promise<void>;
   leaveAll: () => Promise<WriterCheckResult>;
   owner: () => string | null;
   needsWriterCheck: (userId: string) => boolean;
@@ -260,7 +397,7 @@ type ParsedSignIn = { url: string | null; code: string | null };
 
 type Attempt = {
   id: number;
-  proc: PlanProc;
+  proc: PlanProc | null;
   timer: PlanTimer;
   buffer: string;
   active: boolean;
@@ -389,7 +526,18 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   }
 
   const isOffered = (agent: string): boolean => deps.offers === undefined || deps.offers.includes(agent);
-  const snapshot = (): PlanRow[] => [...rows.values()].filter((row) => isOffered(row.agent)).map((row) => ({ ...row }));
+  const isActive = (spec: PlanSpec): boolean => !spec.port.cloudOnly || deps.isCloud === true;
+  const portContext = (spec: PlanSpec, env: NodeJS.ProcessEnv): PlanPortContext => ({ env, active: isActive(spec), run: deps.run, spawn: deps.spawn });
+  const copyRow = (row: PlanRow): PlanRow => ({
+    ...row,
+    ...(row.providers ? { providers: row.providers.map((item) => ({ ...item })) } : {})
+  });
+  const rowFor = (agent: string, spec: PlanSpec, env: NodeJS.ProcessEnv = getEnv()): PlanRow => ({
+    ...baseRow(agent, spec),
+    ...(spec.port.providers ? { providers: spec.port.providers(portContext(spec, env)) } : {})
+  });
+  const anyProviderIn = (row: PlanRow): boolean => row.providers?.some((item) => item.connected) === true;
+  const snapshot = (): PlanRow[] => [...rows.values()].filter((row) => isOffered(row.agent)).map(copyRow);
 
   const publish = (): PlanRow[] => {
     const current = snapshot();
@@ -431,7 +579,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
 
     closeAttempt(agent, attempt);
-    attempt.proc.kill();
+    attempt.proc?.kill();
   };
 
   const setRow = (agent: string, next: PlanRow): void => {
@@ -445,8 +593,10 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
 
     closeAttempt(agent, attempt);
-    attempt.proc.kill();
-    setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem });
+    attempt.proc?.kill();
+    const base = rowFor(agent, spec);
+    const state = anyProviderIn(base) ? PlanState.In : PlanState.Failed;
+    setRow(agent, { ...base, state, problem });
   };
 
   const isBusy = (agent: string): boolean => {
@@ -455,16 +605,13 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     return state === PlanState.Opening || state === PlanState.Waiting || state === PlanState.Checking;
   };
 
-  const checkStatus = (spec: PlanSpec): Promise<number> => runStatus(deps.run, spec, getEnv());
-
-  const leaveOne = (spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> => confirmLeave(deps.run, spec, env);
-
-  const rowAfterLeave = (agent: string, spec: PlanSpec, exitCode: number): PlanRow => {
-    if (exitCode === EXIT_OK) {
-      return baseRow(agent, spec);
+  const rowAfterLeave = (agent: string, spec: PlanSpec, result: LeaveResult, env: NodeJS.ProcessEnv): PlanRow => {
+    const base = rowFor(agent, spec, env);
+    if (result === LeaveResult.Ok) {
+      return { ...base, state: anyProviderIn(base) ? PlanState.In : PlanState.Out };
     }
 
-    return { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM };
+    return { ...base, state: PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM };
   };
 
   const list = async (): Promise<PlanRow[]> => {
@@ -481,42 +628,37 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
           continue;
         }
 
-        rows.set(agent, baseRow(agent, spec));
+        rows.set(agent, rowFor(agent, spec, env));
         continue;
       }
 
       const gen = bumpGen(agent);
-      let exitCode = -1;
-
-      try {
-        exitCode = await deps.run(spec.status.command, [...spec.status.args], env);
-      } catch {
-        exitCode = -1;
-      }
+      const ctx = portContext(spec, env);
+      const signedIn = await spec.port.status(ctx);
 
       if (generations.get(agent) !== gen || isBusy(agent)) {
         continue;
       }
 
-      if (exitCode === EXIT_OK && ownerStore.read() === null) {
+      if (signedIn && ownerStore.read() === null) {
         await deps.endAgents?.([agent]);
-        const leaveCode = await leaveOne(spec, env);
+        const left = await spec.port.leave(ctx);
 
         if (generations.get(agent) !== gen || isBusy(agent)) {
           continue;
         }
 
-        if (leaveCode !== EXIT_OK) {
+        if (!left) {
           signOutFailed = true;
         }
 
-        rows.set(agent, rowAfterLeave(agent, spec, leaveCode));
+        rows.set(agent, rowAfterLeave(agent, spec, left ? LeaveResult.Ok : LeaveResult.Failed, env));
         continue;
       }
 
       rows.set(agent, {
-        ...baseRow(agent, spec),
-        state: exitCode === EXIT_OK ? PlanState.In : PlanState.Out
+        ...rowFor(agent, spec, env),
+        state: signedIn ? PlanState.In : PlanState.Out
       });
     }
 
@@ -561,19 +703,47 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     const gen = bumpGen(agent);
     closeAttempt(agent, attempt);
 
-    const exitCode = await checkStatus(spec);
+    const signedIn = await spec.port.status(portContext(spec, getEnv()));
 
     if (generations.get(agent) !== gen || attempts.has(agent)) {
       return;
     }
 
-    if (exitCode === EXIT_OK) {
+    if (signedIn) {
       setRow(agent, { ...baseRow(agent, spec), state: PlanState.In });
       return;
     }
 
     setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_IN_FAILED_PROBLEM });
   };
+
+  const portOps = (agent: string, spec: PlanSpec, attempt: Attempt): PlanPortOps => ({
+    opening: () => setRow(agent, { ...rowFor(agent, spec), state: PlanState.Opening }),
+    waiting: (url, code, problem) => setRow(agent, { ...rowFor(agent, spec), state: PlanState.Waiting, url, code, problem }),
+    attach: (proc) => {
+      attempt.proc = proc;
+    },
+    output: (chunk) => handleData(agent, spec, attempt, chunk),
+    exited: () => handleExit(agent, spec, attempt),
+    fail: (problem) => failAttempt(agent, spec, attempt, problem),
+    checking: () => {
+      const row = rows.get(agent);
+      if (row) {
+        setRow(agent, { ...row, state: PlanState.Checking, problem: null });
+      }
+    },
+    problem: (problem) => {
+      const row = rows.get(agent);
+      if (row) {
+        setRow(agent, { ...row, problem });
+      }
+    },
+    in: () => setRow(agent, { ...rowFor(agent, spec), state: PlanState.In }),
+    finish: () => closeAttempt(agent, attempt),
+    write: (text) => {
+      attempt.proc?.write(text);
+    }
+  });
 
   const abortInstall = (agent: string): boolean => {
     const controller = installAborts.get(agent);
@@ -639,7 +809,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   const start = async (agent: string, actorId?: string): Promise<void> => {
     const spec = PLAN_SPECS[agent as AcpId];
 
-    if (!spec || !isOffered(agent)) {
+    if (!spec || !isOffered(agent) || !isActive(spec)) {
       return;
     }
 
@@ -681,20 +851,11 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
       }
     }
 
-    let proc: PlanProc;
-
-    try {
-      proc = deps.spawn(spec.command, [...spec.args], getEnv());
-    } catch {
-      setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: START_FAILED_PROBLEM });
-      return;
-    }
-
     nextAttemptId += 1;
 
     const attempt: Attempt = {
       id: nextAttemptId,
-      proc,
+      proc: null,
       timer: { cancel: () => undefined },
       buffer: '',
       active: true,
@@ -703,36 +864,19 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
 
     attempts.set(agent, attempt);
     attempt.timer = deps.setTimer(() => failAttempt(agent, spec, attempt, TIMED_OUT_PROBLEM), SIGN_IN_TIMEOUT_MS);
-
-    setRow(agent, { ...baseRow(agent, spec), state: PlanState.Opening });
-
-    proc.onData((chunk) => handleData(agent, spec, attempt, chunk));
-    proc.onError(() => failAttempt(agent, spec, attempt, START_FAILED_PROBLEM));
-    proc.onExit(() => void handleExit(agent, spec, attempt));
+    spec.port.begin(portContext(spec, getEnv()), portOps(agent, spec, attempt));
   };
 
-  const code = (agent: string, text: string): void => {
+  const code = (agent: string, text: string, provider?: string): void => {
     const spec = PLAN_SPECS[agent as AcpId];
     const row = rows.get(agent);
     const attempt = attempts.get(agent);
 
-    if (!spec || !row || !attempt || !attempt.active) {
+    if (!spec || !row || !attempt || !attempt.active || row.state !== PlanState.Waiting) {
       return;
     }
 
-    if (spec.way !== PlanWay.PasteCode || row.state !== PlanState.Waiting) {
-      return;
-    }
-
-    const trimmed = text.trim();
-
-    if (!PASTE_CODE_PATTERN.test(trimmed)) {
-      setRow(agent, { ...row, problem: INVALID_CODE_PROBLEM });
-      return;
-    }
-
-    setRow(agent, { ...row, state: PlanState.Checking, problem: null });
-    attempt.proc.write(`${trimmed}\n`);
+    spec.port.submit(portContext(spec, getEnv()), portOps(agent, spec, attempt), text, provider);
   };
 
   const cancel = (agent: string): void => {
@@ -750,27 +894,33 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     bumpGen(agent);
 
     if (hadAttempt || hadInstall || wasBusy || failed) {
-      setRow(agent, baseRow(agent, spec));
+      const base = rowFor(agent, spec);
+      setRow(agent, { ...base, state: anyProviderIn(base) ? PlanState.In : PlanState.Out });
     }
   };
 
-  const leave = async (agent: string): Promise<void> => {
+  const leave = async (agent: string, provider?: string): Promise<void> => {
     const spec = PLAN_SPECS[agent as AcpId];
 
     if (!spec) {
       return;
     }
 
+    if (provider !== undefined && spec.port.providers && !isOpenCodeProvider(provider)) {
+      return;
+    }
+
     stopActive(agent);
     const gen = bumpGen(agent);
+    const env = getEnv();
     await deps.endAgents?.([agent]);
-    const exitCode = await leaveOne(spec, getEnv());
+    const left = await spec.port.leave(portContext(spec, env), provider);
 
     if (generations.get(agent) !== gen || attempts.has(agent)) {
       return;
     }
 
-    setRow(agent, rowAfterLeave(agent, spec, exitCode));
+    setRow(agent, rowAfterLeave(agent, spec, left ? LeaveResult.Ok : LeaveResult.Failed, env));
   };
 
   const runLeaveAll = async (): Promise<WriterCheckResult> => {
@@ -790,17 +940,17 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
       }
 
       const gen = bumpGen(agent);
-      const exitCode = await leaveOne(spec, env);
+      const left = await spec.port.leave(portContext(spec, env));
 
       if (generations.get(agent) !== gen || attempts.has(agent)) {
         continue;
       }
 
-      if (exitCode !== EXIT_OK) {
+      if (!left) {
         anyFailed = true;
       }
 
-      rows.set(agent, rowAfterLeave(agent, spec, exitCode));
+      rows.set(agent, rowAfterLeave(agent, spec, left ? LeaveResult.Ok : LeaveResult.Failed, env));
     }
 
     publish();
