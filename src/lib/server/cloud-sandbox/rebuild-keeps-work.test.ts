@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { autosaveRefOf, memorySaved } from './autosave';
-import { CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate, REOPEN_FILES_PREFIX, REOPEN_HOST_PREFIX, ReopenHost } from './bootstrap';
+import { dropPrivate, CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate, REOPEN_FILES_PREFIX, REOPEN_HOST_PREFIX, ReopenHost } from './bootstrap';
 import { memoryCopies, type Delta } from './copy';
 import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
@@ -128,6 +128,7 @@ function world(visibility = Visibility.Private) {
       disk.write(path, hub.show(sha, path)!.toString());
     }
     await disk.run(unpackPrivate());
+    await disk.run(dropPrivate());
     disk.markBaseline();
   };
 

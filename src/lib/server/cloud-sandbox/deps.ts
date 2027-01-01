@@ -9,7 +9,7 @@ import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
 import { deployedVersion, hostPackageOf, isImageTarball } from './host-package';
 import { githubWrite } from './github-write';
-import { isOwnRepo } from './own-files';
+import { isOwnRepo, ownRepoOf } from './own-files';
 import { supabaseSaved } from './saved-db';
 import { teamInstallationUrl } from '$lib/server/github-account/team-live';
 import { sendMail, type Mailer } from './alert-mail';
@@ -22,7 +22,9 @@ import type { Deps } from './service';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sparesDb } from './spares-db';
-import { ownPlansOf } from './own-plans';
+import { isAlone, ownPlansOf } from './own-plans';
+import { machineProjectsDb } from './machine-projects';
+import { openPersonal } from '$lib/server/projects/personal';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
 import { issueTicket } from './tarball-ticket';
@@ -55,8 +57,30 @@ export function sandboxDeps(): Deps | null {
     provider: routedProvider({ providers, current: kind, kindOf: async (name) => (await store.byName(name))?.provider ?? null }),
     kind,
     store,
+    machineProjects: machineProjectsDb(db),
+    repoOf: async (projectId) => {
+      const { data, error } = await db.from('team_projects').select('repo').eq('id', projectId).maybeSingle();
+      if (error || !data) {
+        throw new Error(error ? `repo read failed: ${error.message}` : `project missing: ${projectId}`);
+      }
+
+      return (data as { repo: string | null }).repo;
+    },
+    alone: (orgId) => isAlone(db, orgId),
+    personalSpace: (orgId, userId) => openPersonal(db, { orgId, userId }, new Date()),
+    personalIds: async (projectIds) => {
+      if (projectIds.length === 0) {
+        return new Set();
+      }
+      const { data, error } = await db.from('team_projects').select('id').in('id', projectIds).not('personal_of', 'is', null);
+      if (error) {
+        return new Set();
+      }
+
+      return new Set(((data ?? []) as { id: string }[]).map((row) => String(row.id)));
+    },
     spares: sparesDb(db),
-    shares: sharesDb(db, secret, closeOnRelay),
+    shares: sharesDb(db, secret, closeOnRelay, machineProjectsDb(db).sharesOf),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
     ownPlans: ownPlansOf(db, env.SANDBOX_OWN_PLANS) ?? undefined,
@@ -66,7 +90,10 @@ export function sandboxDeps(): Deps | null {
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
     spend: globalGate(),
     proTry: (orgId) => grantProTry(db, orgId, Date.now()),
-    credential: async (row) => ({ token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy }, secret, Date.now()), expiresAtMs: Date.now() + CREDENTIAL_TTL_MS }),
+    credential: async (row, projectId) => ({
+      token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy, ...(projectId && projectId !== row.projectId && { prj: projectId }) }, secret, Date.now()),
+      expiresAtMs: Date.now() + CREDENTIAL_TTL_MS
+    }),
     ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
     webOrigin: env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN,
     ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, deltaUrl: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${DELTA_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
@@ -96,6 +123,16 @@ export function sandboxDeps(): Deps | null {
       nowMs: Date.now
     });
     deps.saveOut = async (row) => (await saveOrCopy(deps, row)).stop;
+    deps.savePlace = async (row, projectId, place) => {
+      const proj = await deps.machineProjects?.find(row.id, projectId);
+      if (!proj?.baseSha) {
+        return false;
+      }
+
+      const repo = (await deps.repoOf!(projectId)) ?? ownRepoOf(projectId);
+
+      return (await saveOrCopy(deps, { row, projectId, repo, baseSha: proj.baseSha, place })).stop;
+    };
   }
 
   return deps;

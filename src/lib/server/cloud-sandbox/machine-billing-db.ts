@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { machineProviderOf, machineSizeOf } from '$lib/machine-rates';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
+import { tagHolds } from '$lib/server/ai-credits/ledger-db';
 import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import { billedMinutes, type Charging, type RunningMachine } from './machine-billing';
 import { SandboxState } from './states';
@@ -12,7 +13,7 @@ const NO_LIMIT = 1_000_000;
 const ONE_CREDIT = 1;
 const BILLED_STATES = [SandboxState.Running, SandboxState.Warning];
 const CATCH_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
-const COLUMNS = 'id, org_id, provider, state, started_at, stopped_at, charged_minutes, size';
+const COLUMNS = 'id, org_id, project_id, created_by, provider, state, started_at, stopped_at, charged_minutes, size';
 
 type Raw = Record<string, unknown>;
 
@@ -34,7 +35,17 @@ export function machinesOf(rows: Raw[], nowMs: number): RunningMachine[] {
     }
 
     const endedAtMs = live ? null : Date.parse(row.stopped_at as string);
-    const machine = { id: row.id as string, orgId: row.org_id as string, provider, startedAtMs: Date.parse(row.started_at), chargedMinutes: row.charged_minutes as number, endedAtMs, size: machineSizeOf(row.size) };
+    const machine: RunningMachine = {
+      id: row.id as string,
+      orgId: row.org_id as string,
+      provider,
+      startedAtMs: Date.parse(row.started_at),
+      chargedMinutes: row.charged_minutes as number,
+      endedAtMs,
+      size: machineSizeOf(row.size),
+      ...(typeof row.project_id === 'string' && { projectId: row.project_id }),
+      ...(typeof row.created_by === 'string' && { createdBy: row.created_by })
+    };
 
     return endedAtMs !== null && billedMinutes(machine, nowMs) <= machine.chargedMinutes ? [] : [machine];
   });
@@ -63,6 +74,7 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger, plans: Pick<
         throw new Error(`machine charge not saved for ${id}: ${error.message}`);
       }
     },
+    tag: (requestIds, meta) => tagHolds(db, requestIds, meta),
     reserve: async (requestId, orgId) => {
       try {
         const limits = { orgMinute: NO_LIMIT, orgDay: NO_LIMIT, userMinute: NO_LIMIT, userDay: NO_LIMIT };

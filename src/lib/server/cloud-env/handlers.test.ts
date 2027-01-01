@@ -315,4 +315,35 @@ describe('env vars from a cloud sandbox machine', () => {
     expect((await listHandler(getReq, PROJECT, ctx)).status).toBe(401);
     expect((await deleteHandler(delReq, PROJECT, ctx)).status).toBe(401);
   });
+
+  it('allows a hosted project credential only for its own project and refuses another project or the machine own project', async () => {
+    const OWN_PROJECT = '55555555-5555-4555-8555-555555555555';
+    const db = fakeDb({
+      team_projects: [
+        { id: PROJECT, org_id: ORG, name: 'shop-a' },
+        { id: OTHER_PROJECT, org_id: ORG, name: 'shop-b' },
+        { id: OWN_PROJECT, org_id: ORG, name: 'own' }
+      ],
+      orgs_members: [{ org_id: ORG, user_id: 'ada', role: 'owner' }]
+    });
+    const ctx: Context = {
+      db: () => Object.assign(fakeVaultDb(), { from: db.from.bind(db) }),
+      machine: () => ({
+        secret: SECRET,
+        nowMs: () => NOW,
+        live: async (id, projectId) => (id === 'sbx-1' ? { orgId: ORG, projectId: projectId ?? OWN_PROJECT } : null)
+      })
+    };
+    const token = await mintCredential({ sbx: 'sbx-1', org: ORG, sub: 'ada', prj: PROJECT }, SECRET, NOW);
+    const req = (body: unknown) =>
+      new Request('https://oh.feega.app/x', {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+    expect((await putHandler(req({ vars: [{ key: 'API_KEY', value: '123' }] }), PROJECT, ctx)).status).toBe(200);
+    expect((await putHandler(req({ vars: [{ key: 'API_KEY', value: '123' }] }), OTHER_PROJECT, ctx)).status).toBe(403);
+    expect((await putHandler(req({ vars: [{ key: 'API_KEY', value: '123' }] }), OWN_PROJECT, ctx)).status).toBe(403);
+  });
 });

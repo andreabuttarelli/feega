@@ -196,3 +196,82 @@ describe('the daily hours of a machine that is reused', () => {
     expect(gateOf(facts({ allowance: PAID, sessions }))).toEqual({ open: false, why: Denial.LimitDaily, retryAtMs: NOW - 12 * HOUR + 24 * HOUR });
   });
 });
+
+describe('personal spaces and people at once', () => {
+  it('ignores live personal spaces when opening a dedicated project', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', personal: true },
+      { createdBy: 'bob', orgId: 'org', personal: true }
+    ];
+
+    expect(gateOf(facts({ allowance: FREE, live }))).toEqual({ open: true });
+  });
+
+  it('allows ten people on the 100 plan and refuses the eleventh personal space', () => {
+    const ten = Array.from({ length: 10 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+    const nine = ten.slice(0, 9);
+    const plan100 = { ...PAID, concurrentPerUser: 4, concurrentPerOrg: 5, peopleAtOnce: 10 };
+
+    expect(gateOf(facts({ allowance: plan100, userId: 'u9', personalOf: 'u9', live: nine }))).toEqual({ open: true });
+    expect(gateOf(facts({ allowance: plan100, userId: 'u10', personalOf: 'u10', live: ten }))).toMatchObject({ open: false, why: Denial.LimitConcurrent });
+  });
+
+  it('defaults missing peopleAtOnce to the lowest plan', () => {
+    const three = Array.from({ length: 3 }, (_, index) => ({ createdBy: `u${index}`, orgId: 'org', personal: true }));
+
+    expect(gateOf(facts({ allowance: PAID, userId: 'u3', personalOf: 'u3', live: three }))).toMatchObject({ open: false, why: Denial.LimitConcurrent });
+  });
+
+  it('ignores own personal space and dedicated projects when checking people at once', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', personal: true },
+      { createdBy: 'bob', orgId: 'org', personal: false },
+      { createdBy: 'carol', orgId: 'org', personal: false },
+      { createdBy: 'dave', orgId: 'other', personal: true }
+    ];
+
+    expect(gateOf(facts({ allowance: { ...PAID, peopleAtOnce: 1 }, userId: 'ada', personalOf: 'ada', live }))).toEqual({ open: true });
+  });
+
+  it('still applies eligibility, pause, credits, and daily limits to personal spaces', () => {
+    expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false, outOfCredits: true }, personalOf: 'ada' }))).toMatchObject({ why: Denial.OutOfCredits });
+    expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false }, personalOf: 'ada' }))).toMatchObject({ why: Denial.NeedsPlan });
+    expect(gateOf(facts({ account: { emailConfirmed: false, createdAtMs: NOW - 48 * HOUR }, personalOf: 'ada' }))).toMatchObject({ why: Denial.EmailUnconfirmed });
+    expect(gateOf(facts({ account: { emailConfirmed: true, createdAtMs: NOW - HOUR }, personalOf: 'ada' }))).toMatchObject({ why: Denial.AccountTooNew });
+    expect(gateOf(facts({ paused: true, personalOf: 'ada' }))).toMatchObject({ why: Denial.Paused });
+    expect(gateOf(facts({ sessions: [{ startedAtMs: NOW - 5 * HOUR, stoppedAtMs: null }], personalOf: 'ada' }))).toMatchObject({ why: Denial.LimitDaily });
+  });
+
+  it('never swaps a rival to open a personal space', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: 'p1', personal: false },
+      { createdBy: 'u1', orgId: 'org', personal: true },
+      { createdBy: 'u2', orgId: 'org', personal: true },
+      { createdBy: 'u3', orgId: 'org', personal: true }
+    ];
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', personalOf: 'ada', live }), [rival({ projectId: 'p1' })])).toEqual({ takeover: Takeover.Refuse });
+  });
+
+  it('removes the rival that would be stopped, never a personal space, when checking a swap', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: undefined, personal: true },
+      { createdBy: 'ada', orgId: 'org', projectId: 'ded-a', personal: false },
+      { createdBy: 'ada', orgId: 'org', projectId: 'hosted-q', personal: false }
+    ];
+    const ded = rival({ id: 'r-ded', projectId: 'ded-a' });
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', live }), [ded])).toEqual({ takeover: Takeover.Stop, rival: ded });
+  });
+
+  it('checks the rival that would actually be stopped instead of the first row', () => {
+    const live = [
+      { createdBy: 'ada', orgId: 'org', projectId: 'p1', personal: false },
+      { createdBy: 'ada', orgId: 'org', projectId: 'p2', personal: false }
+    ];
+    const older = rival({ id: 'r-old', projectId: 'p1', startedAtMs: NOW - 2 * HOUR });
+    const missing = rival({ id: 'r-other', projectId: 'p3', startedAtMs: NOW - 3 * HOUR });
+
+    expect(swapOf(facts({ allowance: PAID, userId: 'ada', live }), [older, missing])).toEqual({ takeover: Takeover.Refuse });
+  });
+});

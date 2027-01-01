@@ -16,6 +16,7 @@ import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom
 import { change } from './saved-claim';
 import { putBack, retire, Retired } from './retire';
 import { provenBefore } from './disk-take';
+import { NeighbourScope, neighboursOf } from './neighbours';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
@@ -261,12 +262,28 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
     return { second: false, proven: false };
   }
 
-  const workKept = holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None;
+  const ownSaved = (await deps.saved?.get(owner.projectId)) ?? null;
+  const workKept = holderOf(ownSaved, owner.lastActivityAtMs ?? 0) !== Holder.None;
+  const read = provenBefore(owner, ownSaved, name);
+  if (!(KEEPS_DISK[owner.provider] ? read : workKept) || !(await carriedOver(deps, owner.providerName))) {
+    return { second: true, proven: false };
+  }
 
-  const read = provenBefore(owner, (await deps.saved?.get(owner.projectId)) ?? null, name);
-  const kept = KEEPS_DISK[owner.provider] ? read : workKept;
+  const others = await neighboursOf(deps, owner, NeighbourScope.All);
+  for (const one of others) {
+    const saved = (await deps.saved?.get(one.projectId)) ?? null;
+    const oneKept = KEEPS_DISK[owner.provider] ? provenBefore(owner, saved, name) : holderOf(saved, owner.lastActivityAtMs ?? 0) !== Holder.None;
+    if (!oneKept || !(await carriedOver(deps, owner.providerName, one.place))) {
+      return { second: true, proven: false };
+    }
+  }
+  for (const one of await neighboursOf(deps, owner, NeighbourScope.Left)) {
+    if (!(await carriedOver(deps, owner.providerName, one.place))) {
+      return { second: true, proven: false };
+    }
+  }
 
-  return { second: true, proven: kept && (await carriedOver(deps, owner.providerName)) };
+  return { second: true, proven: true };
 }
 
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number, inTime: InTime): Promise<void> {
@@ -423,7 +440,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const inTime: InTime = () => deps.nowMs() - nowMs < REAP_BUDGET_MS;
   const autosaveInTime: InTime = () => deps.nowMs() - nowMs < REAP_BUDGET_MS / 2;
 
-  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs, inTime: autosaveInTime })));
+  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs, inTime: autosaveInTime, machineProjects: deps.machineProjects, repoOf: deps.repoOf })));
   const seen = await reapLive(deps, tally, nowMs, inTime);
   await reapStrays(deps, tally, seen, nowMs, inTime);
   await attempt(tally, 'ghosts', () => reapGhosts(deps, tally, nowMs));

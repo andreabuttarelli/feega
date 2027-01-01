@@ -6,6 +6,7 @@ import { collectChanges, type Run } from './collect';
 import { isDeltaPath, type Delta } from './copy';
 import type { SandboxRow } from './ledger-db';
 import { holdsPrivate, privateOf, type Private } from './machine-private';
+import type { Place } from './places';
 import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
 import { bringWebEdits } from './web-edits';
@@ -23,6 +24,11 @@ export enum Disk {
 
 export type Taken = { private: Private | null; disk: Disk };
 
+export type TakeOptions = {
+  inUse?: () => Promise<boolean>;
+  afterStored?: (run: Run) => Promise<void>;
+};
+
 export async function runningAgain(provider: SandboxProvider, name: string): Promise<boolean> {
   for (let attempt = 0; attempt < START_WAIT_ATTEMPTS; attempt++) {
     if ((await provider.view(name)).state === RunState.Running) {
@@ -34,21 +40,29 @@ export async function runningAgain(provider: SandboxProvider, name: string): Pro
   return false;
 }
 
-async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Run) => Promise<T>): Promise<T | null> {
+async function onDisk<T>(
+  provider: SandboxProvider,
+  name: string,
+  work: (run: Run) => Promise<T>,
+  missed: T,
+  inUse?: () => Promise<boolean>
+): Promise<T> {
   try {
     const { state } = await provider.view(name);
     if (state === RunState.Stopped) {
       await provider.start(name);
     }
     if (state === RunState.Missing || !(await runningAgain(provider, name))) {
-      return null;
+      return missed;
     }
 
     return await work(async (script) => (await provider.run(name, { cmd: 'bash', args: ['-c', script] })).stdout);
   } catch {
-    return null;
+    return missed;
   } finally {
-    await provider.stop(name).catch(() => undefined);
+    if (!(await inUse?.().catch(() => true))) {
+      await provider.stop(name).catch(() => undefined);
+    }
   }
 }
 
@@ -120,25 +134,71 @@ async function saveNow(deps: MachineDeps, target: SaveTarget): Promise<void> {
 export async function diskOf(deps: MachineDeps, target: SaveTarget, name: string): Promise<Disk> {
   const saving = savingOf(target);
   const named = { ...saving, row: { ...saving.row, providerName: name } };
-  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, named, run));
+  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, named, run), false);
 
   return stored ? Disk.Stored : Disk.Unproven;
 }
 
-export async function takeDisk(deps: MachineDeps, target: SaveTarget): Promise<Taken> {
-  const saving = savingOf(target);
+const UNPROVEN: Taken = { private: null, disk: Disk.Unproven };
+
+async function taking(deps: MachineDeps, saving: Saving, run: Run): Promise<Taken> {
   const { row, place: where } = saving;
-  const taken = await onDisk(deps.provider, row.providerName, async (run): Promise<Taken> => {
-    const kept = await privateOf(run, where);
-    const stored = await bringWebEdits(deps, saving)
-      .then(() => isStored(deps, saving, run))
-      .then(async (already) => already || (await saveNow(deps, saving), isStored(deps, saving, run)))
-      .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
+  const kept = await privateOf(run, where);
+  const stored = await bringWebEdits(deps, saving)
+    .then(() => isStored(deps, saving, run))
+    .then(async (already) => already || (await saveNow(deps, saving), isStored(deps, saving, run)))
+    .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
 
-    return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
-  });
+  return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
+}
 
-  return taken ?? { private: null, disk: Disk.Unproven };
+export async function takeDisk(deps: MachineDeps, target: SaveTarget, options?: TakeOptions): Promise<Taken> {
+  const saving = savingOf(target);
+
+  return onDisk(
+    deps.provider,
+    saving.row.providerName,
+    async (run) => {
+      const taken = await taking(deps, saving, run);
+      if (taken.disk === Disk.Stored && options?.afterStored) {
+        await options.afterStored(run);
+      }
+
+      return taken;
+    },
+    UNPROVEN,
+    options?.inUse
+  );
+}
+
+export type TakenDisks = { taken: Taken[]; waiting: (Private | null)[] };
+
+export async function takeDisks(deps: MachineDeps, targets: SaveTarget[], left: Place[] = []): Promise<TakenDisks> {
+  const savings = targets.map(savingOf);
+  if (savings.length === 0) {
+    return { taken: [], waiting: [] };
+  }
+
+  const missed = { taken: savings.map(() => UNPROVEN), waiting: left.map(() => null) };
+
+  return onDisk(
+    deps.provider,
+    savings[0].row.providerName,
+    async (run) => {
+      const taken: Taken[] = [];
+      for (const saving of savings) {
+        taken.push(await taking(deps, saving, run).catch(() => UNPROVEN));
+      }
+
+      const waiting: (Private | null)[] = [];
+      for (const place of left) {
+        waiting.push(await privateOf(run, place).catch(() => null));
+      }
+
+      return { taken, waiting };
+    },
+    missed
+  );
 }
 
 export async function noteClean(deps: MachineDeps, target: SaveTarget): Promise<void> {

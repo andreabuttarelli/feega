@@ -21,6 +21,24 @@ Until it is up the phone asks Feega's AI directly, and the conversation then mov
 An agent running on the person's own account needs the machine, because its program runs there.
 Feega saves no messages on its servers, so until the move the chat is only on that phone.
 
+## Teams and billing
+
+A person has one machine in each team they belong to, and that team pays for it. Billing is never
+per person. Every AI message and machine minute comes from the credits of the team. Inviting people
+adds no credits. Who used them is recorded as a detail of the team's usage.
+
+The plan limits how many projects one person keeps open at once. A chat without a project does not
+count. When a new one needs room, the least recently used is saved and closed.
+
+Until step 3 a shared project has one copy at a time. When a colleague opens it, the copy on the
+first person's machine is saved and closed first. If it cannot be saved, nothing moves. Private files
+(keys and chats) stay on the first person's machine and return when they open the project again.
+
+## Data
+
+The machine is the `cloud_sandboxes` row of the personal space, so billing, sleep and removal stay
+there. `cloud_machine_projects` lists the other projects on it. `CLOUD_ONE_MACHINE` turns it on.
+
 ## Steps
 
 1. One machine for chats and AI accounts, woken when the app opens, with the direct answer.

@@ -242,7 +242,7 @@ describe('places', () => {
         run: async (_name: string, cmd: { cmd: string; args?: string[] }) => { seen.push((cmd.args ?? []).join(' ')); return { exitCode: 0, stdout: '', stderr: '' }; }
       } as unknown as Parameters<typeof deliverCredential>[0]['provider'];
       const row = { providerName: 'sbx' } as SandboxRow;
-      await deliverCredential({ provider, credential: async () => ({ token: 'tok', expiresAtMs: 1000 }) }, row, place);
+      await deliverCredential({ provider, credential: async () => ({ token: 'tok', expiresAtMs: 1000 }) }, row, place ? { projectId: PROJECT_A, place } : undefined);
       return seen.join('\n');
     };
     expect(await credSeen()).toBe(await credSeen(LEGACY_PLACE));

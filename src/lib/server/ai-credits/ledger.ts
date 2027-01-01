@@ -1,4 +1,4 @@
-type RpcResult = { data: unknown; error: { message: string } | null };
+type RpcResult = { data: unknown; error: { code?: string; message: string } | null };
 
 export type LedgerRpc = { rpc: (name: string, args: Record<string, unknown>) => PromiseLike<RpcResult> | Promise<RpcResult> };
 

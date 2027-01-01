@@ -345,6 +345,25 @@ describe('an editor that reports use once a minute through the machine credentia
 
     expect(response.status).toBe(401);
   });
+
+  it('keeps the machine awake when a hosted project credential reports use', async () => {
+    const w = world();
+    await running(w);
+    const row = (await w.store.byProject(PROJECT))!;
+    const hostedId = '44444444-4444-4444-8444-444444444444';
+    const auth: MachineAuth = {
+      secret: SECRET,
+      nowMs: () => w.clock.nowMs,
+      live: async (id, projectId) => (id === row.id ? { orgId: ORG, projectId: projectId ?? PROJECT } : null)
+    };
+    const token = await mintCredential({ sbx: row.id, org: ORG, sub: 'ada', prj: hostedId }, SECRET, w.clock.nowMs);
+    w.clock.nowMs = NOW + 4 * MINUTE;
+
+    const response = await leaseHandler(new Request('https://oh.feega.app/api/v1/me/lease', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ mode: LeaseMode.Use }) }), { auth, deps: w.deps });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ stopsInMs: IDLE_WINDOW_MS, because: 'idle' });
+  });
 });
 
 describe('the warning before a machine stops', () => {

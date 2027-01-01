@@ -7,7 +7,7 @@ import { ownerAlertPort } from '$lib/server/spend/global-gate-db';
 import { upstreamOf } from './upstream';
 import { Standing } from '$lib/server/spend/global-cap';
 import { globalGate } from '$lib/server/spend/global-gate-db';
-import { creditLedger } from './ledger-db';
+import { creditLedger, tagHoldFor } from './ledger-db';
 import type { ProxyDeps } from './messages-proxy';
 import { Agent, FEEGA_MODELS } from '$lib/ai-models';
 import { priceBook } from './gateway-prices';
@@ -34,7 +34,7 @@ export const standouts = () => standoutModels.read();
 
 export const notOffered = (): Response => Response.json({ type: 'error', error: { type: 'not_found_error', message: 'Feega models are not available.' } }, { status: HTTP_NOT_FOUND });
 
-export const proxyDeps = (request: Request, url: URL, user: string | null): ProxyDeps => ({
+export const proxyDeps = (request: Request, url: URL, user: string | null, projectId: string | null = null): ProxyDeps => ({
   ledger: creditLedger(),
   send: fetch,
   upstream: upstreamOf(env, request.headers.get(OIDC_HEADER) || env[OIDC_ENV] || null),
@@ -42,6 +42,8 @@ export const proxyDeps = (request: Request, url: URL, user: string | null): Prox
   newId: () => crypto.randomUUID(),
   buyUrl: `${appOrigin(url)}${BILLING_PATH}`,
   user,
+  projectId,
+  tagHold: tagHoldFor,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   full: async () => (await globalGate().read()).standing === Standing.Full,
   catalogue

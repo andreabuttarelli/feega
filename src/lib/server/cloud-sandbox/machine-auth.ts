@@ -11,7 +11,7 @@ export type MachineCaller = { kind: Caller.NotMachine } | { kind: Caller.Refused
 export type MachineAuth = {
   secret: string | undefined;
   nowMs: () => number;
-  live: (sandboxId: string) => Promise<{ orgId: string; projectId?: string } | null>;
+  live: (sandboxId: string, projectId?: string) => Promise<{ orgId: string; projectId?: string } | null>;
 };
 
 const BEARER = /^Bearer\s+/i;
@@ -23,7 +23,13 @@ export async function machineCallerOf(request: Request, auth: MachineAuth): Prom
   }
 
   const claims = auth.secret ? await verifyCredential(token, auth.secret, auth.nowMs()) : null;
-  const machine = claims ? await auth.live(claims.sbx) : null;
+  const machine = claims ? await auth.live(claims.sbx, claims.prj) : null;
+  if (!claims || machine?.orgId !== claims.org) {
+    return { kind: Caller.Refused };
+  }
+  if (claims.prj !== undefined && machine.projectId !== claims.prj) {
+    return { kind: Caller.Refused };
+  }
 
-  return claims && machine?.orgId === claims.org ? { kind: Caller.Machine, orgId: claims.org, userId: claims.sub, sandboxId: claims.sbx, ...(machine.projectId && { projectId: machine.projectId }) } : { kind: Caller.Refused };
+  return { kind: Caller.Machine, orgId: claims.org, userId: claims.sub, sandboxId: claims.sbx, ...(machine.projectId && { projectId: machine.projectId }) };
 }

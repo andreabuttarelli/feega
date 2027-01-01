@@ -368,7 +368,6 @@ for (const [key, { chats, images }] of Object.entries(JSON.parse(fs.readFileSync
   for (const [name, base64] of Object.entries(images)) fs.writeFileSync(path.join(dir, "chat-images", path.basename(name)), Buffer.from(base64, "base64"));
   fs.writeFileSync(file, JSON.stringify({ ...state, ["${CHATS_KEY}"]: [...have, ...added] }, null, 2));
 }
-fs.rmSync(carried);
 `;
 
 const KEPT_NAME = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
@@ -385,7 +384,7 @@ const unpackFiles = (p: ProjectPaths): string[] => {
     `    if [ -f "$cur" ] && ! cmp -s "${staging}/$f" "$cur"; then ${KEPT_NAME}; mv "$cur" "${p.app}/$kept"; fi`,
     `    mkdir -p "$(dirname "$cur")" && cp -p "${staging}/$f" "$cur"`,
     '  done',
-    `  rm -rf ${staging} ${p.private}`,
+    `  rm -rf ${staging}`,
     'fi'
   ];
 };
@@ -582,6 +581,12 @@ function repoLines(name: string, commit: string, archive: Archive | null, place:
   ];
 }
 
+export const dropPrivate = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return `rm -f ${p.private} ${p.chats}`;
+};
+
 export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null, useSpare = false }: Bootstrap, place: Place = LEGACY_PLACE): string {
   const p = pathsOf(place);
   const name = plain(REPO, repo, 'repo');
@@ -616,6 +621,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `touch ${p.baseline}`,
     ...restoreOf(name, restore, place),
     `touch ${p.files}`,
+    dropPrivate(place),
     `echo ${Stage.Starting} > ${p.stage}`,
     `step ${Step.Start}`,
     `( ${hostScript(appDir, appHint, FilesWait.None, place)} )`,
