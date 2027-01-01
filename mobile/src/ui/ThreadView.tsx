@@ -656,6 +656,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         signedIn: client !== null,
         cloud: cloudRow !== undefined,
         chat: targetId,
+        agent: info?.agent ?? null,
         files: attach.files.length,
         context: attach.context,
         photos: sent.photos.length,
@@ -674,6 +675,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const turns = targetId === null ? directTurns([], waitingNow, text) : directTurns(items.filter((item) => !hidden(item)), waitingNow, text);
       const answer = askDirect({
         api: client!,
+        project: cloudRow.id,
         turns,
         onText: (partial) => showReply(mid, partial)
       }).then((result) => {

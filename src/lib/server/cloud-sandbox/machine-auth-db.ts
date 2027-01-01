@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
+import { OrgAction } from '$lib/org-roles';
 import { openOrg } from '$lib/server/cli-auth';
+import { openProject } from '$lib/server/cloud/project-access';
 import { Caller, machineCallerOf, type MachineAuth } from './machine-auth';
 import { sandboxStore } from './ledger-db';
 import { machineProjectsDb } from './machine-projects';
@@ -9,6 +11,9 @@ import { sandboxDb } from './service-db';
 import { isLive } from './states';
 
 const HTTP_UNAUTHORIZED = 401;
+const BEARER = /^Bearer\s+/i;
+
+export const PROJECT_HEADER = 'x-feega-project';
 
 export type Billed = { orgId: string; userId: string | null; projectId: string | null; db: SupabaseClient };
 
@@ -35,6 +40,16 @@ export const machineAuth = (): MachineAuth => ({
   live: (sandboxId, projectId) => liveFrom(sandboxDb(), sandboxId, projectId)
 });
 
+async function billedProject(request: Request, projectId: string): Promise<Billed | Response> {
+  const token = (request.headers.get('authorization') ?? '').replace(BEARER, '');
+  const opened = await openProject(token, projectId, OrgAction.Edit);
+  if (opened instanceof Response) {
+    return opened;
+  }
+
+  return { orgId: opened.project.orgId, userId: opened.user.id, projectId: opened.project.id, db: opened.supabase };
+}
+
 export async function billedCaller(request: Request): Promise<Billed | Response> {
   const caller = await machineCallerOf(request, machineAuth());
 
@@ -43,6 +58,11 @@ export async function billedCaller(request: Request): Promise<Billed | Response>
   }
   if (caller.kind === Caller.Machine) {
     return { orgId: caller.orgId, userId: caller.userId, projectId: caller.projectId ?? null, db: sandboxDb() };
+  }
+
+  const named = request.headers.get(PROJECT_HEADER);
+  if (named) {
+    return billedProject(request, named);
   }
 
   const { call, error } = await openOrg(request);
