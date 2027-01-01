@@ -10,7 +10,9 @@ import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
 import { bringWebEdits } from './web-edits';
 import { HeldReason } from '../../../../packages/carry-on/src/secrets';
+import { Adding } from './copy';
 import { isOwnRepo } from './own-files';
+import { LEGACY_PLACE, type Place } from './places';
 
 const START_WAIT_ATTEMPTS = 240;
 const START_WAIT_MS = 250;
@@ -51,7 +53,7 @@ async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Ru
   }
 }
 
-async function sameAsCommit(deps: MachineDeps, row: SandboxRow, run: Run, sha: string): Promise<boolean> {
+async function sameAsCommit(deps: MachineDeps, row: SandboxRow, run: Run, sha: string, place: Place): Promise<boolean> {
   if (isOwnRepo(row.repo)) {
     return false;
   }
@@ -61,12 +63,12 @@ async function sameAsCommit(deps: MachineDeps, row: SandboxRow, run: Run, sha: s
     return false;
   }
 
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(row.repo, sha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(row.repo, sha), undefined, place);
 
   return changes.length === 0 && tooBig.length === 0 && !missing;
 }
 
-async function sameAsCopy(deps: MachineDeps, row: SandboxRow, run: Run, saved: SavedWork): Promise<boolean> {
+async function sameAsCopy(deps: MachineDeps, row: SandboxRow, run: Run, saved: SavedWork, place: Place): Promise<boolean> {
   if (isOwnRepo(row.repo)) {
     return false;
   }
@@ -77,15 +79,15 @@ async function sameAsCopy(deps: MachineDeps, row: SandboxRow, run: Run, saved: S
   }
 
   const delta = JSON.parse(gunzipSync(await deps.copies.read(saved.copy.path)).toString()) as Delta;
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(row.repo, delta.base));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(row.repo, delta.base), undefined, place);
   const files = new Map(delta.files.map((file) => [file.path, file.base64]));
   const held = changes.every((one) => ('deleted' in one ? delta.deleted.includes(one.path) : files.get(one.path) === one.base64));
 
   return held && tooBig.length === 0 && !missing;
 }
 
-async function isStored(deps: MachineDeps, row: SandboxRow, run: Run): Promise<boolean> {
-  const tree = (await run(treeScript())).trim();
+async function isStored(deps: MachineDeps, row: SandboxRow, run: Run, place: Place): Promise<boolean> {
+  const tree = (await run(treeScript(Adding.Loose, place))).trim();
   if (tree === NOT_FETCHED || tree === '') {
     return tree === NOT_FETCHED;
   }
@@ -95,12 +97,12 @@ async function isStored(deps: MachineDeps, row: SandboxRow, run: Run): Promise<b
     return true;
   }
   for (const sha of [row.baseSha, saved?.lastSha]) {
-    if (sha && (await sameAsCommit(deps, row, run, sha))) {
+    if (sha && (await sameAsCommit(deps, row, run, sha, place))) {
       return true;
     }
   }
 
-  return saved !== null && sameAsCopy(deps, row, run, saved);
+  return saved !== null && sameAsCopy(deps, row, run, saved, place);
 }
 
 async function saveNow(deps: MachineDeps, row: SandboxRow): Promise<void> {
@@ -112,19 +114,19 @@ async function saveNow(deps: MachineDeps, row: SandboxRow): Promise<void> {
   await autosaveMachine(deps, row, Urgency.Now);
 }
 
-export async function diskOf(deps: MachineDeps, row: SandboxRow, name: string): Promise<Disk> {
+export async function diskOf(deps: MachineDeps, row: SandboxRow, name: string, place: Place = LEGACY_PLACE): Promise<Disk> {
   const machine = { ...row, providerName: name };
-  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, machine, run));
+  const stored = await onDisk(deps.provider, name, (run) => isStored(deps, machine, run, place));
 
   return stored ? Disk.Stored : Disk.Unproven;
 }
 
-export async function takeDisk(deps: MachineDeps, row: SandboxRow): Promise<Taken> {
+export async function takeDisk(deps: MachineDeps, row: SandboxRow, place: Place = LEGACY_PLACE): Promise<Taken> {
   const taken = await onDisk(deps.provider, row.providerName, async (run): Promise<Taken> => {
-    const kept = await privateOf(run);
+    const kept = await privateOf(run, place);
     const stored = await bringWebEdits(deps, row)
-      .then(() => isStored(deps, row, run))
-      .then(async (already) => already || (await saveNow(deps, row), isStored(deps, row, run)))
+      .then(() => isStored(deps, row, run, place))
+      .then(async (already) => already || (await saveNow(deps, row), isStored(deps, row, run, place)))
       .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
 
     return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
@@ -133,14 +135,14 @@ export async function takeDisk(deps: MachineDeps, row: SandboxRow): Promise<Take
   return taken ?? { private: null, disk: Disk.Unproven };
 }
 
-export async function noteClean(deps: MachineDeps, row: SandboxRow): Promise<void> {
+export async function noteClean(deps: MachineDeps, row: SandboxRow, place: Place = LEGACY_PLACE): Promise<void> {
   if (!deps.saved) {
     return;
   }
 
   const run: Run = async (script) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
-  const clean = await isStored(deps, row, run)
-    .then(async (stored) => stored && !(await holdsPrivate(run)))
+  const clean = await isStored(deps, row, run, place)
+    .then(async (stored) => stored && !(await holdsPrivate(run, place)))
     .catch(() => false);
 
   await change(deps.saved, row.projectId, (now) => (now ? { ...now, cleanAtMs: clean ? deps.nowMs() : null } : null));
