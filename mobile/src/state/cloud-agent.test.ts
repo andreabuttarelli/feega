@@ -13,7 +13,9 @@ vi.mock('../persisted', () => ({
 }));
 
 const {
+  AgentChoiceState,
   activeAgent,
+  agentChoices,
   chatProviderOf,
   chooseCloudAgent,
   cloudAgentState,
@@ -51,6 +53,13 @@ describe('cloud agent rules', () => {
     const next = nextCloudAgent(start, [{ agent: 'claude', label: 'Claude' }]);
 
     expect(next).toEqual({ accounts: [{ agent: 'claude', label: 'Claude' }], chosen: 'claude' });
+  });
+
+  it('picks the account the person tapped when several are already connected', () => {
+    const both = [{ agent: 'claude', label: 'Claude' }, { agent: 'codex', label: 'Codex' }];
+
+    expect(nextCloudAgent({ accounts: [], chosen: 'feega' }, both, 'codex').chosen).toBe('codex');
+    expect(nextCloudAgent({ accounts: [], chosen: 'feega' }, [both[0]], 'codex').chosen).toBe('claude');
   });
 
   it('keeps the chosen account when the connected list has no new account', () => {
@@ -113,6 +122,35 @@ describe('cloud agent rules', () => {
     expect(cloudStartLine(state, [], { claude: 'Opus 4' })).toBe('Claude · Opus 4');
     expect(cloudStartLine(state, [], {})).toBe('Claude');
     expect(cloudStartLine({ accounts: [], chosen: 'feega' }, [], { feega: 'Sonnet 4' })).toBe('Feega Cloud · Sonnet 4');
+  });
+
+  it('lists fixed choices in order before any other connected account', () => {
+    expect(agentChoices({ accounts: [], chosen: 'feega' })).toEqual([
+      { agent: 'feega', label: 'Feega', state: AgentChoiceState.Included },
+      { agent: 'claude', label: 'Claude Code', state: AgentChoiceState.NotConnected },
+      { agent: 'codex', label: 'Codex', state: AgentChoiceState.NotConnected },
+      { agent: 'opencode', label: 'OpenCode', state: AgentChoiceState.NotConnected }
+    ]);
+  });
+
+  it('marks connected fixed accounts and appends extra connected accounts', () => {
+    const state = {
+      accounts: [
+        { agent: 'gemini', label: 'Gemini CLI' },
+        { agent: 'codex', label: 'Codex' },
+        { agent: 'feega', label: 'Feega' },
+        { agent: 'opencode', label: 'OpenCode' }
+      ],
+      chosen: 'codex'
+    };
+
+    expect(agentChoices(state)).toEqual([
+      { agent: 'feega', label: 'Feega', state: AgentChoiceState.Included },
+      { agent: 'claude', label: 'Claude Code', state: AgentChoiceState.NotConnected },
+      { agent: 'codex', label: 'Codex', state: AgentChoiceState.Connected },
+      { agent: 'opencode', label: 'OpenCode', state: AgentChoiceState.Connected },
+      { agent: 'gemini', label: 'Gemini CLI', state: AgentChoiceState.Connected }
+    ]);
   });
 });
 

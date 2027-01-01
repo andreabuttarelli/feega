@@ -7,6 +7,8 @@ import { TAP, color, radius, space, type } from '../theme';
 const SWIPE_STARTS_PX = 8;
 const SWIPE_CLOSES_PX = 60;
 
+export const SHEET_SETTLE_MS = 450;
+
 export enum SheetSize {
   Short = 'short',
   Tall = 'tall'
