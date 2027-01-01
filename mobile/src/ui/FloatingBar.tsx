@@ -24,8 +24,8 @@ type Props = {
   autoFocus?: boolean;
 };
 
-export function BarFade({ lift }: { lift: number }) {
-  const height = BAR_HEIGHT + lift + BAR_GAP + FADE_HEIGHT;
+export function BarFade({ lift, above = 0 }: { lift: number; above?: number }) {
+  const height = BAR_HEIGHT + lift + BAR_GAP + FADE_HEIGHT + above;
 
   return (
     <Svg pointerEvents="none" style={styles.fade} width="100%" height={height}>

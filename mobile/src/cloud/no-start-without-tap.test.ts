@@ -26,15 +26,19 @@ describe('a Cloud machine starts only from a tap', () => {
   });
 
   it('shows the accounts sheet only after its row is pressed', () => {
+    const home = readFileSync(join(ROOT, 'app/(tabs)/index.tsx'), 'utf8');
     const settings = readFileSync(join(ROOT, 'app/settings.tsx'), 'utf8');
     const thread = readFileSync(join(ROOT, 'src/ui/ThreadView.tsx'), 'utf8');
 
-    expect(using('<AccountsSheet').sort()).toEqual(['app/settings.tsx', 'src/ui/ThreadView.tsx']);
+    expect(using('<AccountsSheet').sort()).toEqual(['app/(tabs)/index.tsx', 'app/settings.tsx', 'src/ui/ThreadView.tsx']);
+    expect(home).toContain('[connecting, setConnecting] = useState<string | null>(null)');
+    expect(home).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
+    expect(home).toMatch(/\{connecting && own\.space \? <AccountsSheet/);
     expect(settings).toContain('[accounts, setAccounts] = useState(false)');
     expect(settings).toContain('onPress={() => setAccounts(true)}');
     expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
-    expect(thread).toContain('[connecting, setConnecting] = useState(false)');
-    expect(thread).toContain('onConnect={() => (setPickingCloud(false), setTimeout(() => setConnecting(true), SHEET_SETTLE_MS))}');
+    expect(thread).toContain('[connecting, setConnecting] = useState<string | null>(null)');
+    expect(thread).toContain('onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}');
     expect(thread).toMatch(/\{connecting && ownSpace \? <AccountsSheet/);
   });
 

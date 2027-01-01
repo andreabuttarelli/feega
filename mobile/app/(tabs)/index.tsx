@@ -1,19 +1,24 @@
 import { router } from 'expo-router';
-import { Clock, Search, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { Clock, Cpu, Search, X } from 'lucide-react-native';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
+import { SpaceState, useSpace } from '../../src/cloud/use-space';
 import { Column, Nav } from '../../src/layout';
+import { activeAgent, chooseCloudAgent, cloudAgentState, cloudStartLine, watchCloudAgent } from '../../src/state/cloud-agent';
 import { barLift, listInset } from '../../src/state/float-bar';
+import { lastModels, watchModels } from '../../src/state/last-models';
 import { TABLET_HOME } from '../../src/state/tablet-home';
 import type { Thread } from '../../src/transport/types';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
+import { AccountsSheet } from '../../src/ui/AccountsSheet';
 import { AskBar } from '../../src/ui/AskBar';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
+import { CloudAgentSheet } from '../../src/ui/CloudAgentSheet';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
 import { DeckView } from '../../src/ui/DeckView';
@@ -29,10 +34,13 @@ import { NoticeButton } from '../../src/ui/NoticeButton';
 import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
+import { useSettled } from '../../src/ui/use-settled';
+import { StartChip } from '../../src/ui/StartChip';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
 import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { ThreadView } from '../../src/ui/ThreadView';
+import { useRoster } from '../../src/ui/use-crew';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
@@ -63,9 +71,19 @@ function ChatsScreen() {
   const room = useRoom();
   const [above, setAbove] = useState(0);
   const { speak } = useTeam();
+  const own = useSpace();
+  const { roster } = useRoster();
+  const models = useSyncExternalStore(watchModels, lastModels, lastModels);
+  const savedCloudAgent = useSyncExternalStore(watchCloudAgent, cloudAgentState, cloudAgentState);
+  const [pickingCloud, setPickingCloud] = useState(false);
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const { settled, drop } = useSettled();
   const [joined, setJoined] = useState<Thread | null>(null);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
+  const chosenCloudAgent = activeAgent(savedCloudAgent);
+  const cloudLine = cloudStartLine(savedCloudAgent, roster.providers, models);
+  const showCloudChip = own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
 
   const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [
@@ -158,6 +176,11 @@ function ChatsScreen() {
               <>
                 <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
                 <UndoPill />
+                {showCloudChip ? (
+                  <View style={styles.start}>
+                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. Change`} onPress={() => (drop(), setPickingCloud(true))} />
+                  </View>
+                ) : null}
               </>
             }
             onAbove={setAbove}
@@ -171,6 +194,16 @@ function ChatsScreen() {
           <DeckView card={card} />
         </View>
       ) : null}
+      {pickingCloud && own.space ? (
+        <CloudAgentSheet
+          accounts={savedCloudAgent.accounts}
+          selected={chosenCloudAgent}
+          onPick={(agent) => (void chooseCloudAgent(agent), setPickingCloud(false))}
+          onConnect={(agent) => (setPickingCloud(false), settled(() => setConnecting(agent)))}
+          onClose={() => setPickingCloud(false)}
+        />
+      ) : null}
+      {connecting && own.space ? <AccountsSheet space={own.space} start={connecting} onClose={() => setConnecting(null)} /> : null}
     </Screen>
   );
 }
@@ -184,5 +217,6 @@ const styles = StyleSheet.create({
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
   heading: { flexDirection: 'row' },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
-  chipText: { ...type.label, color: color.text, maxWidth: 220 }
+  chipText: { ...type.label, color: color.text, maxWidth: 220 },
+  start: { alignSelf: 'flex-start' }
 });
