@@ -550,6 +550,8 @@ import { canvasSurface } from './canvas-surface';
   import type { Consent, Keep } from '../../../packages/carry-on/src/choice';
   import { CarryPlace, asksSheet, carryPlaceOf, carryTitle, notNowOf } from './carry-phone';
   import type { CarryView } from '../host/carry-session';
+  import type { CloudNewerView } from '../host/cloud-newer';
+  import { cloudNewerLine } from './cloud-newer';
   import { SvelteSet } from 'svelte/reactivity';
   import { hiddenAfterToggle, layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
   import { ClassFamily } from '@feega/live-edit/live-fields';
@@ -1404,6 +1406,7 @@ import { canvasSurface } from './canvas-surface';
     ondismiss: () => toHost({ kind: ToHost.CarryDismiss })
   };
   const carryShown = $derived(carry !== null && Boolean(carry.ask || carry.offer || carry.brought || carry.notice));
+  let cloudNewer = $state<CloudNewerView | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
   let editorMode = $state<EditorMode>(seed.place);
@@ -1482,7 +1485,7 @@ import { canvasSurface } from './canvas-surface';
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
-  const STACKED_IN_CHAT = [CanvasNotice.MissingFont];
+  const STACKED_IN_CHAT = [CanvasNotice.MissingFont, CanvasNotice.CloudNewer];
   const presentNotices = $derived(
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
@@ -1490,6 +1493,7 @@ import { canvasSurface } from './canvas-surface';
       telemetryNotice && CanvasNotice.TelemetryNotice,
       fontNotice && CanvasNotice.MissingFont,
       remoteWrite && CanvasNotice.RemoteWrite,
+      cloudNewer && CanvasNotice.CloudNewer,
       (problem || saved || warning) && CanvasNotice.Status
     ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && (!chatLayout || STACKED_IN_CHAT.includes(id as CanvasNotice))) as CanvasNotice[]
   );
@@ -5502,6 +5506,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
     [ToView.Carry]: (m) => (carry = m.view),
+    [ToView.CloudNewer]: (m) => (cloudNewer = m.view),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
@@ -8734,6 +8739,9 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
             <CloseButton onclose={() => (remoteWrite = null)} />
           </div>
+        {/if}
+        {#if id === CanvasNotice.CloudNewer && cloudNewer}
+          <NoticeLine line={cloudNewerLine(cloudNewer, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) })} />
         {/if}
         {#if id === CanvasNotice.Status}
           <div class="notice" class:bad={problem} data-testid="status" role="presentation" {...problemFade.holds}>

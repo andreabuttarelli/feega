@@ -86,6 +86,7 @@ import type { ShareVisibility } from './host/share-port';
 import type { PhoneRow, PhoneState } from './host/phone-port';
 import type { GithubMenu } from './host/github-account';
 import type { CarryView } from './host/carry-session';
+import type { CloudNewerView } from './host/cloud-newer';
 import type { Consent } from '../../packages/carry-on/src/consent';
 import type { Keep } from '../../packages/carry-on/src/bring-in';
 import type { FigmaView, PickEdit } from './host/figma-view';
@@ -560,6 +561,7 @@ export enum ToHost {
   CarryUndo = 'carry-undo',
   CarryKeep = 'carry-keep',
   CarryDismiss = 'carry-dismiss',
+  CloudNewerDismiss = 'cloud-newer-dismiss',
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
   TeamInvite = 'team-invite',
@@ -1157,6 +1159,7 @@ export enum ToView {
   Teams = 'teams',
   Github = 'github',
   Carry = 'carry',
+  CloudNewer = 'cloud-newer',
   Figma = 'figma',
   Designs = 'designs',
   Penpot = 'penpot',
@@ -1500,6 +1503,7 @@ export type HostMessage =
   | { kind: ToHost.CarryUndo }
   | { kind: ToHost.CarryKeep; path: string; copy: string; keep: Keep }
   | { kind: ToHost.CarryDismiss }
+  | { kind: ToHost.CloudNewerDismiss }
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
@@ -1818,6 +1822,7 @@ export type ViewMessage =
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Carry; view: CarryView }
+  | { kind: ToView.CloudNewer; view: CloudNewerView | null }
   | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Designs; answer: DesignsAnswer }
   | { kind: ToView.Penpot; view: PenpotView }

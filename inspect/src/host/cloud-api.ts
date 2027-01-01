@@ -261,6 +261,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     setMember: (id: string, userId: string, role: VisitorRole) => call<unknown>(Verb.Post, `/sessions/${id}/members/${userId}`, { role }),
     projectSeen: (facts: ProjectFacts) => call<{ id: string }>(Verb.Post, '/projects/seen', facts),
     projectPresence: (id: string, body: PresenceBody) => call<{ ok: boolean }>(Verb.Post, `/projects/${id}/presence`, body),
+    cloudNewer: (id: string) => call<{ newer: boolean; rev: string | null; path?: string }>(Verb.Get, `/projects/${id}/cloud-newer`),
+    sandboxUrl: (id: string) => `${base}/app/sandbox/${id}`,
     pageShares: {
       publish: (input: { title: string; html: string }) => call<{ id: string; url: string }>(Verb.Post, '/page-shares', input),
       revoke: async (id: string) => void (await call<unknown>(Verb.Delete, `/page-shares/${id}`))
