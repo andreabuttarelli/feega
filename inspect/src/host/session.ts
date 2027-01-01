@@ -253,7 +253,8 @@ import { shrinkPicture } from './phone/phone-shrink';
 import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
-import type { SavedProbes } from './ai/provider-probes';
+import { fileProbes } from './ai/helper-models';
+import { ProbeWhy } from './ai/provider-probes';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
 import type { TreeSwitch } from './tree-switch';
@@ -930,7 +931,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
     },
     loginStatus: runStatus,
-    models: { load: () => platform.stored<SavedProbes>(Stored.HelperModels) ?? { ready: {}, failed: {} }, save: (saved) => void platform.store(Stored.HelperModels, saved) },
+    models: platform.backupHome ? fileProbes(platform.backupHome) : undefined,
     helpers: {
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
@@ -2087,6 +2088,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let accountEpoch = 0;
   let accountShown = '';
+  let accountKnown = false;
   let listedApps: AppFilter | null = null;
   let refreshListedApps = async () => {};
 
@@ -2100,7 +2102,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signedIn = state === AccountState.SignedIn;
     if (signedIn !== was) {
       ai.refreshProviders();
+      signedIn && accountKnown && void ai.signedIn();
     }
+    accountKnown = true;
     return post({ kind: ToView.Account, state, email });
   };
 
@@ -3742,7 +3746,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
-    [ToHost.AiList]: () => (ai.list(), prepareAgents(), runsNow?.show()),
+    [ToHost.AiList]: (m) => (ai.list(m.check ? ProbeWhy.Again : ProbeWhy.Background), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),
     [ToHost.ImportSession]: (m) => void chatImport.session(m, author?.userId),

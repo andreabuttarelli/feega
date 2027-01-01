@@ -1666,7 +1666,7 @@ export type HostMessage =
   | { kind: ToHost.Tags; guessed: boolean }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
-  | { kind: ToHost.AiList }
+  | { kind: ToHost.AiList; check?: boolean }
   | { kind: ToHost.AiWake; chat?: string }
   | { kind: ToHost.ImportList }
   | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }

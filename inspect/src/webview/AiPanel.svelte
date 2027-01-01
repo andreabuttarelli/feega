@@ -1375,7 +1375,7 @@
       {/if}
     {/each}
     {#if choosing}
-      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={(force?: boolean) => tohost({ kind: ToHost.AiList, ...(force === true && { check: true }) })} />
     {/if}
     {@render opening?.(slug ?? null, askedName)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span class="doing" title={activity}>{activity.charAt(0).toLowerCase()}{activity.slice(1, -1)}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}

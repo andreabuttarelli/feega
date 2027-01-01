@@ -23,6 +23,7 @@ import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
+import type { SavedProbes } from './provider-probes';
 import { basename } from 'node:path';
 import type { Alert } from './agent-alert';
 
@@ -45,13 +46,19 @@ const eventually = async (check: () => boolean) => {
 
 const SLOW_DISK_MS = 100;
 
+const memoryProbes = () => {
+  let saved: SavedProbes = { ready: {}, failed: {} };
+
+  return { load: () => saved, save: (next: SavedProbes) => void (saved = next), saved: () => saved };
+};
+
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string; models?: AiChatDeps['models']; now?: () => number };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper, models, now: customNow }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -116,7 +123,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     turns: { load: () => logged, save: (turns) => void (logged = turns) },
     approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
-    now: () => ++clock,
+    now: customNow ?? (() => ++clock),
     newId: () => `chat-${++ids}`,
     created: (chats, live) => void created.push([chats, live]),
     configured: (category, value) => void configured.push([category, value]),
@@ -129,6 +136,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     skills,
     memory,
     archive,
+    models,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
     face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
@@ -1697,6 +1705,90 @@ describe('connecting in the background', () => {
 
     expect(out.ok && out.providers.find((p) => p.provider === AcpId.Grok)?.models.length).toBeGreaterThan(0);
     expect(starts()).toBe(before);
+    t.chat.close();
+  });
+
+  it('remembers the models from a chat for another project without starting the agent again', async () => {
+    const store = memoryProbes();
+    const first = setup({ models: store });
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo one', null);
+    await done(first, 1);
+    first.chat.close();
+    const second = setup({ models: store });
+    const out = await second.chat.choices(second.chat.hold(AcpId.OpenCode));
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.models.length).toBeGreaterThan(0);
+    expect(second.launched).toEqual([]);
+    second.chat.close();
+  });
+
+  it('does not keep a check whose adapter is not downloaded as an answer', async () => {
+    const store = memoryProbes();
+    const t = setup({ models: store });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(store.saved().failed[AcpId.Claude]).toBeUndefined();
+    expect(t.installs).toEqual([]);
+    t.chat.close();
+  });
+
+  it('still starts an agent the person picked when its background check is stuck', async () => {
+    const t = setup({
+      open: (launch, deps) => (deps.probe ? new Promise(() => undefined) : openAcpAgent({ command: process.execPath, args: [FAKE] }, deps))
+    });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo after stuck', null);
+    await done(t, 1);
+
+    expect(t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('after stuck');
+    t.chat.close();
+  });
+
+  it('checks a signed out agent once, and once more after sign in', async () => {
+    const store = memoryProbes();
+    const clock = { at: 0 };
+    const first = setup({ flags: ['login'], ready: [AcpId.Claude], models: store, now: () => clock.at });
+    const held = first.chat.hold(AcpId.Claude);
+    await first.chat.choices(held);
+    await vi.waitFor(() => expect(store.saved().failed[AcpId.Claude]?.state).toBe('signed out'));
+    first.chat.close();
+    clock.at = 5 * 60 * 60 * 1000;
+    const second = setup({ ready: [AcpId.Claude], models: store, now: () => clock.at });
+    const again = second.chat.hold(AcpId.Claude);
+    await second.chat.choices(again);
+
+    expect(second.launched).toEqual([]);
+    await second.chat.signedIn();
+    const out = await second.chat.choices(again);
+
+    expect(out.ok && out.providers.find((p) => p.provider === AcpId.Claude)?.models.length).toBeGreaterThan(0);
+    expect(second.launched).toHaveLength(1);
+    second.chat.close();
+  });
+
+  it('does not mark an agent as failing when its background check failed', async () => {
+    const t = setup({
+      open: (launch, deps) => (deps.probe ? Promise.reject(new Error('probe broke')) : openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)),
+      models: memoryProbes()
+    });
+    const held = t.chat.hold(AcpId.OpenCode);
+    await t.chat.choices(held);
+    await vi.waitFor(async () => {
+      const out = await t.chat.choices(held);
+      expect(out.ok && out.providers.find((p) => p.provider === AcpId.OpenCode)?.unknown).toContain('probe broke');
+    });
+    t.chat.refreshProviders();
+    const agents = t.sent.flatMap((m) => (m.kind === ToView.AiAgents ? [m.agents] : [])).at(-1) ?? [];
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo after failure', null);
+    await done(t, 1);
+
+    expect(agents.find((agent) => agent.id === AcpId.OpenCode)?.failing).toBe(false);
     t.chat.close();
   });
 
