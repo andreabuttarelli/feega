@@ -54,10 +54,12 @@ type Apply = (launch: Launch, tokens: number, limit: number | null) => Launch;
 
 const withEnv = (launch: Launch, env: Record<string, string>): Launch => ({ ...launch, env: { ...launch.env, ...env } });
 
+const configOf = (launch: Launch): object => JSON.parse(launch.env?.OPENCODE_CONFIG_CONTENT ?? '{}');
+
 export const Compaction: Record<string, Apply | undefined> = {
   claude: (launch, tokens) => withEnv(launch, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) }),
   codex: (launch, tokens) => withEnv(launch, { CODEX_CONFIG: JSON.stringify({ model_auto_compact_token_limit: tokens }) }),
-  opencode: (launch, tokens, limit) => (limit === null ? launch : withEnv(launch, { OPENCODE_CONFIG_CONTENT: JSON.stringify({ compaction: { buffer: limit - tokens } }) }))
+  opencode: (launch, tokens, limit) => (limit === null ? launch : withEnv(launch, { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...configOf(launch), compaction: { buffer: limit - tokens } }) }))
 };
 
 export const hasCompaction = (provider: string): boolean => Compaction[provider] !== undefined;

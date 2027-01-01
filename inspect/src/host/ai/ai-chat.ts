@@ -11,7 +11,7 @@ import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Send
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
-import { openCodeEnv, openCodeModelOf } from './opencode-config';
+import { openCodeEnv, openCodeModelOf, ownOpenCodeEnv } from './opencode-config';
 import { MODEL_CONFIG, NO_MARKS, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
@@ -1008,7 +1008,11 @@ export function aiChat(deps: AiChatDeps) {
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
     const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
     if (!usesGateway(id)) {
-      return usesOwnPlan(deps.env(), id) ? { ...launch, cleanEnv: true } : launch;
+      if (!usesOwnPlan(deps.env(), id)) {
+        return launch;
+      }
+
+      return { ...launch, cleanEnv: true, ...(id === AcpId.OpenCode && { env: { ...launch.env, ...ownOpenCodeEnv(childEnvOf(process.env)) } }) };
     }
     if (!(await deps.gateway?.())) {
       return null;

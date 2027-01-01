@@ -1,16 +1,17 @@
 <script lang="ts">
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
-  import { PlanState, PlanWay, type PlanRow } from '../plan-login';
+  import { PlanState, PlanWay, type PlanProvider, type PlanRow } from '../plan-login';
   import { ACP_LOGOS, AGENT_LOGOS, LOGO_IDS, type AgentLogo } from './agent-logos';
   import Dialog from './Dialog.svelte';
 
   type Props = {
     rows: PlanRow[];
     onstart: (agent: string) => void;
-    oncode: (agent: string, code: string) => void;
+    oncode: (agent: string, code: string, provider?: string) => void;
     oncancel: (agent: string) => void;
-    onleave: (agent: string) => void;
+    onleave: (agent: string, provider?: string) => void;
     onclose: () => void;
   };
 
@@ -31,6 +32,8 @@
   ]);
 
   let chosen = $state<string | null>(null);
+  let pickedProvider = $state<string | null>(null);
+  let leavingProvider = $state<string | null>(null);
   let code = $state('');
   let copied = $state(false);
 
@@ -40,6 +43,18 @@
   const active = $derived(busy ?? (picked?.state === PlanState.In ? picked : undefined));
   const title = $derived(resolveTitle(active));
   const canSubmit = $derived(Boolean(code.trim()));
+  const activeProvider = $derived(pickedProvider ? active?.providers?.find((item) => item.id === pickedProvider) : undefined);
+  const confirmProvider = $derived(leavingProvider ? active?.providers?.find((item) => item.id === leavingProvider) : undefined);
+
+  $effect(() => {
+    if (active?.state !== PlanState.Waiting) {
+      clearProvider();
+    }
+  });
+
+  function connectedNames(providers: PlanProvider[] | undefined): string {
+    return (providers ?? []).filter((item) => item.connected).map((item) => item.label).join(', ');
+  }
 
   function resolveTitle(row: PlanRow | undefined): string {
     if (!row) {
@@ -66,28 +81,50 @@
     copied = false;
   }
 
+  function clearProvider(): void {
+    pickedProvider = null;
+    leavingProvider = null;
+  }
+
   function startFlow(agent: string): void {
     clearCode();
+    clearProvider();
     chosen = agent;
     onstart(agent);
   }
 
-  function leaveFlow(agent: string): void {
-    if (chosen === agent) {
+  function leaveFlow(agent: string, provider?: string): void {
+    if (!provider && chosen === agent) {
       chosen = null;
+    }
+    clearProvider();
+    if (provider) {
+      onleave(agent, provider);
+      return;
     }
     onleave(agent);
   }
 
   function cancelFlow(agent: string): void {
     clearCode();
+    clearProvider();
     chosen = null;
     oncancel(agent);
+  }
+
+  function pickProvider(item: PlanProvider): void {
+    clearCode();
+    if (item.connected) {
+      leavingProvider = item.id;
+      return;
+    }
+    pickedProvider = item.id;
   }
 
   function close(): void {
     const cancelAgent = active && CANCEL_STATES.has(active.state) ? active.agent : null;
     clearCode();
+    clearProvider();
     chosen = null;
     if (cancelAgent) {
       oncancel(cancelAgent);
@@ -103,7 +140,12 @@
 
     const sent = code.trim();
     const agent = active.agent;
+    const provider = activeProvider?.id;
     clearCode();
+    if (provider) {
+      oncode(agent, sent, provider);
+      return;
+    }
     oncode(agent, sent);
   }
 
@@ -164,7 +206,17 @@
 
               <div class="actions">
                 {#if row.state === PlanState.In}
-                  <span class="status-in" data-testid="plan-login-status-{row.agent}">signed in</span>
+                  <span class="status-in" data-testid="plan-login-status-{row.agent}">{connectedNames(row.providers) || 'signed in'}</span>
+                  {#if row.providers}
+                    <button
+                      type="button"
+                      class="row-btn"
+                      onclick={() => startFlow(row.agent)}
+                      data-testid="plan-login-add-{row.agent}"
+                    >
+                      add another provider
+                    </button>
+                  {/if}
                   <button
                     type="button"
                     class="row-btn"
@@ -242,9 +294,17 @@
       <div class="card">
         <header>
           <h1>{title}</h1>
+          {#if connectedNames(active.providers)}
+            <p class="lead">{connectedNames(active.providers)}</p>
+          {/if}
         </header>
 
         <footer>
+          {#if active.providers}
+            <button type="button" class="row-btn" onclick={() => startFlow(active.agent)} data-testid="plan-login-add-more">
+              add another provider
+            </button>
+          {/if}
           <button type="button" class="btn" onclick={close} data-testid="plan-login-in-start">
             start
           </button>
@@ -331,6 +391,242 @@
           <X size={16} />
         </button>
       </div>
+    {:else if active.way === PlanWay.Key && active.providers && confirmProvider}
+      <div class="card">
+        <header>
+          <h1>Disconnect {confirmProvider.label}?</h1>
+        </header>
+
+        <footer>
+          <button
+            type="button"
+            class="btn"
+            onclick={() => leaveFlow(active.agent, confirmProvider.id)}
+            data-testid="opencode-disconnect-confirm"
+          >
+            disconnect
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => (leavingProvider = null)}
+            data-testid="opencode-disconnect-keep"
+          >
+            keep
+          </button>
+        </footer>
+
+        <button type="button" class="close" aria-label="Close" onclick={close} data-testid="plan-login-close">
+          <X size={16} />
+        </button>
+      </div>
+    {:else if active.way === PlanWay.Key && active.providers && activeProvider}
+      <form class="card" onsubmit={onSubmit}>
+        <header>
+          <h1>sign in to {activeProvider.label}</h1>
+        </header>
+
+        <div class="step">
+          <span class="step-label">1. Get your key</span>
+          <a
+            class="btn link-btn"
+            href={activeProvider.url}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="plan-login-open-link"
+          >
+            get your key
+          </a>
+        </div>
+
+        <label class="step">
+          <span class="step-label">2. Paste your key here</span>
+          <div class="field-row">
+            <input
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="paste your key here"
+              bind:value={code}
+              data-testid="plan-login-code"
+            />
+            {#if canPaste}
+              <button
+                type="button"
+                class="inline-btn"
+                onclick={pasteCode}
+                data-testid="plan-login-paste"
+              >
+                paste
+              </button>
+            {/if}
+          </div>
+        </label>
+
+        {#if active.problem}
+          <p class="problem" role="alert" data-testid="plan-login-problem">
+            {active.problem}
+          </p>
+        {/if}
+
+        <footer>
+          <button
+            type="submit"
+            class="btn"
+            class:off={!canSubmit}
+            disabled={!canSubmit}
+            data-testid="plan-login-done"
+          >
+            done
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => (clearCode(), (pickedProvider = null))}
+            data-testid="opencode-other-providers"
+          >
+            other providers
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => cancelFlow(active.agent)}
+            data-testid="plan-login-cancel"
+          >
+            cancel
+          </button>
+        </footer>
+
+        <button type="button" class="close" aria-label="Close" onclick={close} data-testid="plan-login-close">
+          <X size={16} />
+        </button>
+      </form>
+    {:else if active.way === PlanWay.Key && active.providers}
+      <div class="card">
+        <header>
+          <h1>{title}</h1>
+          <p class="lead">Choose a provider to connect.</p>
+        </header>
+
+        <div class="rows provider-list">
+          {#each active.providers as item (item.id)}
+            <button
+              type="button"
+              class="row provider-row"
+              onclick={() => pickProvider(item)}
+              data-testid="opencode-provider-{item.id}"
+            >
+              <span class="name">{item.label}</span>
+              <span class="actions">
+                {#if item.connected}
+                  <span class="status-in">connected</span>
+                  <Check size={16} />
+                {:else}
+                  <span class="status-in">connect</span>
+                {/if}
+              </span>
+            </button>
+          {/each}
+        </div>
+
+        {#if active.problem}
+          <p class="problem" role="alert" data-testid="plan-login-problem">
+            {active.problem}
+          </p>
+        {/if}
+
+        <footer>
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => cancelFlow(active.agent)}
+            data-testid="plan-login-cancel"
+          >
+            cancel
+          </button>
+        </footer>
+
+        <button type="button" class="close" aria-label="Close" onclick={close} data-testid="plan-login-close">
+          <X size={16} />
+        </button>
+      </div>
+    {:else if active.way === PlanWay.Key}
+      <form class="card" onsubmit={onSubmit}>
+        <header>
+          <h1>{title}</h1>
+        </header>
+
+        <div class="step">
+          <span class="step-label">1. Get your key on opencode.ai</span>
+          {#if active.url}
+            <a
+              class="btn link-btn"
+              href={active.url}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="plan-login-open-link"
+            >
+              get your key
+            </a>
+          {/if}
+        </div>
+
+        <label class="step">
+          <span class="step-label">2. Paste your key here</span>
+          <div class="field-row">
+            <input
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="paste your key here"
+              bind:value={code}
+              data-testid="plan-login-code"
+            />
+            {#if canPaste}
+              <button
+                type="button"
+                class="inline-btn"
+                onclick={pasteCode}
+                data-testid="plan-login-paste"
+              >
+                paste
+              </button>
+            {/if}
+          </div>
+        </label>
+
+        {#if active.problem}
+          <p class="problem" role="alert" data-testid="plan-login-problem">
+            {active.problem}
+          </p>
+        {/if}
+
+        <footer>
+          <button
+            type="submit"
+            class="btn"
+            class:off={!canSubmit}
+            disabled={!canSubmit}
+            data-testid="plan-login-done"
+          >
+            done
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => cancelFlow(active.agent)}
+            data-testid="plan-login-cancel"
+          >
+            cancel
+          </button>
+        </footer>
+
+        <button type="button" class="close" aria-label="Close" onclick={close} data-testid="plan-login-close">
+          <X size={16} />
+        </button>
+      </form>
     {:else}
       <form class="card" onsubmit={onSubmit}>
         <header>
@@ -497,6 +793,18 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .provider-list {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .provider-row {
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
 
   .row {

@@ -659,6 +659,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstPlansDone = false;
   let firstPlansList: Promise<void> = Promise.resolve();
   let ownPlans: string[] = [];
+  let ownProviders: string[] = [];
   let currentVisitors: () => Present[] = () => [];
   let sharedNow: () => boolean = () => false;
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
@@ -684,8 +685,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
             return;
           }
           const next = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
-          const changed = !samePlanSet(ownPlans, next);
+          const nextProviders = rows.flatMap((row) => (row.providers ? row.providers.filter((item) => item.connected).map((item) => `${row.agent}:${item.id}`) : []));
+          const changed = !samePlanSet(ownPlans, next) || !samePlanSet(ownProviders, nextProviders);
           ownPlans = next;
+          ownProviders = nextProviders;
           void post({ kind: ToView.Plans, plans: rows });
           if (changed && plansReady) {
             ai.refreshProviders();
@@ -3507,13 +3510,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       void plans?.start(m.agent, author?.userId).catch(() => undefined);
     },
     [ToHost.PlanCode]: (m) => {
-      plans?.code(m.agent, m.code);
+      plans?.code(m.agent, m.code, m.provider);
     },
     [ToHost.PlanCancel]: (m) => {
       plans?.cancel(m.agent);
     },
     [ToHost.PlanLeave]: async (m) => {
-      await plans?.leave(m.agent);
+      await plans?.leave(m.agent, m.provider);
     },
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),

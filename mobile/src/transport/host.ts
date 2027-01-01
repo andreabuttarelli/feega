@@ -873,9 +873,18 @@ export class HostTransport implements Transport {
     return stop;
   }
 
-  plan(act: PlanAct, agent: string, code?: string): void {
-    const body = act === PlanAct.Code ? { agent, code: code ?? '' } : { agent };
-    this.link.send({ kind: PLAN_KIND[act], ...body });
+  plan(act: PlanAct, agent: string, code?: string, provider?: string): void {
+    const withProvider = provider !== undefined ? { provider } : {};
+    if (act === PlanAct.Code) {
+      this.link.send({ kind: PLAN_KIND[act], agent, code: code ?? '', ...withProvider });
+      return;
+    }
+    if (act === PlanAct.Leave) {
+      this.link.send({ kind: PLAN_KIND[act], agent, ...withProvider });
+      return;
+    }
+
+    this.link.send({ kind: PLAN_KIND[act], agent });
   }
 
   pictures(proposalId: string): Promise<Pictures> {

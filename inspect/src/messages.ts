@@ -1790,9 +1790,9 @@ export type HostMessage =
   | { kind: ToHost.SaveKeys; vars: { key: string; value: string }[] }
   | { kind: ToHost.PlansList }
   | { kind: ToHost.PlanStart; agent: string }
-  | { kind: ToHost.PlanCode; agent: string; code: string }
+  | { kind: ToHost.PlanCode; agent: string; code: string; provider?: string }
   | { kind: ToHost.PlanCancel; agent: string }
-  | { kind: ToHost.PlanLeave; agent: string };
+  | { kind: ToHost.PlanLeave; agent: string; provider?: string };
 
 export type Authored = HostMessage & { by?: Author };
 

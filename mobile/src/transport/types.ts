@@ -258,7 +258,8 @@ export enum PlanState {
 
 export enum PlanWay {
   PasteCode = 'paste-code',
-  ShowCode = 'show-code'
+  ShowCode = 'show-code',
+  Key = 'key'
 }
 
 export enum PlanAct {
@@ -268,7 +269,9 @@ export enum PlanAct {
   Leave = 'leave'
 }
 
-export type PlanRow = { agent: string; label: string; way: PlanWay; state: PlanState; url: string | null; code: string | null; problem: string | null };
+export type PlanProvider = { id: string; label: string; url: string; connected: boolean };
+
+export type PlanRow = { agent: string; label: string; way: PlanWay; state: PlanState; url: string | null; code: string | null; problem: string | null; providers?: PlanProvider[] };
 
 export type Unsubscribe = () => void;
 
@@ -330,5 +333,5 @@ export interface Transport {
   upgrade(threadId: string): Promise<void>;
   switchAgent(threadId: string, target: StartTarget): Promise<void>;
   plans?(onChange: (rows: PlanRow[]) => void): Unsubscribe;
-  plan?(act: PlanAct, agent: string, code?: string): void;
+  plan?(act: PlanAct, agent: string, code?: string, provider?: string): void;
 }
