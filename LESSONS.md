@@ -2817,6 +2817,12 @@ captured stream of the upstream in use, and compare settled millicredits with it
 
 ## A message written while the project opens vanishes when it connects
 
-**Signal:** two `ai-start` in the socket trace, the message goes to the first chat and the empty
-second one covers it. Unit tests are green. **Move:** trace `chat`, `request` and `slug` on the
-socket in the trial, and let one owner start the chat.
+**Signal:** two starts in the socket trace (the chat panel picks an agent, the window opens its
+own chat), and the empty chat covers the one with the message. Unit tests are green. **Move:**
+trace `chat`, `request` and `slug` on the socket in the trial, and let one owner start the chat.
+
+## The editor appears seconds after its address exists
+
+**Signal:** the server steps before the address take milliseconds, the page still shows it at
+four or five seconds, always the same number. **Move:** look at how often the page asks before
+looking at the server.
