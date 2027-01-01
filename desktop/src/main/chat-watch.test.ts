@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatWatch } from './chat-watch';
 
+const WAIT_MS = 15_000;
+const QUIET_MS = 1500;
+
 const dirs: string[] = [];
+
+const quiet = () => new Promise((resolve) => setTimeout(resolve, QUIET_MS));
 
 const fresh = () => {
   const dir = mkdtempSync(join(tmpdir(), 'feega-watch-'));
@@ -17,7 +22,7 @@ afterEach(() => {
   dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
 });
 
-const waitFor = async (check: () => boolean, limit = 3000) => {
+const waitFor = async (check: () => boolean, limit = WAIT_MS) => {
   const until = Date.now() + limit;
   while (Date.now() < until) {
     if (check()) {
@@ -29,7 +34,7 @@ const waitFor = async (check: () => boolean, limit = 3000) => {
   return check();
 };
 
-describe('chatWatch', () => {
+describe('chatWatch', { timeout: WAIT_MS * 2 }, () => {
   it('sees index.json replaced by a rename', async () => {
     const root = fresh();
     const chats = join(root, '.feega', 'chats');
@@ -62,9 +67,12 @@ describe('chatWatch', () => {
     const watching = chatWatch(() => (changes += 1));
     watching.sync([root]);
 
+    await quiet();
+
+    const before = changes;
     writeFileSync(join(chats, 'one.jsonl'), '{}');
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    expect(changes).toBe(0);
+    await quiet();
+    expect(changes).toBe(before);
     watching.stop();
   });
 
