@@ -9,7 +9,7 @@ import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
 import { deployedVersion, hostPackageOf, isImageTarball } from './host-package';
 import { githubWrite } from './github-write';
-import { isOwnRepo } from './own-files';
+import { isOwnRepo, ownRepoOf } from './own-files';
 import { supabaseSaved } from './saved-db';
 import { teamInstallationUrl } from '$lib/server/github-account/team-live';
 import { sendMail, type Mailer } from './alert-mail';
@@ -58,6 +58,14 @@ export function sandboxDeps(): Deps | null {
     kind,
     store,
     machineProjects: machineProjectsDb(db),
+    repoOf: async (projectId) => {
+      const { data, error } = await db.from('team_projects').select('repo').eq('id', projectId).maybeSingle();
+      if (error || !data) {
+        throw new Error(error ? `repo read failed: ${error.message}` : `project missing: ${projectId}`);
+      }
+
+      return (data as { repo: string | null }).repo;
+    },
     alone: (orgId) => isAlone(db, orgId),
     personalSpace: (orgId, userId) => openPersonal(db, { orgId, userId }, new Date()),
     spares: sparesDb(db),
@@ -101,6 +109,16 @@ export function sandboxDeps(): Deps | null {
       nowMs: Date.now
     });
     deps.saveOut = async (row) => (await saveOrCopy(deps, row)).stop;
+    deps.savePlace = async (row, projectId, place) => {
+      const proj = await deps.machineProjects?.find(row.id, projectId);
+      if (!proj?.baseSha) {
+        return false;
+      }
+
+      const repo = (await deps.repoOf!(projectId)) ?? ownRepoOf(projectId);
+
+      return (await saveOrCopy(deps, { row, projectId, repo, baseSha: proj.baseSha, place })).stop;
+    };
   }
 
   return deps;

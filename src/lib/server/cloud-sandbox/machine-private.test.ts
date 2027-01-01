@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PRIVATE_FILE, PRIVATE_LIST, unpackPrivate } from './bootstrap';
-import { carriedAll, carriedProbe, privateOf, type Private } from './machine-private';
+import { CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate } from './bootstrap';
+import { carriedAll, carriedProbe, holdsPrivate, privateOf, type Private } from './machine-private';
 import { Fetched, realBox, type RealBox } from './testing/real-box';
 
 const CHAT = '.feega/chats/ada/today.json';
@@ -61,6 +61,25 @@ describe('what only the machine holds, on a rebuild', () => {
   it('counts as arrived when there was nothing to carry', async () => {
     expect(await arrived(await rebuiltWith((await privateOf(oldMachine().run))!))).toBe(true);
     expect((await privateOf(boxOf(Fetched.Nothing).run))!.bytes).toBeNull();
+  });
+
+  it('keeps what waits for a project nobody reopened, on a sleep and on a second rebuild', async () => {
+    const old = oldMachine();
+    old.write('.env.local', 'KEY=mine\n');
+    const kept = (await privateOf(old.run))!;
+    const waiting = boxOf(Fetched.Nothing);
+    writeFileSync(at(waiting, PRIVATE_FILE), kept.bytes!);
+    writeFileSync(at(waiting, CHATS_FILE), '{"a":1}');
+    writeFileSync(at(waiting, PRIVATE_LIST), kept.list);
+
+    expect(await holdsPrivate(waiting.run)).toBe(true);
+    const again = (await privateOf(waiting.run))!;
+
+    expect(again.list).toBe(kept.list);
+    expect(Buffer.from(again.bytes!).equals(Buffer.from(kept.bytes!))).toBe(true);
+    expect(again.chats).toBe('{"a":1}');
+    expect(existsSync(at(waiting, PRIVATE_FILE))).toBe(true);
+    expect(existsSync(at(waiting, CHATS_FILE))).toBe(true);
   });
 
   it('does not count as arrived after half a copy, or when nobody read the old machine', async () => {

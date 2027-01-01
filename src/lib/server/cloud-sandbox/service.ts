@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, lastRunWipe, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, lastRunWipe, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -17,7 +17,7 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, BOOT_STALL_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
+import { emptySaved, memorySaved, type SavedStore, type SavedWork, type Saving } from './autosave';
 import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
@@ -52,6 +52,7 @@ import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { MachineProjects } from './machine-projects';
 import { LEGACY_PLACE, pathsOf, type Place } from './places';
 import { isHosted, oneMachineOn, openHosted, type HostedDeps } from './hosted-project';
+import { NeighbourScope, neighboursOf, type RepoReader } from './neighbours';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean; own?: boolean };
@@ -96,6 +97,7 @@ export type Deps = {
   ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
   archive?: { url: string; deltaUrl?: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
   machineProjects?: MachineProjects;
+  repoOf?: RepoReader;
   alone?: (orgId: string) => Promise<boolean>;
   personalSpace?: (orgId: string, userId: string) => Promise<string>;
   savePlace?: (row: SandboxRow, projectId: string, place: Place) => Promise<boolean>;
@@ -180,10 +182,24 @@ const NAME_SUFFIXES = ['', '-b', '-c', '-d'];
 
 export const namesOf = (orgId: string, projectId: string): string[] => NAME_SUFFIXES.map((suffix) => `${nameOf(orgId, projectId)}${suffix}`);
 
-async function successorOf(deps: Deps, row: SandboxRow): Promise<string | null> {
+async function allProven(deps: Deps, row: SandboxRow, name: string): Promise<boolean> {
   const saved = (await deps.saved?.get(row.projectId)) ?? null;
+  if (!provenBefore(row, saved, name)) {
+    return false;
+  }
+
+  for (const one of await neighboursOf(deps, row, NeighbourScope.All)) {
+    if (!provenBefore(row, (await deps.saved?.get(one.projectId)) ?? null, name)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+async function successorOf(deps: Deps, row: SandboxRow): Promise<string | null> {
   for (const name of namesOf(row.orgId, row.projectId).filter((one) => one !== row.providerName)) {
-    if (provenBefore(row, saved, name) || (await deps.provider.view(name)).state === RunState.Missing) {
+    if ((await allProven(deps, row, name)) || (await deps.provider.view(name)).state === RunState.Missing) {
       return name;
     }
   }
@@ -455,43 +471,76 @@ async function retreatTo(deps: Deps, row: SandboxRow, old: Old, state: SandboxSt
   await deps.store.patch(row.id, [state], { providerName: old.name, ...(old.baseSha && { baseSha: old.baseSha }) });
 }
 
-export async function carriedOver(deps: Deps, name: string): Promise<boolean> {
-  const answer = await deps.provider.run(name, { cmd: 'bash', args: ['-c', carriedProbe()] }).catch(() => null);
+export async function carriedOver(deps: Deps, name: string, place: Place = LEGACY_PLACE): Promise<boolean> {
+  const answer = await deps.provider.run(name, { cmd: 'bash', args: ['-c', carriedProbe(place)] }).catch(() => null);
 
   return answer !== null && carriedAll(answer.stdout);
 }
 
-const NO_PRIVATE: Taken = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored };
+type TakenOther = { saving: Saving; private: Private | null };
+type TakenAll = Taken & { others: TakenOther[] };
 
-async function takeOld(deps: Deps, row: SandboxRow): Promise<Taken> {
-  const taken = await takeDisk(machinesOf(deps), row);
-  await markDisk(machinesOf(deps), row, row.providerName, taken.disk);
+const NO_PRIVATE: TakenAll = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored, others: [] };
 
-  return taken;
+async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
+  const machines = machinesOf(deps);
+  const others = await neighboursOf(deps, row, NeighbourScope.All);
+  const taken = await takeDisk(machines, row);
+  await markDisk(machines, row, row.providerName, taken.disk);
+
+  const kept: TakenOther[] = [];
+  let disk = taken.disk;
+  for (const one of others) {
+    const oneTaken = await takeDisk(machines, one);
+    await markDisk(machines, one, row.providerName, oneTaken.disk);
+    if (oneTaken.disk !== Disk.Stored) {
+      disk = Disk.Unproven;
+    }
+    kept.push({ saving: one, private: oneTaken.private });
+  }
+
+  return { private: taken.private, disk, others: kept };
 }
 
-async function handOver(deps: Deps, name: string, kept: Private | null): Promise<void> {
+async function handOver(deps: Deps, name: string, kept: Private | null, place: Place = LEGACY_PLACE): Promise<void> {
   if (!kept) {
     return;
   }
+
+  const p = pathsOf(place);
   if (kept.bytes) {
-    await deps.provider.write(name, PRIVATE_FILE, kept.bytes);
+    await deps.provider.write(name, p.private, kept.bytes);
   }
   if (kept.chats) {
-    await deps.provider.write(name, CHATS_FILE, kept.chats);
+    await deps.provider.write(name, p.chats, kept.chats);
   }
 
-  await deps.provider.write(name, PRIVATE_LIST, kept.list);
+  await deps.provider.write(name, p.privateList, kept.list);
 }
 
-async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
-  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+async function workIsKept(deps: Deps, row: SandboxRow, projectId = row.projectId): Promise<boolean> {
+  const saved = (await deps.saved?.get(projectId)) ?? null;
   const untouched = saved === null && row.lastActivityAtMs === null;
 
   return untouched || holderOf(saved, row.lastActivityAtMs ?? 0) !== Holder.None;
 }
 
-const isTaken = async (deps: Deps, row: SandboxRow, name: string): Promise<boolean> => (KEEPS_DISK[row.provider] ? provenBefore(row, (await deps.saved?.get(row.projectId)) ?? null, name) : workIsKept(deps, row));
+async function isTaken(deps: Deps, row: SandboxRow, name: string): Promise<boolean> {
+  if (KEEPS_DISK[row.provider]) {
+    return allProven(deps, row, name);
+  }
+  if (!(await workIsKept(deps, row))) {
+    return false;
+  }
+
+  for (const one of await neighboursOf(deps, row, NeighbourScope.All)) {
+    if (!(await workIsKept(deps, row, one.projectId))) {
+      return false;
+    }
+  }
+
+  return true;
+}
 
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
   const old = (await rebuiltFrom(deps, row))?.name;
@@ -501,10 +550,18 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
-  if (answers?.exitCode !== 0 || !(await isTaken(deps, row, old)) || !(await carriedOver(deps, row.providerName))) {
+  const others = await neighboursOf(deps, row, NeighbourScope.All).catch(() => null);
+  if (!others || answers?.exitCode !== 0 || !(await isTaken(deps, row, old)) || !(await carriedOver(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
+  }
+  for (const one of others) {
+    if (!(await carriedOver(deps, row.providerName, one.place))) {
+      await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
+
+      return;
+    }
   }
 
   await bookSessions(deps, { ...row, providerName: old }).catch(() => []);
@@ -868,10 +925,15 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
 }
 
 async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise<void> {
-  if ((await deps.provider.view(name)).state !== RunState.Missing) {
-    await bookSessions(deps, { ...row, providerName: name }).catch(() => []);
-    await deps.provider.remove(name);
+  if ((await deps.provider.view(name)).state === RunState.Missing) {
+    return;
   }
+  if (KEEPS_DISK[row.provider] && !(await allProven(deps, row, name))) {
+    throw new Error('leftover machine disk is not proven stored');
+  }
+
+  await bookSessions(deps, { ...row, providerName: name }).catch(() => []);
+  await deps.provider.remove(name);
 }
 
 const LEAST_BILLED_MINUTES = 1;
@@ -923,6 +985,11 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       await deps.provider.write(name, REBUILD_MARK, markOf(row));
       await markDisk(machinesOf(deps), claimed, name, Disk.Unproven);
       await handOver(deps, name, old.private);
+      for (const one of old.others) {
+        await markDisk(machinesOf(deps), one.saving, name, Disk.Unproven);
+        await handOver(deps, name, one.private, one.saving.place);
+      }
+      await resetHosted(deps, row.id);
     }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { size: view.size, providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     if (!moved) {
@@ -1256,22 +1323,69 @@ const SAVE_MODE: Record<StopCause, SaveMode> = {
   [StopCause.Forced]: SaveMode.Once
 };
 
-async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
-  const mode = SAVE_MODE[cause];
-  if (!deps.saveOut || mode === SaveMode.Skip || (await unsavedOf(deps, row)) === 0) {
+async function resetHosted(deps: Deps, sandboxId: string): Promise<void> {
+  if (!deps.machineProjects) {
+    return;
+  }
+
+  const rows = await deps.machineProjects.list(sandboxId);
+  for (const proj of rows) {
+    if (proj.state === SandboxState.Stopped || proj.state === SandboxState.Deleted || proj.state === SandboxState.Failed || proj.state === SandboxState.Creating) {
+      continue;
+    }
+    await deps.machineProjects.move(proj.id, proj.state, { state: SandboxState.Creating, startedAtMs: null, shareSessionId: null });
+  }
+}
+
+async function saveNeighbours(deps: Deps, row: SandboxRow, mode: SaveMode): Promise<boolean> {
+  const list = await neighboursOf(deps, row, NeighbourScope.Active);
+  let ok = true;
+
+  for (const one of list) {
+    if ((await unsavedOf(deps, row, one.place)) === 0) {
+      continue;
+    }
+
+    const saved = deps.savePlace ? await deps.savePlace(row, one.projectId, one.place).catch(() => false) : false;
+    if (!saved && mode === SaveMode.Required) {
+      ok = false;
+    }
+  }
+
+  return ok;
+}
+
+async function anyUnsaved(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if ((await unsavedOf(deps, row)) > 0) {
     return true;
   }
 
-  const saved = await deps.saveOut(row);
+  for (const one of await neighboursOf(deps, row, NeighbourScope.Active)) {
+    if ((await unsavedOf(deps, row, one.place)) > 0) {
+      return true;
+    }
+  }
 
-  return mode === SaveMode.Once || saved;
+  return false;
+}
+
+async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
+  const mode = SAVE_MODE[cause];
+  if (!deps.saveOut || mode === SaveMode.Skip) {
+    return true;
+  }
+
+  const ownOk = (await unsavedOf(deps, row)) === 0 || (await deps.saveOut(row)) || mode === SaveMode.Once;
+  const othersOk = await saveNeighbours(deps, row, mode);
+
+  return ownOk && othersOk;
 }
 
 const MAYBE_CHANGED = 1;
 
-export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
+export async function unsavedOf(deps: Deps, row: SandboxRow, place: Place = LEGACY_PLACE): Promise<number> {
   try {
-    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe(place)] });
 
     return Number.parseInt(stdout.trim(), 10) || 0;
   } catch (error) {
@@ -1321,7 +1435,7 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
     if (!(await savedOut(deps, row, cause))) {
       return StopResult.Unsaved;
     }
-  } else if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
+  } else if (DISCARD_OF[cause] === Discard.Refuse && (await anyUnsaved(deps, row))) {
     return StopResult.Unsaved;
   }
 
@@ -1337,7 +1451,11 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
   }
   const { park, proof } = PARK_OF[cause];
   if (proof === Proof.Take && KEEPS_DISK[row.provider]) {
-    await noteClean(machinesOf(deps), row);
+    const machines = machinesOf(deps);
+    await noteClean(machines, row);
+    for (const one of await neighboursOf(deps, row, NeighbourScope.All)) {
+      await noteClean(machines, one);
+    }
   }
   if (!(await confirmedStopped(deps, row.providerName, park))) {
     await refuseToStop(deps, parked ?? row);

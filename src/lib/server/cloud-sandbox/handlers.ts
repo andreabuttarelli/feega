@@ -28,6 +28,8 @@ import { Access, type AccessPort } from './write-access';
 import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
 import { StopCause, StopResult, Switched, activity, msSince, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
 import { activityHosted, isHosted, statusHosted, stopHosted, type HostedDeps } from './hosted-project';
+import { savingOfHosted } from './neighbours';
+import { placeOf } from './places';
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
@@ -218,19 +220,36 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
     return reject('invalid_app', Http.BadRequest);
   }
 
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    return reject('not_running', Http.Conflict);
+  }
+
   const { deps, project, userId } = found;
   const switched = await switchApp(deps, { projectId: project.id, projectName: project.name, orgId: project.orgId, userId, appDir });
 
   return switched === Switched.Restarted ? json({ outcome: switched }) : reject('not_running', Http.Conflict);
 }
 
-async function recheckAccess(call: Call, { deps, project }: Known): Promise<void> {
+async function recheckAccess(call: Call, found: Known): Promise<void> {
+  const { deps, project } = found;
   const row = await deps.saved?.get(project.id);
   if (!deps.saved || !project.repo || (row?.lastError !== NO_WRITE && row?.lastError !== NO_WRITE_ASKED)) {
     return;
   }
 
   const access = await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: row.baseSha, nowMs: deps.nowMs() });
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    const machine = await hosted.deps.store.byProject(hosted.personalId);
+    const proj = machine ? await hosted.deps.machineProjects.find(machine.id, project.id) : null;
+    if (access === Access.Allowed && machine?.state === SandboxState.Running && proj?.state === SandboxState.Running && deps.github) {
+      await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs, machineProjects: hosted.deps.machineProjects, repoOf: deps.repoOf }, machine.id, project.id);
+    }
+
+    return;
+  }
+
   const sandbox = await deps.store.byProject(project.id);
   if (access === Access.Allowed && sandbox?.state === SandboxState.Running && deps.github) {
     await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs }, sandbox.id);
@@ -308,6 +327,22 @@ export async function leaveHandler(call: Call, body: Record<string, unknown>): P
   }
 
   const { deps, project } = found;
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    const machine = await hosted.deps.store.byProject(hosted.personalId);
+    const proj = machine ? await hosted.deps.machineProjects.find(machine.id, project.id) : null;
+    if (machine?.state !== SandboxState.Running || proj?.state !== SandboxState.Running) {
+      return reject('not_running', Http.Conflict);
+    }
+    if (!deps.saved || !deps.github) {
+      return json({ ok: true, saved: null });
+    }
+
+    const saved = await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs, machineProjects: hosted.deps.machineProjects, repoOf: deps.repoOf }, machine.id, project.id);
+
+    return json({ ok: true, saved });
+  }
+
   const row = await deps.store.byProject(project.id);
   if (row?.state !== SandboxState.Running) {
     return reject('not_running', Http.Conflict);
@@ -333,6 +368,11 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
     const proj = machine ? await hosted.deps.machineProjects.find(machine.id, found.project.id) : null;
     const stopped = machine && proj ? await stopHosted(hosted.deps, machine, proj, body.discard === true ? StopCause.Confirmed : StopCause.User) : StopResult.Stopped;
     const failure = STOP_FAILURE[stopped];
+    if (stopped === StopResult.Unsaved && machine && proj) {
+      const files = await unsavedOf(found.deps, machine, placeOf(proj.projectId, proj.port));
+
+      return json({ ok: false, error: failure!.error, files, message: lossMessage(files) }, { status: failure!.status });
+    }
 
     return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
   }
@@ -380,6 +420,27 @@ export async function saveHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const { deps, project } = found;
+  const hosted = await hostedFor(found);
+  if (hosted) {
+    const machine = await hosted.deps.store.byProject(hosted.personalId);
+    const proj = machine ? await hosted.deps.machineProjects.find(machine.id, project.id) : null;
+    if (machine?.state !== SandboxState.Running || proj?.state !== SandboxState.Running) {
+      return reject('not_running', Http.Conflict);
+    }
+
+    const target = await savingOfHosted(hosted.deps, machine, proj);
+    if (body.retry === true || body.meant === true) {
+      return json({ ok: (await saveOrCopy(deps, target, body.meant === true ? Few.Meant : Few.Doubted)).stop });
+    }
+
+    const result = await saveRow(deps, target, body.pull === true ? Pull.Open : Pull.Skip);
+    if (result.outcome === SaveOutcome.Saved) {
+      return json({ ok: true, branch: result.branch, branchUrl: `${GITHUB_WEB}/${target.repo}/tree/${result.branch}`, pullUrl: result.pullUrl, pullError: result.pullError });
+    }
+
+    return json({ ok: result.outcome === SaveOutcome.Nothing, error: result.outcome, message: result.message }, { status: result.outcome === SaveOutcome.Nothing ? Http.Ok : Http.Conflict });
+  }
+
   const row = await deps.store.byProject(project.id);
   if (row?.state !== SandboxState.Running) {
     return reject('not_running', Http.Conflict);

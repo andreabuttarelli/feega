@@ -10,6 +10,7 @@ const PRIVATE_DIRS = ['chats', 'attachments', 'talks'];
 const MAX_PRIVATE_BYTES = 40_000_000;
 const NOTHING = '0';
 const MISSED = 'missed';
+const WAITING = 'waiting';
 
 const listScript = (place: Place = LEGACY_PLACE): string => {
   const p = pathsOf(place);
@@ -32,7 +33,21 @@ const listScript = (place: Place = LEGACY_PLACE): string => {
   ].join('\n');
 };
 
+const waitingProbe = (place: Place): string => {
+  const p = pathsOf(place);
+
+  return `if ! ${filesGuard(place)} && [ -f ${p.privateList} ] && { [ -s ${p.privateList} ] || [ -f ${p.chats} ]; }; then echo ${WAITING}; fi`;
+};
+
+const isWaiting = async (run: Run, place: Place): Promise<boolean> => (await run(waitingProbe(place))).trim() === WAITING;
+
+const sizeScript = (path: string): string => `if [ -f ${path} ]; then stat -c %s ${path}; else echo ${NOTHING}; fi`;
+
 export async function holdsPrivate(run: Run, place: Place = LEGACY_PLACE): Promise<boolean> {
+  if (await isWaiting(run, place)) {
+    return true;
+  }
+
   const p = pathsOf(place);
   const files = (await run(listScript(place))).trim();
   const chats = (await run(`node -e '${COLLECT_CHATS}' ${p.chats}`)).trim();
@@ -43,8 +58,9 @@ export async function holdsPrivate(run: Run, place: Place = LEGACY_PLACE): Promi
 
 export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<Private | null> {
   const p = pathsOf(place);
-  const size = Number((await run(listScript(place))).trim() || NaN);
-  const chatSize = Number((await run(`node -e '${COLLECT_CHATS}' ${p.chats}`)).trim() || NaN);
+  const waiting = await isWaiting(run, place);
+  const size = Number((await run(waiting ? sizeScript(p.private) : listScript(place))).trim() || NaN);
+  const chatSize = Number((await run(waiting ? sizeScript(p.chats) : `node -e '${COLLECT_CHATS}' ${p.chats}`)).trim() || NaN);
   if (!Number.isFinite(size) || !Number.isFinite(chatSize) || size + chatSize > MAX_PRIVATE_BYTES) {
     return null;
   }
@@ -52,7 +68,9 @@ export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<
   const list = await run(`cat ${p.privateList}`);
   const bytes = size === 0 ? null : Buffer.from(await readBase64(run, p.private), 'base64');
   const chats = chatSize === 0 ? null : Buffer.from(await readBase64(run, p.chats), 'base64').toString();
-  await run(`rm -f ${p.private} ${p.chats}`);
+  if (!waiting) {
+    await run(`rm -f ${p.private} ${p.chats}`);
+  }
   const whole = (bytes === null || bytes.length === size) && (chats === null || Buffer.byteLength(chats) === chatSize);
 
   return whole ? { list, bytes, chats } : null;

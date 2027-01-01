@@ -4,6 +4,7 @@ import { copyMadeAtMs } from './copy';
 import { lastLifeOf } from './due';
 import type { SandboxRow } from './ledger-db';
 import { UNUSED_DELETE_MS, UNUSED_NOTICE_MS } from './limits';
+import { NeighbourScope, neighboursOf } from './neighbours';
 import { isOwnRepo } from './own-files';
 import { ReconcileAction } from './reconcile';
 import { change } from './saved-claim';
@@ -45,13 +46,27 @@ async function ownCopyProven(deps: Deps, row: SandboxRow, saved: SavedWork | nul
   return deps.copies.list(path).then((entries) => entries.some((entry) => entry.path === path), () => false);
 }
 
-async function provenOf(deps: Deps, row: SandboxRow): Promise<boolean> {
-  const saved = (await deps.saved?.get(row.projectId)) ?? null;
-  if (isOwnRepo(row.repo)) {
+async function projectProven(deps: Deps, row: SandboxRow, projectId: string, repo: string): Promise<boolean> {
+  const saved = (await deps.saved?.get(projectId)) ?? null;
+  if (isOwnRepo(repo)) {
     return ownCopyProven(deps, row, saved);
   }
 
   return (saved?.cleanAtMs ?? 0) >= lastLifeOf(row);
+}
+
+async function provenOf(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (!(await projectProven(deps, row, row.projectId, row.repo))) {
+    return false;
+  }
+
+  for (const one of await neighboursOf(deps, row, NeighbourScope.All)) {
+    if (!(await projectProven(deps, row, one.projectId, one.repo))) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 async function report(deps: Deps, row: SandboxRow): Promise<void> {
