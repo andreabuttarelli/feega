@@ -5,6 +5,7 @@ import { hostIdOf } from './host-key';
 import { link, onLinkState, type SocketLink } from './host';
 import { LEASE_EVENTS, USE_EVENT } from './lease-signals';
 import { Cut, probeSession, sessionWatch } from './session-watch';
+import { opening } from './opening.svelte';
 import { backOf, lostNameOf } from './way-back';
 
 const PERSON_EVENTS = [...LEASE_EVENTS, USE_EVENT];
@@ -42,6 +43,7 @@ export function watchSession(place: Place): () => void {
     hurry,
     reopen,
     mayReopen: () => cloudWork.work !== null,
+    opening: () => opening.active && !opening.ready,
     show: (cut) => (cutOff.cut = cut),
     now: Date.now,
     after: (run, ms) => void setTimeout(run, ms)
