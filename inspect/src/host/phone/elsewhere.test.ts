@@ -215,4 +215,15 @@ describe('chats of the other opened projects', () => {
 
     expect(listOf(away)[1].title).toBe('Renamed');
   });
+
+  it('hides the chats the person archived and keeps the ones past the live cap', () => {
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({
+      c1: { id: 'c1', agent: 'claude', slug: null, title: 'Kept', createdAt: 1, updatedAt: 1, archived: true, archiveReason: 'cap' },
+      c2: { id: 'c2', agent: 'claude', slug: null, title: 'Hidden', createdAt: 1, updatedAt: 2, archived: true, archiveReason: 'person' }
+    }));
+    utimesSync(index, new Date(), new Date(Date.now() + 5000));
+
+    expect(listOf().map((row) => row.title)).toEqual(['Kept']);
+  });
 });

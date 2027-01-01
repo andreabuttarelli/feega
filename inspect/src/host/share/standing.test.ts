@@ -160,7 +160,7 @@ describe('private chats of the owners of a Cloud machine', () => {
   it('refuses writing another owner chat, and accepts one that names no chat', () => {
     const ledger = ledgerFor({ c1: 'ada' });
 
-    for (const kind of [ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiRename, ToHost.AiDelete, ToHost.AiWake, ToHost.AiAnswer]) {
+    for (const kind of [ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiRename, ToHost.AiDelete, ToHost.AiArchive, ToHost.AiWake, ToHost.AiAnswer]) {
       expect(ledger.mayWrite('bo', { kind, chat: 'c1' }), kind).toBe(false);
       expect(ledger.mayWrite('ada', { kind, chat: 'c1' }), kind).toBe(true);
     }
@@ -303,6 +303,7 @@ const OWNER_SAYS_TABLE: Record<string, OwnerAccess> = {
   [ToHost.AiWake]: OwnerAccess.Private,
   [ToHost.AiRename]: OwnerAccess.Private,
   [ToHost.AiDelete]: OwnerAccess.Private,
+  [ToHost.AiArchive]: OwnerAccess.Private,
   [ToHost.AiQueueEdit]: OwnerAccess.Private,
   [ToHost.AiQueueRemove]: OwnerAccess.Private,
   [ToHost.AiAnswer]: OwnerAccess.Private,

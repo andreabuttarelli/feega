@@ -1,0 +1,11 @@
+export declare const MOUNT_STATUS: string;
+export declare const MOUNT_CONTROLS: string;
+export declare const MOUNT_PROPS: string;
+export declare const MOUNT_MEASURE: string;
+export declare const MOUNT_FACTS: string;
+export declare const FUNCTION_MARK: string;
+export declare const DATE_MARK: string;
+export declare const JSX_MARK: string;
+export declare const TEXT_MARK: string;
+export declare const Status: { readonly Ready: 'ready'; readonly Failed: 'failed'; readonly Error: 'error' };
+export declare const FocusMode: { readonly Mount: 'mount'; readonly Snapshot: 'snapshot' };

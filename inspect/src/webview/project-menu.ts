@@ -25,10 +25,12 @@ export type DeskChat = {
   icon: string | null;
   chat: string;
   title: string;
+  last?: string;
   agent: string;
   slug: string | null;
   face: { shape: string; color: string; face: string } | null;
   author?: string;
+  archived?: boolean;
   updatedAt: number;
   state: ChatState;
 };

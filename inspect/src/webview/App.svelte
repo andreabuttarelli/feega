@@ -43,7 +43,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { FROM_CHAT, Haptic, OPEN_CHAT } from '../../../packages/app-bridge/src/bridge';
-  import { app as inApp, barOf, savedEdge } from './app-mode';
+  import { buyVia, app as inApp, barOf, savedEdge } from './app-mode';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
@@ -96,7 +96,7 @@
   import ShareMenu from './ShareMenu.svelte';
   import { ShareItem, ShareLook } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
-  import { creditsUsedPercent, sendBlock, startingAgent } from './ai-view';
+  import { creditsOfferOf, creditsUsedPercent, sendBlock, startingAgent } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
   import EmptyState from './EmptyState.svelte';
@@ -170,7 +170,7 @@
   import LogoMenu from './LogoMenu.svelte';
   import PhonePanel from './PhonePanel.svelte';
   import { teamMenuOf } from './team-view';
-  import { LogoPage, LogoPlace } from './logo-menu';
+  import { LogoPage, LogoPlace, PLAN_URL } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
@@ -201,7 +201,7 @@
   import { ControlsKind, controlsKindOf, pointerOf } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
   import ContextPill from './ContextPill.svelte';
-  import ChatsButton from './ChatsButton.svelte';
+  import TopChats from './TopChats.svelte';
   import { activityOf } from './chats-dot';
   import PaneHead from './PaneHead.svelte';
   import PagePane from './PagePane.svelte';
@@ -627,7 +627,7 @@ import { canvasSurface } from './canvas-surface';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
   import { PreviewKind } from '../agents/preview';
-  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
+  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, claim as claimChat, RunMode } from './ai-state.svelte';
   aiResync(toHost);
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
@@ -951,6 +951,8 @@ import { canvasSurface } from './canvas-surface';
   };
 
   const TOAST_ACTION_MS = 6000;
+  const CHAT_GONE = 'That chat is gone';
+  const watchedOpens = new Set<string>();
   let toast = $state<string | null>(null);
   let toastAction = $state<{ label: string; run: () => void } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2648,12 +2650,18 @@ import { canvasSurface } from './canvas-surface';
   let localRailOpen = $state(readRailOpen());
   const railOpen = $derived(deskBridge ? (deskNow.state?.railOpen ?? false) : localRailOpen);
   const railOn = $derived(chatLayout && !phone);
+  const railShown = $derived(railOn && paneId === null);
   const barred = $derived(chatLayout && !phone && paneId === null);
   let chatList = $state(false);
   const CHATS_LABEL = 'chats';
   let chatListAnchor = $state<HTMLElement | null>(null);
   const headerLogo = $derived(railOn ? undefined : logoBlock);
   const usedPercent = $derived(creditsUsedPercent(ai.credits));
+  function openUsage() {
+    const credits = ai.credits;
+    const url = usedPercent !== null ? (credits?.buyUrl ?? PLAN_URL) : (creditsOfferOf(credits)?.url ?? PLAN_URL);
+    buyVia(inApp, url, (link) => external.link(link));
+  }
   $effect(() => desktopShell?.usage?.(usedPercent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
@@ -5292,11 +5300,16 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const showChat = (chat: string) => {
-    if (openChats.bring(chat, null)) {
+    const shown = chatLayout ? leadStore : ai;
+    if (openChats.bring(chat, chatLayout ? (leadStore.chat ?? null) : null)) {
       return;
     }
-    openAgents();
-    toHost({ kind: ToHost.AiOpen, chat });
+    if (!chatLayout) {
+      openAgents();
+    }
+    const request = claimChat(shown);
+    watchedOpens.add(request);
+    toHost({ kind: ToHost.AiOpen, chat, request });
   };
   let cameFrom = $state<string | null>(null);
   let fromAgent = $state(false);
@@ -5321,9 +5334,6 @@ import { canvasSurface } from './canvas-surface';
     }
     const chat = wantedChat;
     wantedChat = null;
-    if (!ai.chats.some((row) => row.id === chat)) {
-      return;
-    }
     showChat(chat);
   });
 
@@ -5616,7 +5626,13 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => ((firstTurn = true), (fromRequest = true), hides(Part.Agent) ? toHost({ kind: ToHost.ChatReady }) : (chatAsk = m.ask ?? '')),
-    [ToView.AiChat]: (m) => void (chatAlone || aiHeard(m)),
+    [ToView.AiChat]: (m) => {
+      const missed = m.request !== undefined && watchedOpens.delete(m.request) && m.chat === null;
+      if (missed) {
+        showToast(CHAT_GONE);
+      }
+      chatAlone || aiHeard(m);
+    },
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.AiImageMissing]: aiHeard,
@@ -9043,7 +9059,7 @@ import { canvasSurface } from './canvas-surface';
       <ContextPill project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} publishMark={publishMark} />
       {#if !account.visitor}<span class="publish-anchor"><PublishButton publish={publishing} disabled={waitingForHost} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} trigger={PublishTrigger.Hidden} summon={publishSummon} /></span>{/if}
     </span>
-    <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
+    <TopChats shown={!railShown} label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} bind:anchor={chatListAnchor} />
   </div>
   {@render workTabsRow()}
 {/snippet}
@@ -9073,7 +9089,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} onnewchat={newRailChat} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} onnewchat={newRailChat} onusage={openUsage} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
 

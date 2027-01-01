@@ -16,6 +16,7 @@ export function localChatsOf(rows: readonly ChatRow[], project: string, projectN
       slug: row.slug,
       face: row.face ?? null,
       author: row.author,
+      archived: row.archived === true,
       updatedAt: row.updatedAt,
       state: row.running ? ChatState.Working : row.waiting ? ChatState.Waiting : ChatState.Idle
     }));

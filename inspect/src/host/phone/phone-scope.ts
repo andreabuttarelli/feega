@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
 import { VIA_PHONE } from './phone-standing';
 
-export type PhoneScope = { root: string; ownsChat: (id: string) => boolean; sees: (id: string) => Promise<boolean>; decided: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean; offers: (agent: string, slug: string | null) => Promise<boolean> };
+export type PhoneScope = { root: string; ownsChat: (id: string) => boolean | Promise<boolean>; sees: (id: string) => Promise<boolean>; decided: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean; offers: (agent: string, slug: string | null) => Promise<boolean> };
 
 type Wire = { kind?: unknown; [field: string]: unknown };
 
@@ -32,14 +32,17 @@ const realInside = async (root: string, file: string): Promise<boolean> => {
   return !protectedPath(relative(realRoot, realFile), Access.Read);
 };
 
-const ownsChosenChat = (message: Wire, scope: PhoneScope): boolean => {
+const ownsChosenChat = async (message: Wire, scope: PhoneScope): Promise<boolean> => {
   const kind = String(message.kind);
 
   if (!CHAT_KINDS.includes(kind)) {
     return true;
   }
+  if (message.chat === undefined) {
+    return !CHAT_REQUIRED.includes(kind);
+  }
 
-  return message.chat === undefined ? !CHAT_REQUIRED.includes(kind) : typeof message.chat === 'string' && scope.ownsChat(message.chat);
+  return typeof message.chat === 'string' && (await scope.ownsChat(message.chat));
 };
 
 const filesStayInside = async (message: Wire, root: string): Promise<boolean> => {
@@ -73,16 +76,16 @@ const offeredAgent = async (message: Wire, scope: PhoneScope): Promise<boolean> 
   return typeof message.agent === 'string' && (await scope.offers(message.agent, typeof message.slug === 'string' ? message.slug : null));
 };
 
-const namedFile = (message: Wire, scope: PhoneScope): boolean => {
+const namedFile = async (message: Wire, scope: PhoneScope): Promise<boolean> => {
   if (!NAMED_KINDS.includes(String(message.kind))) {
     return true;
   }
 
-  return typeof message.chat === 'string' && typeof message.path === 'string' && scope.ownsChat(message.chat) && scope.names(message.chat, message.path);
+  return typeof message.chat === 'string' && typeof message.path === 'string' && (await scope.ownsChat(message.chat)) && scope.names(message.chat, message.path);
 };
 
 export async function phoneScopeLimit(message: Wire, scope: PhoneScope): Promise<string | null> {
-  const outside = !ownsChosenChat(message, scope) || !namedFile(message, scope) || !(await seesChosenCard(message, scope)) || !(await undoesDecided(message, scope)) || !(await offeredAgent(message, scope)) || !(await filesStayInside(message, scope.root));
+  const outside = !(await ownsChosenChat(message, scope)) || !(await namedFile(message, scope)) || !(await seesChosenCard(message, scope)) || !(await undoesDecided(message, scope)) || !(await offeredAgent(message, scope)) || !(await filesStayInside(message, scope.root));
 
   return outside ? `${String(message.kind)} outside what a phone may do` : null;
 }

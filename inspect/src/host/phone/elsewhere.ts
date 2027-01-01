@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { ChatRow } from '../chats/chat-files';
+import { isPersonArchived, type ChatRow } from '../chats/chat-files';
 import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import { keptChats } from '../peer/kept';
@@ -142,7 +142,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   const chatsOf = (project: Project): ChatRow[] => {
-    const rows = rowsOf(project);
+    const rows = rowsOf(project).filter((row) => !isPersonArchived(row));
     const kept = keptChats(project.dir);
 
     return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
