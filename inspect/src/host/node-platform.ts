@@ -25,6 +25,7 @@ import { WorktreeKind } from './agent-runs/worktrees';
 import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { catalogFile } from './library';
 import { openTarget } from './open-source';
+import { saveFileInto } from './save-file';
 import { Stored, type Platform, type Transport } from './platform';
 import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
@@ -224,6 +225,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
       const [command, args] = how === FileShow.Reveal && process.platform === MAC ? ([MAC_OPEN, ['-R', path]] as Step) : opener(how === FileShow.Reveal ? dirname(path) : path);
       return launch(command, args);
     },
+    saveFile: (ask) => saveFileInto(env.FEEGA_DOWNLOADS ?? join(homedir(), 'Downloads'), ask.name, ask.data),
     showDiff,
     confirm: async () => true,
     remoteWrite: async () => false,

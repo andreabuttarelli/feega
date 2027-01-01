@@ -98,6 +98,7 @@ export enum Channel {
   CapturePage = 'capture-page',
   CapturePageSnap = 'capture-page-snap',
   SavePng = 'save-png',
+  SaveFile = 'save-file',
   RevealFile = 'reveal-file',
   OpenChat = 'open-chat',
   OpenUrl = 'open-url',

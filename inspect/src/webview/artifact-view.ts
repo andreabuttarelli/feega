@@ -26,6 +26,8 @@ export const ARTIFACT_VIEWS: Partial<Record<FileKind, ArtifactView>> = {
 
 export type ArtifactCard = { key: string; kind: FileKind; name: string; path: string | null; bytes: ArtifactBytes | null | undefined };
 
+export type ViewerCard = { key: string; name: string; path: string | null; bytes: ArtifactBytes; full: Full };
+
 export const FRAME_WIDTH_PX = 1280;
 export const FRAME_ASPECT = '16 / 10';
 const PREVIEW_LINES = 6;

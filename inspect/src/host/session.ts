@@ -280,6 +280,7 @@ import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
 import { placeFiles } from './ai/attachment-files';
+import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
 import { ActionClass } from './governance/action-class';
@@ -3809,6 +3810,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ShowFile]: async (m) => {
       const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
       file !== null && platform.showFile?.(isAbsolute(file) ? file : join(root, file), m.how);
+    },
+    [ToHost.SaveFile]: async (m) => {
+      const ask = saveAskOf(m);
+      const result = ask && platform.saveFile ? await platform.saveFile(ask).catch(() => null) : null;
+      const answer = result ?? { ok: false as const, reason: ask ? 'Saving is not available here.' : 'Nothing to save.' };
+      await post({ kind: ToView.FileSaved, id: m.id, ...answer });
     },
     [ToHost.OpenFile]: async (m) => {
       const file = await projectFile(root, m.file);

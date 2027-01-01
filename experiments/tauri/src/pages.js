@@ -17,6 +17,14 @@
     return;
   }
 
+  const markPlatform = () => {
+    if (document.documentElement) {
+      document.documentElement.dataset.platform ||= /mac/i.test(navigator.platform) ? 'darwin' : 'other';
+    }
+  };
+  markPlatform();
+  document.addEventListener('DOMContentLoaded', markPlatform);
+
   let named = 0;
   const ids = new WeakMap();
   const idOf = (frame) => {
@@ -135,10 +143,12 @@
   }
 
   const picture = (act, ask) => window.webkit.messageHandlers.feegaCapture.postMessage({ act, ask });
+  const saved = (reply) => (reply && typeof reply === 'object' ? reply : reply ? { ok: true, file: reply } : { ok: false, cancelled: true });
   window.feegaCapture = {
     capturePage: (ask) => picture('frame', ask),
     snapPage: (ask) => picture('page', ask),
-    savePng: (ask) => picture('save', ask),
+    savePng: (ask) => picture('save', ask).then((reply) => saved(reply).file ?? null),
+    saveFile: (ask) => picture('save', ask).then(saved),
     reveal: (file) => void picture('reveal', file)
   };
   window.feegaDesktop && Object.assign(window.feegaDesktop, window.feegaCapture);

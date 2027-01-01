@@ -110,12 +110,12 @@ The screenshot is drawn inside your page and goes from the editor to the agent o
 
 When the agent accepts images, **+ > Add image** picks PNG, JPG, WebP or GIF files. You can also paste an image with Cmd/Ctrl+V or drop image files on the message box. Attached images show as thumbnails above the text; remove one with its **×**. A message carries up to 5 images of up to 5 MB each, screenshots included, and Feega says so when you go over.
 
-Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to enlarge it. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
+Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to open it in the image viewer. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
 
 
 ## Pasted text
 
-Paste a long text, about 10 lines or 800 characters, and it becomes an attachment above the message box instead of filling it. The chip shows the first line, the line count and whether it looks like text or code. Click it to read and edit; **Put in message** moves it back into the box, **×** removes it, and **Undo** brings it back. A message takes up to 8 pasted texts of up to 100,000 characters each, and Feega says so when you go over. Hold Shift while pasting to put the text in the box as before. Pasted texts stay with the unsent message when you reopen the chat. The agent receives the full text between clear markers, and the sent message shows each one as an attachment you can click to read.
+Paste a long text, about 10 lines or 800 characters, and it becomes an attachment above the message box instead of filling it. The chip shows the first line, the line count and whether it looks like text or code. Click it to read and edit; **Put in message** moves it back into the box, **Download** saves it as a text file, **×** removes it, and **Undo** brings it back. A message takes up to 8 pasted texts of up to 100,000 characters each, and Feega says so when you go over. Hold Shift while pasting to put the text in the box as before. Pasted texts stay with the unsent message when you reopen the chat. The agent receives the full text between clear markers, and the sent message shows each one as an attachment you can click to read.
 
 ## Pull requests, branches and commits
 
@@ -169,13 +169,17 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 
 | File | In the chat | Click |
 | --- | --- | --- |
-| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Lightbox with previous and next, **Reveal in Finder**, **Open**, and `Esc` to close |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
 | Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
 | HTML (`html`) | Preview card, scaled to fit | Opens at full size |
 | Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
 | Anything else | File chip | Opens in the editor, or reveals in Finder |
 
 Images a tool returns, such as a screenshot tool, show the same way.
+
+The image viewer opens over the whole window, with the picture centred and kept at its own size, never cropped or enlarged past it. Click the dark backdrop, the close button or press `Esc` to close it; the arrow keys step through the images. Your own images open in the same viewer.
+
+Every attachment has a **Download** button: in the viewer, and a small one on each card and thumbnail when you point at it or focus it (always visible on touch). It works for images from the agent, images you sent, tool images, video, HTML, Markdown, pasted text and attached files that can be read. The file is saved to the folder you choose, or Downloads in `npx feega`; if saving fails, the chat says so.
 
 In the chat layout, a Markdown file is a document card with its title, file name and a formatted preview, and the whole card opens it. File chips are neutral. **Add to board** is an icon that appears when you point at or focus a card, and only on images and notes.
 
