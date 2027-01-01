@@ -59,6 +59,16 @@ describe('the share sessions of a project', () => {
     expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
   });
 
+  it('never leads anyone to a project running on the machine of one person', async () => {
+    relayAnswers(() => 200);
+    const { db } = setup([session({ id: 'personal' }), session({ id: 'laptop' })]);
+    const only = setup([session({ id: 'personal' })]);
+    const hidden = async () => ['personal'];
+
+    expect(await sharesDb(db, SECRET, async () => undefined, hidden).hosting(PROJECT, NOW, null)).toBe('laptop');
+    expect(await sharesDb(only.db, SECRET, async () => undefined, hidden).hosting(PROJECT, NOW, null)).toBeNull();
+  });
+
   it('leaves out the share of the machine that is asking', async () => {
     relayAnswers(() => 200);
     const { shares } = setup([session()]);

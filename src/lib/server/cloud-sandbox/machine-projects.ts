@@ -35,6 +35,7 @@ export type MachineProjectPatch = Partial<{
 export interface MachineProjects {
   find(sandboxId: string, projectId: string): Promise<MachineProjectRow | null>;
   list(sandboxId: string): Promise<MachineProjectRow[]>;
+  sharesOf(projectId: string): Promise<string[]>;
   claim(sandboxId: string, projectId: string, orgId: string, userId: string): Promise<MachineProjectRow | null>;
   move(id: string, fromState: SandboxState, patch: MachineProjectPatch): Promise<MachineProjectRow | null>;
 }
@@ -138,6 +139,12 @@ export function machineProjectsDb(db: SupabaseClient): MachineProjects {
     return rows.map(rowOf).sort((a, b) => a.port - b.port);
   };
 
+  const sharesOf = async (projectId: string): Promise<string[]> => {
+    const rows = await many(table().select('*').eq('project_id', projectId));
+
+    return rows.map(rowOf).flatMap((row) => row.shareSessionId ?? []);
+  };
+
   const claim = async (sandboxId: string, projectId: string, orgId: string, userId: string): Promise<MachineProjectRow | null> => {
     for (let tries = 0; tries <= PORT_COUNT; tries += 1) {
       const existing = await find(sandboxId, projectId);
@@ -166,6 +173,7 @@ export function machineProjectsDb(db: SupabaseClient): MachineProjects {
   return {
     find,
     list,
+    sharesOf,
     claim,
     move: (id, fromState, patch) => one(table().update(columnsOf(patch)).eq('id', id).eq('state', fromState).select('*').maybeSingle())
   };
