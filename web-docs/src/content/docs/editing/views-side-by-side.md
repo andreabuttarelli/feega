@@ -29,6 +29,10 @@ In VS Code and in Feega Cloud one page or board is live at a time. Every other v
 
 When the window has no room for the group you see one of its views at a time, with a small switch between them. The arrangement comes back when the window is wide again.
 
+## Close every tab
+
+Close the last tab, or every tab in a group, and no tab is left: the chat takes the whole window, and any chat opened beside it shares the space. The tab bar stays, with the plus and the recently closed tabs. Open a page, a board or a link and its tab comes back, with the chat back on its side and width. A project remembers that you closed every tab.
+
 ## Move the chat
 
 Drag the chat by its header to the other side of the window. The width of the chat is kept.
