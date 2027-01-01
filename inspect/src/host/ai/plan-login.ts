@@ -129,7 +129,7 @@ const clearKey = (env: NodeJS.ProcessEnv, provider?: string): boolean => {
 const providersOf = (ctx: PlanPortContext): PlanProvider[] => {
   const connected = new Set(ctx.active ? (envOpenCodeKeyStore(ctx.env)?.connected() ?? []) : []);
 
-  return OPENCODE_PROVIDERS.map((entry) => ({ ...entry, connected: connected.has(entry.id) }));
+  return OPENCODE_PROVIDERS.map(({ id, label, url }) => ({ id, label, url, connected: connected.has(id) }));
 };
 
 const keyPort = (signInUrl: string): PlanPort => ({
@@ -330,6 +330,8 @@ export type ClearOffDeps = {
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
 };
 
+const leavesWithoutProgram = (spec: PlanSpec): boolean => spec.way === PlanWay.Key;
+
 export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   if (!deps.isCloud || deps.enabled) {
     return false;
@@ -344,7 +346,7 @@ export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   let allConfirmed = true;
 
   for (const [, spec] of specEntries()) {
-    if (deps.hasCommand && !deps.hasCommand(spec.command, env)) {
+    if (!leavesWithoutProgram(spec) && deps.hasCommand && !deps.hasCommand(spec.command, env)) {
       continue;
     }
 
@@ -611,7 +613,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
       return { ...base, state: anyProviderIn(base) ? PlanState.In : PlanState.Out };
     }
 
-    return { ...base, state: PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM };
+    return { ...base, state: anyProviderIn(base) ? PlanState.In : PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM };
   };
 
   const list = async (): Promise<PlanRow[]> => {
@@ -814,7 +816,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
 
     if (deps.othersWriting?.(actorId ?? '')) {
-      setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
+      setRow(agent, { ...rowFor(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
       return;
     }
 
@@ -828,11 +830,11 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
 
     if (!isAvailable(spec, env)) {
       if (!deps.isCloud || !spec.install) {
-        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: PROGRAM_MISSING_PROBLEM });
+        setRow(agent, { ...rowFor(agent, spec), state: PlanState.Failed, problem: PROGRAM_MISSING_PROBLEM });
         return;
       }
 
-      setRow(agent, { ...baseRow(agent, spec), state: PlanState.Opening });
+      setRow(agent, { ...rowFor(agent, spec), state: PlanState.Opening });
       const installCode = await installProgram(agent, spec, gen, env);
 
       if (stopped || generations.get(agent) !== gen) {
@@ -841,12 +843,12 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
 
       if (installCode !== EXIT_OK) {
         const problem = installCode === EXIT_TIMEOUT ? INSTALL_TIMED_OUT_PROBLEM : INSTALL_FAILED_PROBLEM;
-        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem });
+        setRow(agent, { ...rowFor(agent, spec), state: PlanState.Failed, problem });
         return;
       }
 
       if (deps.othersWriting?.(actorId ?? '') || (actorId && ownerStore.read() !== actorId)) {
-        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
+        setRow(agent, { ...rowFor(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
         return;
       }
     }
@@ -935,7 +937,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     await deps.endAgents?.(specEntries().map(([agent]) => agent));
 
     for (const [agent, spec] of specEntries()) {
-      if (!isAvailable(spec, env)) {
+      if (!leavesWithoutProgram(spec) && !isAvailable(spec, env)) {
         continue;
       }
 

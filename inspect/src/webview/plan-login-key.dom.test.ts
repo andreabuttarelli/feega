@@ -98,6 +98,8 @@ describe('PlanLogin with a key', () => {
 
     expect(oncode).toHaveBeenCalledWith('opencode', 'sk-ant-123456', 'anthropic');
 
+    document.querySelector<HTMLButtonElement>('[data-testid=opencode-other-providers]')!.click();
+    flushSync();
     document.querySelector<HTMLButtonElement>('[data-testid=opencode-provider-opencode-go]')!.click();
     flushSync();
     expect(document.body.textContent).toContain('Disconnect OpenCode Go?');

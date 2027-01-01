@@ -5,6 +5,7 @@ import { isOpenCodeProvider, OPENCODE_PROVIDERS } from '../../opencode-providers
 
 export type OpenCodeKeyStore = {
   connected: () => string[];
+  latest: () => string | null;
   write: (provider: string, key: string) => boolean;
   clear: (provider?: string) => boolean;
 };
@@ -76,6 +77,15 @@ export function fileOpenCodeKeyStore(path: string): OpenCodeKeyStore {
         return [];
       }
     },
+    latest: () => {
+      try {
+        const entries = parsed(readFileSync(path, 'utf8')) ?? {};
+
+        return Object.keys(entries).findLast((id) => isOpenCodeProvider(id) && hasApiKey(entries[id])) ?? null;
+      } catch {
+        return null;
+      }
+    },
     write: (provider: string, key: string) => {
       if (!isOpenCodeProvider(provider)) {
         return false;
@@ -92,6 +102,7 @@ export function fileOpenCodeKeyStore(path: string): OpenCodeKeyStore {
           return false;
         }
       }
+      delete entries[provider];
       entries[provider] = { type: API_TYPE, key };
 
       return save(path, entries);

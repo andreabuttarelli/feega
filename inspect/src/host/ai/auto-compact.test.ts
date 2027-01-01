@@ -55,6 +55,7 @@ describe('passing it to the provider at start', () => {
   });
 
   it('keeps room free for OpenCode, which sets a buffer', () => {
+    expect(JSON.parse(withCompaction({ ...launch, env: { OPENCODE_CONFIG_CONTENT: '{"model":"a/b"}' } }, 'opencode', 400_000, 1_000_000).env!.OPENCODE_CONFIG_CONTENT)).toEqual({ model: 'a/b', compaction: { buffer: 600_000 } });
     expect(JSON.parse(withCompaction(launch, 'opencode', 400_000, 1_000_000).env!.OPENCODE_CONFIG_CONTENT)).toEqual({ compaction: { buffer: 600_000 } });
   });
 

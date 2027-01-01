@@ -234,6 +234,24 @@ describe('OpenCode own plan with a key', () => {
     expect(owner.read()).toBeNull();
   });
 
+  it('clears the keys when own plans are switched off and the program is gone', async () => {
+    const h = makeHarness();
+    h.seed({ other: OTHER, 'opencode-go': { type: 'api', key: KEY } });
+
+    await clearPlansIfOff({ isCloud: true, enabled: false, owner: memoryPlanOwnerStore('user-alice'), run: async () => 0, env: () => h.env, hasCommand: () => false });
+
+    expect(h.readEntries()).toEqual({ other: OTHER });
+  });
+
+  it('clears the keys for the next person when the program is gone', async () => {
+    const h = makeHarness({ owner: memoryPlanOwnerStore('user-alice'), hasCommand: () => false });
+    h.seed({ other: OTHER, 'opencode-go': { type: 'api', key: KEY } });
+
+    await h.logins.leaveAll();
+
+    expect(h.readEntries()).toEqual({ other: OTHER });
+  });
+
   it('never reads, writes or clears the OpenCode file on a person computer', async () => {
     const h = makeHarness({ isCloud: false });
     h.seed({ other: OTHER, 'opencode-go': { type: 'api', key: KEY } });
