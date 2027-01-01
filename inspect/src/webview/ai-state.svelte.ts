@@ -45,12 +45,22 @@ function askAgain(store: ChatState) {
   resend({ kind: ToHost.AiOpen, chat: store.chat!, request });
 }
 
-export function claim(store: ChatState): string {
+const arrivals = new Map<string, (chat: string) => void>();
+const held = new Set<ChatState>();
+
+export const hold = (store: ChatState) => void held.add(store);
+
+export const isHeld = (store: ChatState): boolean => held.has(store);
+
+export const release = (store: ChatState) => void held.delete(store);
+
+export function claim(store: ChatState, onChat?: (chat: string) => void): string {
   if (!columns.includes(store)) {
     columns.push(store);
   }
   const request = `request-${++requested}`;
   requests.set(request, store);
+  onChat && arrivals.set(request, onChat);
 
   return request;
 }
@@ -136,10 +146,16 @@ export function aiHeard(message: ViewMessage) {
     if (message.request?.startsWith(RESYNC_REQUEST_PREFIX) && asked!.chat !== message.chat) {
       return;
     }
-    const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
+    const wanted = message.request !== undefined && arrivals.has(message.request);
+    const shown = (asked ? [asked] : columns.filter((store) => store.chat === message.chat)).filter((store) => wanted || !held.has(store));
     shown.forEach((store) => snapshotInto(store, message));
     const foreign = message.elsewhere && ai.chat !== message.chat;
-    shown.length === 0 && !foreign && snapshotInto(ai, message);
+    !asked && shown.length === 0 && !foreign && !held.has(ai) && snapshotInto(ai, message);
+    if (message.request) {
+      const arrived = arrivals.get(message.request);
+      arrivals.delete(message.request);
+      message.chat && arrived?.(message.chat);
+    }
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
       if ((message.agent ?? store.agent) !== store.agent) {

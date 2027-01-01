@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { exports } from 'cloudflare:workers';
 import { Audience, verifyToken } from '../../packages/share-protocol/src/token';
-import { OPENING_PATH, isPanelPath, openingHtml, panelAsset } from '../src/opening';
+import { MAX_ASK_BYTES, OPENING_ASK_PATH, OPENING_PATH, isPanelPath, lacksPiece, openingHtml, panelAsset } from '../src/opening';
 import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 import { SECRET, connectHost, cookieFor, freshSid, nowS, ticketFor, visit, visitorUrl } from './harness';
 
@@ -16,6 +16,12 @@ describe('opening helpers', () => {
     expect(isPanelPath('/')).toBe(true);
     expect(isPanelPath('/panel.js')).toBe(true);
     expect(isPanelPath('/other')).toBe(false);
+  });
+
+  it('takes over only for a panel piece the connected host does not have', () => {
+    expect(lacksPiece('/panel-chunks/BoardCanvas-29e91f2a.js', 404)).toBe(true);
+    expect(lacksPiece('/panel-chunks/BoardCanvas-29e91f2a.js', 200)).toBe(false);
+    expect(lacksPiece('/', 404)).toBe(false);
   });
 
   it('renders chat layout dark panel html with opening meta and a fresh nonce', () => {
@@ -105,6 +111,66 @@ describe('visitor with wait claim while host is away', () => {
     expect(capturedCookie).toBeNull();
     expect(verified).toMatchObject({ ok: true, claims: { aud: Audience.Opening, sid, sub: 'ada' } });
     expect(await response.json()).toMatchObject({ name: 'Demo' });
+    vi.unstubAllGlobals();
+  });
+
+  it('refuses /__feega/ask without cookie, without wait, wrong method, foreign origin, or oversized body', async () => {
+    const sid = freshSid();
+    const url = visitorUrl(sid, OPENING_ASK_PATH);
+    const origin = new URL(url).origin;
+    const cookie = await cookieFor(sid, { sub: 'ada', wait: true });
+    const cookieHeader = `${HOST_VISIT_COOKIE}=${cookie.split('=')[1]}`;
+
+    expect((await exports.default.fetch(url, { method: 'POST', headers: { origin }, body: '{}' })).status).toBe(401);
+    expect((await visit(sid, OPENING_ASK_PATH, {}, { method: 'POST', headers: { origin }, body: '{}' })).status).toBe(403);
+    expect((await exports.default.fetch(url, { method: 'GET', headers: { cookie: cookieHeader, origin } })).status).toBe(405);
+    expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin: 'https://evil.example' }, body: '{}' })).status).toBe(403);
+    expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader }, body: '{}' })).status).toBe(403);
+    expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin }, body: 'x'.repeat(MAX_ASK_BYTES + 1) })).status).toBe(413);
+  });
+
+  it('streams POST /__feega/ask with an opening bearer token, no cache, and no cookie', async () => {
+    const sid = freshSid();
+    const url = visitorUrl(sid, OPENING_ASK_PATH);
+    const origin = new URL(url).origin;
+    let capturedAuth = '';
+    let capturedCookie: string | null = null;
+    let capturedBody = '';
+    vi.stubGlobal('fetch', async (_target: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      capturedAuth = headers.get('authorization') ?? '';
+      capturedCookie = headers.get('cookie');
+      capturedBody = init?.body ? new TextDecoder().decode(init.body as ArrayBuffer) : '';
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"type":"message_stop"}\n\n'));
+          controller.close();
+        }
+      });
+
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    });
+
+    const cookie = await cookieFor(sid, { sub: 'ada', wait: true });
+    const response = await exports.default.fetch(url, {
+      method: 'POST',
+      headers: {
+        cookie: `${HOST_VISIT_COOKIE}=${cookie.split('=')[1]}`,
+        origin,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ turns: [{ role: 'user', content: 'hi' }] })
+    });
+    const verified = await verifyToken(capturedAuth.replace('Bearer ', ''), SECRET, nowS());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(capturedCookie).toBeNull();
+    expect(verified).toMatchObject({ ok: true, claims: { aud: Audience.Opening, sid, sub: 'ada' } });
+    expect(JSON.parse(capturedBody)).toEqual({ turns: [{ role: 'user', content: 'hi' }] });
+    expect(await response.text()).toBe('data: {"type":"message_stop"}\n\n');
     vi.unstubAllGlobals();
   });
 });

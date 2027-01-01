@@ -120,7 +120,8 @@
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
   import { placeNow } from './opening.svelte';
-  import { BLOCK_MESSAGES, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -330,23 +331,37 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: placeNow(ai.agentsHeard) });
-  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? blockNow() : null, feegaCredits?.notice));
+  const openingChat = $derived(openingChatOf(store));
+  const placeOf = () => {
+    const place = placeNow(ai.agentsHeard);
+
+    return place === Place.Open && openingChat.view.holding ? Place.Opening : place;
+  };
+  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: placeOf() });
+  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits || openingChat.view.waiting ? blockNow() : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
   const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
   const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
   const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
   let waitingText = $state<string | null>(null);
+  let waitsForChat = $state(false);
+
+  $effect(() => {
+    if (openingChat.view.active && ai.agentsHeard) {
+      untrack(() => openingChat.connect({ agent: (store.agent ?? FEEGA_AGENT) as AcpId, slug: slug ?? undefined, host }));
+    }
+  });
 
   $effect(() => {
     if (waitingText !== null && waitingText !== text) {
       waitingText = null;
     }
-    if (waitingText === null || choosing || blockNow()) {
+    if (waitingText === null || choosing || blockNow() || (waitsForChat && store.chat === null)) {
       return;
     }
     waitingText = null;
+    waitsForChat = false;
     untrack(send);
   });
   const choose = (id: string) => {
@@ -371,7 +386,7 @@
 
     return asked?.kind === ItemKind.User && asked.setup === true;
   });
-  const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
+  const thinking = $derived((isThinking(busy, store.items) || openingChat.view.thinking) && !rules.activity);
   const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
@@ -726,7 +741,16 @@
     attempted = true;
     const blocked = blockNow();
     if (blocked) {
+      if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, context: context !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
+        openingChat.ask(question);
+        text = '';
+        pasted.clear();
+        refusals = [];
+        attempted = false;
+        return;
+      }
       waitingText = WAITS.has(blocked) ? text : null;
+      waitsForChat = blocked === SendBlock.Opening;
       return;
     }
     const mid = crypto.randomUUID();
@@ -1397,7 +1421,7 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
-    {#if block && !choosing && (!WAITS.has(block) || block === SendBlock.Connecting || waitingText !== null)}
+    {#if block && !choosing && (!WAITS.has(block) || block === SendBlock.Connecting || waitingText !== null || openingChat.view.waiting)}
       <div class="block" class:low={WAITS.has(block)} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}

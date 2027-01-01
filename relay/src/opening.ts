@@ -1,8 +1,11 @@
 export const OPENING_PATH = '/__feega/opening';
+export const OPENING_ASK_PATH = '/__feega/ask';
 export const OPENING_TTL_S = 60;
+export const MAX_ASK_BYTES = 256 * 1024;
 
 export type PanelAsset = { type: string; cache: string };
 
+const HTTP_NOT_FOUND = 404;
 const NEVER_CACHED = 'no-store';
 const SCRIPT = 'text/javascript';
 const STYLE = 'text/css';
@@ -50,6 +53,8 @@ export const panelAsset = (path: string): PanelAsset | null => {
 };
 
 export const isPanelPath = (path: string): boolean => path === '/' || panelAsset(path) !== null;
+
+export const lacksPiece = (path: string, status: number): boolean => status === HTTP_NOT_FOUND && CHUNK.test(path);
 
 export const freshNonce = (): string => {
   const bytes = new Uint8Array(16);

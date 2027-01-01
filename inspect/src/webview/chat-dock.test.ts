@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ai } from './ai-state.svelte';
+import { ai, chatState, hold, release } from './ai-state.svelte';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { ToHost } from '../messages';
 import { chatDock } from './chat-dock.svelte';
@@ -39,6 +39,22 @@ describe('the chat dock', () => {
 
     expect(tohost.mock.calls.map(([message]) => message.agent)).toEqual(['goose', 'goose']);
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, newChat: true }));
+    ai.agents = [];
+  });
+
+  it('opens no other chat over a message that still waits to go', () => {
+    const tohost = vi.fn();
+    const store = chatState();
+    const dock = chatDock({ tohost, chats: () => [], listed: () => true, first: { slug: DEFAULT_AGENTS[0].slug, store } });
+    ai.agents = [{ id: 'feega', label: 'Feega', installed: true, install: '', adapter: false } as never];
+    hold(store);
+
+    dock.show(DEFAULT_AGENTS[0]);
+
+    expect(tohost).not.toHaveBeenCalled();
+    expect(dock.store(DEFAULT_AGENTS[0].slug)).toBe(store);
+    expect(store.agent).toBe('feega');
+    release(store);
     ai.agents = [];
   });
 });
