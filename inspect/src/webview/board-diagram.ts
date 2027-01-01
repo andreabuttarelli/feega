@@ -1,10 +1,10 @@
-import { endPoint, parseConnector, serializeConnector } from '../../../packages/boards/src/connector';
+import { connectorPath, endPoint, parseConnector, serializeConnector } from '../../../packages/boards/src/connector';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { ShapeId, parseShape, sectionContents, serializeShape, type FillId } from '../../../packages/boards/src/shape';
 
 export type Shift = { dx: number; dy: number };
 
-export type CopyPlan = { id: string; kind: ItemKind; content: string; w: number; h: number; author: string | null; ext: string };
+export type CopyPlan = { id: string; kind: ItemKind; content: string; x: number; y: number; w: number; h: number; author: string | null; ext: string };
 
 export type ContentChange = { id: string; content: string };
 
@@ -30,7 +30,7 @@ export function withLinks(items: Item[], ids: string[]): string[] {
   return items.filter((one) => chosen.has(one.id)).map((one) => one.id);
 }
 
-export function remapContent(item: Item, map: Map<string, string>, shift: Shift): string {
+export function remapContent(item: Pick<Item, 'kind' | 'content'>, map: Map<string, string>, shift: Shift): string {
   if (item.kind !== ItemKind.Connector) {
     return item.content;
   }
@@ -56,7 +56,25 @@ export function copyPlan(items: Item[], ids: string[], nextId: (kind: ItemKind) 
   const sources = items.filter((one) => chosen.has(one.id));
   const map = new Map(sources.map((one) => [one.id, nextId(one.kind)]));
 
-  return sources.map((one) => ({ id: map.get(one.id)!, kind: one.kind, content: remapContent(one, map, shift), w: one.w, h: one.h, author: one.author, ext: one.source.split('.').pop() ?? '' }));
+  return sources.map((one) => ({ id: map.get(one.id)!, kind: one.kind, content: remapContent(one, map, shift), x: one.x, y: one.y, w: one.w, h: one.h, author: one.author, ext: one.source.split('.').pop() ?? '' }));
+}
+
+export function wireBoxes(items: Item[], ids: string[]): { id: string; x: number; y: number; w: number; h: number }[] {
+  const boxes = boxesOf(items);
+  const wanted = new Set(ids);
+
+  return items.flatMap((item) => {
+    if (!wanted.has(item.id) || item.kind !== ItemKind.Connector) {
+      return [];
+    }
+    const content = parseConnector(item.content);
+    if (!content) {
+      return [];
+    }
+    const box = connectorPath(content, boxes).box;
+
+    return [{ id: item.id, x: Math.round(box.x), y: Math.round(box.y), w: Math.max(1, Math.round(box.w)), h: Math.max(1, Math.round(box.h)) }];
+  });
 }
 
 export function dragIds(items: Item[], grabbedId: string, selectedIds: string[]): string[] {
@@ -67,7 +85,8 @@ export function dragIds(items: Item[], grabbedId: string, selectedIds: string[])
   while (grew) {
     grew = false;
     for (const id of [...chosen]) {
-      if (!isSectionItem(plain.find((one) => one.id === id) ?? items.find((one) => one.id === id)!)) {
+      const item = plain.find((one) => one.id === id) ?? items.find((one) => one.id === id);
+      if (!item || !isSectionItem(item)) {
         continue;
       }
       for (const inner of sectionContents(plain, id)) {
