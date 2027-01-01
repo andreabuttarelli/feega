@@ -39,9 +39,10 @@
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
   let standalone = $state(false);
+  let shellLeft = $state(RAIL_PX);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, main: column, noStage: standalone });
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column, left: Math.max(shellLeft, EDGE), noStage: standalone });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
@@ -57,7 +58,8 @@
     if (!found) {
       return;
     }
-    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : restingBox(found);
+    shellLeft = found.closest('.chat-shell')?.getBoundingClientRect().left ?? RAIL_PX;
+    const box = found.closest('.chat-shell.floating') ? { left: shellLeft, width: 0 } : restingBox(found);
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = alone ? (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right) : box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
     const next = { x: box.left, w: box.width, side };

@@ -17,6 +17,7 @@ const SETTLE_MS = 900;
 const MID_MOVE_MS = 60;
 const SHUFFLES = 4;
 const GAP_PX = 8;
+const PAGE_PAD_PX = 4;
 const EDGE_IN_PX = 6;
 const HEAD_IN_PX = 60;
 const LIFT_IN_PX = 10;
@@ -74,6 +75,21 @@ const gapKept = async (when: string) => {
   const [left, right] = a.x < b.x ? [a, b] : [b, a];
   assert.equal(Math.round(right.x - left.x - left.width), GAP_PX, `the docked chats keep their gap ${when}`);
 };
+const pageGapKept = async (when: string) => {
+  await settle();
+  const side = (await panels.first().boundingBox())!;
+  const room = (await page.getByTestId('view-area').boundingBox())!;
+  assert.deepEqual([Math.round(side.x), Math.round(room.x + PAGE_PAD_PX - side.x - side.width)], [GAP_PX, GAP_PX], `the left chat keeps its gap from the page ${when}`);
+};
+const closePage = async () => {
+  await page.getByTestId('tab-close').first().dispatchEvent('click');
+  await settle();
+};
+const reopenPage = async () => {
+  await page.getByTestId('tab-plus').click();
+  await page.getByTestId('tab-recent').first().click();
+  await settle();
+};
 const mainKept = async () => assert.match((await main.textContent()) ?? '', /first words/, 'the main chat keeps its conversation');
 
 try {
@@ -119,6 +135,23 @@ try {
     await gapKept(`after both chats are dragged to ${edge}`);
     await shot(edge === EDGE_IN_PX ? '6-dragged-left' : '7-dragged-right');
   }
+
+  await dragHead(main.getByTestId('chat-head'), WIDE.width - EDGE_IN_PX);
+  await shot('8-one-each-side');
+  await pageGapKept('with one chat on each side');
+  await main.getByTestId('chat-float-out').click();
+  await pageGapKept('while the main chat floats');
+  await main.getByTestId('float-back').dispatchEvent('click');
+
+  await closePage();
+  await gapKept('with no tab open and the main chat on the right');
+  await shot('9-no-tab');
+  await reopenPage();
+  await dragHead(main.getByTestId('chat-head'), EDGE_IN_PX);
+  await gapKept('back on the left with the page open');
+  await closePage();
+  await gapKept('with no tab open and the main chat on the left');
+  await reopenPage();
 
   await page.keyboard.press('ControlOrMeta+n');
   await settle();
