@@ -52,7 +52,7 @@ async function hostedFor(found: Known): Promise<{ deps: HostedDeps; personalId: 
   if (!deps.machineProjects || !deps.alone || !deps.personalSpace) {
     return null;
   }
-  if (!(await isHosted({ env: deps.env, store: deps.store, projectId: project.id, orgId: project.orgId, personalOf: project.personalOf, alone: deps.alone, userId, machineProjects: deps.machineProjects, personalSpace: deps.personalSpace }))) {
+  if (!(await isHosted({ env: deps.env, store: deps.store, projectId: project.id, orgId: project.orgId, personalOf: project.personalOf, alone: deps.alone, userId, machineProjects: deps.machineProjects }))) {
     return null;
   }
 

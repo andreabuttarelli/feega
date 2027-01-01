@@ -1,16 +1,22 @@
 import { COLLECT_CHATS, ENV_EXAMPLES, filesGuard } from './bootstrap';
 import type { Run } from './collect';
 import { readBase64 } from './copy';
-import { LEGACY_PLACE, pathsOf, type Place } from './places';
+import { isLegacy, LEGACY_PLACE, pathsOf, type Place } from './places';
 import { FEEGA_DIR, findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 export type Private = { list: string; bytes: Uint8Array | null; chats: string | null };
+
+export enum PackMode {
+  Remove = 'remove',
+  Keep = 'keep'
+}
 
 const PRIVATE_DIRS = ['chats', 'attachments', 'talks'];
 const MAX_PRIVATE_BYTES = 40_000_000;
 const NOTHING = '0';
 const MISSED = 'missed';
 const WAITING = 'waiting';
+const CLEARED = 'cleared';
 
 const listScript = (place: Place = LEGACY_PLACE): string => {
   const p = pathsOf(place);
@@ -56,7 +62,7 @@ export async function holdsPrivate(run: Run, place: Place = LEGACY_PLACE): Promi
   return files !== NOTHING || chats !== NOTHING;
 }
 
-export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<Private | null> {
+export async function privateOf(run: Run, place: Place = LEGACY_PLACE, mode: PackMode = PackMode.Remove): Promise<Private | null> {
   const p = pathsOf(place);
   const waiting = await isWaiting(run, place);
   const size = Number((await run(waiting ? sizeScript(p.private) : listScript(place))).trim() || NaN);
@@ -68,12 +74,29 @@ export async function privateOf(run: Run, place: Place = LEGACY_PLACE): Promise<
   const list = await run(`cat ${p.privateList}`);
   const bytes = size === 0 ? null : Buffer.from(await readBase64(run, p.private), 'base64');
   const chats = chatSize === 0 ? null : Buffer.from(await readBase64(run, p.chats), 'base64').toString();
-  if (!waiting) {
+  if (!waiting && mode === PackMode.Remove) {
     await run(`rm -f ${p.private} ${p.chats}`);
   }
   const whole = (bytes === null || bytes.length === size) && (chats === null || Buffer.byteLength(chats) === chatSize);
 
   return whole ? { list, bytes, chats } : null;
+}
+
+export async function setAside(run: Run, place: Place): Promise<void> {
+  if (isLegacy(place)) {
+    throw new Error('cannot set aside the legacy place');
+  }
+
+  const kept = await privateOf(run, place, PackMode.Keep);
+  if (!kept) {
+    throw new Error('could not pack private files');
+  }
+
+  const p = pathsOf(place);
+  const left = await run(`rm -rf ${p.app} ${p.files} ${p.machineMade} ${p.bootLog} ${p.log} ${p.stage} ${p.pid} ${p.marks} ${p.baseline}; [ -e ${p.app} ] || ${filesGuard(place)} || echo ${CLEARED}`);
+  if (left.trim() !== CLEARED) {
+    throw new Error('project files still there');
+  }
 }
 
 const unpackedCarried = (place: Place): string[] => {

@@ -14,11 +14,20 @@ export type NeighbourDeps = {
 
 export enum NeighbourScope {
   All = 'all',
-  Active = 'active'
+  Active = 'active',
+  WithLeft = 'with_left'
 }
 
-const included = (one: MachineProjectRow, scope: NeighbourScope): boolean =>
-  Boolean(one.baseSha) && one.state !== SandboxState.Deleted && (scope === NeighbourScope.All || one.state !== SandboxState.Stopped);
+const included = (one: MachineProjectRow, scope: NeighbourScope): boolean => {
+  if (!one.baseSha) {
+    return false;
+  }
+  if (scope === NeighbourScope.WithLeft) {
+    return true;
+  }
+
+  return one.state !== SandboxState.Deleted && (scope === NeighbourScope.All || one.state !== SandboxState.Stopped);
+};
 
 export async function neighboursOf(deps: NeighbourDeps, row: SandboxRow, scope: NeighbourScope = NeighbourScope.All): Promise<Saving[]> {
   if (!deps.machineProjects) {

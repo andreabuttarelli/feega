@@ -255,7 +255,7 @@ describe('personal spaces and people at once', () => {
 
   it('removes the rival that would be stopped, never a personal space, when checking a swap', () => {
     const live = [
-      { createdBy: 'ada', orgId: 'org', projectId: 'personal-a', personal: true },
+      { createdBy: 'ada', orgId: 'org', projectId: undefined, personal: true },
       { createdBy: 'ada', orgId: 'org', projectId: 'ded-a', personal: false },
       { createdBy: 'ada', orgId: 'org', projectId: 'hosted-q', personal: false }
     ];

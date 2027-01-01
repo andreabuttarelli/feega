@@ -23,6 +23,11 @@ export enum Disk {
 
 export type Taken = { private: Private | null; disk: Disk };
 
+export type TakeOptions = {
+  inUse?: () => Promise<boolean>;
+  afterStored?: (run: Run) => Promise<void>;
+};
+
 export async function runningAgain(provider: SandboxProvider, name: string): Promise<boolean> {
   for (let attempt = 0; attempt < START_WAIT_ATTEMPTS; attempt++) {
     if ((await provider.view(name)).state === RunState.Running) {
@@ -34,7 +39,13 @@ export async function runningAgain(provider: SandboxProvider, name: string): Pro
   return false;
 }
 
-async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Run) => Promise<T>, missed: T): Promise<T> {
+async function onDisk<T>(
+  provider: SandboxProvider,
+  name: string,
+  work: (run: Run) => Promise<T>,
+  missed: T,
+  inUse?: () => Promise<boolean>
+): Promise<T> {
   try {
     const { state } = await provider.view(name);
     if (state === RunState.Stopped) {
@@ -48,7 +59,9 @@ async function onDisk<T>(provider: SandboxProvider, name: string, work: (run: Ru
   } catch {
     return missed;
   } finally {
-    await provider.stop(name).catch(() => undefined);
+    if (!(await inUse?.().catch(() => false))) {
+      await provider.stop(name).catch(() => undefined);
+    }
   }
 }
 
@@ -138,10 +151,23 @@ async function taking(deps: MachineDeps, saving: Saving, run: Run): Promise<Take
   return { private: kept, disk: kept && stored ? Disk.Stored : Disk.Unproven };
 }
 
-export async function takeDisk(deps: MachineDeps, target: SaveTarget): Promise<Taken> {
+export async function takeDisk(deps: MachineDeps, target: SaveTarget, options?: TakeOptions): Promise<Taken> {
   const saving = savingOf(target);
 
-  return onDisk(deps.provider, saving.row.providerName, (run) => taking(deps, saving, run), UNPROVEN);
+  return onDisk(
+    deps.provider,
+    saving.row.providerName,
+    async (run) => {
+      const taken = await taking(deps, saving, run);
+      if (taken.disk === Disk.Stored && options?.afterStored) {
+        await options.afterStored(run);
+      }
+
+      return taken;
+    },
+    UNPROVEN,
+    options?.inUse
+  );
 }
 
 export async function takeDisks(deps: MachineDeps, targets: SaveTarget[]): Promise<Taken[]> {

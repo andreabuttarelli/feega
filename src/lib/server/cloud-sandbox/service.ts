@@ -516,7 +516,7 @@ const NO_CHATS = '{}';
 
 async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
   const machines = machinesOf(deps);
-  const others = await neighboursOf(deps, row, NeighbourScope.All);
+  const others = await neighboursOf(deps, row, NeighbourScope.WithLeft);
   const taken = await takeDisks(machines, [row, ...others]);
   const own = taken[0];
   await markDisk(machines, row, row.providerName, own.disk);

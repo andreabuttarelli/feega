@@ -177,6 +177,13 @@ describe('neighboursOf', () => {
 
     const active = await neighboursOf({ machineProjects: list, repoOf }, row, NeighbourScope.Active);
     expect(active.map((one) => one.projectId)).toEqual([ONE]);
+
+    const withLeftList = fakeProjects([
+      projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, baseSha: SHA_B, state: SandboxState.Deleted }),
+      projectRow({ sandboxId: row.id, projectId: TWO, port: 4703, baseSha: null, state: SandboxState.Deleted })
+    ]);
+    const withLeft = await neighboursOf({ machineProjects: withLeftList, repoOf }, row, NeighbourScope.WithLeft);
+    expect(withLeft.map((one) => one.projectId)).toEqual([ONE]);
   });
 
   it('throws when the list or a repo cannot be read', async () => {
@@ -514,6 +521,18 @@ describe('rebuild and retire with neighbours', () => {
 
   it('keeps a machine whose neighbour was used recently', async () => {
     expect(await idleFor({ startedAtMs: NOW - 3_600_000, lastActivityAtMs: NOW - 3_600_000 }, NOW)).toBe(Retired.Kept);
+  });
+
+  it('keeps an idle machine when a deleted hosted row still has a baseSha', async () => {
+    const life = NOW - UNUSED_DELETE_MS - 10 * 24 * 3_600_000;
+    const { deps, saved, row } = await seedDeps({ alert: async () => undefined, repoOf: async () => 'acme/one' }, { lastActivityAtMs: life, startedAtMs: life });
+    await saved.put(OWN, { ...emptySaved(ORG, SHA_A, life), cleanAtMs: life, noticedAtMs: life });
+    await saved.put(ONE, { ...emptySaved(ORG, SHA_B, life), cleanAtMs: life });
+    deps.machineProjects = fakeProjects([
+      projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Deleted, baseSha: SHA_B, startedAtMs: life, lastActivityAtMs: life })
+    ]);
+
+    expect(await retire(deps, row)).toBe(Retired.Kept);
   });
 });
 

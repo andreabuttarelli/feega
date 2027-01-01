@@ -77,6 +77,11 @@ async function provenOf(deps: Deps, row: SandboxRow): Promise<boolean> {
     return false;
   }
 
+  const rows = (await deps.machineProjects?.list(row.id)) ?? [];
+  if (rows.some((one) => one.state === SandboxState.Deleted && Boolean(one.baseSha))) {
+    return false;
+  }
+
   for (const one of await neighboursOf(deps, row, NeighbourScope.All)) {
     if (!(await projectProven(deps, one.projectId, one.repo, await projectLife(deps, row, one.projectId)))) {
       return false;
