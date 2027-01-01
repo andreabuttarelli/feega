@@ -151,5 +151,6 @@ export type Platform = Transport & {
   editJournalFile?: string;
   alerts?: AlertPort;
   report?: NudgePort;
+  keeper?: string;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters; home?: string };
 };

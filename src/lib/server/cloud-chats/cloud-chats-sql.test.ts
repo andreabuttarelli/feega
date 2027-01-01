@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION = join(process.cwd(), 'supabase/migrations/20270101140000_cloud_chats.sql');
+const MIGRATIONS = ['supabase/migrations/20270101140000_cloud_chats.sql', 'supabase/migrations/20270101180000_cloud_chats_own.sql'].map((file) => join(process.cwd(), file));
 const ORG = '11111111-1111-4111-8111-111111111111';
 const PROJECT = '22222222-2222-4222-8222-222222222222';
 const USER = '33333333-3333-4333-8333-333333333333';
+const BOB = '33333333-3333-4333-8333-333333333334';
 const CHAT = '44444444-4444-4444-8444-444444444444';
+const CHAT_BOB = '44444444-4444-4444-8444-444444444445';
 
 const STUBS = `
   create schema auth;
@@ -17,28 +19,38 @@ const STUBS = `
   create role anon;
   create role authenticated;
   create role service_role;
-  insert into auth.users values ('${USER}');
+  insert into auth.users values ('${USER}'), ('${BOB}');
   insert into public.orgs values ('${ORG}');
   insert into public.team_projects values ('${PROJECT}', '${ORG}');
 `;
 
+const migrated = async (): Promise<PGlite> => {
+  const db = new PGlite();
+  await db.exec(STUBS);
+  for (const migration of MIGRATIONS) {
+    await db.exec(readFileSync(migration, 'utf8'));
+  }
+
+  return db;
+};
+
 let db: PGlite;
 
 beforeEach(async () => {
-  db = new PGlite();
-  await db.exec(STUBS);
-  await db.exec(readFileSync(MIGRATION, 'utf8'));
+  db = await migrated();
 });
 
-const insertChat = () =>
-  db.query(`insert into public.cloud_chats (id, org_id, project_id, created_by, agent_name, machine_chat) values ($1, $2, $3, $4, $5, $6)`, [CHAT, ORG, PROJECT, USER, 'claude', 'mc-1']);
+const insertChat = (id = CHAT, author = USER) =>
+  db.query(`insert into public.cloud_chats (id, org_id, project_id, created_by, agent_name, machine_chat) values ($1, $2, $3, $4, $5, $6)`, [id, ORG, PROJECT, author, 'claude', 'mc-1']);
 
-const insertTurn = (mid: string, role: string, sealed = 'v1.abc') =>
-  db.query(`insert into public.cloud_chat_turns (chat_id, org_id, mid, role, author_id, sealed) values ($1, $2, $3, $4, $5, $6)`, [CHAT, ORG, mid, role, USER, sealed]);
+const insertTurn = (mid: string, role: string, sealed = 'v1.abc', chat = CHAT) =>
+  db.query(`insert into public.cloud_chat_turns (chat_id, org_id, mid, role, author_id, sealed) values ($1, $2, $3, $4, $5, $6)`, [chat, ORG, mid, role, USER, sealed]);
 
-describe('cloud_chats migration in postgres', () => {
+describe('cloud_chats migrations in postgres', () => {
   it('is idempotent when applied twice', async () => {
-    await expect(db.exec(readFileSync(MIGRATION, 'utf8'))).resolves.toBeDefined();
+    for (const migration of MIGRATIONS) {
+      await expect(db.exec(readFileSync(migration, 'utf8'))).resolves.toBeDefined();
+    }
   });
 
   it('enables RLS with no policies and revokes anon and authenticated access', async () => {
@@ -95,13 +107,27 @@ describe('cloud_chats migration in postgres', () => {
       [CHAT, ORG]
     );
 
-    const listed = await db.query<{ first_mid: string; first_sealed: string; pending: number }>(`select * from public.cloud_chat_list($1, 200)`, [PROJECT]);
+    const listed = await db.query<{ first_mid: string; first_sealed: string; pending: number }>(`select * from public.cloud_chat_list($1, $2, 200)`, [PROJECT, USER]);
     expect(listed.rows).toHaveLength(1);
     expect(listed.rows[0]).toMatchObject({ first_mid: 'm1', first_sealed: 'v1.1', pending: 1400 });
   });
 
-  it('keeps the list away from signed in people', async () => {
-    const open = await db.query(`select has_function_privilege('authenticated', 'public.cloud_chat_list(uuid, integer)', 'execute') as allowed`);
+  it('lists only the chats written by the author', async () => {
+    await insertChat(CHAT, USER);
+    await insertChat(CHAT_BOB, BOB);
+
+    const ada = await db.query<{ id: string }>(`select id from public.cloud_chat_list($1, $2, 200)`, [PROJECT, USER]);
+    const bob = await db.query<{ id: string }>(`select id from public.cloud_chat_list($1, $2, 200)`, [PROJECT, BOB]);
+    expect(ada.rows).toEqual([{ id: CHAT }]);
+    expect(bob.rows).toEqual([{ id: CHAT_BOB }]);
+  });
+
+  it('keeps the list away from signed in people and grants it to service_role', async () => {
+    const open = await db.query(`select has_function_privilege('authenticated', 'public.cloud_chat_list(uuid, uuid, integer)', 'execute') as allowed`);
+    const machine = await db.query(`select has_function_privilege('service_role', 'public.cloud_chat_list(uuid, uuid, integer)', 'execute') as allowed`);
+    const old = await db.query<{ found: string | null }>(`select to_regprocedure('public.cloud_chat_list(uuid, integer)') as found`);
     expect(open.rows).toEqual([{ allowed: false }]);
+    expect(machine.rows).toEqual([{ allowed: true }]);
+    expect(old.rows).toEqual([{ found: null }]);
   });
 });

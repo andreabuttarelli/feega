@@ -92,21 +92,23 @@ export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCa
     return { ...base(id, CardKind.ContentChange, proposal.agent, proposal.line, why, at, proposal.data.view), preview: { kind: CardKind.ContentChange, entry: proposal.data.view, fields, ...briefOf(proposal) } };
   }
 
-  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0, sees: proposal.sees, ...briefOf(proposal) } };
+  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0, ...briefOf(proposal) } };
 }
 
 const pagesOf = (files: string[]) => [...new Set(files.flatMap((file) => routeOfFile(file) ?? []))];
 
 export function fromRun(run: RunView, at: number): SwipeCard | null {
   const id = idOf(Source.Run, run.id);
+  const chat = run.chat ? { chat: run.chat } : {};
+  const group = (key: string) => (run.chat ? `${key}:${run.chat}` : key);
 
   if (run.status === RunStatus.Review) {
-    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, run.agent), preview: { kind: CardKind.AgentWork, summary: run.summary, pages: pagesOf(run.files.map((file) => file.path)), files: run.files.length, checks: null, diffs: run.files.flatMap((file) => (file.diff ? [file.diff] : [])) } };
+    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, group(run.agent)), ...chat, preview: { kind: CardKind.AgentWork, summary: run.summary, pages: pagesOf(run.files.map((file) => file.path)), files: run.files.length, checks: null, diffs: run.files.flatMap((file) => (file.diff ? [file.diff] : [])) } };
   }
   if (run.status === RunStatus.Conflict || run.status === RunStatus.Failed) {
     const broke = run.status === RunStatus.Conflict ? `It clashes with your changes in ${run.conflicts.join(', ')}` : (run.note ?? 'The work did not finish');
 
-    return { ...base(idOf(Source.RunProblem, run.id), CardKind.Problem, run.agent, run.prompt, 'The work did not land', at, run.status), preview: { kind: CardKind.Problem, screen: run.branch, broke, fix: '' } };
+    return { ...base(idOf(Source.RunProblem, run.id), CardKind.Problem, run.agent, run.prompt, 'The work did not land', at, group(run.status)), ...chat, preview: { kind: CardKind.Problem, screen: run.branch, broke, fix: '' } };
   }
 
   return null;
@@ -114,8 +116,10 @@ export function fromRun(run: RunView, at: number): SwipeCard | null {
 
 export function fromOffer(offer: Pending): SwipeCard {
   const findings = offer.findings.map((finding) => finding.text);
+  const chat = offer.chat ? { chat: offer.chat } : {};
+  const group = `${offer.agent}:${offer.starter}${offer.chat ? `:${offer.chat}` : ''}`;
 
-  return { ...base(idOf(Source.Offer, offer.id), CardKind.Offer, offer.agent, offer.text, NOTICED, offer.askedAt, `${offer.agent}:${offer.starter}`), preview: { kind: CardKind.Offer, summary: offer.text, findings, routes: offer.findings.map((finding) => finding.route ?? '') } };
+  return { ...base(idOf(Source.Offer, offer.id), CardKind.Offer, offer.agent, offer.text, NOTICED, offer.askedAt, group), ...chat, preview: { kind: CardKind.Offer, summary: offer.text, findings, routes: offer.findings.map((finding) => finding.route ?? '') } };
 }
 
 export function fromFlowFinding(flow: string, finding: AgentFinding, at: number, box: PageBox | null = null): SwipeCard {

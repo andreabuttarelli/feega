@@ -60,8 +60,8 @@ function mustOk(error: { message: string } | null): void {
 
 export function supabaseChats(db: SupabaseClient): ChatStore {
   return {
-    async list(projectId: string, limit: number): Promise<ChatListRow[]> {
-      const { data, error } = await db.rpc('cloud_chat_list', { p_project: projectId, p_limit: limit });
+    async list(projectId: string, authorId: string, limit: number): Promise<ChatListRow[]> {
+      const { data, error } = await db.rpc('cloud_chat_list', { p_project: projectId, p_author: authorId, p_limit: limit });
       mustOk(error);
 
       return ((data ?? []) as RawListed[]).map((row) => ({

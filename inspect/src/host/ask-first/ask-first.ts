@@ -32,7 +32,7 @@ export type AskDeps = {
   book: BookStore;
   history: (agent: string) => Promise<number[]>;
   remaining: () => Promise<number | null>;
-  say?: (agent: string, text: string) => Promise<boolean>;
+  say?: (agent: string, text: string) => Promise<boolean | string>;
   notify?: (agent: string, text: string) => Promise<void>;
   run: Runners;
   mayStart?: (agent: string) => Promise<boolean>;
@@ -75,7 +75,11 @@ export function askFirst(deps: AskDeps) {
     const book = await deps.book.load();
     const waiting = await asyncFilter(book.pending.filter((one) => one.open && !one.delivered), (one) => mayStart(one.agent));
     for (const one of waiting) {
-      if (await deps.say(one.agent, one.text)) {
+      const told = await deps.say(one.agent, one.text);
+      if (told) {
+        if (typeof told === 'string') {
+          one.chat = told;
+        }
         one.delivered = true;
         one.askedAt = deps.now();
         void deps.notify?.(one.agent, one.text).catch(() => undefined);

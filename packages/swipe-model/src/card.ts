@@ -35,6 +35,7 @@ export type SwipeCard = {
   groupKey: string;
   yesLabel: string;
   preview: Preview;
+  chat?: string;
 };
 
 export type DeckCard = SwipeCard & { members: string[] };

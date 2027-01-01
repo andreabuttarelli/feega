@@ -72,7 +72,7 @@ export type ChatPatch = {
 };
 
 export type ChatStore = {
-  list(projectId: string, limit: number): Promise<ChatListRow[]>;
+  list(projectId: string, authorId: string, limit: number): Promise<ChatListRow[]>;
   find(id: string): Promise<ChatRow | null>;
   create(chat: NewChat): Promise<ChatRow>;
   touch(id: string, patch: ChatPatch): Promise<void>;

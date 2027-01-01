@@ -53,12 +53,14 @@ describe('what only the machine holds, on a rebuild', () => {
   it('goes to the new machine: chats, attachments and the keys a person wrote', async () => {
     const old = oldMachine();
     old.write(CHAT, '{"said":"hello"}');
+    old.write('.feega/chats/index.json', '{"one":{"author":"ada"}}');
     old.write(PICTURE, 'png');
     old.write('.env.local', 'KEY=mine\n');
 
     const fresh = await rebuiltWith((await privateOf(old.run))!);
 
     expect(readFileSync(join(fresh.app, CHAT), 'utf8')).toBe('{"said":"hello"}');
+    expect(readFileSync(join(fresh.app, '.feega/chats/index.json'), 'utf8')).toBe('{"one":{"author":"ada"}}');
     expect(readFileSync(join(fresh.app, PICTURE), 'utf8')).toBe('png');
     expect(readFileSync(join(fresh.app, '.env.local'), 'utf8')).toBe('KEY=mine\n');
     expect(existsSync(join(fresh.app, 'index.html'))).toBe(false);

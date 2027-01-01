@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, Approver, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
-import { Stored, type Platform } from './platform';
+import { ProjectChoice, Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
@@ -558,6 +558,49 @@ describe('files an agent changes without asking us', () => {
     await t.send({ kind: ToHost.Undo });
     expect(t.read('src/Page.svelte')).toBe('<h1>Hi</h1>\n');
     expect(t.exists('src/Direct.txt')).toBe(false);
+    await t.session.stop();
+  });
+});
+
+describe('who wrote a chat', () => {
+  const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+  const authors = (read: (path: string) => string, exists: (path: string) => boolean) => (exists('.feega/chats/index.json') ? Object.values(JSON.parse(read('.feega/chats/index.json')) as Record<string, { author?: string }>).map((row) => row.author) : []);
+
+  it('keeps the person who started, sent, adopted or welcomed it', async () => {
+    const t = setup(undefined, undefined, undefined, undefined, undefined, { projectChoice: ProjectChoice.Host });
+
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, newChat: true, ...by('ada') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('ada'));
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [], run: AcpId.OpenCode, ...by('dave') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('dave'));
+
+    await t.send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }], ...by('bob') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('bob'));
+
+    await t.send({ kind: ToHost.WelcomeStart, ask: { goals: [], steps: [], facts: { framework: null, pages: [], components: [], colours: [], fonts: [], dataFiles: [], running: true }, wish: '' }, ...by('carol') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('carol'));
+
+    expect(new Set(authors(t.read, t.exists))).toEqual(new Set(['ada', 'dave', 'bob', 'carol']));
+    await t.session.stop();
+  });
+});
+
+describe('swipes of another owner chat', () => {
+  it('does nothing when someone hushes a card of a chat that is not theirs', async () => {
+    const chat = { id: 'c1', agent: AcpId.OpenCode, slug: null, title: '', createdAt: 1, updatedAt: 1, author: 'ada', sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+    const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+    const t = setup(undefined, undefined, undefined, undefined, undefined, {
+      keeper: 'ada',
+      stored: ((key: string) => (key === Stored.AiChats ? [chat] : undefined)) as Platform['stored']
+    } as Partial<Platform>);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('bo') } as unknown as HostMessage);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.exists('.feega/swipes.json')).toBe(false);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('ada') } as unknown as HostMessage);
+    await eventually(() => t.exists('.feega/swipes.json'));
     await t.session.stop();
   });
 });

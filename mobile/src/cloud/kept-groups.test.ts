@@ -7,7 +7,6 @@ const row = (id: string): KeptChatRow => ({
   title: id,
   agentName: 'feega',
   machineChat: null,
-  createdBy: 'u1',
   updatedAt: '2026-01-01T00:00:00Z',
   pending: 1
 });

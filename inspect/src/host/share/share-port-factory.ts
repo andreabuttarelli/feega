@@ -21,9 +21,10 @@ export type CloudShareDeps = {
   editorUrl: () => Promise<string | null>;
   peers?: () => Promise<PeerRuntime | null>;
   place?: Place;
+  machineOwner?: string;
 };
 
-export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, place }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
+export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, place, machineOwner }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
   let active: string | null = null;
   let live: ShareInfo | null = null;
   let inner: ShareControl | null = null;
@@ -47,6 +48,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
       answers: delegateAnswers,
       peers,
       place,
+      machineOwner,
       onTransport: (_id, used) => ((transport = used), listeners.onTransport?.(used)),
       onPresence: (_id, visitors) => ((present = visitors), listeners.onPresence(visitors)),
       onAgents: (_id, list) => ((agents = list), listeners.onAgents(list)),

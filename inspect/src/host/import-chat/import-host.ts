@@ -8,7 +8,7 @@ import { Origin, Plan, planOf } from './plan';
 import { SOURCES, type ImportSource } from './sources';
 import { countOf, type Parsed } from './turns';
 
-export type ImportDeps = { home: () => string; cwd: () => string; installed: () => AcpId[]; start: (chat: ImportedChat) => Promise<unknown>; post: (message: ViewMessage) => unknown };
+export type ImportDeps = { home: () => string; cwd: () => string; installed: () => AcpId[]; start: (chat: ImportedChat, author?: string) => Promise<unknown>; post: (message: ViewMessage) => unknown };
 
 export type SessionAsk = { source: ImportSource; id: string; picked: AcpId | null; request?: string };
 
@@ -33,7 +33,7 @@ export function importHost(deps: ImportDeps) {
     deps.post({ kind: ToView.ImportSessions, rows: found.map((one) => one.row) });
   }
 
-  async function session({ source, id, picked, request }: SessionAsk) {
+  async function session({ source, id, picked, request }: SessionAsk, author?: string) {
     const found = listed.get(keyOf(source, id));
     if (!found) {
       return done(NOT_FOUND);
@@ -46,11 +46,11 @@ export function importHost(deps: ImportDeps) {
     const parsed = await loadSession(found);
     const title = parsed.title || def.label;
     const resume = planned.plan === Plan.Resume;
-    await deps.start({ agent: planned.agent, title, items: itemsOf(parsed, resume ? Shown.Open : Shown.Collapsed), session: resume ? found.row.id : null, from: resume ? null : def.label, request });
+    await deps.start({ agent: planned.agent, title, items: itemsOf(parsed, resume ? Shown.Open : Shown.Collapsed), session: resume ? found.row.id : null, from: resume ? null : def.label, request }, author);
     done(null);
   }
 
-  async function text({ text: body, name, origin, picked, request }: TextAsk) {
+  async function text({ text: body, name, origin, picked, request }: TextAsk, author?: string) {
     const parsed: Parsed = parsePasted(body);
     if (!countOf(parsed)) {
       return done(NO_MESSAGES);
@@ -59,7 +59,7 @@ export function importHost(deps: ImportDeps) {
     if (!planned) {
       return done(NO_AGENT);
     }
-    await deps.start({ agent: planned.agent, title: parsed.title || (name ?? 'Imported conversation'), items: itemsOf(parsed, Shown.Collapsed), session: null, from: pastedFrom(origin, name), request });
+    await deps.start({ agent: planned.agent, title: parsed.title || (name ?? 'Imported conversation'), items: itemsOf(parsed, Shown.Collapsed), session: null, from: pastedFrom(origin, name), request }, author);
     done(null);
   }
 
