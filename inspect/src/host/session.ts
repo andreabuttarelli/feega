@@ -1943,7 +1943,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening, author);
   };
 
-  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>, author?: string) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined, m.chat, author);
+  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>, author?: string) => {
+    const cwd = isFree(root) ? makeFreeFolder(userHome) : undefined;
+    const pictures = m.items.some((item) => item.role === 'user' && (item.images?.length ?? 0) > 0);
+
+    return pictures ? ai.adoptPictures(m.agent, m.items, m.request, cwd, m.chat, author) : Promise.resolve(ai.adopt(m.agent, m.items, m.request, cwd, m.chat, author));
+  };
 
   const firstRequestChat = (agent: AcpId, author?: string): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent && (author === undefined || authorOfRow(row) === author)) ? firstChat : null);
 
@@ -3750,7 +3755,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent, author?.userId) ? ai.open(firstRequestChat(m.agent, author?.userId)!, undefined, undefined, author?.userId) : startedIn(m, author?.userId)),
-    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), adoptedIn(m, author?.userId), void welcomeOf(author?.userId).talked()),
+    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), await adoptedIn(m, author?.userId), void welcomeOf(author?.userId).talked()),
     [ToHost.AiSwitch]: async (m) => {
       const userId = author?.userId;
       aiAgent = m.agent;

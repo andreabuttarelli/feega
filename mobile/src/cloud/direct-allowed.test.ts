@@ -33,7 +33,7 @@ describe('directAllowed', () => {
     expect(directAllowed(base({ open: true }))).toBe(false);
     expect(directAllowed(base({ files: 1 }))).toBe(false);
     expect(directAllowed(base({ context: 'ctx' }))).toBe(false);
-    expect(directAllowed(base({ photos: 1 }))).toBe(false);
+    expect(directAllowed(base({ photos: 1 }))).toBe(true);
     expect(directAllowed(base({ chips: 1 }))).toBe(false);
   });
 
@@ -176,6 +176,40 @@ describe('directTurns', () => {
       { role: 'user', content: 'w1' },
       { role: 'assistant', content: 'r1' },
       { role: 'user', content: 'new' }
+    ]);
+  });
+
+  it('carries cloud picture ids in turns', () => {
+    const history: Item[] = [
+      {
+        kind: ItemKind.User,
+        text: 'look',
+        mids: ['m1'],
+        images: [{ cloudId: '50000000-0000-4000-8000-000000000001', mimeType: 'image/png' }]
+      },
+      { kind: ItemKind.Agent, text: 'ok' }
+    ];
+    const waiting: Waiting[] = [{ mid: 'm2', text: 'again', chat: 'c1', at: 1, pictures: ['50000000-0000-4000-8000-000000000002'] }];
+
+    expect(directTurns(history, waiting, 'now', ['50000000-0000-4000-8000-000000000003'])).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'look' },
+          { type: 'image', id: '50000000-0000-4000-8000-000000000001' }
+        ]
+      },
+      { role: 'assistant', content: 'ok' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'again' },
+          { type: 'image', id: '50000000-0000-4000-8000-000000000002' },
+          { type: 'text', text: '\n\n' },
+          { type: 'text', text: 'now' },
+          { type: 'image', id: '50000000-0000-4000-8000-000000000003' }
+        ]
+      }
     ]);
   });
 });

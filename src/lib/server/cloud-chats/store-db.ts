@@ -115,6 +115,28 @@ export function supabaseChats(db: SupabaseClient): ChatStore {
       mustOk(error);
     },
 
+    async put(chat: NewChat, turns: NewTurn[]): Promise<boolean> {
+      const payload = turns.map((turn) => ({
+        mid: turn.mid,
+        role: turn.role,
+        sealed: turn.sealed,
+        pictures: turn.pictures ?? []
+      }));
+      const { data, error } = await db.rpc('cloud_chat_save', {
+        p_chat_id: chat.id,
+        p_org_id: chat.orgId,
+        p_project_id: chat.projectId,
+        p_author_id: chat.createdBy,
+        p_agent_name: chat.agentName,
+        p_machine_chat: chat.machineChat,
+        p_now: chat.nowIso,
+        p_turns: payload
+      });
+      mustOk(error);
+
+      return data === true;
+    },
+
     async turns(chatId: string, limit: number): Promise<TurnRow[]> {
       const { data, error } = await db
         .from('cloud_chat_turns')
@@ -127,21 +149,28 @@ export function supabaseChats(db: SupabaseClient): ChatStore {
       return ((data ?? []) as RawTurn[]).map(toTurn).reverse();
     },
 
-    async append(turns: NewTurn[]): Promise<void> {
+    async append(turns: NewTurn[]): Promise<boolean> {
       if (!turns.length) {
-        return;
+        return true;
       }
 
-      const rows = turns.map((turn) => ({
-        chat_id: turn.chatId,
-        org_id: turn.orgId,
+      const first = turns[0];
+      const payload = turns.map((turn) => ({
         mid: turn.mid,
         role: turn.role,
-        author_id: turn.authorId,
-        sealed: turn.sealed
+        sealed: turn.sealed,
+        pictures: turn.pictures ?? []
       }));
-      const { error } = await db.from('cloud_chat_turns').upsert(rows, { onConflict: 'chat_id,mid,role', ignoreDuplicates: true });
+      const { data, error } = await db.rpc('cloud_chat_append', {
+        p_chat_id: first.chatId,
+        p_org_id: first.orgId,
+        p_author_id: first.authorId,
+        p_now: first.nowIso,
+        p_turns: payload
+      });
       mustOk(error);
+
+      return data === true;
     },
 
     async markMoved(chatId: string, machineChat: string, mids: readonly string[], nowIso: string): Promise<void> {

@@ -1,5 +1,6 @@
-import { DirectOutcome, askDirect, type DirectTurn, type StreamFetch } from '../../../packages/direct-answer/src';
+import { DirectOutcome, askDirect, type DirectBlock, type DirectTurn, type StreamFetch } from '../../../packages/direct-answer/src';
 import type { AcpId } from '../host/ai/acp-agents';
+import type { Picture } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
 import { ToHost, type AdoptItem, type HostMessage } from '../messages';
 import { aiSaid, claim, hold, release, type ChatState } from './ai-state.svelte';
@@ -16,21 +17,26 @@ export enum OpeningPhase {
   Done = 'done'
 }
 
+export type OpeningPicture = Picture & { id: string };
+
 export type OpeningPair = {
   mid: string;
   question: string;
   answer: string;
+  pictures?: OpeningPicture[];
 };
 
 export type OpeningWait = {
   mid: string;
   question: string;
+  pictures?: OpeningPicture[];
 };
 
 export type OpeningCurrent = {
   mid: string;
   question: string;
   partial: string;
+  pictures?: OpeningPicture[];
 };
 
 export type PlainInput = {
@@ -67,33 +73,51 @@ export type OpeningDeps = {
 };
 
 export const isPlainOpening = (input: PlainInput): boolean =>
-  input.pictures === 0 && input.files === 0 && !input.chip && input.attachments === 0 && input.chat === null;
+  input.files === 0 && !input.chip && input.attachments === 0 && input.chat === null;
 
-export const openingTurns = (pairs: OpeningPair[], question: string): DirectTurn[] => [
+const userContent = (question: string, pictures: readonly OpeningPicture[] = []): DirectTurn['content'] => {
+  if (pictures.length === 0) {
+    return question;
+  }
+
+  const blocks: DirectBlock[] = [];
+  if (question !== '') {
+    blocks.push({ type: 'text', text: question });
+  }
+  for (const picture of pictures) {
+    blocks.push({ type: 'image', id: picture.id });
+  }
+
+  return blocks;
+};
+
+export const openingTurns = (pairs: OpeningPair[], question: string, pictures: readonly OpeningPicture[] = []): DirectTurn[] => [
   ...pairs.flatMap((pair): DirectTurn[] => [
-    { role: 'user', content: pair.question },
+    { role: 'user', content: userContent(pair.question, pair.pictures) },
     { role: 'assistant', content: pair.answer }
   ]),
-  { role: 'user', content: question }
+  { role: 'user', content: userContent(question, pictures) }
 ];
+
+const refsOf = (pictures?: OpeningPicture[]): { hash: string; mimeType: string }[] => (pictures ?? []).map((picture) => ({ hash: picture.id, mimeType: picture.mimeType }));
 
 export function openingItems(pairs: OpeningPair[], current: OpeningCurrent | null, pending: OpeningWait[]): Item[] {
   const items: Item[] = [];
 
   for (const pair of pairs) {
-    items.push({ kind: ItemKind.User, text: pair.question, context: null, images: [], local: true, mids: [pair.mid] });
+    items.push({ kind: ItemKind.User, text: pair.question, context: null, images: refsOf(pair.pictures), local: true, mids: [pair.mid] });
     items.push({ kind: ItemKind.Agent, text: pair.answer });
   }
 
   if (current) {
-    items.push({ kind: ItemKind.User, text: current.question, context: null, images: [], local: true, mids: [current.mid] });
+    items.push({ kind: ItemKind.User, text: current.question, context: null, images: refsOf(current.pictures), local: true, mids: [current.mid] });
     if (current.partial.length > 0) {
       items.push({ kind: ItemKind.Agent, text: current.partial });
     }
   }
 
   for (const wait of pending) {
-    items.push({ kind: ItemKind.User, text: wait.question, context: null, images: [], local: true, mids: [wait.mid] });
+    items.push({ kind: ItemKind.User, text: wait.question, context: null, images: refsOf(wait.pictures), local: true, mids: [wait.mid] });
   }
 
   return items;
@@ -101,7 +125,7 @@ export function openingItems(pairs: OpeningPair[], current: OpeningCurrent | nul
 
 export const adoptItemsOf = (pairs: OpeningPair[]): AdoptItem[] =>
   pairs.flatMap((pair): AdoptItem[] => [
-    { role: 'user', text: pair.question, mid: pair.mid },
+    { role: 'user', text: pair.question, mid: pair.mid, ...(pair.pictures?.length && { images: pair.pictures.map(({ mimeType, data }) => ({ mimeType, data })) }) },
     { role: 'agent', text: pair.answer }
   ]);
 
@@ -136,7 +160,7 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
     emit();
   };
 
-  const messageOf = ({ mid, question }: OpeningWait) => ({ kind: ToHost.AiSend as const, mid, text: question, context: null, images: [], files: [] });
+  const messageOf = ({ mid, question, pictures }: OpeningWait) => ({ kind: ToHost.AiSend as const, mid, text: question, context: null, images: (pictures ?? []).map(({ mimeType, data }) => ({ mimeType, data })), files: [] });
 
   function startChat(to: ConnectTarget) {
     const [first, ...rest] = pending;
@@ -199,7 +223,7 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
 
     const result = await askDirect({
       url,
-      body: JSON.stringify({ turns: openingTurns(pairs, wait.question) }),
+      body: JSON.stringify({ turns: openingTurns(pairs, wait.question, wait.pictures) }),
       send: deps.send,
       onText: (partial) => {
         current = { ...wait, partial };
@@ -234,8 +258,8 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
     turnTo(pending.length > 0 ? OpeningPhase.Waiting : OpeningPhase.Idle);
   }
 
-  function ask(question: string) {
-    pending = [...pending, { mid: newId(), question }];
+  function ask(question: string, pictures: OpeningPicture[] = []) {
+    pending = [...pending, { mid: newId(), question, ...(pictures.length > 0 && { pictures }) }];
     if (phase !== OpeningPhase.Idle || target) {
       emit();
       return;

@@ -1,4 +1,5 @@
 import type { OrgAction, OrgRole } from '$lib/org-roles';
+import type { PictureStore } from './picture-ports';
 
 export const CHAT_LIST_LIMIT = 200;
 export const CHAT_TURN_LIMIT = 500;
@@ -63,6 +64,8 @@ export type NewTurn = {
   role: TurnRole;
   authorId: string;
   sealed: string;
+  nowIso: string;
+  pictures?: readonly string[];
 };
 
 export type ChatPatch = {
@@ -76,8 +79,9 @@ export type ChatStore = {
   find(id: string): Promise<ChatRow | null>;
   create(chat: NewChat): Promise<ChatRow>;
   touch(id: string, patch: ChatPatch): Promise<void>;
+  put(chat: NewChat, turns: NewTurn[]): Promise<boolean>;
   turns(chatId: string, limit: number): Promise<TurnRow[]>;
-  append(turns: NewTurn[]): Promise<void>;
+  append(turns: NewTurn[]): Promise<boolean>;
   markMoved(chatId: string, machineChat: string, mids: readonly string[], nowIso: string): Promise<void>;
   remove(id: string): Promise<void>;
 };
@@ -100,6 +104,7 @@ export type AccessGate = {
 export type ChatDeps = {
   key: () => string | undefined;
   store: () => ChatStore;
+  pictures: () => PictureStore;
   gate: AccessGate;
   now: () => string;
 };

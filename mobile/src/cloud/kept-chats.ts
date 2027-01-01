@@ -25,13 +25,23 @@ export type KeptReply<T> =
 
 export type KeptRole = 'user' | 'assistant';
 
+export type KeptPicture = {
+  id: string;
+  mimeType: string;
+};
+
 export type KeptTurnInput = {
   mid: string;
   role: KeptRole;
   text: string;
+  pictures?: string[];
 };
 
-export type KeptTurn = KeptTurnInput & {
+export type KeptTurn = {
+  mid: string;
+  role: KeptRole;
+  text: string;
+  pictures?: KeptPicture[];
   createdAt: string;
   moved: boolean;
 };
@@ -57,6 +67,7 @@ export type KeptChatMeta = {
 export type KeptChatDetail = {
   chat: KeptChatMeta;
   turns: KeptTurn[];
+  pictures?: boolean;
 };
 
 export type PutKeptInput = {
@@ -128,7 +139,7 @@ export async function getKept(api: Api, uuid: string): Promise<KeptReply<KeptCha
     return failOf(reply);
   }
 
-  return { status: KeptStatus.Ok, data: { chat: reply.body.chat as KeptChatMeta, turns: reply.body.turns as KeptTurn[] } };
+  return { status: KeptStatus.Ok, data: { chat: reply.body.chat as KeptChatMeta, turns: reply.body.turns as KeptTurn[], ...(typeof reply.body.pictures === 'boolean' && { pictures: reply.body.pictures }) } };
 }
 
 export async function putKept(api: Api, uuid: string, input: PutKeptInput): Promise<KeptReply<{ id: string; updatedAt: string }>> {

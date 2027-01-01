@@ -39,7 +39,7 @@ function setup(flags: string[] = [], opener?: OpenAgent) {
   let stored: ChatRecord[] = [];
   let clock = 1000;
   let ids = 0;
-  const adapters: Adapters = { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [], env: {} }) };
+  const adapters: Adapters = { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [], env: {} }), runtime: () => ({ kind: 'private' }) };
   const plain: OpenAgent = (launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE, `log=${prompts}`, ...flags] }, deps);
   const open: OpenAgent = opener ?? plain;
   const chat = aiChat({

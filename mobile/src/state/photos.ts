@@ -1,4 +1,6 @@
-export const MAX_PHOTOS = 5;
+import type { SendPicture } from '../transport/types';
+
+export const MAX_PHOTOS = 4;
 
 export enum Source {
   Library = 'library',
@@ -13,7 +15,7 @@ export const NOTHING_TO_PASTE = 'There is no picture to paste.';
 export const PICTURE_TOO_BIG = 'That picture is too large to send. Try a smaller one.';
 const FIRST_MESSAGE_FIRST = 'Send a first message, then add pictures';
 
-export type Photo = { id: string; uri: string; width: number; height: number };
+export type Photo = { id: string; uri: string; width: number; height: number; picture?: SendPicture };
 
 export const withPhotos = (have: Photo[], added: Photo[]): { photos: Photo[]; leftOut: number } => {
   const room = Math.max(0, MAX_PHOTOS - have.length);

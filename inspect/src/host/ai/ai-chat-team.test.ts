@@ -60,7 +60,7 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
     confirm: async () => true,
     confirmChange,
     where: () => 'project: /work/app',
-    adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) },
+    adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }), runtime: () => ({ kind: 'private' }) },
     post: (message) => void sent.push(message),
     write: async () => undefined,
     record: async () => undefined,
@@ -74,7 +74,8 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
     images: imageStore({ dir: join(root, 'images'), maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [],
     agents: async () => members,
-    view: () => null
+    view: () => null,
+    idleMs: 60_000
   });
   writeFileSync(join(root, 'a.txt'), 'x');
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];

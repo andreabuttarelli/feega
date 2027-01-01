@@ -4,7 +4,7 @@ const WINDOWS_DRIVE = /^\/[A-Za-z]:/;
 
 export const MAX_IMAGE_BYTES = 5 * MB;
 export const MAX_FILE_BYTES = 20 * MB;
-export const LIMITS = { files: 10, images: 5 };
+export const LIMITS = { files: 10, images: 4 };
 
 export enum Kind {
   Image = 'image',

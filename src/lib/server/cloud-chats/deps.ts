@@ -1,8 +1,8 @@
-import { env } from '$env/dynamic/private';
 import type { OrgAction } from '$lib/org-roles';
 import { authenticate } from '$lib/server/cli-auth';
 import { openProject } from '$lib/server/cloud/project-access';
 import type { AccessGate, ChatDeps, ProjectAccess } from './ports';
+import { pictureKey, pictureStore } from './picture-deps';
 import { chatsDb } from './service-db';
 import { supabaseChats } from './store-db';
 
@@ -32,8 +32,9 @@ const gate: AccessGate = {
 };
 
 export const chatDeps = (): ChatDeps => ({
-  key: () => env.CLOUD_CHATS_KEY || undefined,
+  key: pictureKey,
   store: () => supabaseChats(chatsDb()),
+  pictures: pictureStore,
   gate,
   now: () => new Date().toISOString()
 });

@@ -1,4 +1,4 @@
-import { DIRECT_MAX_TOKENS, DIRECT_MODEL, DIRECT_SYSTEM, WORK_TOOL, type DirectTurn } from '../../../../packages/direct-answer/src';
+import { DIRECT_MAX_TOKENS, DIRECT_MODEL, DIRECT_SYSTEM, WORK_TOOL, type DirectBlock, type DirectTurn } from '../../../../packages/direct-answer/src';
 import type { ToolDef, ToolResult } from './board-tools';
 
 export const MAX_ROUNDS = 12;
@@ -6,7 +6,7 @@ export const PING_MS = 5000;
 
 type ModelMessage = {
   role: 'user' | 'assistant';
-  content: string | AssistantBlock[] | ToolResultBlock[];
+  content: string | DirectBlock[] | AssistantBlock[] | ToolResultBlock[];
 };
 
 export type LoopPorts = {

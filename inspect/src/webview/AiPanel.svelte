@@ -119,8 +119,9 @@
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import { placeNow } from './opening.svelte';
-  import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
+  import { opening as boot, placeNow } from './opening.svelte';
+  import { isPlainOpening, openingChatOf, type OpeningPicture } from './opening-chat.svelte';
+  import { PICTURE_TEXT_ONLY, shrinkPicture, uploadOpeningPicture } from './cloud-picture';
   import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
@@ -178,6 +179,7 @@
   provideChatFace(() => chatLook ?? (phone ? slug ?? null : null));
   const side = inSideChat();
   let text = $state(store.typed);
+  let pictures = $state<Picture[]>([]);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
   const chatRow = $derived(ai.chats.find((row) => row.id === store.chat));
@@ -189,7 +191,7 @@
   );
   const mentioning = $derived(/^@([\w-]*)$/.exec(text));
   const mentionable = $derived(mentioning ? ai.agents.filter((agent) => agent.installed && agent.helpers !== false && agent.id.startsWith(mentioning[1])) : []);
-  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
+  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0 || pictures.length > 0);
 
   $effect(() => {
     store.typed = text;
@@ -218,9 +220,9 @@
   });
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
-  let pictures = $state<Picture[]>([]);
   let files = $state<Attached[]>([]);
   let refusals = $state<string[]>([]);
+  let uploadingPictures = $state<string | null>(null);
   let dragging = $state(false);
   let zoomed = $state<{ cards: ViewerCard[]; index: number } | null>(null);
   let fileInput = $state<HTMLInputElement>();
@@ -538,7 +540,9 @@
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
-  const imageRow = $derived(imageRowView(store.images));
+  const openingNow = $derived(placeOf() === Place.Opening || openingChat.view.active);
+  const takesImages = $derived(store.images || (openingNow && boot.pictures));
+  const imageRow = $derived(openingNow && !boot.pictures ? { disabled: true, hint: PICTURE_TEXT_ONLY } : imageRowView(takesImages));
   const WORKTREE_ID_CHARS = 4;
   const asking = $derived(ai.run && store.agent !== null);
   const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
@@ -765,9 +769,50 @@
   const STILL_ROWS = 6;
   const lastAgentAt = $derived(store.items.findLastIndex((one) => one.kind === ItemKind.Agent));
 
+  async function askOpening(question: string) {
+    const sending = [...pictures];
+    const sentText = text;
+    const sentPasted = [...pasted.items];
+    text = '';
+    pasted.clear();
+    pictures = [];
+    refusals = [];
+    const giveBack = (message: string) => {
+      uploadingPictures = null;
+      refusals = [message];
+      text = [sentText, text].filter(Boolean).join('\n');
+      sentPasted.length > 0 && pasted.prepend(sentPasted);
+      pictures = [...sending, ...pictures];
+    };
+    const prepared: OpeningPicture[] = [];
+    for (let at = 0; at < sending.length; at += 1) {
+      uploadingPictures = sending.length > 1 ? `Sending picture ${at + 1} of ${sending.length}…` : 'Sending picture…';
+      try {
+        const shrunk = await shrinkPicture(sending[at]);
+        const uploaded = await uploadOpeningPicture(shrunk);
+        if (!uploaded.ok) {
+          giveBack(uploaded.message);
+
+          return;
+        }
+        prepared.push({ ...shrunk, id: uploaded.id, mimeType: uploaded.mimeType });
+      } catch (error) {
+        giveBack(String((error as Error).message ?? error));
+
+        return;
+      }
+    }
+    uploadingPictures = null;
+    if (prepared.length > 0) {
+      ai.pictures = { ...ai.pictures, ...Object.fromEntries(prepared.map((picture) => [picture.id, { mimeType: picture.mimeType, data: picture.data }])) };
+    }
+    openingChat.ask(question, prepared);
+    attempted = false;
+  }
+
   function send() {
     const question = composed(text.trim(), pasted.items);
-    if (!question) {
+    if ((!question && pictures.length === 0) || uploadingPictures !== null) {
       return;
     }
     if (home?.send(question, { images: pictures, files })) {
@@ -784,11 +829,7 @@
     const blocked = blockNow();
     if (blocked) {
       if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
-        openingChat.ask(question);
-        text = '';
-        pasted.clear();
-        refusals = [];
-        attempted = false;
+        void askOpening(question);
         return;
       }
       waitingText = WAITS.has(blocked) ? text : null;
@@ -825,7 +866,7 @@
   }
 
   async function receive(incoming: Intake[]) {
-    const { accepted, refusals: left } = admit({ images: pictures.length, total: pictures.length + files.length }, incoming, store.images);
+    const { accepted, refusals: left } = admit({ images: pictures.length, total: pictures.length + files.length }, incoming, takesImages);
     const failed: string[] = [];
 
     for (const item of accepted) {
@@ -1450,7 +1491,10 @@
       </div>
     {/if}
     {/snippet}
-    {#if !column}{@render attached()}{/if}
+    {#if !phone || !column}{@render attached()}{/if}
+    {#if uploadingPictures !== null}
+      <div class="refusals" role="status" data-testid="ai-picture-progress"><p class="refusal">{uploadingPictures}</p></div>
+    {/if}
     {#if refusals.length || pasted.refusal || pasted.canUndo}
       <div class="refusals" role="status" data-testid="ai-image-notice">
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}

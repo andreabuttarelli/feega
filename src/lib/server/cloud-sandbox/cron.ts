@@ -12,6 +12,8 @@ import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
 import { paidAlertMicrosOf } from '../spend/global-cap';
 import { AlertKind, alertOwner, spendAlerts } from '../spend/owner-alert';
 import { autosaveAll } from './autosave-all';
+import { purgePictures } from '../cloud-chats/picture-cleanup';
+import { pictureKey, pictureStore } from '../cloud-chats/picture-deps';
 import { REAP_BUDGET_MS } from './limits';
 import { reap, stopAll } from './reaper';
 import { keepSpares } from './spare';
@@ -27,6 +29,12 @@ enum Skipped {
 async function guarded(request: Request, work: (deps: Deps) => Promise<object>): Promise<Response> {
   if (!cronAuthorized(request)) {
     return new Response('Unauthorized', { status: UNAUTHORIZED });
+  }
+
+  try {
+    await purgePictures({ key: pictureKey, pictures: pictureStore }, Date.now());
+  } catch (error) {
+    console.error('[cloud-chats] unused picture cleanup failed', error);
   }
 
   const deps = sandboxDeps();
