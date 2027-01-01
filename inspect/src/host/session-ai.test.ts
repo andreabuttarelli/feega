@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { Phase as WelcomePhase } from '../welcome/welcome';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -303,6 +304,18 @@ describe('the AI panel in the session', () => {
     expect(answers[0].chat).toBeTruthy();
     expect(answers[0].items).toHaveLength(2);
     expect(states()).not.toContain(AiState.Starting);
+    await session.stop();
+  });
+
+  it('does not welcome a person whose conversation already began elsewhere', async () => {
+    const { send, sent, session } = setup();
+    const phases = () => sent.flatMap((m) => (m.kind === ToView.Welcome ? [m.welcome.phase] : []));
+
+    await send({ kind: ToHost.Ready });
+    await eventually(() => phases().includes(WelcomePhase.New));
+    await send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'panel-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }] });
+
+    await eventually(() => phases().at(-1) === WelcomePhase.Closed);
     await session.stop();
   });
 

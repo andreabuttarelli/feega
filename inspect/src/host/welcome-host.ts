@@ -65,6 +65,7 @@ const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => G
 
 export function welcomeHost(deps: WelcomeDeps) {
   let working = false;
+  let spoke = false;
   let current: Welcome = CLOSED;
   let release: (() => void) | null = null;
 
@@ -108,6 +109,10 @@ export function welcomeHost(deps: WelcomeDeps) {
     const state = await deps.onboarding.read();
     if (state === Onboarding.Met || (state === Onboarding.Seen && deps.talked())) {
       await show(CLOSED);
+      return;
+    }
+    if (spoke) {
+      await close();
       return;
     }
     release ??= deps.claim();
@@ -179,6 +184,7 @@ export function welcomeHost(deps: WelcomeDeps) {
   }
 
   async function talked(): Promise<string | undefined> {
+    spoke = true;
     if (current.phase !== Phase.New) {
       return undefined;
     }
