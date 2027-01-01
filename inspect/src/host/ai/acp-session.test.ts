@@ -563,13 +563,21 @@ describe('the ACP session', () => {
     await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
   });
 
-  it('signs in with the login method the agent offers when it asks for authentication', async () => {
-    const { events, session } = await open(Policy.Ask, ['login']);
+  it('never signs in a background start, and still signs in the start a person asked for', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'acp-auth-')), 'calls.log');
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const deps = { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, probe: true as const, emit: () => undefined, files: { read: async () => '', write: async () => undefined } };
+
+    await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'login', `authlog=${log}`] }, deps)).rejects.toThrow();
+    expect(existsSync(log) ? readFileSync(log, 'utf8') : '').toBe('');
+
+    const { events, session } = await open(Policy.Ask, ['login', `authlog=${log}`]);
     sessions.push(session);
 
     await session.send('hello');
 
     expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    expect(readFileSync(log, 'utf8')).toBe('fake_login\n');
   });
 
   it('resumes the agent session without replaying its history into the transcript', async () => {

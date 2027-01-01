@@ -457,6 +457,8 @@ const app = agent({ name: 'fake' })
   })
   .onRequest(methods.agent.authenticate, (cx) => {
     signedIn = cx.params.methodId === 'fake_login';
+    const log = flagValue('authlog');
+    log && appendFileSync(log, `${cx.params.methodId}\n`);
     return {};
   })
   .onRequest(methods.agent.session.new, (cx) => {
