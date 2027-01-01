@@ -2400,6 +2400,135 @@ export type Database = {
         }
         Relationships: []
       }
+      cloud_chat_turns: {
+        Row: {
+          author_id: string | null
+          chat_id: string
+          created_at: string
+          id: number
+          mid: string
+          moved_at: string | null
+          org_id: string
+          role: string
+          sealed: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          chat_id: string
+          created_at?: string
+          id?: never
+          mid: string
+          moved_at?: string | null
+          org_id: string
+          role: string
+          sealed: string
+        }
+        Update: {
+          author_id?: string | null
+          chat_id?: string
+          created_at?: string
+          id?: never
+          mid?: string
+          moved_at?: string | null
+          org_id?: string
+          role?: string
+          sealed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_chat_turns_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_chat_turns_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_chat_turns_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_chat_turns_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cloud_chats: {
+        Row: {
+          agent_name: string | null
+          created_at: string
+          created_by: string
+          id: string
+          machine_chat: string | null
+          org_id: string
+          project_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_name?: string | null
+          created_at?: string
+          created_by: string
+          id: string
+          machine_chat?: string | null
+          org_id: string
+          project_id: string
+          updated_at?: string
+        }
+        Update: {
+          agent_name?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          machine_chat?: string | null
+          org_id?: string
+          project_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_chats_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_chats_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "cloud_chats_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cloud_chats_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "team_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cloud_machine_projects: {
         Row: {
           app_dir: string | null
@@ -9896,6 +10025,22 @@ export type Database = {
         Returns: {
           install_id: string
         }[]
+      cloud_chat_list: {
+        Args: { p_limit: number; p_project: string }
+        Returns: {
+          agent_name: string
+          created_at: string
+          created_by: string
+          first_mid: string
+          first_sealed: string
+          id: string
+          machine_chat: string
+          org_id: string
+          pending: number
+          project_id: string
+          updated_at: string
+        }[]
+      }
       }
       admin_countries: {
         Args: { p_from: string; p_to: string }
