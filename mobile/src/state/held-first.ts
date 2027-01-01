@@ -4,7 +4,7 @@ import type { StartTarget } from '../transport/types';
 const KEY = 'feega.held-first';
 const BREAK = '\n\n';
 
-export type Held = { text: string; mid: string; at: number; target?: StartTarget };
+export type Held = { text: string; mid: string; at: number; target?: StartTarget; computer?: string };
 
 type All = Record<string, Held>;
 

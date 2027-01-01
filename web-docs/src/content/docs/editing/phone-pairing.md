@@ -31,7 +31,7 @@ Feega listens on your local network only while a phone is paired or the pairing 
 
 The list has one row per chat: the agent, the project, the last message, and dots for unread and working. Tap a row to open the chat.
 
-Tap the agent's name at the top to move to another chat of the same project, or start a new one. Tap the page picture beside it to open the page, then go back to the same chat.
+Tap the agent's name at the top to move to another chat of the same project, or start a new one. Tap the page picture beside it to open the page, then go back to the same chat. In a new chat, the project chip opens **Where**, where you pick your computer or **Feega Cloud**.
 
 ## Agent suggestions
 

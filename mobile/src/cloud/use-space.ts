@@ -14,12 +14,12 @@ export enum SpaceState {
 }
 
 export function useSpace(): { state: SpaceState; space: Space | null } {
-  const { api, away } = useApp();
+  const { api } = useApp();
   const plan = usePlanState();
   const [space, setSpace] = useState<Space | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const wanted = CLOUD_CHATS && away && plan === PlanState.On;
+  const wanted = CLOUD_CHATS && plan === PlanState.On;
 
   useEffect(() => {
     const client = wanted ? api() : null;

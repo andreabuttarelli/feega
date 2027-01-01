@@ -226,7 +226,7 @@ export type Roster = { team: TeamAgent[]; providers: Provider[] };
 
 export const NO_PROJECT = '~none';
 
-export type StartTarget = { provider: string; slug?: string; project?: string };
+export type StartTarget = { provider: string; slug?: string; project?: string; computer?: string };
 
 export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
 
