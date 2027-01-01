@@ -157,7 +157,7 @@ assert.ok(floating.x + floating.width <= 1440 - 300, `a floating window keeps cl
 await pick();
 await shot('2-detached-window');
 await menusAbove('floating', '[data-testid=chat-window][data-state=floating]');
-await drag(header(floating), { x: 58, y: 300 });
+await drag(header(floating), { x: 48, y: 300 });
 assert.equal(await state('ui-polisher'), 'docked-left', 'dragging to the edge docks it again');
 
 console.log('needs you on a chat that is not on screen');

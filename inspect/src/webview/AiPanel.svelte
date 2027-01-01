@@ -85,7 +85,7 @@
   import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onnewchat?: (agent: string) => void; onreveal?: (chat: string) => string | null; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -100,7 +100,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onnewchat, onreveal = () => null, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -338,6 +338,10 @@
   function newChat() {
     const agent = store.agent ?? available[0]?.id;
     chatsOpen = false;
+    if (agent && onnewchat) {
+      onnewchat(agent);
+      return;
+    }
     if (agent) {
       tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });
     }
@@ -346,6 +350,9 @@
   function openChat(id: string) {
     chatsOpen = false;
     renaming = null;
+    if (onreveal(id) !== null) {
+      return;
+    }
     tohost({ kind: ToHost.AiOpen, chat: id });
   }
 

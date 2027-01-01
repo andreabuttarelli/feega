@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Action, RailMark, WINDOW_STATES, WindowState } from './chat-window-states';
-import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, type Windows } from './chat-windows';
+import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedId, focus, forget, frontId, marks, minimise, move, open, beside, pick, holding, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, type Windows } from './chat-windows';
 import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, OVERLAY_BELOW_PX, Side } from './window-geometry';
 
 const AREA = { x: 48, y: 0, w: 1392, h: 900 };
@@ -15,7 +15,7 @@ describe('chat windows', () => {
 
     expect(stateOf(windows, 'ui-polisher')).toBe(WindowState.DockedLeft);
     expect(canvasInsets(windows, AREA)).toEqual({ left: DOCK_PX, right: 0 });
-    expect(frontSlug(windows)).toBe('ui-polisher');
+    expect(frontId(windows)).toBe('ui-polisher');
   });
 
   it('opening another chat swaps the docked one back to its face', () => {
@@ -39,7 +39,7 @@ describe('chat windows', () => {
 
     expect(stateOf(windows, 'a')).toBe(WindowState.DockedLeft);
     expect(stateOf(windows, 'b')).toBe(WindowState.Minimised);
-    expect(frontSlug(windows)).toBe('a');
+    expect(frontId(windows)).toBe('a');
   });
 
   it('a window dragged away from the dock floats at the pointer and the canvas gets its room back', () => {
@@ -70,7 +70,7 @@ describe('chat windows', () => {
   it('focus raises the window and leaves the rest', () => {
     const windows = focus(open(floating(opened('a'), 'a'), 'b', AREA), 'a');
 
-    expect(frontSlug(windows)).toBe('a');
+    expect(frontId(windows)).toBe('a');
     expect(windows.order).toEqual(['b', 'a']);
   });
 
@@ -86,7 +86,7 @@ describe('chat windows', () => {
     const windows = restore(minimise(floating(opened('a'), 'a'), 'a'), 'a');
 
     expect(stateOf(windows, 'a')).toBe(WindowState.Floating);
-    expect(frontSlug(windows)).toBe('a');
+    expect(frontId(windows)).toBe('a');
   });
 
   it('closing removes the window and does not touch the others', () => {
@@ -116,14 +116,14 @@ describe('chat windows', () => {
     const both = open(floating(opened('a'), 'a'), 'b', AREA);
     const windows = expand(expand(both, 'a'), 'b');
 
-    expect(expandedSlug(windows)).toBe('b');
+    expect(expandedId(windows)).toBe('b');
     expect(stateOf(windows, 'a')).toBe(WindowState.Floating);
   });
 
   it('opening another agent while expanded shows it in the expanded view', () => {
     const windows = open(expand(opened('a'), 'a'), 'b', AREA);
 
-    expect(expandedSlug(windows)).toBe('b');
+    expect(expandedId(windows)).toBe('b');
     expect(stateOf(windows, 'a')).toBe(WindowState.DockedLeft);
   });
 
@@ -227,5 +227,89 @@ describe('chat windows', () => {
     const windows = close(open(withPreview(EMPTY, false), 'a', AREA), 'a');
 
     expect(previewing(windows)).toBe(false);
+  });
+
+  describe('a new chat', () => {
+    it('opens beside the chat of the same agent and leaves that one in place', () => {
+      const wide = { ...AREA, w: 1800 };
+      const before = open(EMPTY, 'a', wide);
+      const windows = beside(before, 'a', wide);
+
+      expect(windows.list[0]).toEqual(before.list[0]);
+      expect(windows.list.map((one) => [one.slug, one.state])).toEqual([['a', WindowState.DockedLeft], ['a', WindowState.DockedRight]]);
+      expect(frontId(windows)).toBe(windows.list[1].id);
+    });
+
+    it('floats when a second dock would squeeze the canvas', () => {
+      const narrow = { ...AREA, w: 1050 };
+      const windows = beside(open(EMPTY, 'a', narrow), 'a', narrow);
+
+      expect(windows.list.map((one) => one.state)).toEqual([WindowState.DockedLeft, WindowState.Floating]);
+    });
+
+    it('floats when both docks are taken, and no window is hidden', () => {
+      const wide = { ...AREA, w: 1800 };
+      const windows = beside(beside(open(EMPTY, 'a', wide), 'b', wide), 'a', wide);
+
+      expect(windows.list.map((one) => one.state)).toEqual([WindowState.DockedLeft, WindowState.DockedRight, WindowState.Floating]);
+      expect(new Set(windows.list.map((one) => one.id)).size).toBe(3);
+    });
+
+    it('the face of the agent hides all its chats and brings them all back', () => {
+      const both = beside(opened('a'), 'a', AREA);
+      const hidden = pick(both, 'a', AREA);
+
+      expect(hidden.list.map((one) => one.state)).toEqual([WindowState.Minimised, WindowState.Minimised]);
+      expect(pick(hidden, 'a', AREA).list.map((one) => one.state)).toEqual(both.list.map((one) => one.state));
+    });
+
+    it('two chats that were both docked left come back side by side', () => {
+      const both = beside(minimise(opened('a'), 'a'), 'a', AREA);
+      const back = pick(both, 'a', AREA);
+
+      expect(back.list.every((one) => one.state !== WindowState.Minimised)).toBe(true);
+    });
+
+    it('opened in full screen stays in full screen and leaves the other chat its own window', () => {
+      const wide = { ...AREA, w: 1800 };
+      const full = expand(open(EMPTY, 'a', wide), 'a');
+      const windows = beside(full, 'a', wide);
+
+      expect(windows.list.map((one) => one.state)).toEqual([WindowState.DockedLeft, WindowState.Expanded]);
+      expect(collapse(windows, windows.list[1].id).list.map((one) => one.state)).toEqual([WindowState.DockedLeft, WindowState.DockedRight]);
+    });
+
+    it('never leaves two chats in the same dock', () => {
+      const wide = { ...AREA, w: 1800 };
+      const swapped = open(expand(open(EMPTY, 'a', wide), 'a'), 'b', wide);
+      const windows = beside(swapped, 'b', wide);
+
+      expect(windows.list.filter((one) => one.state === WindowState.DockedLeft)).toHaveLength(1);
+    });
+
+    it('floats over the canvas, clear of both docks', () => {
+      const wide = { ...AREA, w: 1800 };
+      const windows = beside(beside(open(EMPTY, 'a', wide), 'a', wide), 'a', wide);
+      const insets = canvasInsets(windows, wide);
+      const { rect } = windows.list[2];
+
+      expect(rect.x).toBeGreaterThanOrEqual(wide.x + insets.left);
+      expect(rect.x + rect.w).toBeLessThanOrEqual(wide.x + wide.w - insets.right);
+    });
+
+    it('remembers which chat each window holds', () => {
+      const both = beside(opened('a'), 'a', AREA);
+      const held = holding(both, (id) => `chat of ${id}`);
+      const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(held))), AREA);
+
+      expect(back.list.map((one) => one.chat)).toEqual(both.list.map((one) => `chat of ${one.id}`));
+      expect(holding(back, () => null)).toBe(back);
+    });
+
+    it('a layout saved before windows had their own id still loads', () => {
+      const { id, ...old } = opened('a').list[0];
+
+      expect(restoredFrom({ list: [old as never], order: ['a'] }, AREA).list[0].id).toBe(id);
+    });
   });
 });

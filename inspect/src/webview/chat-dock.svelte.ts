@@ -18,25 +18,34 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     if (!store) {
       return;
     }
-    if (store.chat) {
+    const shared = [...stores.values()].some((other) => other !== store && other.chat === store.chat);
+    if (store.chat && !shared) {
       tohost({ kind: ToHost.AiRelease, chat: store.chat });
     }
     forget(store);
     stores.delete(slug);
   }
 
-  function show(def: AgentDef, chat?: string) {
-    const next = openColumn(slugs, def.slug, cap());
+  function hold(id: string): ChatState {
+    const next = openColumn(slugs, id, cap());
     slugs.filter((slug) => !next.slugs.includes(slug)).forEach(release);
-    if (!stores.has(def.slug)) {
-      const store = chatState();
-      stores.set(def.slug, store);
-      chat ? claimed(store)({ kind: ToHost.AiOpen, chat }) : openAgent(def, chats(), claimed(store), store);
-    } else if (chat && stores.get(def.slug)!.chat !== chat) {
-      claimed(stores.get(def.slug)!)({ kind: ToHost.AiOpen, chat });
-    }
+    const store = stores.get(id) ?? chatState();
+    stores.set(id, store);
     slugs = next.slugs;
     focus = next.focus;
+
+    return store;
+  }
+
+  function show(id: string, def: AgentDef, chat?: string) {
+    const known = stores.has(id);
+    const store = hold(id);
+    if (chat && store.chat !== chat) {
+      store.agent ??= def.provider;
+      claimed(store)({ kind: ToHost.AiOpen, chat });
+    } else if (!known) {
+      openAgent(def, chats(), claimed(store), store);
+    }
     changed();
   }
 
@@ -47,13 +56,11 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     changed();
   }
 
-  function fresh(def: AgentDef) {
-    show(def);
-    const store = stores.get(def.slug);
-    if (store) {
-      store.agent = def.provider;
-      claimed(store)({ kind: ToHost.AiStart, agent: def.provider as never, slug: def.slug });
-    }
+  function fresh(id: string, def: AgentDef, agent: string = def.provider) {
+    const store = hold(id);
+    store.agent = agent;
+    claimed(store)({ kind: ToHost.AiStart, agent: agent as never, slug: def.slug });
+    changed();
   }
 
   function trim() {

@@ -138,7 +138,6 @@
   import RailTip from './RailTip.svelte';
   import ChatWindows from './ChatWindows.svelte';
   import { chatWindows } from './chat-windows.svelte';
-  import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
   import { RoomPlan, rightIdle, rightToggled, rightYields, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
@@ -1287,11 +1286,7 @@ import { canvasSurface } from './canvas-surface';
   function pickRailAgent(def: AgentDef) {
     agentFocus.slug = def.slug;
     settingsSlug = null;
-    if (wins.front === def.slug && wins.marks[def.slug] === RailMark.Open) {
-      wins.minimise(def.slug);
-      return;
-    }
-    wins.open(def);
+    wins.pick(def);
   }
 
   function newRailAgent() {
@@ -3585,7 +3580,7 @@ import { canvasSurface } from './canvas-surface';
 
   function editRailAgent(def: AgentDef) {
     toChat(() => undefined, def);
-    settingsSlug = def.slug;
+    settingsSlug = wins.frontId;
   }
 
   function chatWith(def: AgentDef) {
@@ -3623,14 +3618,14 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     toChat(() => undefined, def);
-    wins.expand(def.slug);
+    wins.frontId && wins.expand(wins.frontId);
   }
 
   function removeAgentDef(def: AgentDef) {
     toHost({ kind: ToHost.AgentDefRemove, slug: def.slug });
     agentFocus.slug = null;
     settingsSlug = null;
-    wins.close(def.slug);
+    wins.closeAgent(def.slug);
   }
 
   function setEditorMode(next: EditorMode) {

@@ -19,12 +19,12 @@
   import { Edge, Side, moveBy, resizeRect, shiftOf, snapAt, type Rect } from './window-geometry';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
-  type Props = Shared & { win: ChatWindow; def: AgentDef | null; store: ChatState; rect: Rect; area: Rect; z: number; front: boolean; onfocus: () => void; onminimise: () => void; onexpand: () => void; onclose: () => void; onmove: (dx: number, dy: number) => void; onresize: (edge: Edge, dx: number, dy: number) => void; onwidth: (px: number) => void; ondock: (side: Side.Left | Side.Right) => void; onfloat: (at: { x: number; y: number }) => void; onsnap: (side: Side) => void; settings: boolean; onsettings: (open: boolean) => void; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: CloudAgent | null; onundo?: (id: string) => void };
+  type Props = Shared & { win: ChatWindow; def: AgentDef | null; store: ChatState; rect: Rect; area: Rect; z: number; front: boolean; onfocus: () => void; onnewchat: (agent: string) => void; onreveal: (chat: string) => string | null; onminimise: () => void; onexpand: () => void; onclose: () => void; onmove: (dx: number, dy: number) => void; onresize: (edge: Edge, dx: number, dy: number) => void; onwidth: (px: number) => void; ondock: (side: Side.Left | Side.Right) => void; onfloat: (at: { x: number; y: number }) => void; onsnap: (side: Side) => void; settings: boolean; onsettings: (open: boolean) => void; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: CloudAgent | null; onundo?: (id: string) => void };
 
   const DETACH_PX = 6;
   const FLOATING_EDGES = Object.values(Edge);
 
-  let { win, def, store, rect, area, z, front, onfocus, onminimise, onexpand, onclose, onmove, onresize, onwidth, ondock, onfloat, onsnap, settings, onsettings, onsave, onremove, cloud = null, onundo = () => undefined, focusTick = 0, ...shared }: Props = $props();
+  let { win, def, store, rect, area, z, front, onfocus, onnewchat, onreveal, onminimise, onexpand, onclose, onmove, onresize, onwidth, ondock, onfloat, onsnap, settings, onsettings, onsave, onremove, cloud = null, onundo = () => undefined, focusTick = 0, ...shared }: Props = $props();
 
   let history = $state(false);
 
@@ -145,7 +145,7 @@
 <Tooltip.Provider delayDuration={250}>
   <section class="window" class:docked class:front data-state={win.state} data-slug={win.slug} data-testid="chat-window" aria-label={def ? `${def.name} chat` : 'Agent chat'} style:left="{rect.x}px" style:top="{rect.y}px" style:transform={live ? shiftOf(rect, live) : undefined} style:width="{shown.w}px" style:height="{shown.h}px" style:z-index={z} data-side={docked ? row.side : undefined} onpointerdowncapture={onfocus}>
     <div class="drag" class:moving={live !== null && !docked} role="presentation" data-testid="window-drag" onpointerdown={grab} ondblclick={onexpand}></div>
-    <AiPanel {store} title={def?.name ?? 'Agent'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
+    <AiPanel {store} {onnewchat} {onreveal} title={def?.name ?? 'Agent'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
       {#snippet extra()}
         {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
       {/snippet}

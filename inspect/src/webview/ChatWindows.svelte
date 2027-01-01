@@ -35,6 +35,7 @@
   const branches = $derived(Object.fromEntries((trees.view?.trees ?? []).flatMap((row) => (row.path === null ? [] : [[row.path, row.branch]]))));
   const rows = $derived(projectRows(chats, unread, branches));
   const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
+  const expandedSlug = $derived(windows.list.find((one) => one.id === windows.expanded)?.slug ?? null);
   const ghost = $derived(snap === Side.None ? null : dockedRect(snap, area, windows.dockWidth));
 
   const openCwd = $derived(chats.find((chat) => chat.id === expandedStore?.chat)?.cwd ?? null);
@@ -55,8 +56,8 @@
 </script>
 
 <div class="layer" bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
-  {#each floating as one (one.slug)}
-    {@const store = windows.store(one.slug)}
+  {#each floating as one (one.id)}
+    {@const store = windows.store(one.id)}
     {@const rect = windows.frame(one)}
     {#if store && rect}
       <ChatWindow
@@ -65,33 +66,35 @@
         {store}
         {rect}
         {area}
-        z={windows.order.indexOf(one.slug)}
-        front={windows.front === one.slug}
-        onfocus={() => windows.front !== one.slug && windows.focus(one.slug)}
-        onminimise={() => windows.minimise(one.slug)}
-        onexpand={() => windows.expand(one.slug)}
-        onclose={() => windows.close(one.slug)}
-        onmove={(dx, dy) => windows.move(one.slug, dx, dy)}
-        onresize={(edge, dx, dy) => windows.resize(one.slug, edge, dx, dy)}
-        onwidth={(px) => windows.width(one.slug, px)}
-        ondock={(side) => windows.dock(one.slug, side)}
-        onfloat={(at) => windows.float(one.slug, at)}
+        z={windows.order.indexOf(one.id)}
+        front={windows.frontId === one.id}
+        onfocus={() => windows.frontId !== one.id && windows.focus(one.id)}
+        onnewchat={(agent) => defOf(one.slug) && windows.fresh(defOf(one.slug)!, agent)}
+        onreveal={windows.reveal}
+        onminimise={() => windows.minimise(one.id)}
+        onexpand={() => windows.expand(one.id)}
+        onclose={() => windows.close(one.id)}
+        onmove={(dx, dy) => windows.move(one.id, dx, dy)}
+        onresize={(edge, dx, dy) => windows.resize(one.id, edge, dx, dy)}
+        onwidth={(px) => windows.width(one.id, px)}
+        ondock={(side) => windows.dock(one.id, side)}
+        onfloat={(at) => windows.float(one.id, at)}
         onsnap={(side) => (snap = side)}
-        settings={settingsSlug === one.slug}
-        onsettings={(open) => (settingsSlug = open ? one.slug : settingsSlug === one.slug ? null : settingsSlug)}
+        settings={settingsSlug === one.id}
+        onsettings={(open) => (settingsSlug = open ? one.id : settingsSlug === one.id ? null : settingsSlug)}
         {onsave}
         {onremove}
-        cloud={windows.front === one.slug ? cloud : null}
+        cloud={windows.frontId === one.id ? cloud : null}
         {onundo}
         {...shared}
-        greeting={one.slug === QUICK_ASK_SLUG && shared.greeting}
-        context={windows.front === one.slug ? shared.context : null}
+        greeting={one.id === QUICK_ASK_SLUG && shared.greeting}
+        context={windows.frontId === one.id ? shared.context : null}
       />
     {/if}
   {/each}
   {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
-  {#if windows.expanded && expandedStore}
-    <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
+  {#if expandedSlug && expandedStore}
+    <ExpandedChats {rows} {defs} selected={expandedSlug} onnewchat={(agent) => defOf(expandedSlug) && windows.fresh(defOf(expandedSlug)!, agent)} onreveal={windows.reveal} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
 </div>
 

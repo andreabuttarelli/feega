@@ -15,7 +15,7 @@
   import RailTip from './RailTip.svelte';
   import WorkingDot from './WorkingDot.svelte';
 
-  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect'>;
+  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'onnewchat' | 'onreveal'>;
   type Props = Shared & { rows: ProjectRow[]; defs: AgentDef[]; selected: string; store: ChatState; preview: string | null; previewOpen: boolean; onpreview: (open: boolean) => void; area: { x: number }; onselect: (row: ProjectRow) => void; oncollapse: () => void; onclose: () => void };
 
   const STATE_LABEL: Record<AgentStatus, string> = {
