@@ -294,3 +294,41 @@ describe('reopening a project in fewer provider calls', () => {
     }
   });
 });
+
+describe('the answer that says the editor is ready', () => {
+  it('leaves before the timing is written down', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    const held: (() => Promise<void>)[] = [];
+    const ran = vi.spyOn(world.provider, 'run');
+
+    const status = await statusOf({ ...world.deps, later: async (work) => void held.push(work) }, { projectId: PROJECT });
+
+    expect(status.state).toBe(SandboxState.Running);
+    expect(held).toHaveLength(1);
+    const answered = ran.mock.calls.length;
+    await held[0]();
+    expect(ran.mock.calls.length).toBeGreaterThan(answered);
+  });
+
+  it('reads the app and the progress together while it opens', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const run = world.provider.run.bind(world.provider);
+    let open = 0;
+    let most = 0;
+    vi.spyOn(world.provider, 'run').mockImplementation(async (...args) => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open -= 1;
+
+      return run(...args);
+    });
+
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    expect(most).toBe(2);
+  });
+});
