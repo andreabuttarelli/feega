@@ -282,7 +282,7 @@ export function createOpeningChat(deps: OpeningDeps = {}) {
   return { ask, connect, view };
 }
 
-type StoreChat = { ask: (question: string) => void; connect: (to: Pick<ConnectTarget, 'agent' | 'slug' | 'host'>) => void; readonly view: OpeningView };
+type StoreChat = { ask: (question: string, pictures?: OpeningPicture[]) => void; connect: (to: Pick<ConnectTarget, 'agent' | 'slug' | 'host'>) => void; readonly view: OpeningView };
 
 const chats = new WeakMap<ChatState, StoreChat>();
 
