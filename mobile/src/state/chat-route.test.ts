@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ChatPlace, CloudAccess, ComputerState, FreePlace, Route, routeOf } from './chat-route';
+import { headProjectOf, ChatPlace, CloudAccess, ComputerState, FreePlace, Route, routeOf } from './chat-route';
+import { NO_PROJECT } from '../transport/types';
 
 describe('routeOf', () => {
   const cases: [ChatPlace, ComputerState, CloudAccess, FreePlace, Route][] = [
@@ -28,5 +29,13 @@ describe('routeOf', () => {
 
   it.each(cases)('%s with computer %s, cloud %s and free %s goes to %s', (place, computer, cloud, free, expected) => {
     expect(routeOf({ place, computer, cloud, free })).toBe(expected);
+  });
+});
+
+describe('headProjectOf', () => {
+  it('names only a project that was picked', () => {
+    expect(headProjectOf(undefined)).toBe('');
+    expect(headProjectOf(NO_PROJECT)).toBe('');
+    expect(headProjectOf('atlas')).toBe('atlas');
   });
 });

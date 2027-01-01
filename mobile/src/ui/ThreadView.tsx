@@ -956,7 +956,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
-      {choosingStart ? <StartChips project={project} place={currentPlace} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={cloudRow ? (setup ? () => setPickingModel(true) : undefined) : () => setPicking(true)} /> : null}
+      {choosingStart ? <StartChips project={project} place={currentPlace} fixed={fixed} model={startLine} onProject={() => (Keyboard.dismiss(), setPickingProject(true))} onModel={cloudRow ? (setup ? () => setPickingModel(true) : undefined) : () => setPicking(true)} /> : null}
       {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
