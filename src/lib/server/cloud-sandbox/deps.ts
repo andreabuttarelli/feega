@@ -19,6 +19,7 @@ import { supabaseCopies } from './copy';
 import { sendEmail } from '$lib/server/email';
 import { hubForOrg } from '$lib/server/site-edit/live-hub';
 import type { Deps } from './service';
+import { afterReply } from '$lib/server/after-reply';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sparesDb } from './spares-db';
@@ -90,6 +91,7 @@ export function sandboxDeps(): Deps | null {
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
     nowMs: Date.now,
+    later: afterReply,
     host: { spec: hostPackageOf(env.SANDBOX_HOST_PACKAGE, deployedVersion()), ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,

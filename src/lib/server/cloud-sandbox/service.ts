@@ -82,6 +82,7 @@ export type Deps = {
   webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
   nowMs: () => number;
+  later?: (work: () => Promise<void>) => Promise<void>;
   host: { spec: string; bytes?: Uint8Array };
   region: string;
   baseSnapshotId?: string | null;
@@ -1764,12 +1765,14 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const view = await deps.provider.view(row.providerName);
   const moved = await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs });
   if (moved) {
-    await logTiming(deps, moved);
+    await (deps.later ?? atOnce)(() => logTiming(deps, moved));
     await retireOld(deps, moved);
   }
 
   return moved ?? row;
 }
+
+const atOnce = (work: () => Promise<void>): Promise<void> => work();
 
 async function logTiming(deps: Deps, row: SandboxRow): Promise<void> {
   if (row.startedAtMs === null) {
@@ -1858,8 +1861,8 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const earlyCheck = (row.state === SandboxState.Installing || row.state === SandboxState.Starting) && row.shareSessionId !== null;
-  const app = running || earlyCheck ? await readApp(deps, row) : null;
-  const opening = await openingOf(deps, row, app);
+  const reading = running || earlyCheck ? readApp(deps, row) : Promise.resolve(null);
+  const [app, opening] = await Promise.all([reading, running ? reading.then((found) => openingOf(deps, row, found)) : openingOf(deps, row, null)]);
 
   return { capStopsAtMs: SERVING_STATES.includes(row.state) ? row.capStopAtMs : null, stoppedByCap: row.state === SandboxState.Stopped && row.capStopAtMs !== null, opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
