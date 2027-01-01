@@ -521,7 +521,8 @@ async function takeOld(deps: Deps, row: SandboxRow): Promise<TakenAll> {
   const places = (await neighboursOf(deps, row, NeighbourScope.Left)).map((one) => one.place);
   const { taken, waiting } = await takeDisks(machines, [row, ...others], places);
   const own = taken[0];
-  await markDisk(machines, row, row.providerName, own.disk);
+  const leftRead = waiting.every((one) => one !== null);
+  await markDisk(machines, row, row.providerName, leftRead ? own.disk : Disk.Unproven);
 
   const kept: TakenOther[] = [];
   let disk = own.disk;

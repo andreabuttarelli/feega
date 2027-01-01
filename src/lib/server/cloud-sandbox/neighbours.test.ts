@@ -468,7 +468,7 @@ describe('rebuild and retire with neighbours', () => {
     diskAnswers(provider, fail);
     provider.calls.length = 0;
 
-    return { deps, provider, oldName };
+    return { deps, provider, oldName, saved, row };
   };
 
   it('wakes the old machine once and stops it once for every neighbour', async () => {
@@ -495,6 +495,19 @@ describe('rebuild and retire with neighbours', () => {
     expect(provider.calls.filter((call) => call.op === 'stop' && call.name === oldName)).toHaveLength(1);
     const writes = provider.calls.filter((call) => call.op === 'write');
     expect(writes.some((call) => call.args === pathsOf(placeOf(TWO, 4703)).privateList)).toBe(true);
+  });
+
+  it.each([
+    { read: true, safe: true },
+    { read: false, safe: false }
+  ])('calls the old machine safe to delete only when the files of a project that left were read: $read', async ({ read, safe }) => {
+    const left = pathsOf(placeOf(ONE, 4702)).privateList;
+    const { deps, saved, row, oldName } = await stoppedWithTwo((script) => !read && script.includes(left));
+    deps.machineProjects = fakeProjects([projectRow({ sandboxId: row.id, projectId: ONE, port: 4702, state: SandboxState.Deleted })]);
+
+    await openSandbox(deps, rebuiltInput);
+
+    expect((await saved.get(OWN))?.taken?.includes(oldName) ?? false).toBe(safe);
   });
 
   it('keeps an idle machine when a stopped neighbour is unproven', async () => {
