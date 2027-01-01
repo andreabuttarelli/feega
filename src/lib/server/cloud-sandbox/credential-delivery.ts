@@ -1,8 +1,9 @@
 import { CREDENTIAL_FILE } from './bootstrap';
 import type { SandboxRow } from './ledger-db';
-import { NeighbourScope, neighboursOf, type NeighbourDeps } from './neighbours';
-import { LEGACY_PLACE, pathsOf, type Place } from './places';
+import type { MachineProjects } from './machine-projects';
+import { LEGACY_PLACE, pathsOf, placeOf, type Place } from './places';
 import type { Deps } from './service';
+import { isLive } from './states';
 
 export { CREDENTIAL_FILE };
 
@@ -12,7 +13,7 @@ const encoder = new TextEncoder();
 
 export type HostedCredential = { projectId: string; place: Place };
 
-export type Delivering = Pick<Deps, 'provider'> & NeighbourDeps & { credential?: (row: SandboxRow, projectId?: string) => Promise<{ token: string; expiresAtMs: number }> };
+export type Delivering = Pick<Deps, 'provider'> & { machineProjects?: MachineProjects } & { credential?: (row: SandboxRow, projectId?: string) => Promise<{ token: string; expiresAtMs: number }> };
 
 export async function deliverCredential(deps: Delivering, row: SandboxRow, hosted?: HostedCredential): Promise<boolean> {
   if (!deps.credential) {
@@ -32,9 +33,9 @@ export async function refreshCredentials(deps: Delivering, rows: SandboxRow[]): 
 
   for (const row of rows) {
     renewed += await deliverCredential(deps, row).then(Number, () => 0);
-    const others = await neighboursOf(deps, row, NeighbourScope.Active).catch(() => []);
-    for (const one of others) {
-      renewed += await deliverCredential(deps, row, { projectId: one.projectId, place: one.place }).then(Number, () => 0);
+    const others = (await deps.machineProjects?.list(row.id).catch(() => [])) ?? [];
+    for (const one of others.filter((entry) => isLive(entry.state))) {
+      renewed += await deliverCredential(deps, row, { projectId: one.projectId, place: placeOf(one.projectId, one.port) }).then(Number, () => 0);
     }
   }
 

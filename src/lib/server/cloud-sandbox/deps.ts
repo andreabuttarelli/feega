@@ -23,7 +23,6 @@ import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sparesDb } from './spares-db';
 import { isAlone, ownPlansOf } from './own-plans';
-import { hiddenShares } from './hosted-project';
 import { machineProjectsDb } from './machine-projects';
 import { openPersonal } from '$lib/server/projects/personal';
 import { sharesDb } from './shares-db';
@@ -70,7 +69,7 @@ export function sandboxDeps(): Deps | null {
     alone: (orgId) => isAlone(db, orgId),
     personalSpace: (orgId, userId) => openPersonal(db, { orgId, userId }, new Date()),
     spares: sparesDb(db),
-    shares: sharesDb(db, secret, closeOnRelay, hiddenShares(env, machineProjectsDb(db))),
+    shares: sharesDb(db, secret, closeOnRelay, machineProjectsDb(db).sharesOf),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
     ownPlans: ownPlansOf(db, env.SANDBOX_OWN_PLANS) ?? undefined,

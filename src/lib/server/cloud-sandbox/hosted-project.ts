@@ -61,6 +61,7 @@ const PERSONAL_NAME = 'Personal space';
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_TIMEOUT = 'timeout';
 const FAILED_STAGE_STOP = 'stop';
+const UNREADABLE_REASON = 'Could not read the files';
 const INCOMPLETE_REASON = 'Incomplete files on disk';
 const NO_COMMIT_REASON = 'No commit';
 const STOP_RETRY_MS = 2 * MINUTE_MS;
@@ -121,8 +122,6 @@ export type HostedStatusInput = {
 
 export const oneMachineOn = (env: Record<string, string | undefined>): boolean => env[ONE_MACHINE_ENV] === SWITCH_ON;
 
-export const hiddenShares = (env: Record<string, string | undefined>, projects: MachineProjects) => async (projectId: string): Promise<string[]> => (oneMachineOn(env) ? projects.sharesOf(projectId) : []);
-
 async function listedForUser(check: HostCheck): Promise<boolean> {
   if (!check.userId || !check.machineProjects || !check.personalSpace) {
     return false;
@@ -170,6 +169,8 @@ const emptyStatus = (state: SandboxState | null = null, sid: string | null = nul
 });
 
 const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down' ? Readiness.NoApp : Readiness.Live);
+
+const ACTIVE_STARTS: ReadonlySet<SandboxState> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting]);
 
 const WAKEABLE_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Installing, SandboxState.Starting, SandboxState.Running]);
 
@@ -382,11 +383,10 @@ async function leftAlone({ deps, machine, proj }: BringArgs, unused: SharedSessi
 }
 
 async function restartFromDisk(args: BringArgs, claimed: MachineProjectRow, place: Place): Promise<MachineProjectRow> {
-  const { deps, machine, input, nextState } = args;
+  const { deps, machine, proj, input, nextState } = args;
   const nowMs = deps.nowMs();
-  const reusable = await shareUsable(deps, claimed.shareSessionId, nowMs);
+  const reusable = await shareUsable(deps, proj.shareSessionId, nowMs);
   const share = reusable ?? (await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project }));
-  const oldSid = !reusable && claimed.shareSessionId && claimed.shareSessionId !== share.sid ? claimed.shareSessionId : null;
 
   let reached = nextState;
   try {
@@ -405,9 +405,6 @@ async function restartFromDisk(args: BringArgs, claimed: MachineProjectRow, plac
     await deliverCredential(deps, machine, { projectId: input.project.id, place });
     const script = `rm -f ${pathsOf(place).stage}\n${stopHostScript(place)}\n${hostRestart(claimed.appDir, appHintOf(input.project.name), place)}`;
     await deps.provider.run(machine.providerName, { cmd: 'bash', args: ['-c', script], env, detached: true });
-    if (oldSid) {
-      await deps.shares.close(oldSid, nowMs).catch(() => undefined);
-    }
 
     return moved;
   } catch (error) {
@@ -438,7 +435,6 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
 
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project });
-  const oldSid = claimed.shareSessionId && claimed.shareSessionId !== share.sid ? claimed.shareSessionId : null;
   try {
     const withShare = await deps.machineProjects.move(claimed.id, nextState, {
       state: SandboxState.Installing,
@@ -458,9 +454,6 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
       await deliverCredential(deps, machine, { projectId: input.project.id, place });
     }
     await bootstrap(deps, machine.providerName, share, starting, false, place);
-    if (oldSid) {
-      await deps.shares.close(oldSid, nowMs).catch(() => undefined);
-    }
 
     return withShare;
   } catch (error) {
@@ -472,23 +465,39 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
 }
 
 async function bringUp(args: BringArgs): Promise<MachineProjectRow> {
+  const { deps, proj } = args;
+  const brought = await claimAndStart(args);
+  const kept = brought.shareSessionId === proj.shareSessionId && brought.state !== SandboxState.Failed;
+  if (proj.shareSessionId && !kept) {
+    await deps.shares.close(proj.shareSessionId, deps.nowMs()).catch(() => undefined);
+  }
+
+  return brought;
+}
+
+async function claimAndStart(args: BringArgs): Promise<MachineProjectRow> {
   const { deps, machine, proj, fromState, nextState } = args;
   const nowMs = deps.nowMs();
   const claimed = await deps.machineProjects.move(proj.id, fromState, {
     state: nextState,
     startedAtMs: nowMs,
+    shareSessionId: null,
     lastActivityAtMs: nowMs
   });
   if (!claimed) {
-    return (await deps.machineProjects.find(machine.id, proj.projectId)) ?? proj;
+    return { ...((await deps.machineProjects.find(machine.id, proj.projectId)) ?? proj), shareSessionId: proj.shareSessionId };
   }
 
   const place = placeOf(proj.projectId, claimed.port);
   const disk = await readDisk(deps, machine, place);
+  if (disk === DiskState.Unreadable && ACTIVE_STARTS.has(fromState) && nowMs - (machine.startedAtMs ?? nowMs) > STUCK_MS) {
+    return failProject(deps, claimed, nextState, FAILED_STAGE_TIMEOUT, UNREADABLE_REASON);
+  }
   if (disk === DiskState.Unreadable) {
     const reverted = await deps.machineProjects.move(claimed.id, nextState, {
       state: fromState,
       startedAtMs: proj.startedAtMs,
+      shareSessionId: proj.shareSessionId,
       lastActivityAtMs: proj.lastActivityAtMs
     });
 
@@ -619,7 +628,8 @@ async function readPlaceApp(deps: HostedDeps, machine: SandboxRow, projectId: st
 
 async function advanceHosted(deps: HostedDeps, machine: SandboxRow, proj: MachineProjectRow): Promise<MachineProjectRow> {
   const place = placeOf(proj.projectId, proj.port);
-  const output = await readPlaceStage(deps, machine, proj, place);
+  const launched = proj.shareSessionId !== null;
+  const output = launched ? await readPlaceStage(deps, machine, proj, place) : null;
   const stage = output === null ? null : stageOf(output);
   const failure = output === null ? null : failureOf(output);
   if (stage === Stage.Failed && failure) {

@@ -6,7 +6,7 @@ import { Caller, machineCallerOf, type MachineAuth } from './machine-auth';
 import { sandboxStore } from './ledger-db';
 import { machineProjectsDb } from './machine-projects';
 import { sandboxDb } from './service-db';
-import { SandboxState } from './states';
+import { isLive } from './states';
 
 const HTTP_UNAUTHORIZED = 401;
 
@@ -22,7 +22,7 @@ export async function liveFrom(db: SupabaseClient, sandboxId: string, projectId?
   }
 
   const hosted = await machineProjectsDb(db).find(row.id, projectId);
-  if (!hosted || hosted.state === SandboxState.Deleted || hosted.orgId !== row.orgId) {
+  if (!hosted || !isLive(hosted.state) || hosted.orgId !== row.orgId) {
     return null;
   }
 

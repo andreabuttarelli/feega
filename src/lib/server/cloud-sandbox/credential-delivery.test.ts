@@ -110,7 +110,7 @@ describe('refreshCredentials', () => {
         hostedRow('sbx-1', PROJ_STOPPED, 4704, SandboxState.Stopped),
         hostedRow('sbx-1', PROJ_DELETED, 4705, SandboxState.Deleted)
       ]),
-      repoOf: async () => 'acme/app',
+      repoOf: async () => Promise.reject(new Error('project missing')),
       provider: {
         ...deps.provider,
         write: async (name: string, path: string, bytes: Uint8Array) => {

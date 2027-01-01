@@ -716,7 +716,7 @@ describe('hosted projects on the personal machine', () => {
       const after = provider.calls.slice(before).filter((call) => call.op === 'run' && JSON.stringify(call.args).includes('--port'));
       expect((await shop()).state).toBe(SandboxState.Stopped);
       expect(after).toHaveLength(0);
-      expect(closed).toHaveLength(1);
+      expect(closed.sort()).toEqual(['sid-a', expect.stringMatching(/^sid\d+$/)]);
     }
   });
 
@@ -770,6 +770,56 @@ describe('hosted projects on the personal machine', () => {
 
       expect(starts()).toHaveLength(1);
     }
+  });
+
+  it('never says running from what the last run left while it is being brought up again', async () => {
+    const { deps, store, machine, clock, provider, place, shop } = await runningShop(SandboxState.Starting);
+    provider.answer(wakeProbe(place), { exitCode: 0, stdout: 'ready\n', stderr: '' });
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+    const run = provider.run.bind(provider);
+    const seen: unknown[] = [];
+    provider.run = async (name, command) => {
+      if ((command.args ?? []).includes(diskStateProbe(place)) && seen.length === 0) {
+        seen.push(null);
+        seen[0] = (await statusHosted(deps, statusInput)).state;
+      }
+
+      return run(name, command);
+    };
+
+    await statusHosted(deps, statusInput);
+
+    expect(seen[0]).not.toBe(SandboxState.Running);
+    expect((await shop()).state).toBe(SandboxState.Starting);
+  });
+
+  it('fails a project whose folder stays unreadable instead of starting for ever', async () => {
+    const { deps, store, machine, clock, provider, place, shop } = await runningShop(SandboxState.Starting);
+    const run = provider.run.bind(provider);
+    provider.run = async (name, command) => ((command.args ?? []).includes(diskStateProbe(place)) ? { exitCode: 1, stdout: '', stderr: '' } : run(name, command));
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+
+    await statusHosted(deps, statusInput);
+    expect((await shop()).state).toBe(SandboxState.Starting);
+
+    clock.nowMs += STUCK_MS + 1;
+    await statusHosted(deps, statusInput);
+    expect((await shop()).state).toBe(SandboxState.Failed);
+  });
+
+  it('closes the old share when bringing a project up again fails', async () => {
+    const { deps, store, machine, clock, provider, place, answerDisk, closed } = await runningShop(SandboxState.Starting);
+    answerDisk(place, 'empty');
+    clock.nowMs = NOW + 60_000;
+    await store.move(machine.id, [SandboxState.Running], SandboxState.Running, { startedAtMs: clock.nowMs });
+    const run = provider.run.bind(provider);
+    provider.run = async (name, command) => ((command.args ?? []).includes(diskStateProbe(place)) ? run(name, command) : Promise.reject(new Error('gone')));
+
+    await statusHosted(deps, statusInput).catch(() => null);
+
+    expect(closed).toContain('sid-a');
   });
 
   it('says failed, not starting, when the keys cannot be read on the way up', async () => {

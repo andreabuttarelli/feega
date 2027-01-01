@@ -96,6 +96,8 @@ describe('liveFrom', () => {
       cloud_machine_projects: [
         hosted('sbx-1', 'proj-a', 'org-1', 4702, SandboxState.Running),
         hosted('sbx-1', 'proj-del', 'org-1', 4703, SandboxState.Deleted),
+        hosted('sbx-1', 'proj-stopped', 'org-1', 4705, SandboxState.Stopped),
+        hosted('sbx-1', 'proj-failed', 'org-1', 4706, SandboxState.Failed),
         hosted('sbx-1', 'proj-org', 'org-2', 4704, SandboxState.Running),
         hosted('sbx-2', 'proj-b', 'org-1', 4702, SandboxState.Running)
       ]
@@ -104,6 +106,8 @@ describe('liveFrom', () => {
     expect(await liveFrom(db, 'sbx-1', 'proj-a')).toEqual({ orgId: 'org-1', projectId: 'proj-a' });
     expect(await liveFrom(db, 'sbx-1', 'proj-b')).toBeNull();
     expect(await liveFrom(db, 'sbx-1', 'proj-del')).toBeNull();
+    expect(await liveFrom(db, 'sbx-1', 'proj-stopped')).toBeNull();
+    expect(await liveFrom(db, 'sbx-1', 'proj-failed')).toBeNull();
     expect(await liveFrom(db, 'sbx-1', 'proj-org')).toBeNull();
     expect(await liveFrom(db, 'sbx-1')).toMatchObject({ orgId: 'org-1', projectId: 'own-1' });
   });

@@ -9,7 +9,7 @@ import { savingOfHosted } from '$lib/server/cloud-sandbox/neighbours';
 import { SaveOutcome } from '$lib/server/cloud-sandbox/save-out';
 import { Pull, saveRow } from '$lib/server/cloud-sandbox/save-row';
 import { savedSummaryOf, statusOf, type Deps } from '$lib/server/cloud-sandbox/service';
-import { SandboxState } from '$lib/server/cloud-sandbox/states';
+import { isLive } from '$lib/server/cloud-sandbox/states';
 import { markAsked } from '$lib/server/cloud-sandbox/write-check';
 import { CloudAct, type CloudDone } from '../../../../inspect/src/cloud-work';
 
@@ -84,7 +84,7 @@ async function targetOf(deps: Deps, row: SandboxRow, projectId?: string): Promis
   }
 
   const proj = await deps.machineProjects?.find(row.id, projectId);
-  if (!proj || proj.state === SandboxState.Deleted || proj.orgId !== row.orgId) {
+  if (!proj || !isLive(proj.state) || proj.orgId !== row.orgId) {
     return null;
   }
 
