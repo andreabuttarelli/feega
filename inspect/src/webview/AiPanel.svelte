@@ -110,7 +110,7 @@
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
-  import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
+  import { Kind, admit, kindOf, shortMentions, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -564,7 +564,7 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
-  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path) || path.startsWith('/'));
   let artifactsHeld = false;
 
   $effect(() => {
@@ -1279,7 +1279,7 @@
             <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
           {:else}
           {@const sent = parsed(item.text)}
-          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(shortMentions(sent.words || item.text), refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
             <span class="chip has-download" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', paste.text)} small /></span>

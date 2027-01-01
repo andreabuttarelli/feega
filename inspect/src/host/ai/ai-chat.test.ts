@@ -1,6 +1,6 @@
 import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,8 @@ import { chatLedger } from '../share/chat-ledger';
 import { aiChat, LIVE_CHATS, MAX_LIVE, StartKind, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
-import { placeFiles } from './attachment-files';
+import { placeFiles, removeAttachments } from './attachment-files';
+import { artifactsDir, chatAttachmentsDir } from '../chat-folder';
 import type { Adapters } from './adapters';
 import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type Launch, type OpenAgent } from './agent-session';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
@@ -132,6 +133,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     phone: (event) => void phoned.push(event),
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     attachments: (dir, id, files) => placeFiles({ root: dir, chat: id, files }),
+    removeAttachments: (dir, id) => removeAttachments(dir, id),
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
@@ -178,11 +180,34 @@ describe('attachments', () => {
     await done(t, 1);
 
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
-    expect(reply).toContain('@.feega/attachments/chat-1/brief.pdf');
+    const kept = join(chatAttachmentsDir(t.root, 'chat-1'), 'brief.pdf');
+    expect(reply).toContain(`@${kept}`);
     expect(reply).toContain('@a.txt');
     expect(reply).toContain(`@${tmpdir()} (folder, explore it with your tools)`);
-    expect(readFileSync(join(t.root, '.feega/attachments/chat-1/brief.pdf'), 'utf8')).toBe('%PDF');
+    expect(readFileSync(kept, 'utf8')).toBe('%PDF');
+    expect(existsSync(join(t.root, '.feega/attachments'))).toBe(false);
     t.chat.close();
+  });
+
+  it('removes only the attachments of the deleted chat that Feega stored', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'one.txt', data: Buffer.from('one').toString('base64') }]);
+    await done(t, 1);
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'two.txt', data: Buffer.from('two').toString('base64') }]);
+    await done(t, 2);
+    const kept = join(t.root, '.feega/attachments/chat-1/old.txt');
+    mkdirSync(join(t.root, '.feega/attachments/chat-1'), { recursive: true });
+    writeFileSync(kept, 'old');
+
+    await t.chat.remove('chat-1');
+
+    expect(existsSync(chatAttachmentsDir(t.root, 'chat-1'))).toBe(false);
+    expect(existsSync(join(chatAttachmentsDir(t.root, 'chat-2'), 'two.txt'))).toBe(true);
+    expect(readFileSync(kept, 'utf8')).toBe('old');
+    t.chat.close();
+    rmSync(join(t.root, '.feega/attachments'), { recursive: true, force: true });
   });
 
   it('shows the mentions in the transcript the user reads', async () => {
@@ -578,14 +603,34 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
-  it('adds the other projects of the workspace to the agent session', async () => {
+  it('gives the agent the other projects and the chat folders, created before it opens', async () => {
     const t = setup({ projects: ['/work/landing'] });
 
     await t.chat.start(AcpId.OpenCode);
     await t.chat.send('dirs', null);
     await done(t, 1);
 
-    expect(JSON.parse(said(t))).toEqual(['/work/landing']);
+    const id = t.rows()[0]!.id;
+    const folders = [chatAttachmentsDir(t.root, id), artifactsDir(t.root)];
+    expect(JSON.parse(said(t))).toEqual(['/work/landing', ...folders.map((folder) => realpathSync(folder))]);
+    expect(folders.every((folder) => existsSync(folder))).toBe(true);
+    t.chat.close();
+  });
+
+  it('lets the agent read an attachment and write an artifact through the files methods', async () => {
+    const t = setup({ policy: Policy.Auto });
+    await t.chat.start(AcpId.OpenCode);
+    const id = t.rows()[0]!.id;
+    const [mention] = await placeFiles({ root: t.root, chat: id, files: [{ name: 'note.txt', data: Buffer.from('hello').toString('base64') }] });
+    const artifact = join(artifactsDir(t.root), 'made.txt');
+
+    await t.chat.send(`read ${mention!.slice(1)}`, null);
+    await done(t, 1);
+    expect(said(t)).toContain('hello');
+
+    await t.chat.send(`write ${artifact}`, null);
+    await done(t, 2);
+    expect(readFileSync(artifact, 'utf8')).toBe('written by the agent\n');
     t.chat.close();
   });
 
