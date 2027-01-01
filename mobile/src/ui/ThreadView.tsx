@@ -60,8 +60,9 @@ import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
 import { spaceOfChat } from '../cloud/personal';
 import { SpaceState, useSpace } from '../cloud/use-space';
-import { DirectOutcome, allAnswered, askDirect, type DirectTurn } from '../cloud/direct';
-import { clearReplies, dropReply, liveReplies, showReply, watchReplies } from '../cloud/live-replies';
+import { DirectOutcome, askDirect } from '../cloud/direct';
+import { answeredAt, directAllowed, directTurns } from '../cloud/direct-allowed';
+import { dropReply, keepReplies, liveReplies, showReply, watchReplies } from '../cloud/live-replies';
 import { CLOUD_AGENT, startsIn } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
@@ -245,7 +246,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       waiting.current = [];
       mirrored.current = false;
       heard.current = false;
-      clearReplies();
+      keepReplies(waitingMids());
     }
 
     carried.current = null;
@@ -253,7 +254,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), clearReplies(), setLoaded(true)));
+    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(leg.chat)?.text ?? null, firstOf(leg.chat)?.mid)), keepReplies(waitingMids()), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -362,6 +363,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     cloud: CLOUD_CHATS && ownSpace ? CloudAccess.Has : CloudAccess.None
   });
   const cloudRow = CLOUD_CHATS && route === Route.Cloud ? (ownSpace ?? cloudProjectRow) : undefined;
+  const waitingMids = (): string[] => (cloudRow ? wake.of(cloudRow.id).waiting.map((one) => one.mid) : []);
   const cloud = useWake(cloudRow ?? null);
   const opened = (created: string, startedIn?: string) => {
     void openedFor(book, created, startedIn ?? home ?? '', modeOf(ONE_CHAT)).then((result) => {
@@ -403,7 +405,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
       seen.add(mid);
       const reply = byMid.get(mid)?.reply ?? arriving[mid];
-      if (reply && items[index + 1]?.kind !== ItemKind.Agent) {
+      if (reply && !answeredAt(items, index)) {
         merged.push({ kind: ItemKind.Agent, text: reply });
       }
     }
@@ -649,29 +651,30 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       setItems((current) => applyEvent(current, { kind: EventKind.Said, text, context: null, mid }));
       const client = api();
       const targetId = id === NEW_CHAT ? null : leg.chat;
-      const directAllowed =
-        client !== null &&
-        ownSpace !== null &&
-        cloudRow.id === ownSpace.id &&
-        targetId === null &&
-        attach.files.length === 0 &&
-        attach.context === null &&
-        sent.photos.length === 0 &&
-        sent.chips.length === 0 &&
-        !projectOpen(ownSpace.id) &&
-        allAnswered(wake.of(ownSpace.id).waiting);
-      if (!directAllowed) {
+      const waitingNow = wake.of(cloudRow.id).waiting;
+      const canAnswer = directAllowed({
+        signedIn: client !== null,
+        cloud: cloudRow !== undefined,
+        chat: targetId,
+        files: attach.files.length,
+        context: attach.context,
+        photos: sent.photos.length,
+        chips: sent.chips.length,
+        open: projectOpen(cloudRow.id),
+        waiting: waitingNow,
+        loaded,
+        items
+      });
+      if (!canAnswer) {
         void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now() });
 
         return;
       }
 
-      const earlier: DirectTurn[] = wake
-        .of(ownSpace.id)
-        .waiting.flatMap((one): DirectTurn[] => [{ role: 'user', content: one.text }, { role: 'assistant', content: one.reply! }]);
+      const turns = targetId === null ? directTurns([], waitingNow, text) : directTurns(items.filter((item) => !hidden(item)), waitingNow, text);
       const answer = askDirect({
-        api: client,
-        turns: [...earlier, { role: 'user', content: text }],
+        api: client!,
+        turns,
         onText: (partial) => showReply(mid, partial)
       }).then((result) => {
         if (result.outcome === DirectOutcome.Answered) {
@@ -684,7 +687,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
         return null;
       });
-      void wake.send(cloudRow.id, { mid, text, chat: null, at: Date.now() }, answer);
+      void wake.send(cloudRow.id, { mid, text, chat: targetId, at: Date.now() }, answer);
 
       return;
     }

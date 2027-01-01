@@ -517,6 +517,34 @@ describe('starting a chat from the phone', () => {
       { kind: 'ai-send', text: 'second', context: null, images: [], chat: 'fallback-1', mid: 'm2' }
     ]);
   });
+
+  it('sends chat on ai-adopt when adopting into an existing chat', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items, 'existing-1');
+    const asked = sent[0];
+
+    expect(asked).toMatchObject({ kind: 'ai-adopt', agent: 'feega', items, chat: 'existing-1' });
+    hear({ kind: 'ai-chat', request: asked.request, chat: 'existing-1', items: [] });
+
+    expect(await pending).toBe('existing-1');
+  });
+
+  it('never asks an answered message again when an existing chat cannot take it', async () => {
+    const { link, sent, hear } = fakeLink();
+    const items = [
+      { role: 'user' as const, text: 'hi', mid: 'm1' },
+      { role: 'agent' as const, text: 'hello' }
+    ];
+    const pending = new HostTransport(link).adopt('feega', items, 'existing-1');
+    hear({ kind: 'message-refused', of: 'ai-adopt' });
+
+    await expect(pending).rejects.toThrow('not in the chat yet');
+    expect(sent.some((msg) => msg.kind === 'ai-start' || msg.kind === 'ai-send')).toBe(false);
+  });
 });
 
 

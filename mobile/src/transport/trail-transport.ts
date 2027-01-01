@@ -323,12 +323,12 @@ export class TrailTransport implements Transport {
     return this.inner.start(text, target, attach);
   }
 
-  adopt(agent: string, items: AdoptItem[]): Promise<string> {
+  adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
     if (!this.inner.adopt) {
       return Promise.reject(new Error('Not supported.'));
     }
 
-    return this.inner.adopt(agent, items);
+    return this.inner.adopt(agent, items, chat);
   }
 
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {

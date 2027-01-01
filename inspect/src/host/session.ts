@@ -1930,7 +1930,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening);
   };
 
-  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined);
+  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined, m.chat);
 
   const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
 

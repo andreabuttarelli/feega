@@ -212,6 +212,9 @@ const aiAdopt: Said = (message) => {
   if (!isOneOf(AcpId, message.agent) || !isShort(message.request, MAX_ID) || !Array.isArray(items) || items.length < 1 || items.length > MAX_ADOPT_ITEMS) {
     return null;
   }
+  if (message.chat !== undefined && !isId(message.chat)) {
+    return null;
+  }
   const kept = items.map(adoptItem);
   if (kept.some((item) => item === null)) {
     return null;
@@ -221,7 +224,7 @@ const aiAdopt: Said = (message) => {
     return null;
   }
 
-  return { kind: message.kind, agent: message.agent, request: message.request, items: rows };
+  return { kind: message.kind, agent: message.agent, request: message.request, items: rows, ...(message.chat !== undefined && { chat: message.chat }) };
 };
 
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);

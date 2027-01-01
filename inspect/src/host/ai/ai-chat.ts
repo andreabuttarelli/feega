@@ -1238,8 +1238,70 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
-  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string): string {
+  const toAdoptedItem = (item: AdoptItem): Item => (item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text });
+
+  const freshItems = (chat: Chat, items: AdoptItem[]): AdoptItem[] => {
+    const kept: AdoptItem[] = [];
+    let skipReply = false;
+
+    for (const item of items) {
+      if (item.role === 'user') {
+        skipReply = holds(chat, item.mid);
+        if (!skipReply) {
+          kept.push(item);
+        }
+        continue;
+      }
+
+      if (!skipReply) {
+        kept.push(item);
+      }
+    }
+
+    return kept;
+  };
+
+  const appendIdle = async (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): Promise<void> => {
+    await untilIdle(chat);
+    if (chats.has(chat.record.id)) {
+      appendAdopted(chat, agent, items, request);
+    }
+  };
+
+  const appendAdopted = (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): string => {
+    const fresh = freshItems(chat, items);
+    if (fresh.length === 0) {
+      snapshot(chat, request);
+
+      return chat.record.id;
+    }
+
+    chat.record.items = [...chat.record.items, ...fresh.map(toAdoptedItem)];
+    chat.record.handoff = labelOf(agent);
+    chat.record.updatedAt = deps.now();
+    persist();
+    snapshot(chat, request);
+    postChats();
+    state(chat);
+
+    return chat.record.id;
+  };
+
+  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string): string {
     load();
+    if (targetChat !== undefined) {
+      const found = chats.get(targetChat);
+      if (found && found.record.agent === AcpId.Feega) {
+        if (found.busy || found.opening) {
+          void appendIdle(found, agent, items, request);
+
+          return targetChat;
+        }
+
+        return appendAdopted(found, agent, items, request);
+      }
+    }
+
     const mids = items.flatMap((item) => (item.role === 'user' ? [item.mid] : []));
     const existing = [...chats.values()].find((chat) => mids.some((mid) => holds(chat, mid)));
     if (existing) {
@@ -1250,8 +1312,7 @@ export function aiChat(deps: AiChatDeps) {
 
     const chat = created(agent, null, cwd);
     chat.opening = false;
-    const said = items.map((item): Item => (item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text }));
-    Object.assign(chat.record, { title: titleOf(items[0].text), items: said, handoff: labelOf(agent) });
+    Object.assign(chat.record, { title: titleOf(items[0].text), items: items.map(toAdoptedItem), handoff: labelOf(agent) });
     persist();
     snapshot(chat, request);
     deps.created(chats.size, live().length);

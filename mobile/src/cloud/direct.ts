@@ -26,8 +26,8 @@ export type StreamFetch = (url: string, init: { method: string; headers: Record<
 
 export type DirectRequest = { api: Pick<Api, 'base' | 'token'>; turns: DirectTurn[]; onText: (text: string) => void; stallMs?: number; totalMs?: number; send?: StreamFetch };
 
-export const allAnswered = (waiting: { chat: string | null; reply?: string }[]): boolean =>
-  waiting.length < DIRECT_MAX_WAITING && waiting.every((one) => one.chat === null && one.reply !== undefined);
+export const allAnswered = (waiting: { chat: string | null; reply?: string }[], chat: string | null = null): boolean =>
+  waiting.length < DIRECT_MAX_WAITING && waiting.every((one) => one.chat === chat && one.reply !== undefined);
 
 const within = async <T>(work: Promise<T>, ms: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;

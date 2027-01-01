@@ -2061,6 +2061,72 @@ describe('adopting a conversation from the phone', () => {
     expect(last).toContain('keep going');
     t.chat.close();
   });
+
+  it('appends to an existing Feega chat, skips held mids, and hands turns on next send', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`], ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+    const existing = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    const more = [
+      ...ITEMS,
+      { role: 'user' as const, text: 'Make it green', mid: 'm2' },
+      { role: 'agent' as const, text: 'Green now.' }
+    ];
+
+    const returned = t.chat.adopt(AcpId.Feega, more, 'phone-2', undefined, existing);
+
+    expect(returned).toBe(existing);
+    expect(t.rows()).toHaveLength(1);
+    expect(t.snapshot()?.items).toMatchObject([
+      { kind: ItemKind.User, text: 'Shrink the hero', mids: ['m1'] },
+      { kind: ItemKind.Agent, text: 'Done.' },
+      { kind: ItemKind.User, text: 'Make it green', mids: ['m2'] },
+      { kind: ItemKind.Agent, text: 'Green now.' }
+    ]);
+
+    const repeated = t.chat.adopt(AcpId.Feega, more, 'phone-3', undefined, existing);
+    expect(repeated).toBe(existing);
+    expect(t.snapshot()?.items).toHaveLength(4);
+
+    await t.chat.send('now add border', null, [], existing);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('Make it green');
+    expect(last).toContain('now add border');
+    t.chat.close();
+  });
+
+  it('adds the answers after the turn that is running, not in the middle of it', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+    const id = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    void t.chat.send('slow 300', null, [], id);
+    await vi.waitFor(() => expect(t.rows()[0].running).toBe(true));
+
+    t.chat.adopt(AcpId.Feega, [{ role: 'user', text: 'Late', mid: 'm9' }, { role: 'agent', text: 'Late answer.' }], 'phone-2', undefined, id);
+    expect(JSON.stringify(t.snapshot()?.items)).not.toContain('Late');
+
+    await vi.waitFor(() => expect(t.snapshot()?.items.slice(-2)).toMatchObject([{ kind: ItemKind.User, text: 'Late' }, { kind: ItemKind.Agent, text: 'Late answer.' }]), { timeout: 5000 });
+    t.chat.close();
+  });
+
+  it('falls back to a new chat when target chat is unknown or not Feega', async () => {
+    const t = setup();
+    const other = await t.chat.start(AcpId.OpenCode);
+
+    const fromUnknown = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1', undefined, 'missing-chat');
+    const fromOther = t.chat.adopt(
+      AcpId.Feega,
+      [{ role: 'user', text: 'Next', mid: 'm2' }, { role: 'agent', text: 'Sure.' }],
+      'phone-2',
+      undefined,
+      other
+    );
+
+    expect(fromUnknown).not.toBe('missing-chat');
+    expect(fromOther).not.toBe(other);
+    expect(t.rows()).toHaveLength(3);
+    t.chat.close();
+  });
 });
 
 describe('loading models for held and switched providers', () => {

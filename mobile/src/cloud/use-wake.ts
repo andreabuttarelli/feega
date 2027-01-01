@@ -23,16 +23,20 @@ export const wake = wakeOf({
   store: { load: () => persisted.get(STORE_KEY), save: (text) => persisted.set(STORE_KEY, text) },
   open: (projectId) => openCloud({ api: reach!.api()!, projectId, say: () => undefined, clock: realClock }),
   enter: async (projectId) => void entered.set(projectId, await reach!.enterProject(projectId, reach!.names.get(projectId) ?? '')),
-  adopt: async (projectId, messages) => {
+  adopt: async (projectId, messages, chat) => {
     const transport = entered.get(projectId)!;
     const items: AdoptItem[] = messages.flatMap((one) => [
       { role: 'user' as const, text: one.text, mid: one.mid },
       { role: 'agent' as const, text: one.reply! }
     ]);
-    const made = projectChatId(projectId, await transport.adopt!(CLOUD_AGENT, items));
-    rememberFirst(made, messages[0].text, messages[0].mid);
+    const target = chat ? ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat) : undefined;
+    const returned = await transport.adopt!(CLOUD_AGENT, items, target);
+    const full = chat && returned === target ? chat : projectChatId(projectId, returned);
+    if (!chat) {
+      rememberFirst(full, messages[0].text, messages[0].mid);
+    }
 
-    return made;
+    return full;
   },
   deliver: async (projectId, { chat, text, mid }) => {
     const transport = entered.get(projectId)!;

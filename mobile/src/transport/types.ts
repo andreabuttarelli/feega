@@ -265,7 +265,7 @@ export interface Transport {
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
-  adopt?(agent: string, items: AdoptItem[]): Promise<string>;
+  adopt?(agent: string, items: AdoptItem[], chat?: string): Promise<string>;
   proposals(): Promise<Proposal[]>;
   reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe;
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;

@@ -343,6 +343,41 @@ describe('warming the space and direct replies', () => {
     await wake.retry('p1');
     expect(wake.of('p1')).toMatchObject({ phase: Phase.Idle, waiting: [] });
   });
+
+  it('groups consecutive answered messages of the same existing chat and passes chat to adopt', async () => {
+    const calls: string[] = [];
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages, chat) => {
+        calls.push(`adopt:${chat ?? 'new'}:${messages.map((one) => one.mid).join(',')}`);
+
+        return chat ?? 'cloud-p1|c-new';
+      },
+      deliver: async (_project, one) => {
+        calls.push(`deliver:${one.chat ?? 'new'}:${one.mid}`);
+
+        return one.chat ?? 'cloud-p1|c-new';
+      }
+    });
+
+    await Promise.all([
+      wake.send('p1', message('a', 'cloud-p1|c1'), Promise.resolve('ra')),
+      wake.send('p1', message('b', 'cloud-p1|c1'), Promise.resolve('rb')),
+      wake.send('p1', message('c', 'cloud-p1|c1')),
+      wake.send('p1', message('d', 'cloud-p1|c2'), Promise.resolve('rd')),
+      wake.send('p1', message('e', null), Promise.resolve('re'))
+    ]);
+
+    expect(calls).toEqual([
+      'adopt:cloud-p1|c1:a,b',
+      'deliver:cloud-p1|c1:c',
+      'adopt:cloud-p1|c2:d',
+      'adopt:new:e'
+    ]);
+    expect(wake.of('p1').waiting).toEqual([]);
+  });
 });
 
 describe('a new chat that is still leaving for the Cloud', () => {
@@ -362,5 +397,32 @@ describe('a new chat that is still leaving for the Cloud', () => {
 
     wake.settle('p1');
     expect(startsIn(wake, 'p1')).toBe(false);
+  });
+
+  it('adds a late answer to the chat just made, without asking again', async () => {
+    const calls: string[] = [];
+    let late: Promise<void> | undefined;
+    const wake = wakeOf({
+      store: memory(),
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages, chat) => {
+        calls.push(`adopt:${chat ?? 'new'}:${messages.map((one) => one.mid).join(',')}`);
+        late ??= wake.send('p1', message('b', null), Promise.resolve('rb'));
+        await new Promise((resolve) => setTimeout(resolve));
+
+        return chat ?? 'cloud-p1|c-new';
+      },
+      deliver: async (_project, one) => {
+        calls.push(`deliver:${one.mid}`);
+
+        return 'cloud-p1|c-new';
+      }
+    });
+
+    await wake.send('p1', message('a', null), Promise.resolve('ra'));
+    await late;
+
+    expect(calls).toEqual(['adopt:new:a', 'adopt:cloud-p1|c-new:b']);
   });
 });
