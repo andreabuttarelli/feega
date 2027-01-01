@@ -433,7 +433,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -451,7 +451,7 @@
     </div>
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
-  <ViewArea {...views} {stage} {over} />
+  <ViewArea {...views} {stage} {over} inert={alone} />
   {#if lifting}<div class="lift-shield"></div>{/if}
   {#if landing}<div class="landing dock-hint" style={ghostStyle(landing, dockPx, barPx)} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
@@ -659,7 +659,15 @@
   }
 
   .chat-shell.alone > :global(.chat-column) {
-    margin-right: var(--sh-gap);
+    margin-right: calc(var(--sh-gap) + var(--dock-r));
+  }
+
+  .chat-shell.alone:not(.chat-right) > :global(.chat-column) {
+    margin-left: calc(var(--rail-gap) + var(--dock-l));
+  }
+
+  .chat-shell.alone.chat-right > :global(.chat-column) {
+    margin-left: var(--dock-l);
   }
 
   .chat-shell.alone :global(.chat-column .head-slot) {

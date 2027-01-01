@@ -13,7 +13,7 @@ export enum PanelSide {
 export type Point = { x: number; y: number };
 export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number };
 export type Panels = { panels: Panel[] };
-export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide } };
+export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide }; noStage?: boolean };
 export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
 export type Insets = { left: number; right: number };
 export type Arrangement = { chat: string; close?: boolean; mode?: PanelMode; side?: PanelSide; x?: number; y?: number };
@@ -95,6 +95,9 @@ const widthOf = (panel: Panel): number => panel.width ?? PANEL_WIDTH;
 const spanOf = ({ w, main }: Viewport) => ({ left: main.side === PanelSide.Left ? main.x + main.w : RAIL_PX, right: main.side === PanelSide.Right ? main.x : w });
 
 const maxDocked = (view: Viewport): number => {
+  if (view.noStage) {
+    return view.w - RAIL_PX - EDGE * 2 - STAGE_MIN;
+  }
   const span = spanOf(view);
 
   return span.right - span.left - EDGE - STAGE_MIN;
@@ -132,8 +135,10 @@ export function placeChats(layout: Panels, view: Viewport): { rects: Map<number,
   layout.panels.forEach((panel, at) => {
     const w = Math.min(Math.max(widthOf(panel), PANEL_MIN), view.w - EDGE * 2);
     if (panel.mode === PanelMode.Docked && fitsDocked(view, w)) {
-      rects.set(panel.key, { x: dockedX(panel.side, w, view), y: EDGE, w, h: view.h - EDGE * 2, docked: true });
-      insets[panel.side] += w + EDGE;
+      const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
+      rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
+      const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
+      insets[side] += w + EDGE;
       return;
     }
 
