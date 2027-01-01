@@ -1,11 +1,11 @@
 import type { ChatRow } from '../messages';
 import type { AllChat } from '../host/chats/all-chats';
-import { ownerVisible } from '../host/share/chat-ledger';
+import { ownsChat } from '../host/share/chat-ledger';
 import { ChatState } from './project-menu';
 
 export function localChatsOf(rows: readonly ChatRow[], project: string, projectName: string, viewer: string | null | undefined): AllChat[] {
   return rows
-    .filter((row) => ownerVisible(row.author, viewer))
+    .filter((row) => ownsChat(row.author, viewer, viewer))
     .map((row) => ({
       project,
       projectName,

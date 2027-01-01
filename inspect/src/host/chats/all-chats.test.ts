@@ -123,6 +123,16 @@ describe('all chats', () => {
     expect(chatExists(shared.dir, 'hidden')).toBe(true);
   });
 
+  it('lets the keeper open only their own chats or the ones with no author', () => {
+    const shared = project('owned');
+    writeIndex(shared, [chat('mine', 30, { author: 'ada' }), chat('theirs', 40, { author: 'bo' }), chat('local', 20)]);
+
+    expect(chatExists(shared.dir, 'mine', 'ada')).toBe(true);
+    expect(chatExists(shared.dir, 'theirs', 'ada')).toBe(false);
+    expect(chatExists(shared.dir, 'local', 'ada')).toBe(true);
+    expect(chatExists(shared.dir, 'theirs')).toBe(false);
+  });
+
   it('marks the chats a project has on the scene', () => {
     const shared = project('scene', { scene: ['one'] });
     writeIndex(shared, [chat('one', 10), chat('two', 5)]);

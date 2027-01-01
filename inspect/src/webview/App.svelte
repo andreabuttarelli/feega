@@ -227,7 +227,7 @@
   import { keepDraft } from './home/keep-draft';
   import { keepWork, workFlushed } from './home/keep-work';
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
-  import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
+  import { sceneOf, workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { homeDictation } from './home/home-dictation';
   import { hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
@@ -2740,7 +2740,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    if (!chatLayout || home.place !== HomePlace.Project || !ai.listed || chatTaken || !deskBridge?.takeChat) {
+    if (!chatLayout || !chatReady || chatTaken || !deskBridge?.takeChat) {
       return;
     }
     chatTaken = true;
@@ -2785,6 +2785,8 @@ import { canvasSurface } from './canvas-surface';
   let workFloat = $state<Float | null>(null);
   let savedWorkFloat = $state<Float | null>(null);
   let sceneRestored = $state(false);
+  let sceneOldKept = $state(false);
+  let sceneWritten = false;
   let workBack = $state<WorkTab | null>(null);
   let keptTitles: Record<string, string> = {};
 
@@ -2908,9 +2910,22 @@ import { canvasSurface } from './canvas-surface';
   const workTabsText = $derived(JSON.stringify(workTabs));
   const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, settle: settleWork, bridge: desktopShell?.home });
 
+  function writeScene() {
+    if (!sceneOldKept || sceneWritten || home.place !== HomePlace.Project) {
+      return;
+    }
+    sceneWritten = true;
+    workKept.saveNow();
+  }
+
   $effect(() => {
     void [workTabsText, workTab, closedTabs.length, fullLayout, topBar.items, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView, savedWorkFloat];
     untrack(workKept.changed);
+  });
+
+  $effect(() => {
+    void [sceneOldKept, home.place];
+    untrack(writeScene);
   });
 
   const draftKept = hasHome ? null : keepDraft({ store: () => leadStore, send: (text) => toHost({ kind: ToHost.DraftSave, text }) });
@@ -5256,7 +5271,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function savePrefs() {
-    const scene = hasHome ? {} : { chatWindows: wins.saved(), chatPanels: prefsHeard ? $state.snapshot(chatPanels.layout) : undefined };
+    const scene = !sceneRestored || (hasHome && !sceneOldKept) ? {} : { chatWindows: wins.saved(), chatPanels: prefsHeard ? $state.snapshot(chatPanels.layout) : undefined };
     const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, ...scene, agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom), ...heightPrefs(pageView.height, heightAnswered) };
     const text = JSON.stringify(prefs);
     if (text === prefsSent) {
@@ -5274,9 +5289,15 @@ import { canvasSurface } from './canvas-surface';
   function restore(prefs: Prefs | null, boardsMode: BoardRestore = BoardRestore.Replace) {
     prefsHeard = true;
     if (!sceneRestored) {
-      chatPanels.restore(workLoaded?.panels ?? prefs?.chatPanels, saveKept);
-      wins.restoreFrom(workLoaded?.wins ?? prefs?.chatWindows);
+      const scene = sceneOf(workLoaded, prefs);
+      chatPanels.restore(scene.panels ?? undefined, saveKept);
+      wins.restoreFrom(scene.wins ?? undefined);
       sceneRestored = true;
+      if (hasHome && scene.moved) {
+        sceneOldKept = true;
+        sceneWritten = false;
+        writeScene();
+      }
     } else {
       chatPanels.restore(chatPanels.layout, saveKept);
     }
@@ -5369,7 +5390,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    if (!wantedChat || !chatLayout || !ai.listed) {
+    if (!wantedChat || !chatLayout || !chatReady) {
       return;
     }
     const chat = wantedChat;
@@ -5403,7 +5424,15 @@ import { canvasSurface } from './canvas-surface';
   const openApp = (m: AppSaid) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restoreAsked(m), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.WorkSaved]: workFlushed,
+    [ToView.WorkSaved]: () => {
+      workFlushed();
+      if (!sceneOldKept) {
+        return;
+      }
+      sceneOldKept = false;
+      sceneWritten = false;
+      savePrefs();
+    },
     [ToView.Draft]: (m) => draftKept?.heard(m.text),
     [ToView.App]: (message) => {
       const m = message as AppSaid;

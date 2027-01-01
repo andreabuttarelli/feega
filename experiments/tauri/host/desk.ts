@@ -724,7 +724,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.Switch]: (key, chat) => {
       const project = byLabel(key);
       if (project) {
-        if (chat && !chatExists(project.dir, chat)) {
+        if (chat && !chatExists(project.dir, chat, home?.userId?.() ?? null)) {
           forgetChat(project.label, chat);
           return;
         }
@@ -742,7 +742,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         switchTo(project);
         return;
       }
-      if (chat && !chatExists(key, chat)) {
+      if (chat && !chatExists(key, chat, home?.userId?.() ?? null)) {
         forgetChat(key, chat);
         return;
       }
@@ -833,7 +833,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
     chatsByKey.delete(key);
 
-    return chatExists(project.dir, chat) ? chat : null;
+    return chatExists(project.dir, chat, home?.userId?.() ?? null) ? chat : null;
   };
 
   return {

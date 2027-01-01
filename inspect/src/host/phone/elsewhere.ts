@@ -150,7 +150,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   const listed = () =>
     others().flatMap((project) =>
-      chatsOf(project).map(({ id, agent, slug, title, createdAt, updatedAt, archived }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !archived && { reachable: true }) }))
+      chatsOf(project).map((row) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }))
     );
 
   const resolve = (chat: string): { project: Project; id: string } | null => {

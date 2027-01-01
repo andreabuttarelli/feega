@@ -66,5 +66,5 @@ export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts)
 
   bridge && document.addEventListener('scroll', (event) => (event.target as Element | null)?.matches?.('[data-chat-scroller]') && changed(), true);
 
-  return { changed, pictureSoon };
+  return { changed, pictureSoon, saveNow: save };
 }

@@ -70,3 +70,14 @@ describe('asked to save before the page goes', () => {
     expect(steps).toContain('sent');
   });
 });
+
+it('writes a moved scene at once without waiting for the quiet timer', () => {
+  const sent: unknown[] = [];
+  const bridge = { onFlush: () => undefined, flushed: () => undefined, keepStage: () => undefined };
+  const { changed, saveNow } = keepWork({ ready: () => true, now: () => ({ at: sent.length }) as never, send: (work) => void sent.push(work), stage: () => 'home', settle: async () => undefined, bridge: bridge as never });
+
+  changed();
+  saveNow();
+
+  expect(sent).toHaveLength(1);
+});

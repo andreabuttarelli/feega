@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { isPersonArchived, rememberAuthors, type ArchiveReason } from '../chats/chat-files';
+import { ownsChat } from '../share/chat-ledger';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
@@ -400,14 +401,11 @@ export function aiChat(deps: AiChatDeps) {
 
   const authorOf = (chat: Chat): string | undefined => chat.record.author ?? deps.keeper;
 
-  const owned = (chat: Chat | undefined, author?: string): chat is Chat => chat !== undefined && (author === undefined || authorOf(chat) === author);
+  const owned = (chat: Chat | undefined, author?: string): chat is Chat => chat !== undefined && ownsChat(chat.record.author, author, deps.keeper);
 
-  const latestOwn = (author: string): Chat | undefined => [...chats.values()].filter((chat) => authorOf(chat) === author).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
+  const latestOwn = (author?: string): Chat | undefined => [...chats.values()].filter((chat) => ownsChat(chat.record.author, author, deps.keeper)).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
 
   const ownChat = (id?: string, author?: string): Chat | undefined => {
-    if (author === undefined) {
-      return target(id);
-    }
     if (id !== undefined) {
       const chat = chats.get(id);
 
@@ -441,7 +439,7 @@ export function aiChat(deps: AiChatDeps) {
       .map(rowOf);
 
   const openDraft = (author?: string): Chat | null => {
-    const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length && authorOf(chat) === author);
+    const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length && ownsChat(chat.record.author, author, deps.keeper));
 
     return drafts.at(-1) ?? null;
   };
@@ -539,8 +537,7 @@ export function aiChat(deps: AiChatDeps) {
     if (!row) {
       return null;
     }
-    const owner = row.author ?? deps.keeper;
-    if (author !== undefined && owner !== author) {
+    if (!ownsChat(row.author, author, deps.keeper)) {
       return null;
     }
     const items = reopened(await read(id).catch(() => []));
@@ -2541,7 +2538,7 @@ export function aiChat(deps: AiChatDeps) {
   function lastSaid(slug: string, id?: string, author?: string): string | null {
     load();
     const found = id ? chats.get(id) : latestOf(slug, author);
-    if (author !== undefined && found && authorOf(found) !== author) {
+    if (found && !ownsChat(found.record.author, author, deps.keeper)) {
       return null;
     }
 
@@ -2811,7 +2808,7 @@ export function aiChat(deps: AiChatDeps) {
 
   function setFace(id: string, look: FeegoLook, author?: string) {
     load();
-    const chat = author === undefined ? chats.get(id) : ownChat(id, author);
+    const chat = ownChat(id, author);
     if (!chat) {
       return;
     }
@@ -2840,8 +2837,7 @@ export function aiChat(deps: AiChatDeps) {
         return;
       }
     } else if (row) {
-      const owner = row.author ?? deps.keeper;
-      if (author !== undefined && owner !== author) {
+      if (!ownsChat(row.author, author, deps.keeper)) {
         return;
       }
     } else {
@@ -2868,7 +2864,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function lookup(ref: ImageRef, author?: string) {
     load();
-    const holders = [...chats.values()].filter((chat) => author === undefined || authorOf(chat) === author);
+    const holders = [...chats.values()].filter((chat) => ownsChat(chat.record.author, author, deps.keeper));
     const found = holders.flatMap((chat) => chat.record.items.flatMap(imagesOf).filter((each) => each.hash === ref.hash).map((known) => ({ chat, known })))[0];
     await Promise.all(saving);
     const picture = found ? await deps.images.read(found.known) : null;
@@ -3042,7 +3038,7 @@ export function aiChat(deps: AiChatDeps) {
         return false;
       }
 
-      return author === undefined || (row.author ?? deps.keeper) === author;
+      return ownsChat(row.author, author, deps.keeper);
     },
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
@@ -3077,7 +3073,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     setCompact: (target: CompactTarget, setting: CompactSetting, author?: string) => {
       if (target.scope === 'chat') {
-        const chat = author === undefined ? chats.get(target.chat) : ownChat(target.chat, author);
+        const chat = ownChat(target.chat, author);
         chat && (chat.record.compact = setting);
         persist();
         return;
@@ -3125,7 +3121,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     reattach,
     release: (id: string, author?: string) => {
-      const chat = author === undefined ? chats.get(id) : ownChat(id, author);
+      const chat = ownChat(id, author);
       if (chat?.live && !chat.busy) {
         chat.live.close();
         chat.live = null;

@@ -676,7 +676,7 @@ app.whenReady().then(() => {
     }
     pendingChats.delete(key);
 
-    return chatExists(dir, chat) ? chat : null;
+    return chatExists(dir, chat, account.userId()) ? chat : null;
   };
   ipcMain.handle(Channel.TakeAsks, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -721,7 +721,7 @@ app.whenReady().then(() => {
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
-        if (chat && !chatExists(tab.dir, chat)) {
+        if (chat && !chatExists(tab.dir, chat, account.userId())) {
           forgetChat(tab.id, chat);
           return undefined;
         }
@@ -737,7 +737,7 @@ app.whenReady().then(() => {
         normalized && pendingChats.set(normalized, chat);
         return undefined;
       }
-      if (chat && !chatExists(key, chat)) {
+      if (chat && !chatExists(key, chat, account.userId())) {
         forgetChat(key, chat);
         return undefined;
       }

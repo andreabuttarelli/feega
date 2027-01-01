@@ -8,7 +8,7 @@
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, floatFrom, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
-  import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
+  import { Edge, clampRect, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
@@ -139,6 +139,22 @@
     }
     const saved = untrack(() => remembered) ?? resumedFloat;
     const next = saved ? floatFrom(JSON.stringify(saved), areaOf(), untrack(() => side)) : savedFloat(floatKey, areaOf(), untrack(() => side));
+    float = next;
+    untrack(() => onfloatchange(next));
+  });
+
+  $effect(() => {
+    const w = shellPx;
+    const h = shellH;
+    if (!floating || w <= 0 || h <= barPx) {
+      return;
+    }
+    const area = { x: 0, y: barPx, w, h: h - barPx };
+    const currentFloat = untrack(() => float);
+    const next = { ...clampRect(currentFloat, area, FLOAT_MIN), shrunk: currentFloat.shrunk };
+    if (next.x === currentFloat.x && next.y === currentFloat.y && next.w === currentFloat.w && next.h === currentFloat.h) {
+      return;
+    }
     float = next;
     untrack(() => onfloatchange(next));
   });

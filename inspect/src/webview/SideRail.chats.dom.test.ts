@@ -127,6 +127,7 @@ describe('chat actions in the sidebar', () => {
     const onact = show([chat('shop', 'mine', 'Hero', 2), chat('shop', 'side', 'Side', 1)]);
     const front = vi.fn();
     holds.push(openChats.hold(() => [{ chat: 'side', front }]));
+    flushSync();
 
     expect(row('side').getAttribute('aria-disabled')).toBe('true');
     expect(row('side').textContent).toContain('open');
@@ -136,6 +137,20 @@ describe('chat actions in the sidebar', () => {
 
     expect(front).toHaveBeenCalledOnce();
     expect(onact).not.toHaveBeenCalledWith(DeskAct.Switch, 'shop', 'side');
+  });
+
+  it('brings an open chat to the front instead of opening it twice', () => {
+    const front = vi.fn();
+    holds.push(openChats.hold(() => [{ chat: 'side', front }]));
+    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('shop', 'side', 'Side', 1)]);
+    const side = row('side').parentElement!;
+
+    click(side.querySelector('[data-testid=rail-chat-row-beside]')!);
+    click(side.querySelector('[data-testid=rail-chat-row-float]')!);
+
+    expect(front).toHaveBeenCalledTimes(2);
+    expect(chatPanels.layout.panels).toEqual([]);
+    expect(onact).not.toHaveBeenCalled();
   });
 
   it('marks a chat open in another project from DeskState', () => {

@@ -427,6 +427,44 @@ describe('a chat only in the chat files', () => {
     t.chat.close();
   });
 
+  it('refuses a colleague chat when no author is given, like a missing one', async () => {
+    const files = await diskFiles();
+    await files.save({ ...diskMeta, id: 'disk-bo', author: 'bo' }, earlierItems);
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-bo', 'request-z', undefined, undefined);
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-z' });
+    expect(t.rows()).toEqual([]);
+    expect(t.saved()).toEqual([]);
+    expect(await t.chat.present('disk-bo')).toBe(false);
+    expect(await t.chat.present('disk-bo', 'ada')).toBe(false);
+    expect(await t.chat.present('disk-bo', 'bo')).toBe(true);
+    await t.chat.archive('disk-bo', true);
+    expect((await files.index())['disk-bo']?.archived).not.toBe(true);
+
+    await t.chat.open('disk-bo', undefined, undefined, 'bo');
+    t.chat.rename('disk-bo', 'Stolen');
+    await t.chat.remove('disk-bo');
+    await t.chat.archive('disk-bo', true);
+    expect(t.rows().find((row) => row.id === 'disk-bo')?.title).toBe('Disk chat');
+    expect((await files.index())['disk-bo']?.archived).not.toBe(true);
+    t.chat.close();
+  });
+
+  it('gives a chat with no author written to the keeper, with no author given', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-keeper-')));
+    const { author: _author, ...noAuthor } = diskMeta;
+    await files.save({ ...noAuthor, id: 'disk-mine' }, earlierItems);
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-mine', 'request-m', undefined, undefined);
+
+    expect(t.snapshot()).toMatchObject({ chat: 'disk-mine', request: 'request-m' });
+    expect(await t.chat.present('disk-mine')).toBe(true);
+    expect(await t.chat.present('disk-mine', 'bo')).toBe(false);
+    t.chat.close();
+  });
+
   it('answers a missing chat with no chat and its request id', async () => {
     const files = await diskFiles();
     const t = setup({ archive: files, keeper: 'ada' });

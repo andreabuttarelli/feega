@@ -70,6 +70,21 @@ export function workOf(raw: unknown): WorkMemory | null {
   };
 }
 
+export type SavedScene = { chatWindows?: SavedWindows | null; chatPanels?: Panels | null };
+
+export const sceneOf = (work: WorkMemory | null, prefs: SavedScene | null): { wins: SavedWindows | null; panels: Panels | null; moved: boolean } => {
+  const workWins = work?.wins ?? null;
+  const workPanels = work?.panels ?? null;
+  const prefsWins = prefs?.chatWindows ?? null;
+  const prefsPanels = prefs?.chatPanels ?? null;
+
+  return {
+    wins: workWins ?? prefsWins,
+    panels: workPanels ?? prefsPanels,
+    moved: (workWins === null && prefsWins !== null) || (workPanels === null && prefsPanels !== null)
+  };
+};
+
 export const draftOf = (work: WorkMemory | null, chat: string | null): string => (work && (work.chat === null || chat === null || work.chat === chat) ? work.draft : '');
 
 export const withDraft = (raw: unknown, draft: string): WorkMemory => ({ ...(workOf(raw) ?? EMPTY_WORK), draft });

@@ -41,6 +41,22 @@ export function chatWindows({ tohost, chats, listed, area, avoid, changed, first
     return store === null || store.chat !== null || Date.now() - (startedAt.get(slug) ?? 0) > STORE_WAIT_MS;
   };
 
+  const aliveIds = (known: Set<string>): Set<string> => {
+    const alive = new Set(known);
+    for (const one of windows.list) {
+      if (one.chat === null || alive.has(one.chat)) {
+        continue;
+      }
+      const store = chatStores.store(one.slug);
+      const gone = store !== null && store.shown && store.chat === null;
+      if (!gone) {
+        alive.add(one.chat);
+      }
+    }
+
+    return alive;
+  };
+
   function sync(defs: AgentDef[]) {
     const knownDefs = new Set(defs.map((def) => def.slug));
     const forgotten = defs.length > 0 && windows.list.some((one) => !knownDefs.has(one.slug));
@@ -48,8 +64,10 @@ export function chatWindows({ tohost, chats, listed, area, avoid, changed, first
       apply(model.forget(windows, defs.map((def) => def.slug)));
     }
     const known = listed() ? new Set(chats().map((one) => one.id)) : null;
-    const pruned = known ? model.withoutGone(windows, known) : windows;
+    const pruned = known ? model.withoutGone(windows, aliveIds(known)) : windows;
     if (pruned !== windows) {
+      const kept = new Set(pruned.list.map((one) => one.slug));
+      windows.list.filter((one) => !kept.has(one.slug)).forEach((one) => leave(one.slug));
       apply(pruned);
     }
     const synced = windows.list.reduce((next, one) => {
@@ -139,7 +157,7 @@ export function chatWindows({ tohost, chats, listed, area, avoid, changed, first
       return windows.list.filter((one) => WINDOW_STATES[one.state].rail === RailMark.Minimised).map((one) => one.slug);
     },
     get progress() {
-      return [windows.list.map((one) => `${one.slug}:${one.state}`), chatStores.slugs, windows.list.map((one) => chatStores.store(one.slug)?.chat ?? null)];
+      return [windows.list.map((one) => `${one.slug}:${one.state}`), chatStores.slugs, windows.list.map((one) => chatStores.store(one.slug)?.chat ?? null), windows.list.map((one) => chatStores.store(one.slug)?.shown ?? null)];
     },
     store: (slug: string) => (chatStores.slugs.includes(slug) ? chatStores.store(slug) : null),
     frame: (one: model.ChatWindow) => model.frameOf(one, area()),

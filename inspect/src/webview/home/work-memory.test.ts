@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { PanelMode, PanelSide } from '../chat-panels';
 import { EMPTY as EMPTY_WINDOWS, open as openWindow, savedOf, withChat } from '../chat-windows';
 import { SideTab } from '../chat-layout';
-import { EMPTY_WORK, WORK_VERSION, draftOf, workOf } from './work-memory';
+import { EMPTY_WORK, WORK_VERSION, draftOf, sceneOf, workOf } from './work-memory';
 
 const TAB = { id: 'a', kind: SideTab.Page, arg: '/about', title: 'about', pinned: true };
 
@@ -51,4 +51,15 @@ it('drops broken floating chats, windows and panels', () => {
   const work = workOf({ v: WORK_VERSION, float: { x: 1 }, wins: { nope: true }, panels: { panels: 'no' } });
 
   expect(work).toEqual(EMPTY_WORK);
+});
+
+it('moves the old chat scene from prefs once, and lets work win when it already has one', () => {
+  const area = { x: 48, y: 0, w: 1392, h: 900 };
+  const oldWins = savedOf(withChat(openWindow(EMPTY_WINDOWS, 'a', area), 'a', 'c1'));
+  const oldPanels = { panels: [{ key: 1, chat: 'c1', mode: PanelMode.Docked, side: PanelSide.Right, at: null }] };
+  const newer = savedOf(openWindow(EMPTY_WINDOWS, 'b', area));
+
+  expect(sceneOf(null, { chatWindows: oldWins, chatPanels: oldPanels })).toEqual({ wins: oldWins, panels: oldPanels, moved: true });
+  expect(sceneOf({ ...EMPTY_WORK, wins: oldWins, panels: oldPanels }, { chatWindows: oldWins, chatPanels: oldPanels })).toEqual({ wins: oldWins, panels: oldPanels, moved: false });
+  expect(sceneOf({ ...EMPTY_WORK, wins: newer }, { chatWindows: oldWins, chatPanels: oldPanels })).toEqual({ wins: newer, panels: oldPanels, moved: true });
 });

@@ -3436,7 +3436,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
+    [ToHost.Prefs]: (m) => {
+      const previous = platform.stored<Prefs>(Stored.Prefs);
+      const work = workOf(platform.stored(Stored.Work));
+      const { chatPanels: _panels, chatWindows: _windows, ...rest } = m.prefs;
+      const chatPanels = _panels ?? (work?.panels ? undefined : previous?.chatPanels);
+      const chatWindows = _windows ?? (work?.wins ? undefined : previous?.chatWindows);
+
+      return platform.store(Stored.Prefs, { ...rest, gitOpen: previous?.gitOpen, ...(chatPanels !== undefined && { chatPanels }), ...(chatWindows !== undefined && { chatWindows }) });
+    },
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveKeys]: async (m) => {
       const cloudProject = process.env.FEEGA_CLOUD_PROJECT;

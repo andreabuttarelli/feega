@@ -275,18 +275,24 @@
 
   function openAtSide(chat: AllChat) {
     menu = null;
+    if (openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
     const side = chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right;
     chatPanels.set(openBeside(chatPanels.layout, chat.chat, side));
   }
 
   function openFloating(chat: AllChat) {
     menu = null;
+    if (openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
     const opened = openPanel(chatPanels.layout, chat.chat);
     const key = opened.panels.find((one) => one.chat === chat.chat)!.key;
     chatPanels.set(setMode(opened, key, PanelMode.Overlay));
   }
 
-  const onScene = (chat: AllChat): boolean => (inView(chat) ? openChats.taken(chat.chat, currentChat) : chat.open === true);
+  const onScene = (chat: AllChat): boolean => openChats.taken(chat.chat, currentChat) || chat.open === true;
 
   function toggleArchive(chat: AllChat) {
     menu = null;
