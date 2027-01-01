@@ -76,6 +76,7 @@ type AppState = {
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<unknown>;
   enterProject: (projectId: string, name: string) => Promise<Transport>;
+  projectOpen: (projectId: string) => boolean;
   reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   pairWithCode: (text: string) => Promise<void>;
@@ -361,6 +362,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [use]
   );
 
+  const projectOpen = useCallback((projectId: string): boolean => linksNow.current.some((link) => link.id === projectLinkId(projectId) && link.host !== null), []);
+
   const joinOwnComputer = async () => {
     const current = api();
     if (!current || joining.current || linksNow.current.some((link) => link.host && !isProject(link.connection))) {
@@ -544,6 +547,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       },
       use,
       enterProject,
+      projectOpen,
       reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       pairWithCode,

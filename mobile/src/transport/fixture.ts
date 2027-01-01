@@ -19,6 +19,7 @@ import {
   type PlanRow,
   type Pictures,
   type FileView,
+  type AdoptItem,
   type Attach,
   type BoardRef,
   type ChatSetup,
@@ -375,6 +376,10 @@ export class FixtureTransport implements Transport {
   async start(text: string, _target?: StartTarget, attach?: Attach): Promise<string> {
     await this.send('pricing', text, attach);
 
+    return 'pricing';
+  }
+
+  async adopt(_agent: string, _items: AdoptItem[]): Promise<string> {
     return 'pricing';
   }
 

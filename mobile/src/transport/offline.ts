@@ -289,6 +289,10 @@ export class OfflineTransport implements Transport {
     throw new Error(UNREACHABLE);
   }
 
+  async adopt(): Promise<string> {
+    throw new Error(UNREACHABLE);
+  }
+
   async proposals(): Promise<Proposal[]> {
     throw new Error(UNREACHABLE);
   }
