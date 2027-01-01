@@ -12,8 +12,10 @@ import {
 import type { Api } from '../transport/relay';
 
 const PROJECT_HEADER = 'x-feega-project';
+const DIRECT_PATH = '/api/v1/ai/direct';
 const MESSAGES_PATH = '/api/v1/ai/v1/messages';
 const DIRECT_MAX_WAITING = 20;
+const NOT_FOUND = 404;
 
 export { DirectOutcome };
 export type { DirectResult, DirectTurn, StreamFetch, StreamReply };
@@ -46,13 +48,24 @@ export function askDirect({
   totalMs = DIRECT_TOTAL_MS,
   send = defaultSend
 }: DirectRequest): Promise<DirectResult> {
+  const headers = { authorization: `Bearer ${api.token}`, [PROJECT_HEADER]: project };
+  const oldUrl = `${api.base}${MESSAGES_PATH}`;
+  const withFallback: StreamFetch = async (url, init) => {
+    const reply = await send(url, init);
+    if (reply.status !== NOT_FOUND) {
+      return reply;
+    }
+
+    return send(oldUrl, { ...init, body: directBody(turns) });
+  };
+
   return sendDirect({
-    url: `${api.base}${MESSAGES_PATH}`,
-    headers: { authorization: `Bearer ${api.token}`, [PROJECT_HEADER]: project },
-    body: directBody(turns),
+    url: `${api.base}${DIRECT_PATH}`,
+    headers,
+    body: JSON.stringify({ turns }),
     onText,
     stallMs,
     totalMs,
-    send
+    send: withFallback
   });
 }
