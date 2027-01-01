@@ -308,6 +308,28 @@ describe('hosted projects on the personal machine', () => {
     expect(await store.byProject(PROJ_B)).toBeNull();
   });
 
+  it('gives a project in a personal space the privacy and accounts of that space, not its no project mode', async () => {
+    const { deps, provider, makePersonalRunning, answerDisk, machineProjects } = setup();
+    const asked: string[] = [];
+    const spaces: (string | undefined)[] = [];
+    const start = deps.shares.start;
+    deps.ownPlans = async (_org, projectId) => (asked.push(projectId), 'claude');
+    deps.shares.start = async (request, nowMs) => (spaces.push(request.spaceId), { ...(await start(request, nowMs)), own: true });
+
+    await openHosted(deps, inputFor(PROJ_A, 'shop'));
+    const machine = await makePersonalRunning();
+    answerDisk(placeOf(PROJ_A, (await machineProjects.find(machine.id, PROJ_A))!.port), 'empty');
+    asked.length = 0;
+    spaces.length = 0;
+    await statusHosted(deps, { personalId: PERSONAL, project: { id: PROJ_A, name: 'shop', repo: 'acme/shop' }, userId: 'ada', orgId: ORG, sha: 'abc1234' });
+
+    const env = provider.calls.map((call) => (call.args as { env?: Record<string, string> } | undefined)?.env).filter((one) => one?.FEEGA_CLOUD_PROJECT === PROJ_A).at(-1)!;
+    expect(asked).toEqual([PERSONAL]);
+    expect(spaces).toEqual([PERSONAL]);
+    expect(env.FEEGA_OWN_PLANS).toBe('claude');
+    expect(env.FEEGA_FREE_SPACE).toBeUndefined();
+  });
+
   it('starts a project only once when two status calls race', async () => {
     const { deps, machineProjects, started, makePersonalRunning, answerDisk } = setup();
     await openHosted(deps, inputFor(PROJ_A, 'shop'));

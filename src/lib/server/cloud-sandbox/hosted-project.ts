@@ -423,11 +423,11 @@ async function restartFromDisk(args: BringArgs, claimed: MachineProjectRow, plac
   const { deps, machine, proj, input, nextState } = args;
   const nowMs = deps.nowMs();
   const reusable = await shareUsable(deps, proj.shareSessionId, nowMs);
-  const share = reusable ?? (await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project }));
+  const share = reusable ?? (await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project, spaceId: machine.projectId }));
 
   let reached = nextState;
   try {
-    const env = await envOf(deps, share, { userId: input.userId, orgId: input.orgId, projectId: input.project.id });
+    const env = await envOf(deps, share, { userId: input.userId, orgId: input.orgId, projectId: input.project.id, spaceId: machine.projectId });
     const moved = await deps.machineProjects.move(claimed.id, nextState, {
       state: SandboxState.Starting,
       startedAtMs: nowMs,
@@ -471,7 +471,7 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
   }
 
   const nowMs = deps.nowMs();
-  const share = await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project });
+  const share = await sharedFor(deps, { userId: input.userId, orgId: input.orgId, project: input.project, spaceId: machine.projectId });
   try {
     const withShare = await deps.machineProjects.move(claimed.id, nextState, {
       state: SandboxState.Installing,
@@ -490,7 +490,7 @@ async function bootFromSource(args: BringArgs, claimed: MachineProjectRow, place
       }
       await deliverCredential(deps, machine, { projectId: input.project.id, place });
     }
-    await bootstrap(deps, machine.providerName, share, starting, false, place);
+    await bootstrap(deps, machine.providerName, share, { ...starting, spaceId: machine.projectId }, false, place);
 
     return withShare;
   } catch (error) {

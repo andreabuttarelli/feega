@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isFresh } from '$lib/cloud/links';
+import { isHidden } from './hidden';
 
 export enum Surface {
   Local = 'local',
@@ -61,8 +62,8 @@ export async function seenProject(db: SupabaseClient, orgId: string, who: Who, i
 }
 
 export async function beat(db: SupabaseClient, orgId: string, who: Who, projectId: string, input: BeatInput, now: Date): Promise<BeatOutcome> {
-  const project = await db.from('team_projects').select('id').eq('id', projectId).eq('org_id', orgId).maybeSingle();
-  if (!project.data) {
+  const project = await db.from('team_projects').select('*').eq('id', projectId).eq('org_id', orgId).maybeSingle();
+  if (!project.data || isHidden(project.data, who.id)) {
     return BeatOutcome.NotFound;
   }
 

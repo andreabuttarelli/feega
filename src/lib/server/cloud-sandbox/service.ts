@@ -57,11 +57,13 @@ import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean; own?: boolean };
 
+export type InSpace = { spaceId?: string };
+
 export type SharePort = {
   hosting: (projectId: string, nowMs: number, except: string | null) => Promise<string | null>;
   session: (sid: string) => Promise<SharedSession | null>;
   visitors: (sid: string, exceptUserId: string) => Promise<number>;
-  start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
+  start: (request: { orgId: string; hostId: string; projectName: string; projectId: string; spaceId?: string }, nowMs: number) => Promise<SharedSession>;
   touch: (sid: string, nowMs: number) => Promise<void>;
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
@@ -267,13 +269,13 @@ async function rivalsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promi
   return Promise.all(own.map(async (row) => ({ id: row.id, projectId: row.projectId, startedAtMs: row.startedAtMs ?? row.createdAtMs, visitors: row.shareSessionId ? await deps.shares.visitors(row.shareSessionId, input.userId) : 0 })));
 }
 
-export async function sharedFor(deps: Deps, input: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Promise<SharedSession> {
-  return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id }, deps.nowMs());
+export async function sharedFor(deps: Deps, input: Pick<OpenInput, 'userId' | 'orgId' | 'project'> & InSpace): Promise<SharedSession> {
+  return deps.shares.start({ orgId: input.orgId, hostId: input.userId, projectName: input.project.name, projectId: input.project.id, ...(input.spaceId && { spaceId: input.spaceId }) }, deps.nowMs());
 }
 
-type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string };
+type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string } & InSpace;
 
-const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Hosted => ({ userId, orgId, projectId: project.id });
+const hostedOf = ({ userId, orgId, project, spaceId }: Pick<OpenInput, 'userId' | 'orgId' | 'project'> & InSpace): Hosted => ({ userId, orgId, projectId: project.id, spaceId });
 
 const OWN_PLANS_ENV = 'FEEGA_OWN_PLANS';
 const FREE_SPACE_ENV = 'FEEGA_FREE_SPACE';
@@ -283,7 +285,7 @@ type EnvInputs = { vars: Record<string, string>; ownPlans: string };
 export async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
   const [vars, ownPlans] = await Promise.all([
     deps.projectEnv(input.projectId),
-    deps.ownPlans?.(input.orgId, input.projectId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
+    deps.ownPlans?.(input.orgId, input.spaceId ?? input.projectId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
   ]);
 
   return { vars, ownPlans };
@@ -294,7 +296,7 @@ export async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, 
   const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
   const names = Object.keys(inputs.vars);
 
-  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...(share.own && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...(share.own && !input.spaceId && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
 
 export async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
@@ -391,7 +393,7 @@ const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!isOwnRe
 
 export const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (!isOwnRepo(input.project.repo) && deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
 
-type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
+type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'> & InSpace;
 
 export async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput, useSpare = false, place: Place = LEGACY_PLACE): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
