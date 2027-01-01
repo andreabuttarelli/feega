@@ -25,7 +25,7 @@
     pathOf: (file) => dropped.find(came(file))?.path,
     opensFolder: (file) => dropped.find(came(file))?.folder === true,
     immersive: (on) => void invoke('immersive', { on }),
-    views: (state) => void call('views', state.tabs, state.active, state.branch ?? null),
+    views: (state) => void call('views', state.tabs, state.active, state.branch ?? null, state.mainBranch ?? null),
     desk: {
       shell: 'tauri',
       state: () => invoke('desk_state'),
@@ -38,7 +38,8 @@
       onAsk: on('ask'),
       onChat: on('open-chat'),
       onShowTab: on('show-tab'),
-      onCloseTab: on('close-tab')
+      onCloseTab: on('close-tab'),
+      onProjectMenu: on('project-menu')
     },
     place: {
       toHome: (draft) => placeCall('placeHome', draft),

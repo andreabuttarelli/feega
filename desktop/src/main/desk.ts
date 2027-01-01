@@ -32,9 +32,11 @@ const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuP
     current: tab.id === state.active,
     at: 0,
     icon: projectIcon(tab.dir),
+    folder: tab.dir,
     tabs: tab.views,
     activeTab: tab.view,
-    branch: tab.branch ?? null
+    branch: tab.branch ?? null,
+    mainBranch: tab.mainBranch ?? null
   }));
 
 const recentProjects = (state: Desked): MenuProject[] => {

@@ -19,6 +19,13 @@ describe('tab requests', () => {
 
     expect(queue.take('tab-2')).toEqual([]);
   });
+
+  it('holds a project menu opening until the page asks for it', () => {
+    const queue = tabRequests();
+
+    expect(queue.ask('tab-2', DeskAct.ProjectMenu, '')).toBeNull();
+    expect(queue.take('tab-2')).toEqual([{ act: DeskAct.ProjectMenu, tab: '' }]);
+  });
 });
 
 describe('no change, no push', () => {

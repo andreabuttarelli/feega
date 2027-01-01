@@ -13,7 +13,7 @@ export enum TabStatus {
 
 export type ViewInfo = { id: string; title: string; closable: boolean; kind?: string; split?: boolean; pinned?: boolean };
 
-export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string; branch?: string | null };
+export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string; branch?: string | null; mainBranch?: string | null };
 
 export type RecentInfo = { dir: string; name: string; framework: string; at: number; exists: boolean };
 
@@ -134,6 +134,7 @@ export enum Channel {
   TakeTab = 'take-tab',
   DeskShowTab = 'desk-show-tab',
   DeskCloseTab = 'desk-close-tab',
+  DeskProjectMenu = 'desk-project-menu',
   TakeAsks = 'take-asks',
   TakeChat = 'take-chat',
   QueueAsk = 'queue-ask',

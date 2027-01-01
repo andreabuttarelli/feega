@@ -608,11 +608,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         return;
       }
       const branch = state.branch === undefined ? (tab.info.branch ?? null) : state.branch;
-      const next = { tabs: state.tabs, active: state.active, branch };
-      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null }, next)) {
+      const mainBranch = state.mainBranch === undefined ? (tab.info.mainBranch ?? null) : state.mainBranch;
+      const next = { tabs: state.tabs, active: state.active, branch, mainBranch };
+      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null }, next)) {
         return;
       }
-      patch(id, { views: state.tabs, view: state.active, branch: next.branch });
+      patch(id, { views: state.tabs, view: state.active, branch: next.branch, mainBranch: next.mainBranch });
     },
     pickView: (id: string, view: string) => {
       activate(id);

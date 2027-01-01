@@ -1,6 +1,6 @@
 import { ProjectKind, type DeskTab, type MenuProject } from './project-menu';
 
-export type TabGroup = { key: string; name: string; icon: string | null; branch: string | null; current: boolean; active: string; tabs: DeskTab[] };
+export type TabGroup = { key: string; name: string; icon: string | null; branch: string | null; mainBranch: string | null; folder: string | null; current: boolean; active: string; tabs: DeskTab[] };
 
 export type FlatTab = { project: string; tab: string };
 
@@ -15,6 +15,8 @@ export type TabShortcut = { move: TabMove; index?: number };
 
 type Press = { key?: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean };
 
+const SHORT_BRANCH_MAX = 16;
+
 export const openGroups = (projects: MenuProject[]): TabGroup[] =>
   projects
     .filter((project) => project.kind === ProjectKind.Open)
@@ -23,12 +25,36 @@ export const openGroups = (projects: MenuProject[]): TabGroup[] =>
       name: project.name,
       icon: project.icon,
       branch: project.branch ?? null,
+      mainBranch: project.mainBranch ?? null,
+      folder: project.folder ?? null,
       current: project.current,
       active: project.activeTab ?? project.tabs?.[0]?.id ?? '',
       tabs: project.tabs ?? []
     }));
 
 export const visibleGroups = (groups: TabGroup[]): TabGroup[] => groups.filter((group) => group.tabs.length > 0);
+
+export const sharedGroups = (groups: TabGroup[], group: TabGroup): TabGroup[] => (group.folder ? groups.filter((other) => other.key !== group.key && other.folder === group.folder) : []);
+
+export const shortBranch = (branch: string, max = SHORT_BRANCH_MAX): string => {
+  if (branch.length <= max) {
+    return branch;
+  }
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+
+  return `${branch.slice(0, head)}…${branch.slice(-(keep - head))}`;
+};
+
+export const branchShown = (group: TabGroup, fallbackMain: string | null = null): string | null => {
+  if (!group.branch) {
+    return null;
+  }
+  const main = group.mainBranch ?? (group.current ? fallbackMain : null);
+  const onMain = main !== null ? group.branch === main : group.branch === 'main' || group.branch === 'master';
+
+  return onMain ? null : group.branch;
+};
 
 export const flatTabs = (groups: TabGroup[]): FlatTab[] => groups.flatMap((group) => group.tabs.map((tab) => ({ project: group.key, tab: tab.id })));
 

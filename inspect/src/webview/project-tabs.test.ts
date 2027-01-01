@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectKind, ProjectStatus, type MenuProject } from './project-menu';
-import { flatTabs, openGroups, shortcutTarget, tabShortcutOf, TabMove, visibleGroups } from './project-tabs';
+import { branchShown, flatTabs, openGroups, sharedGroups, shortBranch, shortcutTarget, tabShortcutOf, TabMove, visibleGroups } from './project-tabs';
 
-const project = (key: string, current: boolean, tabs: string[], active = tabs[0] ?? ''): MenuProject => ({
+const project = (key: string, current: boolean, tabs: string[], active = tabs[0] ?? '', over: Partial<MenuProject> = {}): MenuProject => ({
   key,
   kind: ProjectKind.Open,
   name: key,
@@ -13,7 +13,8 @@ const project = (key: string, current: boolean, tabs: string[], active = tabs[0]
   at: 0,
   icon: null,
   tabs: tabs.map((title) => ({ id: `${key}-${title}`, title, closable: true })),
-  activeTab: active ? `${key}-${active}` : ''
+  activeTab: active ? `${key}-${active}` : '',
+  ...over
 });
 
 describe('groups of project tabs', () => {
@@ -63,5 +64,33 @@ describe('tab shortcuts across groups', () => {
     expect(tabShortcutOf(press('1'))).toBeNull();
     expect(tabShortcutOf(press(']', { metaKey: true, shiftKey: true, code: 'BracketRight' }))).toEqual({ move: TabMove.Next });
     expect(tabShortcutOf(press('[', { metaKey: true, shiftKey: true, code: 'BracketLeft' }))).toEqual({ move: TabMove.Previous });
+  });
+});
+
+describe('branches and shared folders', () => {
+  it('shows a branch name only off the main branch and shortens it in the middle', () => {
+    const main = openGroups([project('shop', true, ['Home'], 'Home', { branch: 'main', mainBranch: 'main' })])[0];
+    const feature = 'feature/a-very-long-branch-name';
+    const off = openGroups([project('shop', true, ['Home'], 'Home', { branch: feature, mainBranch: 'main' })])[0];
+    const none = openGroups([project('shop', true, ['Home'], 'Home', { branch: null })])[0];
+
+    expect(branchShown(main)).toBeNull();
+    expect(branchShown(off)).toBe(feature);
+    expect(branchShown(none)).toBeNull();
+    expect(shortBranch(feature)).toContain('…');
+    expect(shortBranch(feature).length).toBeLessThanOrEqual(16);
+  });
+
+  it('shares the branch only between apps of the same repo and folder, not a worktree beside', () => {
+    const groups = openGroups([
+      project('landing', true, ['Home'], 'Home', { folder: '/repo', branch: 'dev', mainBranch: 'main' }),
+      project('shop', false, ['Home'], 'Home', { folder: '/repo', branch: 'dev', mainBranch: 'main' }),
+      project('wt', false, ['Home'], 'Home', { folder: '/repo-wt', branch: 'wt', mainBranch: 'main' })
+    ]);
+
+    expect(sharedGroups(groups, groups[0]).map((one) => one.key)).toEqual(['shop']);
+    expect(sharedGroups(groups, groups[1]).map((one) => one.key)).toEqual(['landing']);
+    expect(sharedGroups(groups, groups[2])).toEqual([]);
+    expect(groups[2].branch).toBe('wt');
   });
 });

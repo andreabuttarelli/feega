@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat)),
     onShowTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskShowTab, (_event, tab: string) => handle(tab)),
     onCloseTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskCloseTab, (_event, tab: string) => handle(tab)),
+    onProjectMenu: (handle: (part: string | null) => void) => void ipcRenderer.on(Channel.DeskProjectMenu, (_event, part: string | null) => handle(part)),
     takeTab: (): Promise<DeskTabAsk[]> => ipcRenderer.invoke(Channel.TakeTab)
   },
   place: {

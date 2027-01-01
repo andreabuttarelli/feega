@@ -8,6 +8,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Focus from '@lucide/svelte/icons/component';
+  import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -36,9 +37,14 @@
   import { ordered, Pick, type BarTab, type Entry, type TabList, type Tab } from './tab-bar';
   import { bridge, desk } from './desk-state.svelte';
   import { DeskAct, type DeskTab } from './project-menu';
-  import { openGroups, shortcutTarget, tabShortcutOf, TabMove, visibleGroups, type FlatTab, type TabGroup, type TabShortcut } from './project-tabs';
+  import { branchShown, openGroups, sharedGroups, shortBranch, shortcutTarget, tabShortcutOf, TabMove, visibleGroups, type FlatTab, type TabGroup, type TabShortcut } from './project-tabs';
+  import WorktreeSwitcher from './WorktreeSwitcher.svelte';
+  import { PublishMark } from './publish-button';
+  import type { TreeRow } from '../messages';
+  import { groupMenuOpen } from './group-menu-open.svelte';
 
   type PageAction = { id: string; label: string; run?: () => void; rows?: { id: string; label: string; run: () => void }[] };
+  type AppPick = { name: string; path: string; icon: string | null };
 
   type Props = {
     pieces: Piece[];
@@ -75,9 +81,21 @@
     pageActions?: PageAction[];
     canback?: boolean;
     canforward?: boolean;
+    apps?: AppPick[];
+    currentApp?: string | null;
+    onpickapp?: (path: string) => void;
+    appNow?: { name: string; icon: string | null } | null;
+    mainBranch?: string | null;
+    publishMark?: PublishMark;
+    canPublish?: boolean;
+    publishDisabled?: boolean;
+    onpublish?: () => void;
+    onmanage?: () => void;
+    oncompare?: (row: TreeRow) => void;
+    hasGit?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark = PublishMark.None, canPublish = false, publishDisabled = false, onpublish, onmanage, oncompare, hasGit = true }: Props = $props();
 
   const MIDDLE = 1;
   const SPLIT_CODE = 'Backslash';
@@ -132,12 +150,13 @@
     const base = openGroups(state.projects);
     const current = base.find((group) => group.current);
 
-    return base.map((group) => (group === current ? { ...group, tabs: local, active } : group));
+    return base.map((group) => (group === current ? { ...group, name: appNow?.name ?? group.name, icon: appNow ? appNow.icon : group.icon, tabs: local, active } : group));
   });
 
   const tabGroups = $derived(visibleGroups(deskGroups));
   const grouped = $derived(tabGroups.length > 1);
   const currentKey = $derived(tabGroups.find((group) => group.current)?.key ?? null);
+  const singleGroup = $derived(grouped ? null : (deskGroups.find((group) => group.current) ?? deskGroups[0] ?? null));
 
   const navGroups = $derived.by<TabGroup[]>(() => {
     if (grouped) {
@@ -145,7 +164,7 @@
     }
     const local = ordered(tabs).map((tab) => ({ id: tab.id, title: tab.title, closable: !tab.pinned, kind: tab.kind, split: Boolean(tab.views), pinned: tab.pinned }));
 
-    return [{ key: currentKey ?? '', name: '', icon: null, branch: null, current: true, active, tabs: local }];
+    return [{ key: currentKey ?? singleGroup?.key ?? '', name: singleGroup?.name ?? '', icon: singleGroup?.icon ?? null, branch: singleGroup?.branch ?? null, mainBranch: singleGroup?.mainBranch ?? null, folder: singleGroup?.folder ?? null, current: true, active, tabs: local }];
   });
 
   function takenBy(one: HTMLElement): number {
@@ -158,6 +177,8 @@
     return parts.reduce((sum, part) => sum + part.offsetWidth + BAR_GAP, grows ? BAR_GAP * 3 : 0);
   }
 
+  const GROUP_ADD = 28;
+
   const groupWidth = (group: TabGroup, shut: boolean): number => {
     if (shut) {
       return GROUP_FOLDED;
@@ -167,7 +188,7 @@
       ? ordered(tabs).reduce((sum, tab) => sum + (fullWidths.get(widthKey(tab)) ?? DEFAULT_TAB_PX), 0)
       : group.tabs.reduce((sum, tab) => sum + (fullWidths.get(remoteKey(group, tab)) ?? DEFAULT_TAB_PX), 0);
 
-    return GROUP_FAV + width + Math.max(0, list.length - 1) * GROUP_TAB_GAP;
+    return GROUP_FAV + GROUP_ADD + width + Math.max(0, list.length - 1) * GROUP_TAB_GAP;
   };
 
   function fitGroups(room: number) {
@@ -230,6 +251,9 @@
   const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present) && kindShown(one)));
 
   let menu = $state(false);
+  let menuAt = $state({ x: 0, y: 0 });
+  let menuGroupKey = $state<string | null>(null);
+  let appPicked = $state<string | null>(null);
   let kind = $state<SideTab | null>(null);
   let query = $state('');
   let strip = $state<HTMLElement | null>(null);
@@ -237,7 +261,7 @@
   let slugAt = $state({ x: 0, y: 0 });
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
-  let groupContext = $state<{ key: string; name: string; x: number; y: number } | null>(null);
+  let groupMenu = $state<{ key: string; x: number; y: number } | null>(null);
   let unfolded = $state<string | null>(null);
   let expanded = $state<string[]>([]);
 
@@ -288,12 +312,14 @@
 
   function close() {
     menu = false;
+    menuGroupKey = null;
+    appPicked = null;
     kind = null;
     query = '';
     slugFor = null;
     slugQuery = '';
     context = null;
-    groupContext = null;
+    groupMenu = null;
     unfolded = null;
   }
 
@@ -350,24 +376,68 @@
     return (kind && TABS[kind]?.icon) || TABS[SideTab.Page].icon;
   };
 
-  function pickGroup(group: TabGroup) {
-    if (group.current) {
-      const entry = ordered(tabs).find((one) => one.id === group.active) ?? ordered(tabs).find((one) => one.id === active);
-      entry && onselect(entry);
-      return;
-    }
-    const tab = group.active || group.tabs.at(-1)?.id;
-    tab && bridge?.act(DeskAct.ShowTab, group.key, undefined, tab);
-  }
-
   const openGroupTab = (group: TabGroup, tab: DeskTab) => bridge?.act(DeskAct.ShowTab, group.key, undefined, tab.id);
   const closeGroupTab = (group: TabGroup, tab: DeskTab) => bridge?.act(DeskAct.CloseTab, group.key, undefined, tab.id);
 
-  function groupContextOf(event: MouseEvent, group: TabGroup) {
+  function openGroup(event: MouseEvent, group: TabGroup) {
     event.preventDefault();
+    event.stopPropagation();
     close();
-    groupContext = { key: group.key, name: group.name, ...underItem(event.currentTarget as HTMLElement) };
+    if (group.current || group.branch !== null) {
+      groupMenu = { key: group.key, ...underItem(event.currentTarget as HTMLElement) };
+      return;
+    }
+    bridge?.act(DeskAct.ProjectMenu, group.key);
   }
+
+  function openAdd(group: TabGroup | null, event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (menu && menuGroupKey === (group?.key ?? null)) {
+      close();
+      return;
+    }
+    if (group && !group.current) {
+      close();
+      bridge?.act(DeskAct.ProjectMenu, group.key, undefined, 'add');
+      return;
+    }
+    close();
+    menuAt = underItem(event.currentTarget as HTMLElement);
+    menuGroupKey = group?.key ?? null;
+    menu = true;
+  }
+
+  function pickAppRow(app: AppPick) {
+    appPicked = app.path;
+    if (app.path !== currentApp) {
+      onpickapp?.(app.path);
+    }
+    kind = SideTab.Page;
+    query = '';
+    expanded = [];
+  }
+
+  let menuSeen = 0;
+  $effect(() => {
+    const ask = groupMenuOpen;
+    if (ask.n === menuSeen) {
+      return;
+    }
+    menuSeen = ask.n;
+    const group = tabGroups.find((one) => one.current) ?? null;
+    if (!group) {
+      return;
+    }
+    close();
+    if (ask.add) {
+      menuAt = { x: 24, y: 52 };
+      menuGroupKey = group.key;
+      menu = true;
+      return;
+    }
+    groupMenu = { key: group.key, x: 24, y: 52 };
+  });
 
   function selectTarget(target: FlatTab) {
     if (!grouped || target.project === (currentKey ?? '')) {
@@ -387,8 +457,20 @@
     }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
       event.preventDefault();
+      const group = tabGroups.find((one) => one.current) ?? singleGroup;
       close();
+      menuAt = { x: 24, y: 52 };
+      menuGroupKey = group?.key ?? null;
       menu = true;
+      return;
+    }
+    if (meta && event.shiftKey && event.key.toLowerCase() === 'o') {
+      event.preventDefault();
+      const group = tabGroups.find((one) => one.current) ?? singleGroup;
+      if (group) {
+        close();
+        groupMenu = { key: group.key, x: 24, y: 52 };
+      }
       return;
     }
     if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
@@ -422,14 +504,12 @@
     if (!menuEl) {
       return;
     }
-    menuEl.style.left = '0px';
-    const over = menuEl.getBoundingClientRect().right - (window.innerWidth - MENU_EDGE);
-    menuEl.style.left = `${-Math.max(0, over)}px`;
+    menuEl.style.left = `${Math.max(MENU_EDGE, Math.min(menuAt.x, window.innerWidth - MENU_EDGE - menuEl.offsetWidth))}px`;
   });
 
   $effect(() => {
     const el = slugEl ?? ctxEl ?? groupEl;
-    const wanted = slugEl ? slugAt.x : (context?.x ?? groupContext?.x);
+    const wanted = slugEl ? slugAt.x : (context?.x ?? groupMenu?.x);
     if (!el || wanted === undefined) {
       return;
     }
@@ -437,7 +517,7 @@
   });
 
   $effect(() => {
-    if (!menu && !slugFor && !context && !groupContext) {
+    if (!menu && !slugFor && !context && !groupMenu) {
       return;
     }
 
@@ -524,6 +604,92 @@
   <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
 {/snippet}
 
+{#snippet branchTag(group: TabGroup)}
+  {@const off = branchShown(group, mainBranch)}
+  {#if off}<span class="group-branch" data-testid="group-branch" title={off}>{shortBranch(off)}</span>{/if}
+{/snippet}
+
+{#snippet addMenu()}
+  <div class="fmenu menu add-menu" class:picking={kind !== null} data-testid="tab-menu" bind:this={menuEl} style:left="{menuAt.x}px" style:top="{menuAt.y}px">
+    {#if kind === null}
+      {#if apps.length > 1 && !query.trim()}
+        <p class="fm-sub">apps</p>
+        {#each apps as app (app.path)}
+          <button type="button" class="fm-row" data-testid="tab-app" data-app={app.path} onclick={() => pickAppRow(app)}>
+            {#if app.icon}<img class="app-icon" src={app.icon} alt="" width="16" height="16" />{:else}<span class="app-glyph" aria-hidden="true">{(app.name.replace(/^@[^/]+\//, '').charAt(0) || '?').toUpperCase()}</span>{/if}
+            <span class="fm-name">{app.name}</span>
+            {#if (appPicked ?? currentApp) === app.path}<span class="opened" data-testid="tab-app-current"><Check size={13} /></span>{/if}
+          </button>
+        {/each}
+      {/if}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="fm-search" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
+      {#if query.trim()}
+        <div class="fm-scroll list">
+          {#each found as one (`${one.kind}|${one.entry?.key ?? ''}`)}
+            {@const Icon = TABS[one.kind].icon}
+            <button type="button" class="fm-row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} /><span class="fm-name" title={one.label}>{one.label}</span>{#if one.where}<small class="fm-value">{one.where}</small>{/if}</button>
+          {/each}
+          {#if found.length === 0}<p class="fm-note">Nothing found</p>{/if}
+        </div>
+      {:else}
+        <button type="button" class="fm-row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
+        {#each kinds as one (one)}
+          {@const Icon = TABS[one].icon}
+          <button type="button" class="fm-row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
+        {/each}
+        {#if ownTabs.items.length > 0}
+          <p class="fm-sub">your tabs</p>
+          {#each ownTabs.items as own (own.key)}
+            {@const OwnIcon = iconOfName(own.icon)}
+            <button type="button" class="fm-row" data-testid="tab-own" onclick={() => (onopen(SideTab.Data, { key: own.key, label: own.label }), close())}><OwnIcon size={15} />{own.label}</button>
+          {/each}
+        {/if}
+        {#if recent.length > 0}
+          <p class="fm-sub">recently closed</p>
+          {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}
+            {@const Icon = iconOf(old)}
+            <button type="button" class="fm-row" data-testid="tab-recent" onclick={() => (onrestore(old.id), close())}><Icon size={15} />{old.title}</button>
+          {/each}
+        {/if}
+      {/if}
+    {:else}
+      <button type="button" class="fm-row back" data-testid="tab-back" onclick={() => (kind = null)}>{TABS[kind].label}</button>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="fm-search" placeholder="Search {TABS[kind].label}" autofocus bind:value={query} data-testid="tab-search" />
+      <div class="fm-scroll list">
+        {#if !groups}
+          {#each shown as entry (entry.key)}
+            <button type="button" class="fm-row" title={entry.label} data-testid="tab-entry" onclick={() => pick(entry)}><span class="fm-name">{entry.label}</span>{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
+          {/each}
+        {:else if matches}
+          {#each matches as one (one.entry.key)}
+            {@render pageRow(one, one.group, false)}
+          {/each}
+        {:else}
+          {#each groups as row (row.id)}
+            {#if 'page' in row}
+              {@render pageRow(row.page, null, false)}
+            {:else}
+              {@const open = expanded.includes(row.id)}
+              <div class="group">
+                <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openKeys.has(row.own.entry.key)}<Check size={13} />{/if}</button>
+                <button type="button" class="fm-row more-of" aria-label="{open ? 'Collapse' : 'Expand'} {row.group}" aria-expanded={open} data-testid="tab-group-toggle" onclick={() => toggle(row.id)}><small>{row.pages.length}</small>{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
+              </div>
+              {#if open}
+                {#each row.pages as one (one.entry.key)}
+                  {@render pageRow(one, null, true)}
+                {/each}
+              {/if}
+            {/if}
+          {/each}
+        {/if}
+        {#if (matches ?? groups ?? shown).length === 0}<p class="fm-note">Nothing found</p>{/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
   <div class="track">
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
@@ -531,11 +697,13 @@
       {#each tabGroups as group (group.key)}
         {@const shut = !group.current && collapsedGroups.includes(group.key)}
         <div class="group-pill" class:current={group.current} data-testid="project-group" data-project={group.key} data-group-key={group.key} ondrop={(event) => event.stopPropagation()}>
-          <button type="button" class="fav-btn" title={groupTip(group)} aria-label={groupTip(group)} data-testid="group-fav" data-project={group.key} onclick={() => pickGroup(group)} oncontextmenu={(event) => groupContextOf(event, group)}>
+          <button type="button" class="fav-btn" title={groupTip(group)} aria-label={groupTip(group)} data-testid="group-fav" data-project={group.key} onclick={(event) => openGroup(event, group)} oncontextmenu={(event) => openGroup(event, group)}>
             {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
+            {#if group.current && publishMark !== PublishMark.None}<span class="publish-dot {publishMark}" data-testid="publish-dot" data-mark={publishMark}></span>{/if}
             {#if shut}<span class="group-count" data-testid="group-count">{group.tabs.length}</span>{/if}
           </button>
           {#if !shut}
+            {@render branchTag(group)}
             {#if group.current}
               {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
                 {@render localTab(tab, group.name)}
@@ -552,10 +720,18 @@
                 </div>
               {/each}
             {/if}
+            <button type="button" class="add group-add" aria-label="Open in {group.name}" aria-expanded={menu && menuGroupKey === group.key} data-testid="tab-plus" data-group={group.key} onclick={(event) => openAdd(group, event)}><Plus size={14} /></button>
           {/if}
         </div>
       {/each}
     {:else}
+      {#if singleGroup}
+        <button type="button" class="fav-btn single-fav" title={groupTip(singleGroup)} aria-label={groupTip(singleGroup)} data-testid="group-fav" data-project={singleGroup.key} onclick={(event) => openGroup(event, singleGroup)} oncontextmenu={(event) => openGroup(event, singleGroup)}>
+          {#if singleGroup.icon}<img class="favicon" src={singleGroup.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(singleGroup.name[0] ?? '?').toUpperCase()}</span>{/if}
+          {#if publishMark !== PublishMark.None}<span class="publish-dot {publishMark}" data-testid="publish-dot" data-mark={publishMark}></span>{/if}
+        </button>
+        {@render branchTag(singleGroup)}
+      {/if}
       {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
         {@render localTab(tab, null)}
       {/each}
@@ -571,79 +747,11 @@
     {/if}
   </div>
   {#if restRows.length > 0}<TabRest groups={[restRows]} />{/if}
-  <div class="plus">
-    <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
-    {#if menu}
-      <div class="fmenu menu" class:picking={kind !== null} data-testid="tab-menu" bind:this={menuEl}>
-        {#if kind === null}
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="fm-search" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
-          {#if query.trim()}
-            <div class="fm-scroll list">
-              {#each found as one (`${one.kind}|${one.entry?.key ?? ''}`)}
-                {@const Icon = TABS[one.kind].icon}
-                <button type="button" class="fm-row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} /><span class="fm-name" title={one.label}>{one.label}</span>{#if one.where}<small class="fm-value">{one.where}</small>{/if}</button>
-              {/each}
-              {#if found.length === 0}<p class="fm-note">Nothing found</p>{/if}
-            </div>
-          {:else}
-            <button type="button" class="fm-row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
-            {#each kinds as one (one)}
-              {@const Icon = TABS[one].icon}
-              <button type="button" class="fm-row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
-            {/each}
-            {#if ownTabs.items.length > 0}
-              <p class="fm-sub">your tabs</p>
-              {#each ownTabs.items as own (own.key)}
-                {@const OwnIcon = iconOfName(own.icon)}
-                <button type="button" class="fm-row" data-testid="tab-own" onclick={() => (onopen(SideTab.Data, { key: own.key, label: own.label }), close())}><OwnIcon size={15} />{own.label}</button>
-              {/each}
-            {/if}
-            {#if recent.length > 0}
-              <p class="fm-sub">recently closed</p>
-              {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}
-                {@const Icon = iconOf(old)}
-                <button type="button" class="fm-row" data-testid="tab-recent" onclick={() => (onrestore(old.id), close())}><Icon size={15} />{old.title}</button>
-              {/each}
-            {/if}
-          {/if}
-        {:else}
-          <button type="button" class="fm-row back" data-testid="tab-back" onclick={() => (kind = null)}>{TABS[kind].label}</button>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="fm-search" placeholder="Search {TABS[kind].label}" autofocus bind:value={query} data-testid="tab-search" />
-          <div class="fm-scroll list">
-            {#if !groups}
-              {#each shown as entry (entry.key)}
-                <button type="button" class="fm-row" title={entry.label} data-testid="tab-entry" onclick={() => pick(entry)}><span class="fm-name">{entry.label}</span>{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
-              {/each}
-            {:else if matches}
-              {#each matches as one (one.entry.key)}
-                {@render pageRow(one, one.group, false)}
-              {/each}
-            {:else}
-              {#each groups as row (row.id)}
-                {#if 'page' in row}
-                  {@render pageRow(row.page, null, false)}
-                {:else}
-                  {@const open = expanded.includes(row.id)}
-                  <div class="group">
-                    <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openKeys.has(row.own.entry.key)}<Check size={13} />{/if}</button>
-                    <button type="button" class="fm-row more-of" aria-label="{open ? 'Collapse' : 'Expand'} {row.group}" aria-expanded={open} data-testid="tab-group-toggle" onclick={() => toggle(row.id)}><small>{row.pages.length}</small>{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
-                  </div>
-                  {#if open}
-                    {#each row.pages as one (one.entry.key)}
-                      {@render pageRow(one, null, true)}
-                    {/each}
-                  {/if}
-                {/if}
-              {/each}
-            {/if}
-            {#if (matches ?? groups ?? shown).length === 0}<p class="fm-note">Nothing found</p>{/if}
-          </div>
-        {/if}
-      </div>
-    {/if}
-  </div>
+  {#if !grouped}
+    <div class="plus">
+      <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={(event) => openAdd(singleGroup, event)}><Plus size={16} /></button>
+    </div>
+  {/if}
   </div>
   {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
   <TabActions {pieces} {share} {publish} />
@@ -651,6 +759,8 @@
   {#if pieces.includes(Piece.Widen)}<button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>{/if}
+
+  {#if menu}{@render addMenu()}{/if}
 
   {#if slugTab && (slugList || actionsOf(slugTab).length)}
     <div class="fmenu menu slug" style:left="{slugAt.x}px" style:top="{slugAt.y}px" data-testid="slug-menu" bind:this={slugEl}>
@@ -700,9 +810,26 @@
     </div>
   {/if}
 
-  {#if groupContext}
-    <div class="fmenu menu ctx" style:left="{groupContext.x}px" style:top="{groupContext.y}px" data-testid="group-context" bind:this={groupEl}>
-      <button type="button" class="fm-row" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, groupContext!.key), close())}>Close project</button>
+  {#if groupMenu}
+    {@const group = tabGroups.find((one) => one.key === groupMenu!.key) ?? deskGroups.find((one) => one.key === groupMenu!.key)}
+    <div class="fmenu menu ctx group-menu" style:left="{groupMenu.x}px" style:top="{groupMenu.y}px" data-testid="group-context" bind:this={groupEl}>
+      {#if group}
+        {@const peers = sharedGroups(tabGroups, group)}
+        <div class="group-head">
+          {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
+          <span class="group-name">{group.name}</span>
+        </div>
+        {#if group.current && hasGit}
+          <WorktreeSwitcher onclose={close} oncompare={oncompare} onmanage={onmanage} />
+        {:else if group.branch}
+          <div class="group-branch-row" data-testid="group-branch"><GitBranchIcon size={13} /><span>{group.branch}</span></div>
+        {/if}
+        {#if peers.length > 0}<p class="group-shared" data-testid="shared-branch">Shared with {peers.map((one) => one.name).join(', ')}</p>{/if}
+        {#if canPublish}
+          <button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={publishDisabled} onclick={() => (group.current ? (onpublish?.(), close()) : (bridge?.act(DeskAct.Switch, group.key), close()))}><span class="fm-name">publish {group.name}</span></button>
+        {/if}
+        <button type="button" class="fm-row" role="menuitem" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, group.key), close())}>Close project</button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -770,6 +897,7 @@
   }
 
   .fav-btn {
+    position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -783,6 +911,119 @@
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
+  }
+
+  .single-fav {
+    margin-right: 2px;
+  }
+
+  .group-branch {
+    max-width: 96px;
+    overflow: hidden;
+    color: var(--ui-text-3);
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .publish-dot {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .publish-dot.running {
+    background: #ff5100;
+  }
+
+  .publish-dot.failed {
+    background: #ff3b30;
+  }
+
+  .group-pill .add {
+    width: var(--sh-h28);
+    height: var(--sh-h28);
+  }
+
+  .app-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .app-glyph {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--sh-raised);
+    color: var(--ui-text-2);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .fmenu.menu.add-menu {
+    position: fixed;
+  }
+
+  .fmenu.menu.ctx.group-menu {
+    width: 280px;
+    padding: 6px;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 6px;
+    color: var(--ui-text);
+  }
+
+  .group-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-branch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    color: var(--ui-text-2);
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--ui-text-xs);
+  }
+
+  .group-shared {
+    margin: 0;
+    padding: 2px 8px 6px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .group-menu :global(.scrim) {
+    display: none;
+  }
+
+  .group-menu :global(.switcher) {
+    position: static;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    animation: none;
   }
 
   .fav-btn:hover {

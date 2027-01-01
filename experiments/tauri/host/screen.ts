@@ -173,7 +173,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
     },
     takeChat: (label) => desk.takeChat(label),
     takeTab: (label) => desk.takeTab(label),
-    views: (label, tabs: DeskTab[], active: string, branch: string | null) => desk.hear({ say: 'views', label, tabs, active, branch }),
+    views: (label, tabs: DeskTab[], active: string, branch: string | null, mainBranch: string | null) => desk.hear({ say: 'views', label, tabs, active, branch, mainBranch }),
     chooseAgent: (_label, agent: string) => {
       store.chooseAgent(agent);
       publish();

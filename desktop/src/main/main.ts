@@ -730,7 +730,12 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  const sendTabAsk = (key: string, ask: DeskTabAsk) => tabs.send(key, ask.act === DeskAct.ShowTab ? Channel.DeskShowTab : Channel.DeskCloseTab, ask.tab);
+  const TAB_CHANNEL: Record<DeskAct.ProjectMenu | DeskTabAsk['act'], Channel> = {
+    [DeskAct.ShowTab]: Channel.DeskShowTab,
+    [DeskAct.CloseTab]: Channel.DeskCloseTab,
+    [DeskAct.ProjectMenu]: Channel.DeskProjectMenu
+  };
+  const sendTabAsk = (key: string, ask: DeskTabAsk) => tabs.send(key, TAB_CHANNEL[ask.act], ask.tab);
   const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
     if (!tab || !tabs.list().some((one) => one.id === key)) {
       return;
@@ -743,9 +748,20 @@ app.whenReady().then(() => {
       sendTabAsk(key, ask);
     }
   };
+  const routeMenu = (key: string, part?: string) => {
+    if (!tabs.list().some((one) => one.id === key)) {
+      return;
+    }
+    tabs.activate(key);
+    const ask = tabAsks.ask(key, DeskAct.ProjectMenu, part ?? '');
+    if (ask) {
+      sendTabAsk(key, ask);
+    }
+  };
   const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
+    [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {

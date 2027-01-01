@@ -9,9 +9,11 @@ In the chat layout every view opens in a tab. Put two or more together and they 
 
 ## Tabs of every open project
 
-In the desktop app the tab bar shows the tabs of every open project, grouped by project. Each group starts with the project's favicon and sits in its own pill; the project in view is bright, the others are dimmer. With one project open the bar is the same as before, with no favicon.
+In the desktop app the tab bar shows the tabs of every open project, grouped by project. Each group starts with the project's favicon and sits in its own pill; the project in view is bright, the others are dimmer. The favicon stays with one project open too.
 
-Click a tab of another project and that project comes forward with that tab active, its canvas, layers, properties and branch. Click a project's favicon to come back to its last tab. Right click the favicon to close the project. Close a tab of another project without leaving the one in view; closing the last tab of a group closes the group, not the project's running work.
+Click a tab of another project and that project comes forward with that tab active, its canvas, layers, properties and branch. Click a project's favicon to open its menu: the branch and worktrees, **publish**, and **Close project**. The branch name sits beside the favicon only when it is not the main branch, shortened in the middle; hover it for the full name. Close a tab of another project without leaving the one in view; closing the last tab of a group closes the group, not the project's running work.
+
+Each group has its own plus button at its end. Its menu adds a page, board or flow. In a repository with several apps the menu starts with the apps; pick one to see its pages and open one as a tab of that app. The desktop top bar no longer shows the project and branch pill: `⇧⌘O` opens the menu of the project in view.
 
 Groups follow the order projects were opened, and tabs keep their project's order. Drag a tab only inside its own group, and split views only inside one project. The bar scrolls sideways and keeps the active tab in view; other groups shrink to their favicon and a count when there is no room, never the active one. Cmd or Ctrl with 1 to 9, Ctrl+Tab and Ctrl+Shift+Tab, and Cmd or Ctrl+W move over all tabs in the order shown. Hover a tab to see its page and project.
 

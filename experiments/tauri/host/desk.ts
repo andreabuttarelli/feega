@@ -71,7 +71,7 @@ export type Heard =
   | { say: 'open'; dir: string }
   | { say: 'drop'; dirs: string[] }
   | { say: 'act'; label: string; act: DeskAct; key: string; chat?: string; tab?: string }
-  | { say: 'views'; label: string; tabs: DeskTab[]; active: string; branch?: string | null }
+  | { say: 'views'; label: string; tabs: DeskTab[]; active: string; branch?: string | null; mainBranch?: string | null }
   | { say: 'loaded'; label: string }
   | { say: 'link'; url: string }
   | { say: 'launched'; argv: string[]; cwd: string }
@@ -111,7 +111,7 @@ export type HomePorts = {
 
 type Line = { secret: string; reached: (at: ReachAt) => void };
 
-type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry; tabs: DeskTab[]; activeTab: string; branch: string | null };
+type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry; tabs: DeskTab[]; activeTab: string; branch: string | null; mainBranch: string | null };
 
 enum Easing {
   No = 'no',
@@ -165,7 +165,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, peers: 0, used: 0, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries(), tabs: [], activeTab: '', branch: null });
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, peers: 0, used: 0, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries(), tabs: [], activeTab: '', branch: null, mainBranch: null });
 
   const add = (dir: string) => {
     const project = blank(`${OWN_WINDOW}${++made}`, dir);
@@ -177,7 +177,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const shape = (active: string | null) => {
     const known: Recent[] = store.get().recents;
     const recents = known.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
-    const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: project.tabs, view: project.activeTab, branch: project.branch }));
+    const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: project.tabs, view: project.activeTab, branch: project.branch, mainBranch: project.mainBranch }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
 
     return { tabs, active, recents, summaries, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } };
@@ -285,6 +285,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.tabs = [];
     project.activeTab = '';
     project.branch = null;
+    project.mainBranch = null;
     tabAsks.forget(project.label);
     readyLabels.delete(project.label);
     lastStates.delete(project.label);
@@ -733,7 +734,12 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const external = (target: string | undefined) => target && send({ do: Order.External, target });
 
-  const sendTabAsk = (project: Project, ask: DeskTabAsk) => send({ do: Order.Push, label: project.label, event: ask.act === DeskAct.ShowTab ? 'show-tab' : 'close-tab', payload: ask.tab });
+  const TAB_EVENT: Record<DeskTabAsk['act'], string> = {
+    [DeskAct.ShowTab]: 'show-tab',
+    [DeskAct.CloseTab]: 'close-tab',
+    [DeskAct.ProjectMenu]: 'project-menu'
+  };
+  const sendTabAsk = (project: Project, ask: DeskTabAsk) => send({ do: Order.Push, label: project.label, event: TAB_EVENT[ask.act], payload: ask.tab || null });
   const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
     const project = byLabel(key);
     if (!project || !tab) {
@@ -747,9 +753,21 @@ export function deskService({ store, platform, send, closed, start, home, access
       sendTabAsk(project, ask);
     }
   };
+  const routeMenu = (key: string, part?: string) => {
+    const project = byLabel(key);
+    if (!project) {
+      return;
+    }
+    switchTo(project);
+    const ask = tabAsks.ask(project.label, DeskAct.ProjectMenu, part ?? '');
+    if (ask) {
+      sendTabAsk(project, ask);
+    }
+  };
   const ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => void> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
+    [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
     [DeskAct.Switch]: (key, chat) => {
       const project = byLabel(key);
       if (project) {
@@ -822,18 +840,19 @@ export function deskService({ store, platform, send, closed, start, home, access
       on ? filled.add(label) : filled.delete(label);
       tell();
     },
-    views: ({ label, tabs, active, branch }) => {
+    views: ({ label, tabs, active, branch, mainBranch }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      const next = { tabs, active, branch: branch === undefined ? project.branch : branch };
-      if (!viewsChanged({ tabs: project.tabs, active: project.activeTab, branch: project.branch }, next)) {
+      const next = { tabs, active, branch: branch === undefined ? project.branch : branch, mainBranch: mainBranch === undefined ? project.mainBranch : mainBranch };
+      if (!viewsChanged({ tabs: project.tabs, active: project.activeTab, branch: project.branch, mainBranch: project.mainBranch }, next)) {
         return;
       }
       project.tabs = tabs;
       project.activeTab = active;
       project.branch = next.branch;
+      project.mainBranch = next.mainBranch;
       tell();
     },
     act: ({ act, key, chat, tab }) => ACTS[act]?.(key, chat, tab),
