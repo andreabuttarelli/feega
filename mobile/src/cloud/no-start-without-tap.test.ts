@@ -34,7 +34,7 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(settings).toContain('onPress={() => setAccounts(true)}');
     expect(settings).toMatch(/\{accounts && space \? <AccountsSheet/);
     expect(thread).toContain('[connecting, setConnecting] = useState(false)');
-    expect(thread).toContain('onConnect={() => (setPickingCloud(false), setConnecting(true))}');
+    expect(thread).toContain('onConnect={() => (setPickingCloud(false), setTimeout(() => setConnecting(true), SHEET_SETTLE_MS))}');
     expect(thread).toMatch(/\{connecting && ownSpace \? <AccountsSheet/);
   });
 

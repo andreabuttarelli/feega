@@ -4,6 +4,7 @@ const MESSAGES_PATH = '/api/v1/ai/v1/messages';
 const DIRECT_MODEL = 'claude-sonnet-5-6';
 const DIRECT_MAX_TOKENS = 4096;
 const DIRECT_STALL_MS = 20_000;
+const DIRECT_TOTAL_MS = 120_000;
 const DIRECT_MAX_WAITING = 20;
 const WORK_TOOL = 'start_work';
 const DIRECT_SYSTEM =
@@ -23,7 +24,7 @@ export type StreamReply = { ok: boolean; status: number; body: ReadableStream<Ui
 
 export type StreamFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<StreamReply>;
 
-export type DirectRequest = { api: Pick<Api, 'base' | 'token'>; turns: DirectTurn[]; onText: (text: string) => void; stallMs?: number; send?: StreamFetch };
+export type DirectRequest = { api: Pick<Api, 'base' | 'token'>; turns: DirectTurn[]; onText: (text: string) => void; stallMs?: number; totalMs?: number; send?: StreamFetch };
 
 export const allAnswered = (waiting: { chat: string | null; reply?: string }[]): boolean =>
   waiting.length < DIRECT_MAX_WAITING && waiting.every((one) => one.chat === null && one.reply !== undefined);
@@ -75,8 +76,9 @@ const bodyOf = (turns: DirectTurn[]): string =>
     messages: turns
   });
 
-export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS, send = defaultSend }: DirectRequest): Promise<DirectResult> {
+export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS, totalMs = DIRECT_TOTAL_MS, send = defaultSend }: DirectRequest): Promise<DirectResult> {
   const stop = new AbortController();
+  const end = Date.now() + totalMs;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
   try {
@@ -95,7 +97,6 @@ export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS,
     let buffer = '';
     let eventLines: string[] = [];
     let text = '';
-    let stopped = false;
 
     const handle = (lines: string[]): DirectResult | null => {
       const event = parseBlock(lines);
@@ -119,7 +120,7 @@ export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS,
       }
 
       if (event.type === 'message_stop') {
-        stopped = true;
+        return text.length > 0 ? { outcome: DirectOutcome.Answered, text } : { outcome: DirectOutcome.Failed };
       }
 
       return null;
@@ -155,7 +156,7 @@ export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS,
     };
 
     while (true) {
-      const { value, done } = await within(reader.read(), stallMs);
+      const { value, done } = await within(reader.read(), Math.min(stallMs, Math.max(end - Date.now(), 0)));
       if (done) {
         break;
       }
@@ -182,11 +183,7 @@ export async function askDirect({ api, turns, onText, stallMs = DIRECT_STALL_MS,
       }
     }
 
-    if (!stopped || text.length === 0) {
-      return { outcome: DirectOutcome.Failed };
-    }
-
-    return { outcome: DirectOutcome.Answered, text };
+    return { outcome: DirectOutcome.Failed };
   } catch {
     return { outcome: DirectOutcome.Failed };
   } finally {

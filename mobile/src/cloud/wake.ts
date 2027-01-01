@@ -231,6 +231,9 @@ export function wakeOf({ store, open, enter, deliver, adopt, pause = realPause }
       }
       await save();
       await run(project);
+      if (of(project).phase === Phase.Idle && of(project).waiting.length > 0) {
+        await run(project);
+      }
     },
     async retry(project: string): Promise<void> {
       await load();
