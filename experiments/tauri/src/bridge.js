@@ -7,6 +7,7 @@
   const label = internals.metadata.currentWindow.label;
   const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
   const call = (method, ...args) => invoke('home_call', { method, args });
+  const placeCall = (method, ...args) => invoke('place_call', { method, args });
   const send = (method, ...args) => void call(method, ...args);
   const on = (event) => (handle) => void listen(`home:${event}`, handle);
   const SAME_MOMENT_MS = 1000;
@@ -33,6 +34,14 @@
       takeAsks: () => call('takeAsks'),
       onAsk: on('ask'),
       onChat: on('open-chat')
+    },
+    place: {
+      toHome: (draft) => placeCall('placeHome', draft),
+      toProject: (key, draft) => placeCall('placeProject', key, draft),
+      toFolder: (draft) => placeCall('placeFolder', draft),
+      take: () => placeCall('placeTake'),
+      on: (handle) => void listen('desk:place', handle),
+      url: (url) => void placeCall('placeUrl', url)
     }
   }));
   const ARRIVED = 'feega-arrived';

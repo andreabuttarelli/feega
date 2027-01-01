@@ -6,7 +6,9 @@ import { homeView } from '../../../desktop/src/main/desk';
 import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
+import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
 import { TabStatus } from '../../../desktop/src/main/types';
+import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
@@ -26,7 +28,7 @@ export type Channels = Record<string, (...args: never[]) => unknown>;
 
 export type HomeDeps = {
   store: ReturnType<typeof settingsStore>;
-  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare'>;
+  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'placeHome' | 'placeProject' | 'placeFolder' | 'placeTake'>;
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
   editors: () => EditorRecent[];
@@ -170,6 +172,15 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
     checkUpdates: () => send({ do: Order.Check }),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
     holdNewAsk: (_label, text: string) => void heldForNew.push(text),
+    placeHome: (_label, draft: CarriedDraft) => desk.placeHome(draft),
+    placeProject: (_label, key: string, draft: CarriedDraft) => desk.placeProject(key, draft),
+    placeFolder: (_label, draft: CarriedDraft) => desk.placeFolder(draft),
+    placeTake: (label) => desk.placeTake(label),
+    placeUrl: (_label, url: string) => {
+      if (shellUrlAllowed(url)) {
+        send({ do: Order.External, target: url });
+      }
+    },
     flushed: (label) => flushes.get(label)?.()
   };
 
@@ -251,6 +262,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
 
       return arrival(dir, root, lines);
     },
+    pickFolder: () => choose(null),
     signedIn: () => account.email() !== null,
     userId: () => account.userId(),
     cloud: (): CloudProject[] => rows().filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),

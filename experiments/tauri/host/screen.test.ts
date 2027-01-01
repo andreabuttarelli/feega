@@ -31,7 +31,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
 
   return homeService({
     store: settingsStore(join(root, 'data')),
-    desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW },
+    desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW, placeHome: async () => false, placeProject: async () => false, placeFolder: async () => false, placeTake: () => null },
     account,
     cloudProjects: async () => null,
     documents: join(root, 'docs'),

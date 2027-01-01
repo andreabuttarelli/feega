@@ -207,6 +207,12 @@
           "markdownDescription": "Enables the immersive command without any pre-configured scope."
         },
         {
+          "description": "Enables the place_call command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-place-call",
+          "markdownDescription": "Enables the place_call command without any pre-configured scope."
+        },
+        {
           "description": "Denies the desk_act command without any pre-configured scope.",
           "type": "string",
           "const": "deny-desk-act",
@@ -235,6 +241,12 @@
           "type": "string",
           "const": "deny-immersive",
           "markdownDescription": "Denies the immersive command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the place_call command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-place-call",
+          "markdownDescription": "Denies the place_call command without any pre-configured scope."
         },
         {
           "description": "Enables the clear command without any pre-configured scope.",

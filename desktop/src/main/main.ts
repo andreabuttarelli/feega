@@ -39,6 +39,7 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskChats, deskState, homeView } from './desk';
+import { placeService } from './place';
 import { editorSource } from './editor-recents';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { arrivalOf } from './arrival';
@@ -698,54 +699,30 @@ app.whenReady().then(() => {
     }
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string) => DESK_ACTS[act]?.(key, chat));
-  const placeCarried = new Map<string, CarriedDraft>();
-  const carryToDir = async (dir: string, draft: CarriedDraft): Promise<boolean> => {
-    const open = tabs.list().find((tab) => tab.dir === dir);
-    if (open?.status === TabStatus.Ready) {
-      tabs.send(open.id, Channel.PlaceCarry, draft);
-      tabs.activate(open.id);
-      return true;
+  const place = placeService({
+    windows: () => tabs.list().map((tab) => ({ key: tab.id, dir: tab.dir, ready: tab.status === TabStatus.Ready })),
+    send: (key, draft) => tabs.send(key, Channel.PlaceCarry, draft),
+    show: (key) => tabs.activate(key),
+    open: async (dir) => (await openDir(dir)).ok,
+    pick: async () => {
+      const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
+
+      return picked.canceled || !picked.filePaths[0] ? null : picked.filePaths[0];
     }
-    placeCarried.set(dir, draft);
-    if (open) {
-      tabs.activate(open.id);
-      return true;
-    }
-    const answer = await openDir(dir);
-    if (!answer.ok) {
-      placeCarried.delete(dir);
-      return false;
-    }
-    return true;
-  };
-  ipcMain.handle(Channel.PlaceHome, (_event, draft: CarriedDraft) => {
-    placeCarried.set('', draft);
-    tabs.activate(null);
-    return true;
   });
-  ipcMain.handle(Channel.PlaceProject, (_event, key: string, draft: CarriedDraft) => {
-    const open = tabs.list().find((tab) => tab.id === key || tab.dir === key);
-    return carryToDir(open?.dir ?? key, draft);
-  });
-  ipcMain.handle(Channel.PlaceFolder, async (_event, draft: CarriedDraft) => {
-    const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-    if (picked.canceled || !picked.filePaths[0]) {
-      return false;
-    }
-    return carryToDir(picked.filePaths[0], draft);
-  });
+  ipcMain.handle(Channel.PlaceHome, (_event, draft: CarriedDraft) => place.home(draft));
+  ipcMain.handle(Channel.PlaceProject, (_event, key: string, draft: CarriedDraft) => place.project(key, draft));
+  ipcMain.handle(Channel.PlaceFolder, (_event, draft: CarriedDraft) => place.folder(draft));
   ipcMain.handle(Channel.PlaceTake, (event) => {
     const id = tabs.tabOf(event.sender);
+
     if (!id) {
       return null;
     }
+
     const tab = tabs.list().find((one) => one.id === id);
-    const key = tab?.dir ?? '';
-    const draft = placeCarried.get(key) ?? null;
-    if (draft) {
-      placeCarried.delete(key);
-    }
-    return draft;
+
+    return place.take(tab?.dir ?? '');
   });
   const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
     lines.length > 0 && linesByDir.set(dir, lines);

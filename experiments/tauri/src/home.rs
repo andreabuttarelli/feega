@@ -13,7 +13,7 @@ use crate::say;
 
 const UNANSWERED: &str = "the desk service did not answer";
 
-type Answer = Result<Value, String>;
+pub type Answer = Result<Value, String>;
 
 #[derive(Default)]
 pub struct Calls {
@@ -29,14 +29,18 @@ enum Order {
     Choose { id: u64, at: Option<String>, ask: Option<String> },
 }
 
-#[tauri::command]
-pub async fn home_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, calls: State<'_, Calls>, method: String, args: Vec<Value>) -> Answer {
+pub async fn ask<R: Runtime>(webview: &Webview<R>, desk: &Desk, calls: &Calls, method: String, args: Vec<Value>) -> Answer {
     let id = calls.made.fetch_add(1, Ordering::Relaxed);
     let (answer, mut heard) = channel(1);
     calls.waiting.lock().unwrap().insert(id, answer);
     desk.tell(json!({ "say": "call", "label": webview.label(), "id": id, "method": method, "args": args }));
 
     heard.recv().await.unwrap_or_else(|| Err(UNANSWERED.into()))
+}
+
+#[tauri::command]
+pub async fn home_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, calls: State<'_, Calls>, method: String, args: Vec<Value>) -> Answer {
+    ask(&webview, &desk, &calls, method, args).await
 }
 
 fn agreed(_app: &AppHandle, question: &str) -> bool {

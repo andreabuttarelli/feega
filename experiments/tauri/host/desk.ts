@@ -13,6 +13,8 @@ import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskChats, deskState } from '../../../desktop/src/main/desk';
+import { placeService } from '../../../desktop/src/main/place';
+import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
@@ -46,7 +48,8 @@ export enum Order {
   Focus = 'focus',
   Say = 'say',
   Install = 'install',
-  Check = 'check'
+  Check = 'check',
+  Place = 'place'
 }
 
 export type OrderOf =
@@ -58,6 +61,7 @@ export type OrderOf =
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string; retry: string | null; back: string | null; waits?: boolean }
   | { do: Order.Push; label: string; event: string; payload: unknown }
+  | { do: Order.Place; label: string; draft: CarriedDraft }
   | { do: Order.Quit }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
@@ -88,6 +92,7 @@ export type Ports = {
   log?: (event: string, data: unknown) => void;
   home?: HomePorts;
   access?: FolderDoor;
+  pick?: () => Promise<string | null>;
 };
 
 export type HomePorts = {
@@ -132,7 +137,7 @@ const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 
-export function deskService({ store, platform, send, closed, start, home, access, usedBy = () => null, log = () => undefined, busy: working = () => false }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, access, pick, usedBy = () => null, log = () => undefined, busy: working = () => false }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
   let behinds: Project[] = [];
@@ -746,6 +751,27 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   };
 
+  const place = placeService({
+    windows: () => {
+      const open = projects.map((project) => ({ key: project.label, dir: project.dir, ready: project.loaded && project.status === TabStatus.Ready }));
+
+      return spare && spare.dir === '' ? [...open, { key: spare.label, dir: spare.dir, ready: spare.loaded && spare.status === TabStatus.Ready }] : open;
+    },
+    send: (label, draft) => send({ do: Order.Place, label, draft }),
+    show: (label) => {
+      if (label === null) {
+        rest();
+        return;
+      }
+      const project = byLabel(label);
+      if (project) {
+        switchTo(project);
+      }
+    },
+    open: async (dir) => (await open(dir)).ok,
+    pick: () => pick?.() ?? Promise.resolve(null)
+  });
+
   return {
     open,
     reload,
@@ -754,6 +780,14 @@ export function deskService({ store, platform, send, closed, start, home, access
     weigh,
     rest,
     spare: () => spare?.label ?? null,
+    placeHome: (draft: CarriedDraft) => place.home(draft),
+    placeProject: (key: string, draft: CarriedDraft) => place.project(key, draft),
+    placeFolder: (draft: CarriedDraft) => place.folder(draft),
+    placeTake: (label: string) => {
+      const project = byLabel(label);
+
+      return project ? place.take(project.dir) : null;
+    },
     switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
     projects: () => projects.map(({ label, dir }) => ({ label, dir })),
     current: () => current,
@@ -858,6 +892,7 @@ export async function serve(data: string) {
     home: screen.home,
     closed: (label) => system.closed(label),
     access: folderAccess,
+    pick: () => screen.pickFolder(),
     start: (dir, port, events) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell))
   });
   void screen.refresh();

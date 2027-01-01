@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-place-call"
+description = "Enables the place_call command without any pre-configured scope."
+commands.allow = ["place_call"]
+
+[[permission]]
+identifier = "deny-place-call"
+description = "Denies the place_call command without any pre-configured scope."
+commands.deny = ["place_call"]
