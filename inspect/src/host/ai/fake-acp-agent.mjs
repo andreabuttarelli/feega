@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
@@ -185,6 +186,29 @@ const handlers = {
   report: async (cx, ms) => {
     await new Promise((resolve) => setTimeout(resolve, Number(ms)));
     await cx.client.notify(methods.client.session.update, chunk('Audited the footer: two contrast issues and one dead link.'));
+    return 'end_turn';
+  },
+  standardagent: async (cx) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'agent-std', name: 'Agent', title: 'Audit', kind: 'think', status: 'in_progress', rawInput: { description: 'Audit accessibility', run_in_background: true } } });
+    return 'end_turn';
+  },
+  subagentupdate: async (cx) => {
+    const note = (update) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update });
+    await note({ sessionUpdate: 'subagent_update', sessionId: 'child-1', title: 'Audit headings', state: { state: 'running' } });
+    await note({ sessionUpdate: 'subagent_update', sessionId: 'child-1', state: { state: 'idle', stopReason: 'end_turn' } });
+    return 'end_turn';
+  },
+  asynctask: async (cx) => {
+    const note = (update) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update });
+    await note({ sessionUpdate: 'async_task_spawned', asyncTaskId: 'task-1', name: 'sleep 30', taskType: 'shell', canStop: true });
+    await cx.client.notify(methods.client.session.update, chunk('after'));
+    return 'end_turn';
+  },
+  outlive: async (cx, seconds) => {
+    const command = `sleep ${seconds}`;
+    spawn('sleep', [String(seconds)], { stdio: 'ignore' }).unref();
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'bg-1', title: command, kind: 'execute', status: 'in_progress', rawInput: { command } } });
+    await finish(cx, 'bg-1');
     return 'end_turn';
   },
   model: async (cx) => {

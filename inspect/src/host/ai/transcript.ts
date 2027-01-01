@@ -76,6 +76,7 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
     case AgentEventKind.Modes:
     case AgentEventKind.Config:
     case AgentEventKind.Usage:
+    case AgentEventKind.Task:
       return items;
     case AgentEventKind.Notice:
       return [...items, { kind: ItemKind.Note, text: event.text }];
