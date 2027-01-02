@@ -201,7 +201,7 @@ export type ChatMeta = { id: string; agent: string; slug: string | null; author?
 
 export type StoredChat = ChatMeta & { archived?: boolean; archiveReason?: ArchiveReason };
 
-export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
+export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; adopt?: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
@@ -1328,6 +1328,7 @@ export function aiChat(deps: AiChatDeps) {
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     const shown = rows();
     active = (shown.find((row) => !row.archived) ?? shown[0])?.id ?? null;
+    void deps.archive?.adopt?.(saved.map(metaOf), Object.fromEntries(saved.map((record) => [record.id, record.items]))).catch(() => undefined);
   }
 
   const lastChosen = (agent: AcpId): Record<string, string> =>

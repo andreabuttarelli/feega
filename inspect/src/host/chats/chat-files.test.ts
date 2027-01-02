@@ -29,7 +29,7 @@ it('still reads, renames and archives a chat saved in an app folder without touc
   const legacyTranscript = join(app, '.feega/chats/one.jsonl');
   await legacy.save({ ...meta, title: 'Blue button' }, items);
   const before = [readFileSync(legacyIndex, 'utf8'), readFileSync(legacyTranscript, 'utf8')];
-  const files = chatFilesOf(() => project);
+  const files = chatFilesOf(() => project, undefined, () => app);
 
   expect(Object.keys(await files.index())).toEqual(['one']);
   expect(await files.read('one')).toEqual(items);

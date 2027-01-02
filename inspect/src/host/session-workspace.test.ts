@@ -183,6 +183,7 @@ describe('chats of a project with several apps', () => {
     const title = () => (existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')).one?.title : null);
 
     await t.send({ kind: ToHost.AiList });
+    await expect.poll(title).toBe('Blue');
     await t.send({ kind: ToHost.AiRename, chat: 'one', title: 'Bluer' });
     await expect.poll(title).toBe('Bluer');
     expect(existsSync(join(t.folder, 'apps/docs/.feega/chats'))).toBe(false);

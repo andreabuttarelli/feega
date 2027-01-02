@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { chatDirsOf, isPersonArchived, mergeChatRows, type ChatRow } from './chat-files';
+import { isPersonArchived, type ChatRow } from './chat-files';
 import type { FeegoLook } from '../../../../packages/faces/src';
 import { ChatState, type DeskChat } from '../../webview/project-menu';
 import { ownsChat } from '../share/chat-ledger';
@@ -10,7 +10,7 @@ export { ChatState };
 
 export type AllChat = DeskChat;
 
-export type IndexedProject = { dir: string; chats: string[]; key: string };
+export type IndexedProject = { dir: string; chats: string; key: string };
 
 export type AllChatsProject = {
   key?: string;
@@ -51,6 +51,7 @@ export type AllChatsInput =
 
 type IndexRow = ChatRow & { face?: FeegoLook | null };
 
+const CHATS_DIR = join('.feega', 'chats');
 const INDEX_FILE = 'index.json';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const KEY_LENGTH = 16;
@@ -86,39 +87,17 @@ export const dirKey = (dir: string): string | null => {
   return root ? projectKey(root) : null;
 };
 
-const newestOf = (rows: Iterable<ChatRow>, limit: number): ChatRow[] =>
-  [...rows]
-    .filter((row) => SAFE_ID.test(row.id))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, limit)
-    .map((row) => row as ChatRow & { face?: FeegoLook | null });
-
-const rowsIn = (dir: string): Record<string, ChatRow> => {
-  const path = inside(dir, INDEX_FILE);
-  if (!path) {
-    return {};
-  }
+const newestOf = (text: string, limit: number): ChatRow[] => {
   try {
-    const rows = JSON.parse(textOf(path) ?? '') as Record<string, ChatRow>;
-
-    return rows && typeof rows === 'object' ? rows : {};
+    return Object.values(JSON.parse(text) as Record<string, IndexRow>)
+      .filter((row) => SAFE_ID.test(row.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, limit)
+      .map((row) => row as ChatRow & { face?: FeegoLook | null });
   } catch {
-    return {};
+    return [];
   }
 };
-
-const stampOf = (chats: readonly string[]): string =>
-  chats
-    .map((dir) => {
-      try {
-        const found = statSync(join(dir, INDEX_FILE));
-
-        return `${found.mtimeMs}:${found.size}`;
-      } catch {
-        return '';
-      }
-    })
-    .join('|');
 
 const projects = new Map<string, IndexedProject>();
 
@@ -128,11 +107,11 @@ export const chatsProject = (dir: string): IndexedProject | null => {
     return known;
   }
   const root = real(dir);
-  if (!root) {
+  const chats = root && inside(root, CHATS_DIR);
+  if (!root || !chats) {
     return null;
   }
-  const { primary, legacy } = chatDirsOf(root);
-  const found = { dir: root, chats: [primary, ...legacy], key: projectKey(root) };
+  const found = { dir: root, chats, key: projectKey(root) };
   projects.set(dir, found);
 
   return found;
@@ -142,17 +121,27 @@ export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
   const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
 
   return (project: IndexedProject): ChatRow[] => {
-    const stamp = stampOf(project.chats);
+    let stamp: string;
+    try {
+      const found = statSync(join(project.chats, INDEX_FILE));
+      stamp = `${found.mtimeMs}:${found.size}`;
+    } catch {
+      if (!existsSync(project.dir)) {
+        return read.get(project.key)?.rows ?? [];
+      }
+      read.delete(project.key);
+      return [];
+    }
     const known = read.get(project.key);
     if (known?.stamp === stamp) {
       return known.rows;
     }
-    if (!existsSync(project.dir)) {
-      return known?.rows ?? [];
+    const path = inside(project.chats, INDEX_FILE);
+    if (!path) {
+      return [];
     }
-    const [primary = '', ...legacy] = project.chats;
-    const merged = mergeChatRows(rowsIn(primary), legacy.map(rowsIn));
-    const rows = newestOf(Object.values(merged), limit);
+
+    const rows = newestOf(textOf(path) ?? '', limit);
     read.set(project.key, { stamp, rows });
 
     return rows;
@@ -197,6 +186,12 @@ const chatState = (project: AllChatsProject, chat: string): ChatState => {
   }
 
   return projectState(project);
+};
+
+const onePerChat = (rows: readonly AllChat[]): AllChat[] => {
+  const seen = new Set<string>();
+
+  return rows.filter((row) => !seen.has(row.chat) && seen.add(row.chat));
 };
 
 const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
@@ -249,12 +244,6 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
         }));
     })
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  const newest = new Map<string, AllChat>();
-  for (const row of rows) {
-    if (!newest.has(row.chat)) {
-      newest.set(row.chat, row);
-    }
-  }
 
-  return [...newest.values()].slice(0, limit);
+  return onePerChat(rows).slice(0, limit);
 }
