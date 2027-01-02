@@ -11,6 +11,8 @@
     { view: FlowsView.States, label: 'Pages and states', body: FlowStates },
     { view: FlowsView.Map, label: 'Map', body: FlowMapTab }
   ];
+  const NOT_READY = [FlowsView.States, FlowsView.Map];
+  const OFFERED = VIEWS.filter((one) => !NOT_READY.includes(one.view));
 
   const picked = $state({ view: FlowsView.Journeys });
 </script>
@@ -22,7 +24,7 @@
 <div class="flows-tab" data-testid="flows-tab">
   <header class="bar">
     <div class="switch" role="group" aria-label="View">
-      {#each VIEWS as one (one.view)}
+      {#each OFFERED as one (one.view)}
         <button type="button" class:on={picked.view === one.view} aria-pressed={picked.view === one.view} data-testid="flows-view" data-view={one.view} onclick={() => (picked.view = one.view)}>{one.label}</button>
       {/each}
     </div>
