@@ -33,7 +33,7 @@
   import { tabDrag } from './work-tabs.svelte';
   import { ordered, Pick, type BarTab, type Entry, type TabList, type Tab } from './tab-bar';
   import { bridge, desk } from './desk-state.svelte';
-  import { DeskAct, type DeskTab } from './project-menu';
+  import { DeskAct, MenuPart, PART_AT, SeatRole, type DeskSeat, type DeskTab } from './project-menu';
   import { inFilter } from './project-filter';
   import { branchShown, openGroups, sharedGroups, shortBranch, shortcutTarget, tabShortcutOf, TabMove, visibleGroups, type FlatTab, type TabGroup, type TabShortcut } from './project-tabs';
   import WorktreeSwitcher from './WorktreeSwitcher.svelte';
@@ -88,9 +88,10 @@
     onmanage?: () => void;
     oncompare?: (row: TreeRow) => void;
     hasGit?: boolean;
+    seat?: DeskSeat;
   };
 
-  let { pieces, share, publish, update, tabs, active, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit, seat }: Props = $props();
 
   const markOf = (group: TabGroup): PublishMark => (group.current && publishMark !== undefined ? publishMark : group.publishMark);
   const canPublishOf = (group: TabGroup): boolean => (group.current && canPublish !== undefined ? canPublish : group.canPublish);
@@ -156,6 +157,10 @@
   const tabGroups = $derived(visibleGroups(deskGroups));
   const grouped = $derived(tabGroups.length > 1);
   const currentKey = $derived(tabGroups.find((group) => group.current)?.key ?? null);
+  const frontKey = $derived(seat?.page ?? currentKey);
+  const ownFront = $derived(frontKey === currentKey);
+  const frontGroup = $derived(tabGroups.find((group) => group.key === frontKey) ?? null);
+  const isFront = (group: TabGroup) => group.key === frontKey;
   const singleGroup = $derived(grouped ? null : (deskGroups.find((group) => group.current) ?? deskGroups[0] ?? null));
 
   const navGroups = $derived.by<TabGroup[]>(() => {
@@ -194,7 +199,7 @@
   function fitGroups(room: number) {
     const total = (shut: Set<string>) => tabGroups.reduce((sum, group) => sum + groupWidth(group, shut.has(group.key)), 0) + Math.max(0, tabGroups.length - 1) * GROUP_GAP;
     const chosen = new Set<string>();
-    const spare = [...tabGroups].filter((group) => !group.current).reverse();
+    const spare = [...tabGroups].filter((group) => !isFront(group)).reverse();
     while (total(chosen) > room && spare.length > 0) {
       chosen.add(spare.shift()!.key);
     }
@@ -232,7 +237,7 @@
   }
 
   $effect(() => {
-    void [tabs, active, focus, topBar.items, pieces, grouped, tabGroups];
+    void [tabs, active, focus, topBar.items, pieces, grouped, tabGroups, frontKey];
     fitTabs();
   });
 
@@ -386,6 +391,14 @@
     groupMenu = { key: group.key, ...underItem(event.currentTarget as HTMLElement) };
   }
 
+  const VIEW_AREA = '.view-area';
+
+  function addPart(button: HTMLElement): string {
+    const areaLeft = document.querySelector(VIEW_AREA)?.getBoundingClientRect().left ?? 0;
+
+    return `${MenuPart.Add}${PART_AT}${Math.round(underItem(button).x - areaLeft)}`;
+  }
+
   function openAdd(group: TabGroup | null, event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
@@ -395,7 +408,7 @@
     }
     if (group && !group.current) {
       close();
-      bridge?.act(DeskAct.ProjectMenu, group.key, undefined, 'add');
+      bridge?.act(DeskAct.ProjectMenu, group.key, undefined, addPart(event.currentTarget as HTMLElement));
       return;
     }
     close();
@@ -414,6 +427,9 @@
     expanded = [];
   }
 
+  const MENU_TOP_PX = 52;
+  const GUEST_MENU_TOP_PX = 8;
+  const menuTop = $derived(seat?.role === SeatRole.Guest ? GUEST_MENU_TOP_PX : MENU_TOP_PX);
   let menuSeen = 0;
   $effect(() => {
     const ask = groupMenuOpen;
@@ -427,12 +443,12 @@
     menuSeen = ask.n;
     close();
     if (ask.add) {
-      menuAt = { x: 24, y: 52 };
+      menuAt = { x: ask.x, y: menuTop };
       menuGroupKey = group.key;
       menu = true;
       return;
     }
-    groupMenu = { key: group.key, x: 24, y: 52 };
+    groupMenu = { key: group.key, x: ask.x, y: menuTop };
   });
 
   function selectTarget(target: FlatTab) {
@@ -446,12 +462,17 @@
 
   function keys(event: KeyboardEvent) {
     const meta = event.metaKey || event.ctrlKey;
-    if (meta && event.altKey && event.code === SPLIT_CODE) {
+    if (!ownFront && meta && !event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      bridge?.act(DeskAct.ProjectMenu, frontKey!, undefined, MenuPart.Add);
+      return;
+    }
+    if (ownFront && meta && event.altKey && event.code === SPLIT_CODE) {
       event.preventDefault();
       splitActive(event.shiftKey ? Drop.Below : Drop.Right);
       return;
     }
-    if (meta && !event.shiftKey && !event.altKey) {
+    if (ownFront && meta && !event.shiftKey && !event.altKey) {
       const move = event.code === 'BracketRight' || event.key === ']' ? TabMove.Next : event.code === 'BracketLeft' || event.key === '[' ? TabMove.Previous : null;
       if (move) {
         event.preventDefault();
@@ -463,7 +484,7 @@
       event.preventDefault();
       const group = tabGroups.find((one) => one.current) ?? singleGroup;
       close();
-      menuAt = { x: 24, y: 52 };
+      menuAt = { x: 24, y: menuTop };
       menuGroupKey = group?.key ?? null;
       menu = true;
       return;
@@ -473,7 +494,7 @@
       const group = tabGroups.find((one) => one.current) ?? singleGroup;
       if (group) {
         close();
-        groupMenu = { key: group.key, x: 24, y: 52 };
+        groupMenu = { key: group.key, x: 24, y: menuTop };
       }
       return;
     }
@@ -488,10 +509,14 @@
     }
     if (shortcut.move === TabMove.Close) {
       event.preventDefault();
+      if (!ownFront) {
+        frontGroup && bridge?.act(DeskAct.CloseTab, frontGroup.key, undefined, frontGroup.active);
+        return;
+      }
       focus?.on ? focus.close() : onclose(active);
       return;
     }
-    const target = shortcutTarget(navGroups, currentKey, active, shortcut);
+    const target = shortcutTarget(navGroups, frontKey, ownFront ? active : (frontGroup?.active ?? ''), shortcut);
     if (target) {
       event.preventDefault();
       selectTarget(target);
@@ -542,7 +567,8 @@
     return tab.kind === SideTab.Data ? iconOfOwnTab(tab.arg, TABS[tab.kind].icon) : TABS[tab.kind].icon;
   }
 
-  const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
+  const shownNow = (tab: Tab) => ownFront && tab.id === active && !focus?.on;
+  const shownRemote = (group: TabGroup, tab: DeskTab) => isFront(group) && tab.id === group.active;
 
   function aux(event: MouseEvent, id: string) {
     if (event.button === MIDDLE) {
@@ -698,8 +724,8 @@
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
     {#if grouped}
       {#each tabGroups as group (group.key)}
-        {@const shut = !group.current && collapsedGroups.includes(group.key)}
-        <div class="group-pill" class:current={group.current} data-testid="project-group" data-project={group.key} data-group-key={group.key} ondrop={(event) => event.stopPropagation()}>
+        {@const shut = !isFront(group) && collapsedGroups.includes(group.key)}
+        <div class="group-pill" class:current={isFront(group)} data-testid="project-group" data-project={group.key} data-group-key={group.key} ondrop={(event) => event.stopPropagation()}>
           <button type="button" class="fav-btn" title={groupTip(group)} aria-label={groupTip(group)} data-testid="group-fav" data-project={group.key} onclick={(event) => openGroup(event, group)} oncontextmenu={(event) => openGroup(event, group)}>
             {#if group.icon}<img class="favicon" src={group.icon} alt="" width="16" height="16" />{:else}<span class="favicon fallback" aria-hidden="true">{(group.name[0] ?? '?').toUpperCase()}</span>{/if}
             {#if markOf(group) !== PublishMark.None}<span class="publish-dot {markOf(group)}" data-testid="publish-dot" data-mark={markOf(group)}></span>{/if}
@@ -714,7 +740,7 @@
             {:else}
               {#each group.tabs as tab (tab.id)}
                 {@const Icon = remoteIcon(tab)}
-                <div class="tab" data-key={remoteKey(group, tab)} role="tab" tabindex="0" aria-selected="false" title={`${tab.title}, ${group.name}`} data-testid="tab" data-project={group.key} data-remote="true" onclick={() => openGroupTab(group, tab)} onkeydown={(event) => event.key === 'Enter' && openGroupTab(group, tab)}>
+                <div class="tab" class:on={shownRemote(group, tab)} data-key={remoteKey(group, tab)} role="tab" tabindex="0" aria-selected={shownRemote(group, tab)} title={`${tab.title}, ${group.name}`} data-testid="tab" data-project={group.key} data-remote="true" onclick={() => openGroupTab(group, tab)} onkeydown={(event) => event.key === 'Enter' && openGroupTab(group, tab)}>
                   <span class="lead">
                     <span class="ico">{#if tab.split}<Columns2 size={14} />{:else}<Icon size={14} />{/if}</span>
                     {#if tab.closable}<button type="button" class="x" title="close" aria-label="Close {tab.title}, {group.name}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), closeGroupTab(group, tab))}><X size={12} /></button>{/if}
@@ -756,8 +782,8 @@
     </div>
   {/if}
   </div>
-  {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
-  <TabActions {pieces} {share} {publish} />
+  {#if ownFront && topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
+  <TabActions {pieces} {share} {publish} here={ownFront} />
   {@render update?.()}
   {#if menu}{@render addMenu()}{/if}
 
@@ -829,7 +855,7 @@
         {/if}
         {#if peers.length > 0}<p class="group-shared" data-testid="shared-branch">Shared with {peers.map((one) => one.name).join(', ')}</p>{/if}
         {#if canPublishOf(group)}
-          <button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={disabledOf(group)} onclick={() => (group.current ? (onpublish?.(), close()) : (bridge?.act(DeskAct.ProjectMenu, group.key, undefined, 'publish'), close()))}><span class="fm-name">publish {group.name}</span></button>
+          <button type="button" class="fm-row" role="menuitem" data-testid="publish-row" disabled={disabledOf(group)} onclick={() => (group.current ? (onpublish?.(), close()) : (bridge?.act(DeskAct.ProjectMenu, group.key, undefined, MenuPart.Publish), close()))}><span class="fm-name">publish {group.name}</span></button>
         {/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="group-close-project" onclick={() => (bridge?.act(DeskAct.CloseProject, group.key), close())}>close project</button>
       {/if}

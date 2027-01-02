@@ -1,7 +1,7 @@
 import { ChatState } from './project-menu';
 import { SceneRowKind, titleOf, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
 
-export type ChatGroup = { id: string; name: string | null; chats: string[] };
+export type ChatGroup = { id: string; name: string | null; chats: string[]; open?: true };
 
 export type ChatRail = { groups: ChatGroup[]; pins: string[] };
 
@@ -11,6 +11,8 @@ export enum ChatRailOp {
   TakeOut = 'take-out',
   Reorder = 'reorder',
   Rename = 'rename',
+  Unfold = 'unfold',
+  Fold = 'fold',
   Ungroup = 'ungroup',
   Pin = 'pin',
   Unpin = 'unpin',
@@ -25,6 +27,7 @@ export type ChatRailChange =
   | { op: ChatRailOp.Reorder; group: string; chat: string; at: number }
   | { op: ChatRailOp.Rename; group: string; name: string | null }
   | { op: ChatRailOp.Ungroup; group: string }
+  | { op: ChatRailOp.Unfold | ChatRailOp.Fold; group: string }
   | { op: ChatRailOp.Pin; id: string; at?: number }
   | { op: ChatRailOp.Unpin; id: string }
   | { op: ChatRailOp.ReorderPins; id: string; at: number }
@@ -99,7 +102,7 @@ export const cleanRail = (value: unknown): ChatRail => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       continue;
     }
-    const item = entry as { id?: unknown; name?: unknown; chats?: unknown };
+    const item = entry as { id?: unknown; name?: unknown; chats?: unknown; open?: unknown };
     const id = textOf(item.id);
     if (!id || seenIds.has(id)) {
       continue;
@@ -112,7 +115,7 @@ export const cleanRail = (value: unknown): ChatRail => {
       }
       continue;
     }
-    parsed.push({ id, name: nameOf(item.name), chats });
+    parsed.push({ id, name: nameOf(item.name), chats, ...(item.open === true && { open: true }) });
   }
 
   const seenChats = new Set<string>();
@@ -305,6 +308,17 @@ export const applyChatRail = (rail: ChatRail | null | undefined, change: ChatRai
     return done();
   }
 
+  if (change.op === ChatRailOp.Unfold || change.op === ChatRailOp.Fold) {
+    const group = state.groups.find((one) => one.id === change.group);
+    if (!group) {
+      return null;
+    }
+    delete group.open;
+    change.op === ChatRailOp.Unfold && (group.open = true);
+
+    return done();
+  }
+
   if (change.op === ChatRailOp.Ungroup) {
     const at = state.groups.findIndex((one) => one.id === change.group);
     if (at < 0) {
@@ -416,6 +430,11 @@ export const railChangeOf = (value: unknown): ChatRailChange | null => {
     }
 
     return { op: ChatRailOp.Reorder, group, chat, at };
+  }
+  if (raw.op === ChatRailOp.Unfold || raw.op === ChatRailOp.Fold) {
+    const group = textOf(raw.group);
+
+    return group ? { op: raw.op, group } : null;
   }
   if (raw.op === ChatRailOp.Rename) {
     const group = textOf(raw.group);

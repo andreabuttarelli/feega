@@ -44,13 +44,14 @@
     bar?: Snippet;
     floating: boolean;
     alone?: boolean;
+    bare?: boolean;
     floatKey: string;
     resumedFloat?: Float | null;
     onfloatchange?: (one: Float) => void;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, resumedFloat = null, onfloatchange = () => undefined, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, bare = false, floatKey, resumedFloat = null, onfloatchange = () => undefined, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -75,11 +76,12 @@
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
   let barH = $state(0);
-  const barPx = $derived(bar ? barH : 0);
+  const barPx = $derived(bar && !bare ? barH : 0);
   const right = $derived(side === ChatSide.Right);
   const dockPx = $derived(dragged ?? plannedWidth(plan.widths[width], shellPx));
-  const columnPx = $derived(floating ? 0 : dockPx);
-  const outerPx = $derived(floating || alone ? 0 : chatPanels.outer);
+  const columnPx = $derived(floating || bare ? 0 : dockPx);
+  const outerPx = $derived(floating || alone || bare ? 0 : chatPanels.outer);
+  const sidePx = $derived(bare ? { left: 0, right: 0 } : chatPanels.insets);
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
@@ -462,7 +464,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" style:--outer="{outerPx}px" style:--float-z={ChatZ.Floating} data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:bare class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{sidePx.left}px" style:--dock-r="{sidePx.right}px" style:--hidden-chat="{dockPx}px" style:--outer="{outerPx}px" style:--float-z={ChatZ.Floating} data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -570,6 +572,39 @@
 
   .barred > .chat-divider {
     grid-row: 2;
+  }
+
+  .chat-shell.bare {
+    grid-template: 0 minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .bare > .shell-bar {
+    height: 0;
+    visibility: hidden;
+  }
+
+  .bare > .shell-bar :global(:is(.fmenu, .panel)) {
+    visibility: visible;
+  }
+
+  .bare > :global(.view-area) {
+    grid-column: 1;
+    margin: 0;
+  }
+
+  .bare > :global(.chat-column) {
+    position: absolute;
+    width: var(--hidden-chat);
+    height: 100%;
+    visibility: hidden;
+  }
+
+  .bare > :global(.chat-column *) {
+    visibility: hidden !important;
+  }
+
+  .bare > .chat-divider {
+    display: none;
   }
 
   .chat-divider {
