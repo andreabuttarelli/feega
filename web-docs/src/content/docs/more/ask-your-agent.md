@@ -44,6 +44,18 @@ The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behav
 
 The run's transcript is kept in `~/.feega/runs/<chat id>.jsonl` while the run lasts.
 
+## When an agent reaches its usage limit
+
+The chat pauses and continues by itself after the limit resets. It shows the time, for example **Paused until 17:10**. The agent keeps what it already did and carries on from there. Your request is not sent a second time.
+
+- **Resume now** tries again at once.
+- **Cancel** ends the pause. The chat then shows **Try again**.
+- You can also switch the chat to another provider, or send a new message.
+
+Feega reads the reset time from the agent's message or from its usage windows. When there is none, it tries again after 5, 15, 30, 60 and 120 minutes, then stops and says so.
+
+Feega must be open at that time. If it was closed, the chat continues when you open the project again. A chat you stopped or archived never continues by itself.
+
 ## Keeping the computer awake
 
 While at least one agent is in a turn (a chat, a delegated run, a worktree run or a routine), Feega keeps the computer from falling asleep, so you can leave, follow from your phone and find the work done. The screen may still turn off. When the last turn ends, or an agent has waited ten minutes for your answer, the computer may sleep again. Feega holds nothing for the whole day just because it is open. The working line of the chat then says **Keeping your Mac awake** in its details.

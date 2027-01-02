@@ -8,15 +8,17 @@ import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { UpdateProvider } from '../src/update/use-update';
+import { PushGate, usePushSession } from '../src/ui/use-push';
 import { color } from '../src/theme';
 
 function Routes() {
   const { phase, onboarded, session, recovering, connected, linked } = useApp();
+  const gate = gateOf({ onboarded, signedIn: session !== null, paired: connected, machines: linked.length, recovering });
+  usePushSession(phase === Phase.Ready && gate === Gate.App ? PushGate.Ready : PushGate.Waiting);
+
   if (phase === Phase.Loading) {
     return null;
   }
-
-  const gate = gateOf({ onboarded, signedIn: session !== null, paired: connected, machines: linked.length, recovering });
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.panel } }}>

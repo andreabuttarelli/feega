@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DecisionNotice, REMIND_SECONDS } from './decision-notice';
+import { ArrivalNotice, DecisionNotice, REMIND_SECONDS } from './decision-notice';
 
 const phone = () => {
   const seen = { badge: 0, notice: null as { text: string; seconds: number } | null };
@@ -41,5 +41,18 @@ describe('the decisions notice', () => {
     notice.counted(0);
 
     expect(seen).toEqual({ badge: 0, notice: null });
+  });
+
+  it('keeps the badge and 30 minute reminder without an immediate notice when push handles arrivals', () => {
+    const { seen, notice } = phone();
+    notice.setArrival(ArrivalNotice.Push);
+    notice.leave();
+
+    notice.counted(2);
+    expect(seen).toEqual({ badge: 2, notice: { text: 'You have 2 decisions', seconds: REMIND_SECONDS } });
+
+    notice.setArrival(ArrivalNotice.Local);
+    notice.counted(3);
+    expect(seen).toEqual({ badge: 3, notice: { text: 'You have 3 decisions', seconds: 0 } });
   });
 });

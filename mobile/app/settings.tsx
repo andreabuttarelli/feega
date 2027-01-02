@@ -3,9 +3,12 @@ import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import type { PushSettings } from '../../packages/share-protocol/src/push';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { LEGAL } from '../src/legal';
+import { SwitchState } from '../src/notify/device-registry';
+import { phonePush } from '../src/notify/phone-push';
 import { useBilling } from '../src/purchases/billing';
 import { PaywallView, showsEntry } from '../src/purchases/paywall';
 import { useSpace } from '../src/cloud/use-space';
@@ -15,9 +18,11 @@ import { LinkState, STATE_LINE } from '../src/transport/reconnect';
 import { AgentsSheet } from '../src/ui/AgentsSheet';
 import { Column } from '../src/layout';
 import { Centered } from '../src/ui/Centered';
+import { Switch } from '../src/ui/kit/Inputs';
 import { Screen } from '../src/ui/kit/Screen';
 import { Row, Section, Tone } from '../src/ui/kit/Rows';
 import { useAiConsent } from '../src/ui/use-ai-consent';
+import { usePushDevice } from '../src/ui/use-push';
 import { UpdatePhase, useUpdate } from '../src/update/use-update';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
@@ -33,6 +38,13 @@ const UPDATE_NOTES: Record<UpdatePhase, string> = {
   [UpdatePhase.Waiting]: 'New version found, it downloads on Wi-Fi',
   [UpdatePhase.Ready]: 'New version ready. Feega closes for a moment, then open it again.'
 };
+
+const NOTICE_ROWS: { key: keyof PushSettings; title: string }[] = [
+  { key: 'answers', title: 'Needs your answer' },
+  { key: 'finished', title: 'Finished' },
+  { key: 'proposals', title: 'New proposals' },
+  { key: 'hideTitle', title: 'Hide chat titles' }
+];
 
 const open = (url: string) => () => void Linking.openURL(url);
 
@@ -53,6 +65,7 @@ export default function Settings() {
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
   const consent = useAiConsent();
+  const device = usePushDevice();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
   const appVersion = Constants.expoConfig?.version ?? '';
   const updateReady = update.phase === UpdatePhase.Ready;
@@ -78,6 +91,24 @@ export default function Settings() {
           {linked.length ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
           <Row title="Add a place to run" note="Feega Cloud or your own computer" chevron onPress={() => router.push('/connect')} />
         </Section>
+
+        {device ? (
+          <Section title="Notifications">
+            {NOTICE_ROWS.map((row) => (
+              <Row
+                key={row.key}
+                title={row.title}
+                trail={
+                  <Switch
+                    value={device.settings[row.key]}
+                    onChange={(next) => void phonePush.setSetting(row.key, next ? SwitchState.On : SwitchState.Off)}
+                    label={row.title}
+                  />
+                }
+              />
+            ))}
+          </Section>
+        ) : null}
 
         {consent.granted.length ? (
           <Section title="Agents that receive your messages">
