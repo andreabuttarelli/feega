@@ -61,8 +61,8 @@
           </ul>
           <button type="button" class="link" onclick={() => onlink(whatsNew.url)}>Full changelog</button>
         {:else if kind === NoticeKind.PageHeight}
-          <div class="head"><b>{PAGE_HEIGHT_NOTICE}</b></div>
-          <span class="actions"><button type="button" class="send" data-testid="page-height-fix" onclick={() => onheight(true)}>Use fixed size</button><button type="button" class="link" data-testid="page-height-keep" onclick={() => onheight(false)}>Keep full height</button></span>
+          <div class="head"><b>{PAGE_HEIGHT_NOTICE}</b><CloseButton onclose={() => onheight(false)} /></div>
+          <span class="actions"><button type="button" class="send" data-testid="page-height-fix" onclick={() => onheight(true)}>Use fixed size</button></span>
         {:else if thanked}
           <div class="head"><span>Thanks. Updates will reach you.</span><CloseButton onclose={() => close(kind)} /></div>
         {:else}

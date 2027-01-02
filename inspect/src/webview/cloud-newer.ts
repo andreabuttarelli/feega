@@ -15,7 +15,6 @@ export function cloudNewerLine(view: CloudNewerView, actions: CloudNewerActions)
     sticky: true,
     label: 'Open in Cloud',
     run: () => actions.onopen(view.url),
-    close: actions.ondismiss,
-    other: { label: 'Dismiss', run: actions.ondismiss }
+    close: actions.ondismiss
   };
 }

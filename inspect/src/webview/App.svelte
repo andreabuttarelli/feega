@@ -1496,7 +1496,6 @@ import { canvasSurface } from './canvas-surface';
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
-  const STACKED_IN_CHAT = [CanvasNotice.MissingFont, CanvasNotice.CloudNewer];
   const presentNotices = $derived(
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
@@ -1506,7 +1505,7 @@ import { canvasSurface } from './canvas-surface';
       remoteWrite && CanvasNotice.RemoteWrite,
       cloudNewer && CanvasNotice.CloudNewer,
       (problem || saved || warning) && CanvasNotice.Status
-    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && (!chatLayout || STACKED_IN_CHAT.includes(id as CanvasNotice))) as CanvasNotice[]
+    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && !chatLayout) as CanvasNotice[]
   );
   let arrived = $state<CanvasNotice[]>([]);
   let noticesExpanded = $state(false);
@@ -6999,6 +6998,8 @@ import { canvasSurface } from './canvas-surface';
 
   const translateMissingPrompt = (codes: string[]) => `Translate every missing text of this project into ${codes.join(', ')}. Write them in the translations file and keep the existing ones.`;
 
+  const cloudLine = (view: CloudNewerView) => cloudNewerLine(view, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) });
+
   const noticeLine = $derived.by(() => {
     if (problem && chatLayout && picked) {
       return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open it' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: (): void => void (problem = null), onhold: problemFade.onhold };
@@ -7018,8 +7019,11 @@ import { canvasSurface } from './canvas-surface';
     if (saved) {
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
+    if (cloudNewer && chatLayout) {
+      return cloudLine(cloudNewer);
+    }
     if (heavyPages && chatLayout && sideTab === SideTab.Page) {
-      return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false), other: { label: 'Keep full height', run: () => answerHeight(false) } };
+      return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false) };
     }
     return null;
   });
@@ -9061,11 +9065,8 @@ import { canvasSurface } from './canvas-surface';
             <CloseButton onclose={() => (telemetryNotice = null)} />
           </div>
         {/if}
-        {#if id === CanvasNotice.MissingFont && fontNotice}
-          <div class="notice missingfont" data-testid="font-notice">
-            <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
-            <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
-          </div>
+        {#if id === CanvasNotice.MissingFont}
+          {@render missingFont()}
         {/if}
         {#if id === CanvasNotice.RemoteWrite && remoteWrite}
           <div class="notice" data-testid="remote-write">
@@ -9075,7 +9076,7 @@ import { canvasSurface } from './canvas-surface';
           </div>
         {/if}
         {#if id === CanvasNotice.CloudNewer && cloudNewer}
-          <NoticeLine line={cloudNewerLine(cloudNewer, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) })} />
+          <NoticeLine line={cloudLine(cloudNewer)} />
         {/if}
         {#if id === CanvasNotice.Status}
           <div class="notice" class:bad={problem} data-testid="status" role="presentation" {...problemFade.holds}>
@@ -9373,8 +9374,17 @@ import { canvasSurface } from './canvas-surface';
     {/if}
 {/snippet}
 
+{#snippet missingFont()}
+  {#if fontNotice}
+    <div class="notice missingfont" data-testid="font-notice">
+      <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
+      <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet overViews()}
-    <div class="over-pill">{#if inUse && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
+    <div class="over-pill">{#if inUse && !pillMenu && !playNav.active}{#if noticeLine}<NoticeLine line={noticeLine} />{:else if chatLayout}{@render missingFont()}{/if}{/if}{#if !pillMenu}<ViewLine />{/if}</div>
 {/snippet}
 
 {#snippet pill()}
@@ -10996,6 +11006,15 @@ import { canvasSurface } from './canvas-surface';
 
   .notice :global(.close) {
     align-self: flex-end;
+  }
+
+  .over-pill > .notice {
+    max-width: min(380px, 94%);
+    padding: 12px 12px 12px 16px;
+    border-radius: 20px;
+    background: var(--sh-card);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
   }
 
   .notice.missingfont {
