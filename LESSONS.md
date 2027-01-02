@@ -2835,3 +2835,11 @@ looking at the server.
 **Signal:** every trial passes, but a picture taken three seconds after the editor appears shows the
 notice over everything and the message still in the field. **Move:** in a trial check what covers
 the screen during the whole wait, not only at the start and at the end.
+
+## The main chat opens a chat that a panel already shows
+
+**Signal:** after a reload the main column shows a chat that was in a side panel, and that panel is gone. **Cause:** `AiPanel` and `chat-dock` each pick the latest free chat on their own, before `ChatPanels` mounts and claims its chats; saved prefs can also arrive after the pick. **Move:** claim panel chats in `App.svelte` at init with `openChats.hold`, and let the main chat step aside in `restore`. `inspect/test/new-chat-beside-e2e.mts` covers both load orders.
+
+## Two docked chats touch and the gap shows up on the other side
+
+**Signal:** the second docked chat sits 14px off, after a reload or after docking the main chat. **Cause:** `getBoundingClientRect` includes the running `settle` animation, and `ResizeObserver` does not fire when a transform ends, so the wrong place stays. **Move:** measure layout with `offsetLeft`, never a box that may be mid animation.

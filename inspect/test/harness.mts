@@ -133,7 +133,7 @@ import { viewForVisitor } from '../src/host/share/view-filter.ts';
 import { nodeGit } from '../src/host/node-git.ts';
 import { gitRepo } from '../src/host/git-session/git-cli.ts';
 import { sessions } from '../src/host/git-session/sessions.ts';
-import { aiChat, ReplyTo, type ChatRecord } from '../src/host/ai/ai-chat.ts';
+import { aiChat, ReplyTo, StartKind, type ChatRecord } from '../src/host/ai/ai-chat.ts';
 import { imageStore } from '../src/host/ai/image-store.ts';
 import { PageBridge } from '../src/host/dev-proxy.ts';
 import { pageVariants } from '../src/host/page-variants.ts';
@@ -337,7 +337,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   let savedWindows: unknown;
   let savedHeight: unknown;
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  let savedPanels: unknown;
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight, chatPanels: savedPanels } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -691,6 +692,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Prefs) {
       savedWindows = (m as unknown as { prefs: { chatWindows?: unknown } }).prefs.chatWindows;
       savedHeight = (m as unknown as { prefs: { pageHeight?: unknown } }).prefs.pageHeight;
+      savedPanels = (m as unknown as { prefs: { chatPanels?: unknown } }).prefs.chatPanels ?? savedPanels;
     }
     if (m.kind === ToHost.Ready) {
       await agentImporting.changed();
@@ -794,8 +796,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await chatImport?.text(m as unknown as Parameters<NonNullable<typeof chatImport>['text']>[0]);
     }
     if (m.kind === ToHost.AiStart) {
-      const slug = (m as unknown as { slug?: string }).slug;
-      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null, undefined, (m as unknown as { request?: string }).request);
+      const { slug, agent, request, newChat } = m as unknown as { slug?: string; agent: AcpId; request?: string; newChat?: boolean };
+      const role = slug ? { slug, prompt: '' } : null;
+      newChat ? ai?.hold(agent, role, request, undefined, StartKind.NewChat) : await ai?.start(agent, role, undefined, request);
     }
     if (m.kind === ToHost.AiSwitch) {
       const switching = m as unknown as { agent: AcpId; chat?: string };
