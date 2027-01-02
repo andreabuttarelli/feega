@@ -155,6 +155,8 @@ const imageGet: Said = (message) => {
   return known ? { kind: message.kind, image: { hash: image.hash, mimeType: image.mimeType } } : null;
 };
 
+const archive: Said = (message) => (isId(message.chat) && typeof message.archived === 'boolean' ? pick(message, ['kind', 'chat', 'archived']) : null);
+
 const queueEdit: Said = (message) => (isShort(message.text, MAX_TEXT) && isText(message.id) && isTextOrAbsent(message.chat) ? pick(message, ['kind', 'id', 'text', 'chat']) : null);
 
 const rename: Said = (message) => (isText(message.chat) && isShort(message.title, MAX_TITLE) && message.title.trim() !== '' ? pick(message, ['kind', 'chat', 'title']) : null);
@@ -301,6 +303,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-cancel': textFields([], ['chat']),
     'ai-queue-edit': queueEdit,
     'ai-rename': rename,
+    'ai-archive': archive,
     'feego-face-set': faceSet,
     'routines-list': passing,
     'routine-enable': routineSwitch,

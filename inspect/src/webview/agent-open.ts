@@ -5,7 +5,9 @@ import { ai, type ChatState } from './ai-state.svelte';
 import { startingAgent } from './ai-view';
 import { openChats } from './open-chats.svelte';
 
-const belongs = (chat: ChatRow, slug: string) => chat.slug === slug || (chat.slug === null && slug === QUICK_ASK_SLUG);
+const OTHER_PROJECT = 'away:';
+
+const belongs = (chat: ChatRow, slug: string) => !chat.id.startsWith(OTHER_PROJECT) && (chat.slug === slug || (chat.slug === null && slug === QUICK_ASK_SLUG));
 
 export const latestOf = (chats: ChatRow[], slug: string): ChatRow | undefined => chats.filter((chat) => belongs(chat, slug)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
 

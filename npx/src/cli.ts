@@ -318,7 +318,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
 }
 
 const desk = deskLink((line) => say(line));
-const deskSidebar = { now: () => desk.sidebar(), changed: (listener: () => void) => desk.onSidebar(listener) };
+const deskSidebar = { now: () => desk.sidebar(), changed: (listener: () => void) => desk.onSidebar(listener), act: desk.act };
 
 type EditorPhone = { port: PhonePort; connect: () => void };
 

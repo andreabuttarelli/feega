@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { longPress } from './long-press';
   import type { Snippet } from 'svelte';
   import Archive from '@lucide/svelte/icons/archive';
   import Blocks from '@lucide/svelte/icons/blocks';
@@ -796,7 +797,7 @@
       return picked.chat === chat.chat && picked.project === chat.project;
     }
 
-    return chat.chat === currentChat && (!currentKey || chat.project === currentKey);
+    return chat.chat === currentChat && (!currentKey || chat.project === currentKey || chat.chat.startsWith('away:'));
   }
 
   function metaOf(chat: AllChat): string {
@@ -1362,7 +1363,7 @@
 {/snippet}
 
 <Tooltip.Provider delayDuration={400}>
-  <nav class="rail" class:open class:dragging={draggingRail} aria-label="Chats" data-testid="side-rail" style:width={open ? `${shownWidth}px` : undefined}>
+  <nav use:longPress class="rail" class:open class:dragging={draggingRail} aria-label="Chats" data-testid="side-rail" style:width={open ? `${shownWidth}px` : undefined}>
     <div class="drag-top" aria-hidden="true"></div>
     <div class="inner">
       {#if open}
@@ -2990,5 +2991,39 @@
 
   .chat-row.scene-row > .chat-row.editing {
     padding: 6px 8px;
+  }
+  @media (pointer: coarse) {
+    .chat-item,
+    .chat-menu button {
+      min-height: 44px;
+    }
+
+    .rail-icon,
+    .rail :global(.me),
+    .scene-toggle {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .older-more {
+      min-height: 44px;
+    }
+
+    .chat-item,
+    .scene-member-main {
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+
+    .chat-acts {
+      display: none;
+    }
+
+    .chat-more,
+    .chat-act,
+    .row-pin {
+      width: 44px;
+      height: 44px;
+    }
   }
 </style>

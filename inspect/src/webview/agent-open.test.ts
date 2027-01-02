@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToHost, type ChatRow } from '../messages';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
-import { openAgent, mainInstead } from './agent-open';
+import { latestOf, openAgent, mainInstead } from './agent-open';
 import { ai, chatState } from './ai-state.svelte';
 
 const chat = (id: string, slug: string, updatedAt: number): ChatRow => ({ id, agent: 'claude' as never, slug, title: id, updatedAt, running: false });
@@ -101,5 +101,11 @@ describe('the main chat when a panel holds its chat after a reload', () => {
   it('takes the latest free one when that chat is held or gone', () => {
     expect(mainInstead(rows, new Set(['fresh']), 'fresh')?.id).toBe('newer');
     expect(mainInstead(rows, new Set(), null)?.id).toBe('fresh');
+  });
+});
+
+describe('the chat an agent opens by itself', () => {
+  it('is one of this project, never one of another project', () => {
+    expect(latestOf([chat('mine', 'designer', 1), chat('away:2222222222222222:other', 'designer', 2)], 'designer')?.id).toBe('mine');
   });
 });

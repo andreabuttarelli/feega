@@ -15,6 +15,7 @@ import type { ReportSummary } from '../host/report-nudge';
 import { hostIdOf, hostKeyOf } from './host-key';
 import { OPENING_RETRY_MS, opening } from './opening.svelte';
 import { sealedSocket } from './sealed-socket';
+import { remoteDesk } from './remote-desk';
 
 declare const acquireVsCodeApi: undefined | (() => { postMessage: (message: HostMessage) => void });
 
@@ -104,7 +105,11 @@ export const onLinkState = (handlers: Partial<Record<LinkState, () => void>>) =>
 function linkOf(): Link {
   if (!inVscode) {
     const embedder = paneId === null ? embedderOf(window) : null;
-    return embedder ? embeddedLink(socketLink(), window, embedder) : socketLink();
+    if (embedder) {
+      return embeddedLink(socketLink(), window, embedder);
+    }
+    const socket = socketLink();
+    return remoteDesk ? { ...socket, ...remoteDesk.link(socket) } : socket;
   }
   const api = acquireVsCodeApi!();
   return postMessageLink((message) => api.postMessage(plain(message)));

@@ -1,3 +1,4 @@
+import type { RemoteAct } from '../../../inspect/src/desk-wire';
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -62,7 +63,7 @@ const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, 
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean; deskAct?: (ask: RemoteAct) => void };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -369,6 +370,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       },
       onHealth: ({ event, data }) => config.log(event, data),
       onReach: (key) => void reach(id, key),
+      onDeskAct: (ask) => config.deskAct?.(ask),
       onPeers: (count) => {
         const tab = tabs.get(id);
         if (tab) {

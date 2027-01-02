@@ -1,4 +1,5 @@
 import { cleanRail, type ChatRail } from '../../webview/chat-groups';
+import type { DeskState } from '../../webview/project-menu';
 
 export type ReachAt = { key: string; url: string | null; secret: string };
 
@@ -8,7 +9,7 @@ export type SidebarFace = { shape: string; color: string; face: string };
 
 export type SidebarEmpty = { chat: string; project: string; agent: string; face: SidebarFace | null };
 
-export type Sidebar = { rail: ChatRail; states: Record<string, SidebarState>; empty: SidebarEmpty[]; mark: string };
+export type Sidebar = { rail: ChatRail; states: Record<string, SidebarState>; empty: SidebarEmpty[]; mark: string; desk?: DeskState };
 
 enum Word {
   Secret = 'feega-peer-secret ',
@@ -94,6 +95,12 @@ const faceOf = (value: unknown): SidebarFace | null | undefined => {
   return { shape: face.shape, color: face.color, face: face.face };
 };
 
+const deskOf = (value: unknown): DeskState | null => {
+  const desk = value as Partial<DeskState> | null | undefined;
+
+  return Array.isArray(desk?.projects) && Array.isArray(desk.chats) ? (desk as DeskState) : null;
+};
+
 const emptiesOf = (value: unknown): SidebarEmpty[] | null => {
   if (!Array.isArray(value)) {
     return null;
@@ -125,7 +132,7 @@ export const sidebarIn = (line: string): Sidebar | null => {
     return null;
   }
   try {
-    const raw = JSON.parse(text) as { rail?: unknown; states?: unknown; empty?: unknown; mark?: unknown } | null;
+    const raw = JSON.parse(text) as { rail?: unknown; states?: unknown; empty?: unknown; mark?: unknown; desk?: unknown } | null;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return null;
     }
@@ -144,7 +151,9 @@ export const sidebarIn = (line: string): Sidebar | null => {
       return null;
     }
 
-    return { rail: cleanRail(raw.rail), states, empty, mark: raw.mark };
+    const desk = deskOf(raw.desk);
+
+    return { rail: cleanRail(raw.rail), states, empty, mark: raw.mark, ...(desk && { desk }) };
   } catch {
     return null;
   }

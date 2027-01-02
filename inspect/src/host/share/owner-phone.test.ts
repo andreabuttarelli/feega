@@ -16,6 +16,11 @@ import { shareClient } from './client';
 import { ownDoor, type Door } from './door';
 import { OwnerKind, OwnerReply, type OwnerAsk, type OwnerAnswer } from './owner-device';
 import { PhoneGate } from './phone-gate';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { elsewhere as realElsewhere } from '../phone/elsewhere';
+import type { Sidebar } from '../peer/desk-lines';
 
 const WAIT_MS = 3000;
 const HOST = 'abcdefghij';
@@ -358,6 +363,54 @@ describe('a phone on the owner seat of a host that pairs phones', () => {
     opened.editor.say({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
 
     expect(await seat.hear()).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
+  });
+});
+
+describe('the desktop sidebar over the shared link', () => {
+  const withSidebar = async () => {
+    const desk = { projects: [], cloud: [], chats: [], railOpen: false, railWidth: 272, signedIn: true, fullScreen: false, platform: 'darwin', updateReady: false };
+    const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm', desk }) as unknown as Sidebar, changed: () => () => undefined, act: () => undefined };
+    const home = mkdtempSync(join(tmpdir(), 'feega-desk-'));
+    const opened = await rig(GRANTS, realElsewhere({ projects: () => [], current: home, home, sidebar }));
+    rigs.push(opened);
+
+    return opened;
+  };
+
+  const silence = (seat: { hear: () => Promise<unknown> }) => Promise.race([seat.hear(), new Promise((resolve) => setTimeout(() => resolve('nothing'), 100))]);
+
+  it('goes to a proven device of the owner', async () => {
+    const opened = await withSidebar();
+    const { seat } = await enroll(opened);
+    await seat.hear();
+
+    await seat.say({ kind: 'desk-watch' });
+
+    expect(await seat.hear()).toMatchObject({ kind: 'desk-state', desk: { platform: 'darwin' } });
+  });
+
+  it('goes to no collaborator and to no seat that has not proved a device', async () => {
+    const opened = await withSidebar();
+    const collaborator = await opened.connect(eve);
+    const unproven = await opened.connect();
+
+    await collaborator.say({ kind: 'desk-watch' });
+    await unproven.say({ kind: 'desk-watch' });
+
+    await expect(silence(unproven)).resolves.toBe('nothing');
+    await expect(silence(collaborator)).resolves.not.toMatchObject({ kind: 'desk-state' });
+    expect(opened.editor.heard).toEqual([]);
+  });
+
+  it('lets a proven device archive a chat', async () => {
+    const opened = await withSidebar();
+    const { seat } = await enroll(opened);
+    await seat.hear();
+
+    await seat.say({ kind: 'ai-archive', chat: 'c1', archived: true });
+
+    await waitFor(() => opened.editor.heard.length === 1, 'the archive');
+    expect(JSON.parse(opened.editor.heard[0])).toEqual({ kind: 'ai-archive', chat: 'c1', archived: true });
   });
 });
 

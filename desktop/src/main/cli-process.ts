@@ -9,6 +9,7 @@ import { awakeBlocker, type PowerBlocker } from './awake-blocker';
 import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
+import { deskActIn, type RemoteAct } from '../../../inspect/src/desk-wire';
 import { peersIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
@@ -31,6 +32,7 @@ export type CliEvents = {
   onHealth: (health: Health) => void;
   onExit: (tail: string, how: HostExit) => void;
   onReach: (key: string) => void;
+  onDeskAct: (ask: RemoteAct) => void;
   onPeers: (count: number) => void;
 };
 
@@ -95,6 +97,11 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
     buffer = parts.pop() ?? '';
     for (const line of parts.map((l) => l.trim()).filter(Boolean)) {
       if (awake.heard(line)) {
+        continue;
+      }
+      const asked = deskActIn(line);
+      if (asked) {
+        events.onDeskAct(asked);
         continue;
       }
       const key = reachIn(line);

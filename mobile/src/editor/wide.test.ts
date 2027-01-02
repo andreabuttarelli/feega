@@ -33,8 +33,15 @@ describe('landsWide', () => {
 describe('landsWide with a start screen', () => {
   const lands = (path: string) => landsWide(null, at(path), FrontDoor.Start);
 
-  it('stays on the start screen and on a chat not started yet', () => {
-    expect(lands('/')).toBe(false);
+  it('opens the desktop UI when a computer is connected', () => {
+    expect(lands('/')).toBe(true);
+  });
+
+  it('stays on the start screen without one', () => {
+    expect(landsWide(null, at('/', true, ''), FrontDoor.Start)).toBe(false);
+  });
+
+  it('stays on a chat not started yet', () => {
     expect(lands('/thread/new')).toBe(false);
   });
 

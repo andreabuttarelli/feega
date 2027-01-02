@@ -352,6 +352,14 @@ export class HostTransport implements Transport {
     this.refusals.forEach((tell) => tell(of));
   }
 
+  say(message: Wire): void {
+    this.link.send(message);
+  }
+
+  tap(handle: (message: Wire) => void): Unsubscribe {
+    return this.link.listen(handle);
+  }
+
   leave(): void {
     this.link.send({ kind: 'phone-unpair' });
   }

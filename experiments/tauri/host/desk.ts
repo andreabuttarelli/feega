@@ -352,7 +352,8 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const tell = () => {
     const built = shape(current);
-    const news = sidebarNews(chatRows, store.get().chatRail ?? emptyRail());
+    const desk = deskState(shape(current), built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, store.get().chatRail ?? emptyRail());
+    const news = sidebarNews(chatRows, store.get().chatRail ?? emptyRail(), { ...desk, cloud: home?.cloud() ?? desk.cloud, signedIn: home?.signedIn() ?? desk.signedIn });
     lastSidebar = news;
     seated().forEach((project) => project.line?.sidebar?.(news));
     const shown = seated().filter((one) => one.windowed);
@@ -544,6 +545,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       onPreview: () => undefined,
       onFocus: () => void (project.windowed && send({ do: Order.Focus })),
       onReach: (key) => void reach(project, key),
+      onDeskAct: ({ act, key, chat }) => ACTS[act](key ?? '', chat),
       onPeers: (count) => {
         project.peers = count;
         project.used = Date.now();

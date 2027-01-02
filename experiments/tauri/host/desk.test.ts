@@ -852,6 +852,29 @@ describe('a project opened for the phone', () => {
   });
 });
 
+describe('the sidebar on an owner device', () => {
+  it('is the state the windows get, and obeys what the device asks', async () => {
+    writeFileSync(join(shop, 'package.json'), '{"scripts":{"dev":"vite"},"devDependencies":{"vite":"1"}}');
+    writeChats(shop, ['one']);
+    const sent: any[] = [];
+    const desk = service({
+      home,
+      start: async (dir, port, events) => {
+        hosts.push({ dir: dir ?? '', port, events, stopped: false, given: [], told: [] });
+
+        return { pid: 1, give: () => undefined, secret: 's', reached: () => undefined, sidebar: (news: unknown) => void sent.push(news), stop: async () => undefined };
+      }
+    });
+    await opened(desk, shop);
+
+    hosts[0].events.onDeskAct?.({ act: DeskAct.ChatRail, key: JSON.stringify({ op: 'pin', id: 'one' }) });
+    await settled();
+
+    expect(sent.at(-1).desk.chats.map((row: { chat: string }) => row.chat)).toEqual(['one']);
+    expect(sent.at(-1).desk.chatRail.pins).toEqual(['one']);
+  });
+});
+
 describe('the chats in the sidebar', () => {
   it('holds a wanted chat until the page asks, then pushes it at once when ready', async () => {
     writeChats(shop, ['one']);

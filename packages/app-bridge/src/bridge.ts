@@ -9,7 +9,8 @@ export enum WebKind {
   StatusBar = 'feega:status-bar',
   Purchase = 'feega:purchase',
   SessionEnded = 'feega:session-ended',
-  LeaveAsked = 'feega:leave-asked'
+  LeaveAsked = 'feega:leave-asked',
+  DeskSay = 'feega:desk-say'
 }
 
 export enum Haptic {
@@ -37,7 +38,8 @@ export type WebMessage =
   | { type: WebKind.StatusBar; style: StatusBar }
   | { type: WebKind.Purchase }
   | { type: WebKind.SessionEnded; back: string }
-  | { type: WebKind.LeaveAsked };
+  | { type: WebKind.LeaveAsked }
+  | { type: WebKind.DeskSay; text: string };
 
 const OPEN_SCHEMES: ReadonlySet<string> = new Set(['https:', 'http:', 'mailto:', 'tel:']);
 const INSIDE_SCHEMES: ReadonlySet<string> = new Set(['about:', 'data:', 'blob:']);
@@ -83,6 +85,8 @@ export function parseWebMessage(raw: string): WebMessage | null {
       return { type: WebKind.Purchase };
     case WebKind.LeaveAsked:
       return { type: WebKind.LeaveAsked };
+    case WebKind.DeskSay:
+      return typeof data.text === 'string' ? { type: WebKind.DeskSay, text: data.text } : null;
     case WebKind.Haptic:
       return typeof data.style === 'string' && HAPTICS.has(data.style) ? { type: WebKind.Haptic, style: data.style as Haptic } : null;
     case WebKind.SessionEnded:
@@ -118,8 +122,24 @@ export function navigationOf(target: string, allowed: readonly string[]): Naviga
 const NO_ZOOM = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
 const NO_BOUNCE = 'html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}';
 
-export const appFlagScript = (): string => `
-window.${APP_FLAG} = { platform: 'ios' };
+export enum AppDesk {
+  Own = 'own',
+  Remote = 'remote'
+}
+
+export const DESK_HEAR = 'feegaDeskHear';
+
+const DESK_SAYS: ReadonlySet<string> = new Set(['desk-watch', 'desk-act', 'feego-face-set']);
+const DESK_HEARS: ReadonlySet<string> = new Set(['desk-state', 'message-refused', 'subagents']);
+
+export const deskSays = (kind: unknown): boolean => typeof kind === 'string' && (kind.startsWith('ai-') || DESK_SAYS.has(kind));
+
+export const deskHears = (kind: unknown): boolean => typeof kind === 'string' && (kind.startsWith('ai-') || DESK_HEARS.has(kind));
+
+export const deskHearScript = (text: string): string => `window.${DESK_HEAR} && window.${DESK_HEAR}(${JSON.stringify(text)}); true;`;
+
+export const appFlagScript = (desk: AppDesk = AppDesk.Own): string => `
+window.${APP_FLAG} = { platform: 'ios', desk: ${desk === AppDesk.Remote} };
 (function () {
   var fit = function () {
     var meta = document.querySelector('meta[name=viewport]');

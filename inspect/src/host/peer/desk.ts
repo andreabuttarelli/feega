@@ -1,3 +1,4 @@
+import { deskActLine, type RemoteAct } from '../../desk-wire';
 import { reachedIn, reachLine, secretIn, sidebarIn, type ReachAt, type Sidebar } from './desk-lines';
 
 const OPENING_LIMIT_MS = 90_000;
@@ -8,6 +9,7 @@ export type DeskLink = {
   secret: () => string | null;
   reach: (key: string) => Promise<ReachAt | null>;
   sidebar: () => Sidebar | null;
+  act: (ask: RemoteAct) => void;
   onSidebar: (listener: () => void) => () => void;
 };
 
@@ -54,6 +56,7 @@ export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS
     secret: () => secret,
     reach: (key) => (secret === null ? Promise.resolve(null) : (waiting.get(key)?.answer ?? ask(key))),
     sidebar: () => latestSidebar,
+    act: (ask) => print(deskActLine(ask)),
     onSidebar: (listener) => {
       sidebarListeners.add(listener);
 

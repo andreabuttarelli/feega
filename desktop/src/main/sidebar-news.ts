@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ChatRail } from '../../../inspect/src/webview/chat-groups';
-import { ChatState, type DeskChat } from '../../../inspect/src/webview/project-menu';
+import { ChatState, type DeskChat, type DeskState } from '../../../inspect/src/webview/project-menu';
 import type { Sidebar, SidebarEmpty, SidebarState } from '../../../inspect/src/host/peer/desk-lines';
 
 const LIVE: Record<ChatState, SidebarState | null> = {
@@ -21,7 +21,7 @@ const emptyOf = (chats: readonly DeskChat[]): SidebarEmpty[] =>
     .filter((row) => row.title.trim() === '')
     .map((row) => ({ chat: row.chat, project: row.projectKey ?? row.project, agent: row.agent, face: row.face }));
 
-export const sidebarNews = (chats: readonly DeskChat[], rail: ChatRail): Sidebar => {
+export const sidebarNews = (chats: readonly DeskChat[], rail: ChatRail, desk?: DeskState): Sidebar => {
   const states: Record<string, SidebarState> = {};
   for (const row of chats) {
     const state = LIVE[row.state];
@@ -30,5 +30,5 @@ export const sidebarNews = (chats: readonly DeskChat[], rail: ChatRail): Sidebar
     }
   }
 
-  return { rail, states, empty: emptyOf(chats), mark: markOf(chats) };
+  return { rail, states, empty: emptyOf(chats), mark: markOf(chats), ...(desk && { desk }) };
 };

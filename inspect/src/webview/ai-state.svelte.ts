@@ -45,6 +45,8 @@ function askAgain(store: ChatState) {
   resend({ kind: ToHost.AiOpen, chat: store.chat!, request });
 }
 
+export const reopenHeld = () => [...held].filter((store) => store.chat).forEach(askAgain);
+
 const arrivals = new Map<string, (chat: string) => void>();
 const held = new Set<ChatState>();
 

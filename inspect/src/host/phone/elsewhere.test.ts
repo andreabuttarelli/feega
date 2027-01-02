@@ -392,3 +392,63 @@ describe('chats of the other opened projects', () => {
     expect(rows[1]).toMatchObject({ title: 'Kept', reachable: true });
   });
 });
+
+describe('the desktop sidebar on an owner device', () => {
+  const chatRow = (dir: string, id: string) => ({ project: 't', projectKey: projectKey(dir), projectName: 'p', icon: null, chat: id, title: id, agent: 'claude', slug: null, face: null, updatedAt: 1, state: 'idle' });
+
+  const desktop = () => {
+    let listener = () => undefined as void;
+    let title = 'one';
+    const acted: unknown[] = [];
+    const desk = () => ({ projects: [], cloud: [], chats: [chatRow(there, title)], railOpen: false, railWidth: 272, signedIn: true, fullScreen: false, platform: 'darwin', updateReady: false });
+    const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: title, desk: desk() }) as unknown as Sidebar, changed: (next: () => void) => ((listener = next), () => undefined), act: (ask: unknown) => void acted.push(ask) };
+
+    return { sidebar, acted, change: (next: string) => ((title = next), listener()) };
+  };
+
+  const device = () => {
+    const told: any[] = [];
+
+    return { told, paired: () => true, id: 'ipad', hear: () => undefined, tell: (message: object) => void told.push(message), relist: () => undefined };
+  };
+
+  it('is sent when the device watches it, with the project being served', () => {
+    const { sidebar } = desktop();
+    const ipad = device();
+
+    expect(elsewhere({ projects: () => listed, current: here, home: state, sidebar }).says({ kind: 'desk-watch' }, ipad)).toBe(true);
+    expect(ipad.told).toEqual([expect.objectContaining({ kind: 'desk-state', here: projectKey(here) })]);
+    expect(ipad.told[0].desk.chats[0].chat).toBe('one');
+  });
+
+  it('is sent again at once when the computer changes it, and only then', () => {
+    vi.useFakeTimers();
+    const computer = desktop();
+    const ipad = device();
+    const away = elsewhere({ projects: () => listed, current: here, home: state, sidebar: computer.sidebar });
+    away.says({ kind: 'desk-watch' }, ipad);
+
+    computer.change('one');
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS);
+    expect(ipad.told).toHaveLength(1);
+
+    computer.change('two');
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS);
+    expect(ipad.told).toHaveLength(2);
+
+    away.gone(ipad);
+    computer.change('three');
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS);
+    expect(ipad.told).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
+  it('hands the computer the sidebar acts and drops the ones that need it', () => {
+    const { sidebar, acted } = desktop();
+    const away = elsewhere({ projects: () => listed, current: here, home: state, sidebar });
+
+    expect(away.says({ kind: 'desk-act', act: 'chat-rail', key: '{}' }, device())).toBe(true);
+    expect(away.says({ kind: 'desk-act', act: 'sign-out' }, device())).toBe(true);
+    expect(acted).toEqual([{ act: 'chat-rail', key: '{}' }]);
+  });
+});

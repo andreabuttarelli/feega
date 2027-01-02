@@ -74,6 +74,7 @@ type AppState = {
   setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; state: LinkState; note: string; recovery: Recovery; paired: boolean }[];
   away: boolean;
+  ownerLink: (id: string) => HostTransport | null;
   project: string | null;
   setProject: (project: string | null) => void;
   api: () => Api | null;
@@ -570,6 +571,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return { id: link.id, label: apart[link.id], online: now.state === LinkState.Connected, state: now.state, note: now.note, recovery: recoveryOf(link.connection.kind), paired: isLan(link.connection) };
       }),
       away,
+      ownerLink: (id) => links.find((link) => link.id === id)?.host ?? null,
       project,
       setProject,
       api,

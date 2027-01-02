@@ -289,8 +289,8 @@ app.whenReady().then(() => {
 
   const pushDesk = (now: ReturnType<typeof state>) => {
     const chatRail = settings.get().chatRail ?? emptyRail();
-    tabs.sidebar(sidebarNews(chatRows, chatRail));
     const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
+    tabs.sidebar(sidebarNews(chatRows, chatRail, desk));
     if (!stateChanged(lastDesk, desk)) {
       return;
     }
@@ -336,6 +336,7 @@ app.whenReady().then(() => {
       watchOpen();
       refreshChats();
     },
+    deskAct: ({ act, key, chat }) => void DESK_ACTS[act]?.(key ?? '', chat),
     closed: (id) => {
       alerts.closed(id);
       dock.closed(id);

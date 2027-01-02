@@ -33,7 +33,7 @@ export function surfaceHost(path: string, computers: { id: string; online: boole
 
 const HELD_BY: Record<FrontDoor, string[]> = {
   [FrontDoor.Editor]: [],
-  [FrontDoor.Start]: [HOME, NEW_CHAT]
+  [FrontDoor.Start]: [NEW_CHAT]
 };
 
 export function landsWide(before: Spot | null, now: Spot, door = FrontDoor.Editor): boolean {

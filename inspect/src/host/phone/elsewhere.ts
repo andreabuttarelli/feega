@@ -9,6 +9,7 @@ import type { Sidebar, SidebarState } from '../peer/desk-lines';
 import { identitiesOf } from '../../../../packages/faces/src';
 import { keptChats } from '../peer/kept';
 import { desktopSettingsText, recentsOf } from '../home/recents';
+import { remoteDesk, type DeskSource } from './remote-desk';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
 
@@ -30,7 +31,7 @@ const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': '
 export const LOOK_AGAIN_MS = 30_000;
 export const SIDEBAR_RELIST_MS = 300;
 
-export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; settle?: () => Promise<unknown>; sidebar?: { now: () => Sidebar | null; changed: (listener: () => void) => () => void }; home?: string | null };
+export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; settle?: () => Promise<unknown>; sidebar?: DeskSource & { changed: (listener: () => void) => () => void }; home?: string | null };
 
 export type Elsewhere = {
   authorOf: (chat: string) => string | undefined;
@@ -109,6 +110,7 @@ const isAway = (value: unknown): value is string => typeof value === 'string' &&
 
 export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, settle, sidebar, home = homedir() }: ElsewhereDeps): Elsewhere {
   const rowsOf = indexReader();
+  const desk = remoteDesk(() => projectAt(current)?.key ?? '', sidebar);
   const lines = reach && awayLines(reach, retry);
 
   const known = new Map<string, Project>();
@@ -141,6 +143,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   const relistPhones = () => {
     sidebarAt = Date.now();
     [...phones].filter((phone) => phone.paired()).forEach((phone) => phone.relist());
+    desk.changed();
   };
 
   const sidebarChanged = () => {
@@ -335,6 +338,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     },
     gone: (phone) => {
       unwatch(phone);
+      desk.gone(phone);
       lines?.gone(phone);
     },
     hears: (text) => {
@@ -356,6 +360,9 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     },
     says: (message, phone) => {
       attempt(() => watch(phone), undefined);
+      if (attempt(() => desk.says(message, phone), false)) {
+        return true;
+      }
       const chat = [message.chat, message.id].find(isAway);
       if (!chat) {
         return false;

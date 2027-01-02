@@ -186,6 +186,7 @@
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type DeskTabAsk, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
+  import { remoteDesk } from './remote-desk';
   import { takeOnce } from './take-once';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
@@ -644,7 +645,7 @@ import { canvasSurface } from './canvas-surface';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
   import { PreviewKind } from '../agents/preview';
-  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, claim as claimChat, RunMode } from './ai-state.svelte';
+  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, claim as claimChat, reopenHeld, RunMode } from './ai-state.svelte';
   aiResync(toHost);
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
@@ -2700,14 +2701,15 @@ import { canvasSurface } from './canvas-surface';
   const RAIL_KEY = 'feega.rail.open';
   const readRailOpen = () => {
     try {
-      return localStorage.getItem(RAIL_KEY) === '1';
+      return (localStorage.getItem(RAIL_KEY) ?? (remoteDesk ? '1' : '0')) === '1';
     } catch {
       return false;
     }
   };
   let localRailOpen = $state(readRailOpen());
   const railOpen = $derived(deskBridge ? (deskNow.state?.railOpen ?? false) : localRailOpen);
-  const railData = $derived(deskBridge ? (deskNow.state?.chatRail ?? emptyRail()) : localRail());
+  const remoteDrawn = $derived(remoteDesk !== null && deskNow.state !== null);
+  const railData = $derived(deskBridge || remoteDrawn ? (deskNow.state?.chatRail ?? emptyRail()) : localRail());
   const RAIL_WIDTH_KEY = 'feega.rail.width';
   const readRailWidth = () => {
     try {
@@ -2825,6 +2827,8 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(startDesk);
+  $effect(() => remoteDesk?.watch((state) => (deskNow.state = state)));
+  remoteDesk?.onLink(reopenHeld);
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
   const waitingForHost = $derived(boot.active && !boot.ready);
@@ -2923,6 +2927,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function railAct(act: DeskAct, key?: string, chat?: string) {
+    if (remoteDesk?.takes(act)) {
+      remoteDesk.act(act, key, chat);
+      return;
+    }
     if (act === DeskAct.ChatRail) {
       if (!key) {
         return;
@@ -9411,7 +9419,7 @@ import { canvasSurface } from './canvas-surface';
   <div class="bar-lead">
     {#if railOn}<button type="button" class="rail-toggle" aria-label="Toggle sidebar" aria-expanded={railOpen} data-testid="rail-toggle" onclick={toggleRail}><PanelLeft size={16} /></button>{/if}
     {#if headerLogo}<span class="mark-slot" data-testid="header-logo">{@render headerLogo(LogoPlace.Header)}</span>{/if}
-    <TopBarPill shell={Boolean(deskBridge)} {atHome} project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} {publishMark} publish={topPublish} />
+    <TopBarPill shell={Boolean(deskBridge) || remoteDrawn} {atHome} project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} {publishMark} publish={topPublish} />
     <TopChats shown={!railShown} label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} bind:anchor={chatListAnchor} />
   </div>
   {@render workTabsRow()}
@@ -9442,7 +9450,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} onsettings={() => openSettings()} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge && !remoteDrawn} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} onsettings={() => openSettings()} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
@@ -9842,6 +9850,17 @@ import { canvasSurface } from './canvas-surface';
     --topbar-control-h: 28px;
     display: flex;
     height: calc(100vh - var(--row, 0px) - var(--cloud-bar, 0px));
+  }
+
+  @media (pointer: coarse) {
+    .shell:not(.phone) {
+      box-sizing: border-box;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .shell:not(.phone) > main {
+      height: auto;
+    }
   }
 
   .rail-toggle {

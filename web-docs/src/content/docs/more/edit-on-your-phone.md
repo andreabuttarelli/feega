@@ -21,7 +21,9 @@ To connect with the code only, turn off **Connect my devices** in the settings. 
 
 ## On iPad
 
-In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.
+With a paired computer online, the Feega app on iPad opens on the same screen as the desktop app when the window is wider than 600 px: the sidebar with the chats of every project, pins, groups, search and filters, next to the chat and the views. Click a chat of another project to read and continue it without opening that project. Press and hold a row for its menu.
+
+Pins, groups and what each agent is doing stay in step with the desktop app on that computer. This needs the desktop app running there. Opening folders and updating Feega stay on the computer. A narrower window uses the phone layout.
 
 ## Your other computers
 
