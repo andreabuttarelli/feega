@@ -11,3 +11,5 @@ export async function storedSession<S>(storage: { getItem: (key: string) => Prom
 }
 
 export const sessionAfter = <S>(event: string, next: S | null, current: S | null): S | null => next ?? (event === SIGNED_OUT ? null : current);
+
+export const isLive = (session: { expires_at?: number } | null, now: number = Date.now()): boolean => session !== null && (session.expires_at ?? Infinity) * 1000 > now;

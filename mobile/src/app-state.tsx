@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState as Foreground } from 'react-native';
 import { fetchAccount, Reach, type AccountReach } from './account';
 import { savedSession, supabase } from './auth/supabase';
-import { sessionAfter } from './auth/opening';
+import { isLive, sessionAfter } from './auth/opening';
 import { restoreSaved } from './transport/restore';
 import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
@@ -165,10 +165,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const latestJoin = useRef<() => Promise<boolean>>(async () => false);
   const joining = useRef(false);
   const restoredFor = useRef<string | null>(null);
+  const bootUser = useRef<string | null>(null);
+  const signedOut = useRef(false);
+  const live = isLive(session);
   const signedIn = useRef<string | null>(null);
   signedIn.current = session?.user.id ?? null;
 
-  const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
+  const api = useCallback((): Api | null => (session && isLive(session) ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
   const keptFor = useCallback((id: string): Promise<Kept> => {
     const known = kept.current.get(id);
@@ -443,12 +446,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const computers = saved.filter(isLan);
       await Promise.all(computers.map((connection) => hold(connection)));
       computers.forEach((connection) => (mark(idOf(connection), LinkState.Reconnecting, ''), keep(connection)));
-      setSession((await savedSession()) ?? (await supabase.auth.getSession()).data.session);
+      const onPhone = await savedSession();
+      bootUser.current = onPhone?.user.id ?? null;
+      setSession((!signedOut.current && onPhone) || (await supabase.auth.getSession()).data.session);
       setPhase(Phase.Ready);
     })();
 
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       event === PASSWORD_RECOVERY && setRecovering(true);
+      signedOut.current = event === 'SIGNED_OUT';
       setSession((current) => sessionAfter(event, next, current));
     });
     const foreground = Foreground.addEventListener('change', (next) => {
@@ -473,19 +479,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (restoredFor.current === session.user.id) {
+    const restoring = `${session.user.id}:${live}`;
+    if (restoredFor.current === restoring) {
       return;
     }
-    restoredFor.current = session.user.id;
+    restoredFor.current = restoring;
 
     const saved = async (): Promise<Connection[]> => JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
     void restoreSaved<Connection>(session.user.id, {
       store: persisted,
+      bootUser: bootUser.current,
+      live,
       saved,
       discard: async (gone) => {
-        await persisted.set(CONNECTIONS_KEY, JSON.stringify((await saved()).filter(isLan)));
         await Promise.all(gone.map((connection) => forgetKept(idOf(connection))));
+        await clearDeviceFiles();
         await book.forgetAll();
+        await persisted.set(CONNECTIONS_KEY, JSON.stringify((await saved()).filter(isLan)));
       },
       isLan,
       isProject,
@@ -498,12 +508,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       reach: (connection) => latestUse.current(connection),
       retry: keep
     })
-      .then(async (reached) => void (reached || (await latestJoin.current())))
+      .then(async (reached) => void (reached || !live || (await latestJoin.current())))
       .finally(() => setSettled(true));
-  }, [session]);
+  }, [session, live]);
 
   useEffect(() => {
-    if (!session || !settled || !inFront) {
+    if (!live || !settled || !inFront) {
       return;
     }
 
@@ -511,7 +521,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     void seekComputer({ join: () => latestJoin.current(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped: () => over });
 
     return () => void (over = true);
-  }, [session?.user.id, settled, inFront]);
+  }, [session?.user.id, live, settled, inFront]);
 
   const leaveRemote = useCallback(() => {
     linksNow.current.filter((link) => !isLan(link.connection)).forEach((link) => (dropped.current.add(link.id), link.host?.close()));
@@ -550,6 +560,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) {
       setAccount(null);
+      return;
+    }
+
+    if (!isLive(session)) {
       return;
     }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sessionAfter, storedSession } from './opening';
+import { isLive, sessionAfter, storedSession } from './opening';
 
 const session = { access_token: 'a', refresh_token: 'r', user: { id: 'ada' } };
 const storage = (value: string | null) => ({ getItem: async () => value });
@@ -13,6 +13,13 @@ describe('the session the app opens with', () => {
     expect(await storedSession(storage(null), 'key')).toBeNull();
     expect(await storedSession(storage('{'), 'key')).toBeNull();
     expect(await storedSession(storage('{"user":{}}'), 'key')).toBeNull();
+  });
+
+  it('is not live once expired', () => {
+    expect(isLive({ expires_at: 100 }, 99_000)).toBe(true);
+    expect(isLive({ expires_at: 100 }, 100_000)).toBe(false);
+    expect(isLive({}, 100_000)).toBe(true);
+    expect(isLive(null, 0)).toBe(false);
   });
 
   it('survives an offline start and ends with a sign out', () => {
