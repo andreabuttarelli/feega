@@ -45,7 +45,7 @@ export type ProductBridge = HostBridge & { designRead: (file: string) => Promise
 
 export type DesignSource = `${ImportSource}`;
 
-export type VoiceAsk = ToHost.DictateProbe | ToHost.DictateStart | ToHost.DictateStop | ToHost.VoiceAccept;
+export type VoiceAsk = ToHost.DictateProbe | ToHost.DictateStart | ToHost.DictateStop | ToHost.VoiceAccept | ToHost.VoiceDecline;
 
 export type HomeBridge = {
   landing: () => Landing;
