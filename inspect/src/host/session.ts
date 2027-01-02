@@ -839,7 +839,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
-  const chatsOnDisk = chatFilesOf(() => (app !== null && existsSync(join(project, app)) ? join(project, app) : project), platform.keeper);
+  const chatsOnDisk = chatFilesOf(() => project, platform.keeper);
   const viewing = viewingBoard(Date.now);
   const phone = phonePush({
     deliver: platform.notifyPhone ?? platform.teams?.pushPhone ?? null,

@@ -21,6 +21,32 @@ it('names a transcript by its full path, so an agent in any worktree can read it
   expect(hit.file).toBe(path);
 });
 
+it('still reads, renames and archives a chat saved in an app folder without touching it', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-legacy-'));
+  const app = join(project, 'landing');
+  const legacy = chatFilesOf(() => app);
+  const legacyIndex = join(app, '.feega/chats/index.json');
+  const legacyTranscript = join(app, '.feega/chats/one.jsonl');
+  await legacy.save({ ...meta, title: 'Blue button' }, items);
+  const before = [readFileSync(legacyIndex, 'utf8'), readFileSync(legacyTranscript, 'utf8')];
+  const files = chatFilesOf(() => project);
+
+  expect(Object.keys(await files.index())).toEqual(['one']);
+  expect(await files.read('one')).toEqual(items);
+  expect(await files.search('blue', 5)).toEqual([expect.objectContaining({ id: 'one', archived: false, file: legacyTranscript })]);
+
+  await files.archive({ ...meta, title: 'Blue button' }, true);
+  expect((await files.index()).one).toMatchObject({ archived: true, archiveReason: ArchiveReason.Person });
+  expect(await files.read('one')).toEqual(items);
+  expect(await files.search('blue', 5)).toEqual([expect.objectContaining({ id: 'one', archived: true })]);
+
+  await files.save({ ...meta, title: 'Renamed' }, items);
+  expect((await files.index()).one).toMatchObject({ title: 'Renamed' });
+  expect(await files.read('one')).toEqual(items);
+  expect(files.pathOf('one')).toBe(join(project, '.feega/chats/one.jsonl'));
+  expect([readFileSync(legacyIndex, 'utf8'), readFileSync(legacyTranscript, 'utf8')]).toEqual(before);
+});
+
 it('keeps the author of a chat in the index', async () => {
   const project = mkdtempSync(join(tmpdir(), 'chats-author-'));
   const files = chatFilesOf(() => project);

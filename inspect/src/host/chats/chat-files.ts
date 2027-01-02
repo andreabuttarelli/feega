@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChatMeta } from '../ai/ai-chat';
@@ -11,6 +11,7 @@ const SELF_IGNORE = '*\n';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const SNIPPET_SIDE = 60;
 const ELLIPSIS = '…';
+const SKIP_DIRS = new Set(['.git', '.feega', 'node_modules', '.svelte-kit', '.next', '.nuxt', '.astro', 'dist', 'build', 'coverage', '.turbo', '.cache']);
 
 export enum ArchiveReason {
   Cap = 'cap',
@@ -18,6 +19,86 @@ export enum ArchiveReason {
 }
 
 export type ChatRow = ChatMeta & { archived: boolean; archiveReason?: ArchiveReason };
+
+export type ChatDirs = { primary: string; legacy: string[] };
+
+const realOf = (path: string): string | null => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+};
+
+const chatsIn = (base: string): string | null => {
+  const baseReal = realOf(base);
+  if (!baseReal) {
+    return null;
+  }
+  const path = join(base, DIR);
+
+  return realOf(path) === join(baseReal, DIR) ? path : null;
+};
+
+const legacyDirs = (root: string): string[] => {
+  const found: string[] = [];
+  const walk = (base: string): void => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(base, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) {
+        continue;
+      }
+      const path = join(base, entry.name);
+      const chats = chatsIn(path);
+      if (chats) {
+        found.push(chats);
+      }
+      walk(path);
+    }
+  };
+  walk(root);
+
+  return found;
+};
+
+export const chatsDirOf = (root: string): string => join(root, DIR);
+
+export const chatDirsOf = (root: string): ChatDirs => ({ primary: chatsDirOf(root), legacy: legacyDirs(root) });
+
+export const mergeChatRows = (primary: Record<string, ChatRow> | undefined, legacy: readonly Record<string, ChatRow>[]): Record<string, ChatRow> => {
+  const merged = new Map<string, ChatRow>();
+  for (const rows of legacy) {
+    for (const row of Object.values(rows)) {
+      if (!SAFE_ID.test(row.id)) {
+        continue;
+      }
+      const before = merged.get(row.id);
+      if (!before || row.updatedAt > before.updatedAt) {
+        merged.set(row.id, row);
+      }
+    }
+  }
+  for (const row of Object.values(primary ?? {})) {
+    if (SAFE_ID.test(row.id)) {
+      merged.set(row.id, row);
+    }
+  }
+
+  return Object.fromEntries(merged);
+};
+
+const readIndexSync = (dir: string): Record<string, ChatRow> => {
+  try {
+    return JSON.parse(readFileSync(join(dir, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
+  } catch {
+    return {};
+  }
+};
 
 export const isPersonArchived = (row: Partial<Pick<ChatRow, 'archived' | 'archiveReason'>>): boolean => row.archived === true && row.archiveReason !== ArchiveReason.Cap;
 
@@ -36,7 +117,7 @@ export const rememberAuthors = (metas: readonly { id: string; author?: string }[
 };
 
 export function chatAuthorReader(root: () => string | undefined): (chat: string) => string | undefined {
-  let cached: { path: string; stamp: string; authors: Map<string, string> } | null = null;
+  let cached: { root: string; dirs: string[]; stamp: string; authors: Map<string, string> } | null = null;
 
   return (chat) => {
     const live = liveAuthors.get(chat);
@@ -47,18 +128,23 @@ export function chatAuthorReader(root: () => string | undefined): (chat: string)
     if (!dir) {
       return undefined;
     }
-    const path = join(dir, DIR, INDEX_FILE);
-    let stamp: string;
-    try {
-      const found = statSync(path);
-      stamp = `${found.mtimeMs}:${found.size}`;
-    } catch {
-      return undefined;
-    }
-    if (cached?.path !== path || cached.stamp !== stamp) {
-      const rows = JSON.parse(readFileSync(path, 'utf8')) as Record<string, AuthorRow>;
+    const dirs = cached?.root === dir ? cached.dirs : [chatsDirOf(dir), ...legacyDirs(dir)];
+    const stamp = dirs
+      .map((each) => {
+        try {
+          const found = statSync(join(each, INDEX_FILE));
+
+          return `${each}:${found.mtimeMs}:${found.size}`;
+        } catch {
+          return `${each}:`;
+        }
+      })
+      .join('|');
+    if (cached?.root !== dir || cached.stamp !== stamp) {
+      const [primary = '', ...legacy] = dirs;
+      const rows = mergeChatRows(readIndexSync(primary), legacy.map(readIndexSync)) as Record<string, AuthorRow>;
       const authors = new Map(Object.entries(rows).flatMap(([id, row]) => (typeof row?.author === 'string' && row.author ? [[id, row.author] as const] : [])));
-      cached = { path, stamp, authors };
+      cached = { root: dir, dirs, stamp, authors };
     }
 
     return cached.authors.get(chat);
@@ -122,25 +208,54 @@ export function chatFiles(root: string, keeper?: string) {
     return id;
   };
 
-  const pathOf = (id: string): string => join(root, DIR, `${safe(id)}.jsonl`);
+  const primary = chatsDirOf(root);
+  let knownLegacy: string[] | null = null;
+  const legacy = (): string[] => (knownLegacy ??= legacyDirs(root));
 
-  const index = async (): Promise<Record<string, ChatRow>> => {
+  const transcriptIn = (dir: string, id: string): string => join(dir, `${safe(id)}.jsonl`);
+
+  const pathOf = (id: string): string => {
+    const own = transcriptIn(primary, id);
+    if (existsSync(own)) {
+      return own;
+    }
+    for (const dir of legacy()) {
+      const path = transcriptIn(dir, id);
+      if (existsSync(path)) {
+        return path;
+      }
+    }
+
+    return own;
+  };
+
+  const indexIn = async (dir: string): Promise<Record<string, ChatRow>> => {
     try {
-      return JSON.parse(await readFile(join(root, DIR, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
+      return JSON.parse(await readFile(join(dir, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
     } catch {
       return {};
     }
   };
 
-  async function read(id: string): Promise<Item[]> {
-    const text = await readFile(pathOf(id), 'utf8').catch(() => '');
+  const index = async (): Promise<Record<string, ChatRow>> => mergeChatRows(await indexIn(primary), await Promise.all(legacy().map(indexIn)));
 
-    return text.split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
+  async function read(id: string): Promise<Item[]> {
+    let text = await readFile(transcriptIn(primary, id), 'utf8').catch(() => null);
+    if (text === null) {
+      for (const dir of legacy()) {
+        text = await readFile(transcriptIn(dir, id), 'utf8').catch(() => null);
+        if (text !== null) {
+          break;
+        }
+      }
+    }
+
+    return (text ?? '').split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
   }
 
   async function writeTranscript(id: string, items: Item[]): Promise<void> {
-    await writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
-    await writeAtomic(pathOf(id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
+    await writeAtomic(join(primary, '.gitignore'), SELF_IGNORE);
+    await writeAtomic(transcriptIn(primary, id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
   }
 
   const archiveOf = (row: ChatRow | undefined, change: ArchiveChange | null): ArchiveChange => {
@@ -152,7 +267,7 @@ export function chatFiles(root: string, keeper?: string) {
   };
 
   const remember = async (metas: ChatMeta[], change: ArchiveChange | null): Promise<void> => {
-    const rows = await index();
+    const rows = await indexIn(primary);
     for (const meta of metas) {
       const archive = archiveOf(rows[meta.id], change);
       const row: ChatRow = { ...rows[meta.id], ...meta, ...archive };
@@ -161,7 +276,7 @@ export function chatFiles(root: string, keeper?: string) {
       }
       rows[meta.id] = row;
     }
-    await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
+    await writeAtomic(join(primary, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
 
   const save = (meta: ChatMeta, items: Item[]): Promise<void> => {

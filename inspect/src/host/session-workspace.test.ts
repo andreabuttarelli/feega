@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer as createSite } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { ServerState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
+import { AcpId } from './ai/acp-agents';
+import type { ChatRecord } from './ai/ai-chat';
+import { ItemKind } from './ai/transcript';
 import { StartCause, type Refused } from './dev-server';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
@@ -169,6 +172,25 @@ describe('switching project', () => {
     await t.send({ kind: ToHost.Ready });
 
     expect(t.shown()).toHaveLength(1);
+  });
+});
+
+describe('chats of a project with several apps', () => {
+  it('saves chats in the project folder whichever app is picked', async () => {
+    const chat: ChatRecord = { id: 'one', agent: AcpId.OpenCode, title: 'Blue', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.Note, text: 'make it blue' }] };
+    const t = await opened(MONOREPO_FILES, { [Stored.AiChats]: [chat] });
+    const index = join(t.folder, '.feega/chats/index.json');
+    const title = () => (existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')).one?.title : null);
+
+    await t.send({ kind: ToHost.AiList });
+    await t.send({ kind: ToHost.AiRename, chat: 'one', title: 'Bluer' });
+    await expect.poll(title).toBe('Bluer');
+    expect(existsSync(join(t.folder, 'apps/docs/.feega/chats'))).toBe(false);
+
+    await t.send({ kind: ToHost.PickApp, app: 'apps/web' });
+    await t.send({ kind: ToHost.AiRename, chat: 'one', title: 'Bluest' });
+    await expect.poll(title).toBe('Bluest');
+    expect(existsSync(join(t.folder, 'apps/web/.feega/chats'))).toBe(false);
   });
 });
 

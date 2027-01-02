@@ -35,7 +35,7 @@ export type Elsewhere = {
   gone: (phone: AwayPhone) => void;
 };
 
-type Project = { dir: string; listed: string; chats: string; key: string };
+type Project = { dir: string; listed: string; chats: string[]; key: string };
 
 export const desktopProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string[] => recentsOf(desktopSettingsText(platform, env, home)).map((recent) => recent.dir);
 
@@ -65,6 +65,18 @@ const projectAt = (dir: string): Project | null => {
   const found = chatsProject(dir);
 
   return found ? { ...found, listed: dir } : null;
+};
+
+const transcriptOf = (project: Project, id: string): string | null => {
+  for (const dir of project.chats) {
+    const path = inside(dir, `${id}.jsonl`);
+    const text = textOf(path);
+    if (text !== null) {
+      return text;
+    }
+  }
+
+  return null;
 };
 
 const itemsOf = (text: string): object[] =>
@@ -148,10 +160,17 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
   };
 
-  const listed = () =>
-    others().flatMap((project) =>
-      chatsOf(project).map((row) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }))
-    );
+  const listed = () => {
+    const rows = others().flatMap((project) => chatsOf(project).map((row) => ({ project, row })));
+    const newest = new Map<string, { project: Project; row: ChatRow }>();
+    for (const entry of rows.sort((a, b) => b.row.updatedAt - a.row.updatedAt)) {
+      if (!newest.has(entry.row.id)) {
+        newest.set(entry.row.id, entry);
+      }
+    }
+
+    return [...newest.values()].map(({ project, row }) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }));
+  };
 
   const resolve = (chat: string): { project: Project; id: string } | null => {
     const [, key, id, ...rest] = chat.split(SEPARATOR);
@@ -163,8 +182,8 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   const opened = (chat: string, request: unknown): object | null => {
     const found = resolve(chat);
     const row = found && chatsOf(found.project).find((each) => each.id === found.id);
-    const text = row && textOf(inside(found.project.chats, `${found.id}.jsonl`));
-    if (!row || text === null || text === undefined) {
+    const text = row && found ? transcriptOf(found.project, found.id) : null;
+    if (!row || text === null) {
       return null;
     }
 
