@@ -10,6 +10,7 @@ import { color, space, type } from '../theme';
 import { Button } from './Button';
 import { FeegoFace } from './FeegoFace';
 import { WaveRoom } from './HomeWave';
+import { NoteShade } from './NoteShade';
 import { PixelWave } from './pixel/PixelWave';
 import { useProjects } from './use-projects';
 import { WhereSheet } from './WhereSheet';
@@ -82,7 +83,10 @@ export function HomeEmpty({ listed, onDrawn }: { listed: boolean; onDrawn: () =>
         <View ref={stage} style={{ width: stageWidth, height: STAGE_HEIGHT }}>
           {paint ? null : <PixelWave stage={{ width: stageWidth, height: STAGE_HEIGHT, cx: stageWidth / 2, cy: STAGE_HEIGHT / 2 }} />}
         </View>
-        <Text style={styles.note}>{loadingLine(online)}</Text>
+        <View style={styles.shaded}>
+          {paint ? <NoteShade /> : null}
+          <Text style={styles.note}>{loadingLine(online)}</Text>
+        </View>
       </View>
     );
   }
@@ -99,6 +103,7 @@ export function HomeEmpty({ listed, onDrawn }: { listed: boolean; onDrawn: () =>
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingVertical: space.s12 },
+  shaded: { paddingHorizontal: space.s12, paddingVertical: space.s4 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s12 },
-  note: { ...type.body, color: color.text2, textAlign: 'center', textShadowColor: color.panel, textShadowRadius: space.s3 }
+  note: { ...type.body, color: color.text2, textAlign: 'center' }
 });
