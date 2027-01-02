@@ -674,7 +674,7 @@
               <label class="search-box"><Search size={16} /><input bind:this={searchField} type="search" placeholder="search chats" aria-label="Search chats" bind:value={query} data-testid="rail-search" onblur={searchBlur} onkeydown={searchKey} /></label>
             {:else}
               <RailTip label="Search chats"><button type="button" class="rail-icon" aria-label="Search chats" onclick={openSearch}><Search size={16} /></button></RailTip>
-              <RailTip label={filterTip}><button type="button" class="rail-icon" class:active={filterActive} class:on={filterActive} aria-label={filterTip} aria-expanded={filterOpen} title={filterTip} data-testid="rail-filter" onclick={() => (filterOpen = !filterOpen)}><ListFilter size={16} />{#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}</button></RailTip>
+              <RailTip label={filterTip}><button type="button" class="rail-icon" class:on={filterActive} aria-label={filterTip} aria-expanded={filterOpen} data-testid="rail-filter" onclick={() => (filterOpen = !filterOpen)}><ListFilter size={16} />{#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}</button></RailTip>
               <RailTip label="Import conversation"><button type="button" class="rail-icon" aria-label="Import conversation" data-testid="rail-import" onclick={openImport}><Download size={16} /></button></RailTip>
               <RailTip label="New chat"><button type="button" class="rail-icon new" aria-label="New chat" data-testid="rail-new-chat" onclick={onnewchat}><Plus size={16} /></button></RailTip>
             {/if}
@@ -1118,7 +1118,6 @@
   }
 
   .rail-icon:hover,
-  .rail-icon.active,
   .rail-icon.on {
     background: var(--ui-input, #1a1a1a);
     color: var(--ui-text, #f1efe9);
