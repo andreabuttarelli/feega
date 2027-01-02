@@ -34,6 +34,7 @@
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
+  let edge = $state(RAIL_PX);
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
   let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
@@ -42,21 +43,24 @@
   let standalone = $state(false);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, main: column, noStage: standalone });
+  const view = $derived<Viewport>({ w: width, h: height - top, left: edge, main: column, noStage: standalone });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
-  const floating = $derived(layout.panels.filter((one) => !rects.get(one.key)!.docked));
+  const floating = $derived(layout.panels.filter((one) => one.mode !== PanelMode.Docked));
 
-  const zOf = (panel: Panel): number => (rects.get(panel.key)!.docked ? ChatZ.Docked : floatingZ(1 + floating.indexOf(panel)));
+  const zOf = (panel: Panel): number => (panel.mode === PanelMode.Docked ? ChatZ.Docked : floatingZ(1 + floating.indexOf(panel)));
+
+  const freeEdge = (shell: Element | null): number => (shell ? shell.getBoundingClientRect().left + (parseFloat(getComputedStyle(shell).getPropertyValue('--rail-gap')) || 0) : RAIL_PX);
 
   function measure() {
     const found = document.querySelector('[data-testid="chat-column"]');
     if (!found) {
       return;
     }
+    edge = freeEdge(found.closest('.chat-shell'));
     const floated = found.closest('.chat-shell.floating') !== null;
-    const box = floated ? { left: RAIL_PX, width: 0 } : found.getBoundingClientRect();
+    const box = floated ? { left: edge, width: 0 } : found.getBoundingClientRect();
     const pushed = parseFloat(getComputedStyle(found).getPropertyValue('--outer')) || 0;
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = !floated && chatDock.side === ChatSide.Right ? PanelSide.Right : PanelSide.Left;
@@ -73,7 +77,9 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
+    const shell = found?.closest('.chat-shell');
     found && watcher.observe(found);
+    shell && watcher.observe(shell);
     found?.addEventListener('animationend', measure);
     untrack(measure);
 
@@ -201,7 +207,7 @@
 
   const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
 
-  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: 0, w: width }) : null);
+  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: edge, w: width - edge }) : null);
 
   function drag(event: PointerEvent) {
     if (!dragging) {

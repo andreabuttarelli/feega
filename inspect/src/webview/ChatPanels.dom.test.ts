@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChatPanels from './ChatPanels.svelte';
 import { aiHeard } from './ai-state.svelte';
 import { EDGE, EMPTY_PANELS, PanelMode, PanelSide, front, leadRedocked, open, openBeside } from './chat-panels';
@@ -175,5 +175,57 @@ describe('chat panels beside a main chat pushed inward', () => {
     flushSync();
 
     expect(document.querySelector<HTMLElement>('[data-testid=chat-panel]')!.style.transform).toContain(`${288 + 530 + EDGE}px`);
+  });
+});
+
+describe('chat panels beside the side bar', () => {
+  it('follows the side bar as it closes while the main chat floats', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1720 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const observed = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private told: () => void) {}
+        observe(target: Element) {
+          observed.set(target, this.told);
+        }
+        disconnect() {}
+      }
+    );
+    let side = 288;
+    const shell = document.createElement('main');
+    shell.className = 'chat-shell floating';
+    shell.getBoundingClientRect = () => ({ left: side, width: 1720 - side }) as DOMRect;
+    const column = document.createElement('section');
+    column.dataset.testid = 'chat-column';
+    shell.append(column);
+    document.body.append(shell);
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = () => document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+    expect(panel().style.transform).toContain(`translate(${288 + EDGE}px`);
+
+    side = 52;
+    observed.get(shell)!();
+    flushSync();
+
+    expect(panel().style.transform).toContain(`translate(${52 + EDGE}px`);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a docked panel squeezed into an overlay', () => {
+  it('stays below floating chats', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+
+    expect(Number(panel.style.zIndex)).toBe(ChatZ.Docked);
   });
 });

@@ -6,7 +6,7 @@ import { FLOAT_MIN } from './chat-float';
 import { Edge } from './window-geometry';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
-const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+const VIEW = { w: 1440, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
 
 describe('the open chats', () => {
   it('searches titles and last lines, newest first', () => {
@@ -108,7 +108,7 @@ describe('a saved layout', () => {
 });
 
 describe('panel width', () => {
-  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const WIDE = { w: 1600, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
 
   it('clamps width to PANEL_MIN and keeps STAGE_MIN for the page', () => {
     const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
@@ -136,7 +136,7 @@ describe('panel width', () => {
 });
 
 describe('a floating panel size', () => {
-  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const WIDE = { w: 1600, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
   const floating = () => move(open(EMPTY_PANELS, 'a'), 1, { x: 300, y: 100 });
   const rectOf = (layout: Panels, view = WIDE) => rectsOf(layout, view).get(1)!;
 
@@ -228,5 +228,35 @@ describe('the order of docked chats', () => {
     expect(panelsOf(JSON.parse(JSON.stringify(redocked)))).toEqual(redocked);
     expect(panelsOf(older)).toEqual(older);
     expect(placeChats(older, RIGHT).outer).toBe(0);
+  });
+});
+
+describe('the chats beside a wide side bar', () => {
+  const SIDE = 288;
+  const floated = { w: 1720, h: 900, left: SIDE, main: { x: SIDE, w: 0, side: PanelSide.Left } };
+  const narrow = { ...floated, w: 900 };
+  const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Left);
+  const floating = open(EMPTY_PANELS, 'a');
+
+  it('docks at the edge of the side bar while the main chat floats', () => {
+    expect(rectsOf(docked, floated).get(1)!.x).toBe(SIDE + EDGE);
+    expect(rectsOf(openBeside(EMPTY_PANELS, 'a', PanelSide.Left), { ...floated, main: { x: 1200, w: 500, side: PanelSide.Right } }).get(1)!.x).toBe(SIDE);
+  });
+
+  it('never starts, moves or stretches a floating chat under the side bar', () => {
+    const moved = move(floating, 1, { x: 0, y: 40 });
+    const stretched = resizePanel(moved, 1, rectsOf(moved, floated).get(1)!, Edge.W, -600, 0, floated);
+
+    expect(rectsOf(floating, floated).get(1)!.x).toBeGreaterThanOrEqual(SIDE + EDGE);
+    expect(rectsOf(moved, floated).get(1)!.x).toBe(SIDE + EDGE);
+    expect(rectsOf(stretched, floated).get(1)!.x).toBe(SIDE + EDGE);
+  });
+
+  it('keeps the stage in a narrow window', () => {
+    const rect = rectsOf(docked, narrow).get(1)!;
+
+    expect(rect.docked).toBe(false);
+    expect(rect.x).toBeGreaterThanOrEqual(SIDE + EDGE);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(narrow.w - EDGE);
   });
 });
