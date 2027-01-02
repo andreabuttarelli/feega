@@ -446,6 +446,86 @@ const atHome = async (ports: HomePorts = home) => {
 
 const app = (dir: string) => writeFileSync(join(dir, 'package.json'), '{"dependencies":{"vite":"1"}}');
 
+describe('one shell for every project', () => {
+  const ROOM = { page: { x: 300, y: 40, w: 680, h: 540 }, size: { w: 1000, h: 600 }, over: false };
+  const room = (desk: ReturnType<typeof service>, label: string, next = ROOM) => desk.hear({ say: 'act', label, act: DeskAct.SetRoom, key: JSON.stringify(next) });
+  const two = async (ports: Partial<Ports> = {}) => {
+    const desk = service(ports);
+    await opened(desk, blog);
+    await opened(desk, shop);
+    const [page, shell] = desk.projects().map((project) => project.label);
+    room(desk, shell);
+
+    return { desk, page, shell };
+  };
+
+  it('puts another project in the content box and keeps the shell around it', async () => {
+    const { desk, page, shell } = await two();
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: { label: shell, left: 300, top: 40, right: 20, bottom: 20, over: false } });
+    expect(last(Order.State)).toMatchObject({ state: { seat: { page } } });
+    expect(desk.current()).toBe(page);
+  });
+
+  it('raises the shell while one of its menus is over the page', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    room(desk, shell, { ...ROOM, over: true });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: { label: shell, over: true } });
+  });
+
+  it('ignores a box sent by the project inside the box', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+    const sent = orders.length;
+
+    room(desk, page, { ...ROOM, over: true });
+
+    expect(orders).toHaveLength(sent);
+  });
+
+  it('makes a project the shell when it asks for its chat', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: page, act: DeskAct.TakeShell, key: '' });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+
+  it('gives the whole window to the page when its shell is closed', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.CloseProject, key: shell });
+    await settled();
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+
+  it('returns to the shell when the page in its box is closed', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.CloseProject, key: page });
+    await settled();
+
+    expect(last(Order.Show)).toMatchObject({ label: shell, shell: null });
+  });
+
+  it('switches the whole window where webviews cannot be see-through', async () => {
+    const { desk, page, shell } = await two({ platform: 'win32' });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+});
+
 describe('the home screen', () => {
   it('is an editor waiting for a folder, not the empty page', async () => {
     const { label } = await atHome();

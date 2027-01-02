@@ -21,7 +21,8 @@ import { watchEditor, type Log } from './editor-watch';
 import { Retry, retries } from './retries';
 import { Channel, TabStatus, type TabInfo } from './types';
 import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
-import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
+import type { DeskTabs, SeatRoom } from '../../../inspect/src/webview/project-menu';
+import { boxIn, Front, oneShell } from './one-shell';
 import { closeTabIn, viewsChanged } from './desk-tabs';
 import type { FrontTarget } from './desk-filter';
 import type { PlaceWindow } from './place';
@@ -30,6 +31,7 @@ export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
 const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
 const OPAQUE_BACKGROUND = '#080808';
+const CLEAR_BACKGROUND = '#00000000';
 const PAINT_TIMEOUT_MS = 250;
 const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const HOST_STOPPED = 'Feega stopped. Starting it again';
@@ -71,7 +73,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   const order: string[] = [];
   const flushes = new Map<string, () => void>();
   let spare: string | null = null;
-  let cover: string | null = null;
+  const seats = oneShell();
+  let raised = '';
+  let painting = 0;
   let homeRoute = true;
   let spareTimer: ReturnType<typeof setTimeout> | undefined;
   let active: string | null = null;
@@ -93,13 +97,31 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const [width, height] = window.getContentSize();
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
     const left = immersive || (filled && shown === spare) ? 0 : (config.left?.() ?? 0);
+    const size = { w: Math.max(0, width - left), h: Math.max(0, height - top) };
+    const front = active === null ? undefined : tabs.get(active);
+    const stack = active === null ? [{ id: shown ?? '', box: null }] : front && canShow(front) ? seats.stack() : seats.stack().filter((one) => one.id !== active && !seats.settled());
     for (const [id, tab] of tabs) {
       if (!tab.view) {
         continue;
       }
-      tab.view.setVisible(!overlay && (id === shown || id === cover) && canShow(tab));
-      tab.view.setBounds({ x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) });
+      const placed = stack.find((one) => one.id === id) ?? { id, box: null };
+      const box = boxIn(immersive ? { id, box: null } : placed, seats.roomNow(), size);
+      tab.view.setVisible(!overlay && stack.includes(placed) && canShow(tab));
+      tab.view.setBounds({ x: left + box.x, y: top + box.y, width: box.w, height: box.h });
     }
+    raise(stack.map((one) => one.id));
+  };
+
+  const raise = (ids: string[]) => {
+    const order = ids.join();
+    if (ids.length < 2 || order === raised) {
+      return;
+    }
+    raised = order;
+    ids.forEach((id) => {
+      const view = tabs.get(id)?.view;
+      view && window.contentView.addChildView(view);
+    });
   };
 
   const painted = async (id: string | null) => {
@@ -121,6 +143,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       return;
     }
     tab.info = { ...tab.info, ...change };
+    if (change.status === TabStatus.Failed && active !== null && active !== id && id === seats.shell()) {
+      seats.drop(id);
+      settleOncePainted(active);
+    }
+    change.status === TabStatus.Failed && active === id && seats.settle();
     layout();
     changed();
   };
@@ -173,9 +200,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       } else if (next?.kind === 'open') {
         void open(next.folder);
       } else {
-        activate(remaining.at(-1) ?? null);
+        activate(remaining.find((each) => each === seats.shell()) ?? remaining.at(-1) ?? null);
       }
     }
+    seats.drop(id);
+    active !== null && !seats.settled() && settleOncePainted(active);
     remember();
     layout();
     changed();
@@ -214,7 +243,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     void config.home?.runtime().then(() => give(root));
   };
 
-  const raise = (): string => {
+  const raiseSpare = (): string => {
     clearTimeout(spareTimer);
     const id = `tab-${++next}`;
     const view = viewOf(id);
@@ -229,7 +258,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const ensureSpare = () => {
     if (homeOn() && !quitting && spare === null) {
-      raise();
+      raiseSpare();
     }
   };
 
@@ -239,26 +268,33 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     spareTimer.unref?.();
   };
 
-  const uncover = (id: string) => {
-    if (cover !== null && active === id) {
-      cover = null;
-      layout();
+  const show = (id: string, front: Front) => seats.show(id, homeOn() ? front : Front.Talk);
+
+  const settle = (id: string) => {
+    const tab = tabs.get(id);
+    if (active !== id || seats.settled() || (homeOn() && tab && !tab.loaded && tab.info.status !== TabStatus.Failed)) {
+      return;
     }
+    seats.settle();
+    layout();
+    changed();
+    tabs.get(id)?.view?.webContents.focus();
   };
 
-  const seat = (dir: string, root: string, place: (id: string) => void, carry: Partial<TabInfo> = {}) => {
-    const id = spare ?? raise();
+  const settleOncePainted = (id: string) => {
+    const turn = ++painting;
+    void painted(id).then(() => turn === painting && settle(id));
+  };
+
+  const seat = (dir: string, root: string, place: (id: string) => void, front: Front, carry: Partial<TabInfo> = {}) => {
+    const id = spare ?? raiseSpare();
     const tab = tabs.get(id)!;
-    const before = active === null ? null : (tabs.get(active)?.view ?? null);
     spare = null;
     tab.info = { ...tab.info, ...carry, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
     place(id);
-    if (before) {
-      cover = active;
-      window.contentView.addChildView(before);
-      setTimeout(() => uncover(id), ARRIVED_TIMEOUT_MS);
-    }
     active = id;
+    show(id, front);
+    setTimeout(() => settle(id), ARRIVED_TIMEOUT_MS);
     config.shown?.(id);
     void config.home?.arrival(dir, root).then((arrival) => {
       tab.arrival = arrival;
@@ -287,12 +323,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (!root || !existsSync(dir)) {
       return { ok: false, reason: GONE };
     }
-    seat(dir, root, (id) => order.push(id));
+    seat(dir, root, (id) => order.push(id), Front.Page);
 
     return { ok: true };
   };
 
-  const wake = async (id: string) => {
+  const wake = async (id: string, front: Front) => {
     if (waking.has(id)) {
       return;
     }
@@ -306,6 +342,8 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
       if (!existsSync(dir)) {
         active = id;
+        show(id, front);
+        seats.settle();
         config.shown?.(id);
         patch(id, { status: TabStatus.Failed, message: GONE });
         return;
@@ -318,6 +356,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
           tabs.delete(id);
           config.moved?.(id, seated);
         },
+        front,
         { views: old.views, view: old.view, branch: old.branch, mainBranch: old.mainBranch }
       );
     } finally {
@@ -465,7 +504,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       const tab = tabs.get(id);
       if (tab) {
         tab.loaded = true;
+        homeOn() && view.setBackgroundColor(CLEAR_BACKGROUND);
         layout();
+        active === id && !seats.settled() && settleOncePainted(id);
       }
     });
 
@@ -572,6 +613,8 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
     const { id, view } = add(dir);
     active = id;
+    show(id, Front.Talk);
+    seats.settle();
     config.shown?.(id);
     remember();
     layout();
@@ -594,32 +637,25 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return { ok: true };
   };
 
-  const coverWith = (last: string | null, id: string) => {
-    const view = last === null ? null : (tabs.get(last)?.view ?? null);
-    if (!view) {
-      return;
-    }
-    cover = last;
-    window.contentView.addChildView(view);
-    void painted(id).then(() => uncover(id));
-  };
-
-  const activate = (id: string | null) => {
+  const activate = (id: string | null, front = Front.Page) => {
     const wanted = id === null ? undefined : tabs.get(id);
     if (wanted && !wanted.view) {
-      void wake(id!);
+      void wake(id!, front);
       return;
     }
-    const last = cover ?? active;
     active = wanted ? id : null;
     wanted && (wanted.behind = false);
-    cover = null;
-    wanted && last !== id && coverWith(last, id!);
+    wanted ? show(id!, front) : seats.home();
     active === null && ensureSpare();
     config.shown?.(active);
     remember();
     layout();
     changed();
+    wanted && !seats.settled() && settleOncePainted(id!);
+  };
+
+  const room = (contents: WebContents, next: SeatRoom) => {
+    seats.room(tabOf(contents), next) && layout();
   };
 
   const windows = (): PlaceWindow[] => {
@@ -647,7 +683,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
       return id !== null && id === shownId() && !overlay ? (tabs.get(id)?.root ?? null) : null;
     },
-    arrived: (contents: WebContents) => uncover(tabOf(contents) ?? ''),
+    arrived: (contents: WebContents) => settle(tabOf(contents) ?? ''),
+    room,
+    seats: () => listed().map((tab) => seats.seatOf(tab.info.id)),
+    seatOf: (id: string) => (homeOn() && order.includes(id) ? seats.seatOf(id) : undefined),
     flushed: (contents: WebContents) => flushes.get(tabOf(contents) ?? '')?.(),
     homeRoute: (on: boolean) => {
       homeRoute = on;

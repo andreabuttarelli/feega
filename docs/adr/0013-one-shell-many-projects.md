@@ -2,48 +2,45 @@
 
 ## Status
 
-Proposed, 2027-01-02. Issue #5074.
+Accepted, 2027-01-02. Issue #5074.
 
 ## Problem
 
-Each open project is a whole editor: sidebar, tab bar, chat and page. Changing project swaps all of
-it, so the chat and the sidebar change with the page.
+Each open project is a whole editor: sidebar, tab bar, chat and page. Changing project swapped all
+of it, so the chats and the sidebar changed with the page.
 
 ## Decision
 
-The window keeps one shell: sidebar, tab bar and chat. Only the work area changes. The page of
-another project is the editor of that project in pane mode (`?pane=<tab>`), in an iframe of the
-shell. Pane mode already hides the sidebar, the tab bar and the chat. Electron and Tauri use the
-same code.
+The window has two seats. The **shell** is the project whose sidebar, tab bar and chats are on
+screen. The **page** is the project whose content is in the box. When they differ, the editor of
+the page project runs as a guest: it hides its own sidebar, bar and chats, and its native view is
+placed on the box that the shell reports.
 
-A pane stays alive when hidden, so going back is instant.
+- A click on a tab changes only the page. The shell is not hidden, resized or reloaded.
+- Opening a chat of another project makes that project the shell.
+- The top bar acts on the project of the page.
+- Open groups of the sidebar are saved with the app, so they are the same in every project.
 
-## What changes
+`desktop/src/main/one-shell.ts` holds the seats. Electron and Tauri both use it. Each app only
+places native views.
 
-1. **Messages.** A pane talks to one exact origin, given by the shell, never `*`. The shell
-   accepts only the frame it made, at the origin it gave. The pane accepts only its parent.
-2. **Clipping.** A pane on another origin cannot reach `window.frameElement`. It says the area it
-   needs and the shell clips the frame.
-3. **Framing.** The editor allows `'self'` plus the exact origins of the editors this app opened.
-   No wildcard port: another local server must not frame an editor, which can write files.
-   `X-Frame-Options` cannot list origins, so it is dropped only when that list is not empty. An
-   editor opened alone keeps the headers of today.
-4. **Tabs.** The pane's project owns its tabs and layout. The shell shows them and sends the choice.
-5. **Chat.** A request from a pane carries its project, and the shell's chat runs it there.
-6. **Desktop bridge.** A pane has none. What needs it is asked of the shell.
+## Menus and dialogs of the shell
+
+A native view covers what is under it. While the shell has a menu or dialog over the box, it goes
+above the page with a see-through hole, and goes back under it when the menu closes.
+
+A chat that floats over the box would keep the shell above and the page out of reach. So the page
+takes the free space beside that chat, and the chat does not move.
 
 ## Rejected
 
-- **Keeping the chat in its own native view.** Menus and dialogs could not cross the view's edge,
-  and Electron and Tauri would each need their own layout.
+- **The page in an iframe of the shell.** It needs new framing headers, clipping and message rules
+  between origins, for an editor that can write files.
+- **The chat in its own native view.** Menus and dialogs could not cross the edge of the view.
 - **Copying the chat state between editors.** Scroll, drafts and focus would still jump.
 
-## Order
+## Limits
 
-Each step ships off until the last one works in both apps.
-
-1. Framing rule and exact origins, with tests that refuse a foreign origin.
-2. Messages and clipping across origins.
-3. Tabs of the other project in the shell.
-4. Chat requests with their project.
-5. The switch in Electron, then in Tauri.
+- Tauri on Windows and Linux keeps the full switch: its web views are not see-through there.
+- If floating chats leave less than 300 px, the page covers them.
+- The main chat docks when it floats and another project is in the box.

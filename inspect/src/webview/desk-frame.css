@@ -79,3 +79,23 @@
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
+
+.shell.chat-layout.covered {
+  isolation: isolate;
+  background: none;
+}
+
+html:has(.shell.covered),
+body:has(.shell.covered) {
+  background: none !important;
+}
+
+.shell.covered .view-area,
+.shell.covered .view-area * {
+  visibility: hidden !important;
+}
+
+.shell.guest [data-testid='side-rail'],
+.shell.guest [data-testid='chat-panels'] {
+  display: none;
+}

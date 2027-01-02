@@ -63,6 +63,8 @@ pub struct Desk {
     states: Mutex<HashMap<String, Value>>,
     filled: Mutex<HashSet<String>>,
     shown: Mutex<Option<String>>,
+    around: Mutex<Option<Around>>,
+    immersed: Mutex<bool>,
     opened: Mutex<bool>,
     looking: Mutex<bool>,
     #[cfg(target_os = "windows")]
@@ -104,13 +106,23 @@ pub fn report_focus(app: &AppHandle, focused: bool) {
     }
 }
 
+#[derive(Clone, Deserialize)]
+pub struct Around {
+    label: String,
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub over: bool,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "do", rename_all = "lowercase")]
 enum Order {
     Window { label: String },
     Navigate { label: String, url: Url },
     Remote { label: String, url: Url, editor: Url, web: Url },
-    Show { label: String, from: Option<String> },
+    Show { label: String, from: Option<String>, shell: Option<Around> },
     Destroy { label: String },
     State { label: String, state: Value },
     Pick,
@@ -191,7 +203,18 @@ pub async fn place_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, 
 
 #[tauri::command]
 pub fn immersive<R: Runtime>(webview: Webview<R>, on: bool) {
+    *webview.state::<Desk>().immersed.lock().unwrap() = on;
     let _ = webview.window().set_fullscreen(on);
+}
+
+fn seat(app: &AppHandle) {
+    let desk = app.state::<Desk>();
+    let around = desk.around.lock().unwrap().clone().filter(|_| !*desk.immersed.lock().unwrap());
+    let Some(page) = shown(app) else {
+        return;
+    };
+    let shell = around.as_ref().and_then(|at| app.get_webview(&at.label).map(|webview| (webview, at)));
+    crate::seat_native(&page, shell.as_ref().map(|(webview, at)| (webview, *at)));
 }
 
 fn fullscreen(app: &AppHandle, label: &str, on: bool) {
@@ -211,6 +234,7 @@ fn resized(app: &AppHandle, window_label: &str) {
     let label = shown_label(app);
     if let Some(label) = event_webview(window_label, label.as_deref()) {
         fullscreen(app, label, on);
+        seat(app);
     }
 }
 
@@ -242,23 +266,28 @@ fn launch_window(app: &AppHandle) -> tauri::Result<Webview> {
         .initialization_script(SCRIPT)
         .focused(false);
     let size = window.inner_size()?;
-    let webview = window.add_child(builder.auto_resize(), PhysicalPosition::new(0, 0), size)?;
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.auto_resize();
+    let webview = window.add_child(builder, PhysicalPosition::new(0, 0), size)?;
     let _ = webview.hide();
     draw_when_covered(&webview)?;
 
     Ok(webview)
 }
 
-fn show(app: &AppHandle, label: &str, from: Option<&str>) {
+fn show(app: &AppHandle, label: &str, from: Option<&str>, around: Option<Around>) {
     let Some(to) = app.get_webview(label) else {
         return;
     };
     let Some(window) = app.get_window(crate::WINDOW) else {
         return;
     };
-    let old = Some(from.unwrap_or(LAUNCH)).filter(|from| *from != label).and_then(|from| app.get_webview(from));
+    let desk = app.state::<Desk>();
+    let shell = around.as_ref().map(|at| at.label.clone());
+    let fresh = desk.shown.lock().unwrap().replace(label.to_string()).as_deref() != Some(label);
+    let before = std::mem::replace(&mut *desk.around.lock().unwrap(), around).map(|at| at.label);
+    let old: Vec<String> = [Some(from.unwrap_or(LAUNCH).to_string()), before].into_iter().flatten().filter(|one| one != label && Some(one) != shell.as_ref()).collect();
     let opened = {
-        let desk = app.state::<Desk>();
         let mut opened = desk.opened.lock().unwrap();
         let first = !*opened;
         *opened = true;
@@ -268,13 +297,18 @@ fn show(app: &AppHandle, label: &str, from: Option<&str>) {
         let _ = window.show();
     }
     crate::show_native(&to, true);
+    seat(app);
+    if let Some(shell) = shell.and_then(|shell| app.get_webview(&shell)) {
+        let _ = shell.show();
+    }
     let _ = to.show();
-    let _ = to.set_focus();
-    if let Some(old) = old {
+    if fresh {
+        let _ = to.set_focus();
+    }
+    for old in old.iter().filter_map(|old| app.get_webview(old)) {
         let _ = old.hide();
         crate::show_native(&old, false);
     }
-    *app.state::<Desk>().shown.lock().unwrap() = Some(label.to_string());
     let on = window.is_fullscreen().unwrap_or(false);
     fullscreen(app, label, on);
     report_focus(app, window.is_focused().unwrap_or(false));
@@ -337,7 +371,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         Order::Window { label } => drop(build_webview(app, &label, &data_dir(app)?)?),
         Order::Navigate { label, url } => navigate(app, &label, url)?,
         Order::Remote { label, url, editor, web } => remote(app, &label, url, editor, web)?,
-        Order::Show { label, from } => show(app, &label, from.as_deref()),
+        Order::Show { label, from, shell } => show(app, &label, from.as_deref(), shell),
         Order::Destroy { label } => {
             app.state::<Desk>().states.lock().unwrap().remove(&label);
             {
@@ -425,7 +459,7 @@ fn fetch_and_start(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let config = host_bootstrap::config(&env::current_exe()?, resource_dir.as_deref(), &data_dir(app)?, &version);
     if host_bootstrap::installed(&config).is_none() {
         screen(app, json!({ "why": DOWNLOADING, "starting": true }))?;
-        show(app, LAUNCH, None);
+        show(app, LAUNCH, None, None);
     }
 
     let app = app.clone();
@@ -454,7 +488,7 @@ fn failed(app: &AppHandle, why: String) {
         app.exit(1);
         return;
     }
-    show(app, LAUNCH, None);
+    show(app, LAUNCH, None, None);
 }
 
 fn start(app: &AppHandle, host: &Path) -> Result<(), Box<dyn Error>> {
