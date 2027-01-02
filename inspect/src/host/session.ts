@@ -859,7 +859,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const costs = costStore();
-  const groupsOfDesk = desktopGroupLink(platform.keeper);
+  const groupsOfDesk = desktopGroupLink(platform.keeper, process.env, platform.groupAway);
   const ai = aiChat({
     ...(groupsOfDesk && { group: { link: groupsOfDesk, project: () => project } }),
     ...(platform.keeper && { keeper: platform.keeper }),

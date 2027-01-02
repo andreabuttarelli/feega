@@ -193,14 +193,14 @@ describe('two chats of a group', () => {
     expect(shop.items(first)).toEqual([]);
   });
 
-  it('refuses a chat on another computer', async () => {
+  it('refuses a chat in Feega Cloud', async () => {
     const d = desk();
     const shop = await d.project('shop');
     const first = await shop.start();
 
-    const sent = await shop.ask(first, writeAddress({ place: ChatPlace.Computer, computer: 'mini', project: 'ab', chat: 'x' }), 'hello');
+    const sent = await shop.ask(first, writeAddress({ place: ChatPlace.Cloud, project: 'ab', chat: 'x' }), 'hello');
 
-    expect(sent).toEqual({ ok: false, error: 'That chat is on another computer.' });
+    expect(sent).toEqual({ ok: false, error: 'That chat is in Feega Cloud.' });
   });
 
   it('keeps the limit of messages for each message of the person', async () => {

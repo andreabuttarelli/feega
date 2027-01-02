@@ -27,7 +27,7 @@ const PHONE_WRITES: Partial<Record<SettingKey, (value: unknown) => boolean>> = {
   [SettingKey.ChatDetail]: (value) => Object.values(ChatDetail).includes(value as ChatDetail)
 };
 
-const MAX_TEXT = 100_000;
+export const MAX_TEXT = 100_000;
 const MAX_ADOPT_ITEMS = 40;
 const MAX_ADOPT_TEXT = 200_000;
 const MAX_CONTEXT = 20_000;

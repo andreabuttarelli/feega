@@ -6,7 +6,20 @@ import { PeerKind, type PeerFrom } from './transcript';
 
 export type GroupCard = { chat: string; project: string; projectName: string; name: string; face: FeegoLook; provider: string };
 
-export type Member = GroupCard & { open: boolean };
+export type Member = GroupCard & { open: boolean; computer?: string };
+
+export enum GroupCall {
+  Chat = 'chat',
+  Deliver = 'deliver',
+  Reply = 'reply',
+  Spend = 'spend',
+  Stop = 'stop'
+}
+
+export type GroupAway = {
+  ask: (chat: string, call: GroupCall, body: unknown) => Promise<unknown | null>;
+  find: (chat: string) => Promise<Member | null>;
+};
 
 export type GroupNote = { from: GroupCard; to: string; text: string; run: string; origin: string; chats: string[]; messages: number };
 
@@ -23,6 +36,7 @@ export type GroupLink = {
   answer: (chat: string, handle: string) => Promise<GroupReply>;
   spend: (chat: string, run: string) => Promise<Spent | null>;
   stop: (chat: string, run: string) => Promise<void>;
+  local?: GroupLink;
 };
 
 export type GroupHost = {
@@ -39,13 +53,13 @@ export type GroupSent = { ok: true; handle: string; later: true } | { ok: false;
 type Link = { id: string; origin: string; foreign: boolean; peers: Set<string> };
 
 const ELSEWHERE: Partial<Record<ChatPlace, string>> = {
-  [ChatPlace.Computer]: 'That chat is on another computer.',
   [ChatPlace.Cloud]: 'That chat is in Feega Cloud.'
 };
 const NOT_IN_GROUP = 'That chat is not in your group.';
 const closedText = (mate: Member): string => `${mate.name} is in ${mate.projectName}, which is closed. Ask the person to open it, then send again.`;
 
-const addressOf = (card: GroupCard): string => writeAddress({ place: ChatPlace.Here, project: card.project, chat: card.chat });
+const addressOf = (card: GroupCard & { computer?: string }): string =>
+  card.computer ? writeAddress({ place: ChatPlace.Computer, computer: card.computer, project: card.project, chat: card.chat }) : writeAddress({ place: ChatPlace.Here, project: card.project, chat: card.chat });
 
 const senderOf = (card: GroupCard): PeerFrom => ({ slug: card.chat, name: card.name, provider: card.provider, face: card.face, address: addressOf(card) });
 
@@ -143,6 +157,12 @@ export function groupMessages({ link, card, newId, hear, keep, cancel }: GroupHo
     const me = await card(chat);
     const mate = me && link.mates(chat).includes(to.chat) ? await member(to.chat) : null;
     if (!me || !mate || mate.project !== to.project) {
+      return refused(NOT_IN_GROUP);
+    }
+    if (to.place === ChatPlace.Computer && mate.computer !== to.computer) {
+      return refused(NOT_IN_GROUP);
+    }
+    if (to.place === ChatPlace.Here && mate.computer !== undefined) {
       return refused(NOT_IN_GROUP);
     }
     if (!mate.open) {

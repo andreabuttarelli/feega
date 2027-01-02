@@ -91,6 +91,9 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import { desktopGroupLink } from '../../inspect/src/host/chats/group-link';
+import { groupCalls } from '../../inspect/src/host/peer/group-calls';
+import { awayGroup } from '../../inspect/src/host/peer/away-group';
 import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
 import { computerChats, computerProjects, hostChats } from './host/phone-chats';
 import { deskLink } from '../../inspect/src/host/peer/desk';
@@ -295,7 +298,7 @@ const healthNow = () => hostHealth({ env: process.env, print: say, complain: (li
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone'], away: Elsewhere) {
+async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone'], away: Elsewhere, groupAway?: Platform['groupAway']) {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
@@ -304,7 +307,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] }, ...(groupAway && { groupAway }) }));
   const platform = { ...host, notifyUser, notifyPhone, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
   await killOrphans(memoOf(platform));
   const editing = inspectSession(platform, root, null);
@@ -318,6 +321,12 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
 }
 
 const desk = deskLink((line) => say(line));
+
+const localGroupCalls = (env: NodeJS.ProcessEnv = process.env) => {
+  const link = desktopGroupLink(undefined, env);
+
+  return link ? groupCalls(link) : undefined;
+};
 
 type EditorPhone = { port: PhonePort; connect: () => void };
 
@@ -365,7 +374,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         now: Date.now,
         sleep: pause,
         projects: () => computerProjects(root),
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), reach: desk, attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), reach: desk, groupCalls: localGroupCalls(editor.env), attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
       })
   });
   const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
@@ -420,7 +429,9 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
       }
 
       const away = await hostChats(config.roots, root, rootOf);
-      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), away);
+      const env = { ...process.env };
+      const groupAway = awayGroup({ base: config.web, token: () => callerTokenOf(env, store), ownId: config.id, name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
+      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), away, groupAway);
       say(`feega host: serving ${root}`);
       const feeding = new AbortController();
       abort.signal.addEventListener('abort', () => feeding.abort());
@@ -440,7 +451,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         sleep: pause,
         beat: lease.claim,
         projects: () => computerProjects(root, config.roots),
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, reach: desk, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, reach: desk, groupCalls: localGroupCalls(env), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();
@@ -580,11 +591,12 @@ async function main(): Promise<number> {
   let activeTransport = transport;
   const machineOwner = hostMode.mode === HostMode.Sandbox ? machinePerson(hostEnv) : undefined;
   const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, machineOwner, onPresence: peerCount.share });
+  const groupAway = awayGroup({ base: hostEnv.FEEGA_WEB_URL ?? CLOUD_BASE, token: () => callerTokenOf(hostEnv, account), ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null, name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner }));
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner, groupAway }));
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
