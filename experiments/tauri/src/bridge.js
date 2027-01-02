@@ -4,10 +4,10 @@
     return;
   }
   const invoke = (command, args) => internals.invoke(command, args);
-  const label = internals.metadata.currentWindow.label;
+  const label = internals.metadata.currentWebview.label;
   const listen = (event, handle) => {
     let active = true;
-    const id = invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
+    const id = invoke('plugin:event|listen', { event, target: { kind: 'Webview', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
 
     return () => {
       active = false;

@@ -1,5 +1,5 @@
 {
   "identifier": "launch",
-  "windows": ["launch"],
+  "webviews": ["launch"],
   "permissions": ["allow-desk-state", "allow-desk-act", "core:event:allow-listen"]
 }

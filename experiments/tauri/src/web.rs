@@ -1,5 +1,5 @@
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, Url, Webview, WebviewBuilder, WebviewWindowBuilder, Wry};
 
 use crate::desk;
 use crate::guard::{self, Go, How, Place};
@@ -10,7 +10,8 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 #[cfg(target_os = "windows")]
 const STRETCHES_PAGES: &str = "(window.feegaDesktop ??= {}).stretchesPages = true;";
 
-type Builder<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
+type Builder = WebviewBuilder<Wry>;
+type RemoteBuilder<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
 
 #[cfg(target_os = "windows")]
 fn top(app: &AppHandle, label: &str, url: &Url) -> Go {
@@ -29,16 +30,16 @@ fn leave(go: Go, url: &Url) {
 }
 
 #[cfg(target_os = "windows")]
-fn tuned(builder: Builder<'_>) -> Builder<'_> {
+fn tuned(builder: Builder) -> Builder {
     builder.additional_browser_args(BROWSER_ARGS).initialization_script(STRETCHES_PAGES)
 }
 
 #[cfg(target_os = "linux")]
-fn tuned(builder: Builder<'_>) -> Builder<'_> {
+fn tuned(builder: Builder) -> Builder {
     builder
 }
 
-pub fn guarded<'a>(builder: Builder<'a>, app: &AppHandle, label: &str) -> Builder<'a> {
+pub fn guarded(builder: Builder, app: &AppHandle, label: &str) -> Builder {
     let (app, label) = (app.clone(), label.to_string());
 
     tuned(builder)
@@ -53,7 +54,7 @@ pub fn guarded<'a>(builder: Builder<'a>, app: &AppHandle, label: &str) -> Builde
         })
 }
 
-pub fn guarded_remote<'a>(builder: Builder<'a>, editor: &str, site: &str) -> Builder<'a> {
+pub fn guarded_remote<'a>(builder: RemoteBuilder<'a>, editor: &str, site: &str) -> RemoteBuilder<'a> {
     let (editor, site) = (editor.to_string(), site.to_string());
     #[cfg(target_os = "windows")]
     let builder = builder.additional_browser_args(BROWSER_ARGS);
@@ -71,35 +72,35 @@ pub fn guarded_remote<'a>(builder: Builder<'a>, editor: &str, site: &str) -> Bui
 }
 
 fn died(app: &AppHandle, label: &str) {
-    if let Some(window) = app.get_webview_window(label) {
-        lifecycle::gone(window.as_ref());
+    if let Some(webview) = app.get_webview(label) {
+        lifecycle::gone(&webview);
     }
 }
 
 #[cfg(target_os = "linux")]
-pub fn watch(window: &WebviewWindow) -> tauri::Result<()> {
+pub fn watch(webview: &Webview) -> tauri::Result<()> {
     use webkit2gtk::WebViewExt;
 
-    let (app, label) = (window.app_handle().clone(), window.label().to_string());
-    window.with_webview(move |view| {
+    let (app, label) = (webview.app_handle().clone(), webview.label().to_string());
+    webview.with_webview(move |view| {
         view.inner().connect_web_process_terminated(move |_, _| died(&app, &label));
     })
 }
 
 #[cfg(target_os = "linux")]
-pub fn end_process(window: &WebviewWindow) {
+pub fn end_process(webview: &Webview) {
     use webkit2gtk::WebViewExt;
 
-    let _ = window.with_webview(|view| view.inner().terminate_web_process());
+    let _ = webview.with_webview(|view| view.inner().terminate_web_process());
 }
 
 #[cfg(target_os = "windows")]
-pub fn watch(window: &WebviewWindow) -> tauri::Result<()> {
+pub fn watch(webview: &Webview) -> tauri::Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED};
     use webview2_com::ProcessFailedEventHandler;
 
-    let (app, label) = (window.app_handle().clone(), window.label().to_string());
-    window.with_webview(move |view| unsafe {
+    let (app, label) = (webview.app_handle().clone(), webview.label().to_string());
+    webview.with_webview(move |view| unsafe {
         let Ok(web) = view.controller().CoreWebView2() else {
             return;
         };
@@ -119,4 +120,4 @@ pub fn watch(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn end_process(_window: &WebviewWindow) {}
+pub fn end_process(_webview: &Webview) {}

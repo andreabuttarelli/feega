@@ -16,12 +16,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::window::WindowBuilder;
+use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, PhysicalPosition, RunEvent, Runtime, State, Url, Webview, WebviewBuilder, WebviewUrl, Window, WindowEvent, Wry};
 
 use feega_tauri_experiment::update;
 
 use crate::quiet::command;
-use crate::{build_remote, build_window, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
+use crate::{build_remote, build_webview, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
 
 #[cfg(target_os = "macos")]
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -53,6 +54,7 @@ const PLACE_EVENT: &str = "desk:place";
 const SERVICE_ENV: &str = "FEEGA_DESK";
 const QUIT_LIMIT: Duration = Duration::from_secs(8);
 const QUIT_POLL: Duration = Duration::from_millis(50);
+pub const PROJECT_LABEL: &str = "project-";
 
 #[derive(Default)]
 pub struct Desk {
@@ -60,6 +62,9 @@ pub struct Desk {
     service: Mutex<Option<Child>>,
     states: Mutex<HashMap<String, Value>>,
     filled: Mutex<HashSet<String>>,
+    shown: Mutex<Option<String>>,
+    opened: Mutex<bool>,
+    looking: Mutex<bool>,
     #[cfg(target_os = "windows")]
     editors: Mutex<HashMap<String, String>>,
     again: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -70,6 +75,32 @@ impl Desk {
         if let Some(input) = self.input.lock().unwrap().as_mut() {
             let _ = writeln!(input, "{heard}");
         }
+    }
+}
+
+pub fn shown_label<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.state::<Desk>().shown.lock().unwrap().clone()
+}
+
+pub fn shown<R: Runtime>(app: &AppHandle<R>) -> Option<Webview<R>> {
+    shown_label(app).and_then(|label| app.get_webview(&label))
+}
+
+pub fn event_webview<'a>(window: &str, shown: Option<&'a str>) -> Option<&'a str> {
+    if window != crate::WINDOW {
+        return None;
+    }
+
+    shown.filter(|label| crate::chrome::holds_editor(label))
+}
+
+pub fn report_focus(app: &AppHandle, focused: bool) {
+    let looking = focused && shown_label(app).is_some_and(|label| label.starts_with(PROJECT_LABEL));
+    let desk = app.state::<Desk>();
+    let mut last = desk.looking.lock().unwrap();
+    if *last != looking {
+        *last = looking;
+        desk.tell(json!({ "say": "focus", "focused": looking }));
     }
 }
 
@@ -99,7 +130,7 @@ pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
     }
     let mut capability: Value = serde_json::from_str(EDITOR_CAPABILITY).ok()?;
     capability["identifier"] = format!("editor-{label}").into();
-    capability["windows"] = json!([label]);
+    capability["webviews"] = json!([label]);
     capability["remote"] = json!({ "urls": [format!("{}/*", url.origin().ascii_serialization())] });
 
     Some(capability.to_string())
@@ -159,20 +190,27 @@ pub async fn place_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, 
 }
 
 #[tauri::command]
-pub fn immersive<R: Runtime>(window: WebviewWindow<R>, on: bool) {
-    let _ = window.set_fullscreen(on);
+pub fn immersive<R: Runtime>(webview: Webview<R>, on: bool) {
+    let _ = webview.window().set_fullscreen(on);
 }
 
-fn resized(app: &AppHandle, label: &str) {
-    let Some(window) = app.get_webview_window(label) else {
-        return;
-    };
-    let on = window.is_fullscreen().unwrap_or(false);
+fn fullscreen(app: &AppHandle, label: &str, on: bool) {
     let desk = app.state::<Desk>();
     let mut filled = desk.filled.lock().unwrap();
     let changed = if on { filled.insert(label.to_string()) } else { filled.remove(label) };
     if changed {
         desk.tell(json!({ "say": "fullscreen", "label": label, "on": on }));
+    }
+}
+
+fn resized(app: &AppHandle, window_label: &str) {
+    let Some(window) = app.get_window(crate::WINDOW) else {
+        return;
+    };
+    let on = window.is_fullscreen().unwrap_or(false);
+    let label = shown_label(app);
+    if let Some(label) = event_webview(window_label, label.as_deref()) {
+        fullscreen(app, label, on);
     }
 }
 
@@ -182,33 +220,64 @@ pub fn loaded(app: &AppHandle, label: &str) {
 
 fn hand(app: &AppHandle, label: &str, state: Value) {
     app.state::<Desk>().states.lock().unwrap().insert(label.to_string(), state.clone());
-    let _ = app.emit_to(EventTarget::webview_window(label), STATE_EVENT, state);
+    let _ = app.emit_to(EventTarget::webview(label), STATE_EVENT, state);
 }
 
-fn launch_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, LAUNCH, WebviewUrl::CustomProtocol(Url::parse(LAUNCH_URL).unwrap()))
-        .title("Feega")
+pub fn editor_window(app: &AppHandle) -> tauri::Result<Window> {
+    if let Some(window) = app.get_window(crate::WINDOW) {
+        return Ok(window);
+    }
+
+    WindowBuilder::new(app, crate::WINDOW)
+        .title(&app.package_info().name)
         .inner_size(1440.0, 900.0)
-        .initialization_script(SCRIPT)
         .visible(false)
+        .focused(false)
         .build()
-        .and_then(|window| draw_when_covered(&window).map(|_| window))
+}
+
+fn launch_window(app: &AppHandle) -> tauri::Result<Webview> {
+    let window = editor_window(app)?;
+    let builder = WebviewBuilder::new(LAUNCH, WebviewUrl::CustomProtocol(Url::parse(LAUNCH_URL).unwrap()))
+        .initialization_script(SCRIPT)
+        .focused(false);
+    let size = window.inner_size()?;
+    let webview = window.add_child(builder.auto_resize(), PhysicalPosition::new(0, 0), size)?;
+    let _ = webview.hide();
+    draw_when_covered(&webview)?;
+
+    Ok(webview)
 }
 
 fn show(app: &AppHandle, label: &str, from: Option<&str>) {
-    let Some(to) = app.get_webview_window(label) else {
+    let Some(to) = app.get_webview(label) else {
         return;
     };
-    let old = Some(from.unwrap_or(LAUNCH)).filter(|from| *from != label).and_then(|from| app.get_webview_window(from));
-    if let Some((Ok(at), Ok(size))) = old.as_ref().map(|old| (old.outer_position(), old.inner_size())) {
-        let _ = to.set_size(size);
-        let _ = to.set_position(at);
+    let Some(window) = app.get_window(crate::WINDOW) else {
+        return;
+    };
+    let old = Some(from.unwrap_or(LAUNCH)).filter(|from| *from != label).and_then(|from| app.get_webview(from));
+    let opened = {
+        let desk = app.state::<Desk>();
+        let mut opened = desk.opened.lock().unwrap();
+        let first = !*opened;
+        *opened = true;
+        first
+    };
+    if opened {
+        let _ = window.show();
     }
+    crate::show_native(&to, true);
     let _ = to.show();
     let _ = to.set_focus();
     if let Some(old) = old {
         let _ = old.hide();
+        crate::show_native(&old, false);
     }
+    *app.state::<Desk>().shown.lock().unwrap() = Some(label.to_string());
+    let on = window.is_fullscreen().unwrap_or(false);
+    fullscreen(app, label, on);
+    report_focus(app, window.is_focused().unwrap_or(false));
 }
 
 fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
@@ -219,8 +288,8 @@ fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
     app.add_capability(capability)?;
     #[cfg(target_os = "windows")]
     app.state::<Desk>().editors.lock().unwrap().insert(label.to_string(), url.to_string());
-    match app.get_webview_window(label) {
-        Some(window) => window.navigate(url),
+    match app.get_webview(label) {
+        Some(webview) => webview.navigate(url),
         None => Ok(()),
     }
 }
@@ -251,7 +320,7 @@ pub fn picked(at: Option<&str>) -> Option<PathBuf> {
 }
 
 fn screen(app: &AppHandle, said: Value) -> tauri::Result<()> {
-    if app.get_webview_window(LAUNCH).is_none() {
+    if app.get_webview(LAUNCH).is_none() {
         launch_window(app)?;
     }
     let mut state = json!({ "projects": [], "cloud": [], "chats": [], "railOpen": false, "railWidth": 288, "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false, "filter": { "keys": [], "folders": [], "name": null }, "selections": [], "chatRail": { "groups": [], "pins": [] } });
@@ -265,14 +334,24 @@ fn screen(app: &AppHandle, said: Value) -> tauri::Result<()> {
 
 fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     match order {
-        Order::Window { label } => drop(build_window(app, &label, &data_dir(app)?)?),
+        Order::Window { label } => drop(build_webview(app, &label, &data_dir(app)?)?),
         Order::Navigate { label, url } => navigate(app, &label, url)?,
         Order::Remote { label, url, editor, web } => remote(app, &label, url, editor, web)?,
         Order::Show { label, from } => show(app, &label, from.as_deref()),
         Order::Destroy { label } => {
             app.state::<Desk>().states.lock().unwrap().remove(&label);
-            if let Some(window) = app.get_webview_window(&label) {
-                window.destroy()?;
+            {
+                let desk = app.state::<Desk>();
+                let mut shown = desk.shown.lock().unwrap();
+                if shown.as_deref() == Some(label.as_str()) {
+                    *shown = None;
+                }
+                desk.filled.lock().unwrap().remove(&label);
+            }
+            if let Some(webview) = app.get_webview(&label) {
+                let _ = webview.hide();
+                crate::show_native(&webview, false);
+                webview.close()?;
             }
         }
         Order::State { label, state } => hand(app, &label, state),
@@ -303,7 +382,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         }
         Order::Launch { why, retry, back, waits } => screen(app, json!({ "why": why, "retry": retry, "back": back, "starting": waits }))?,
         Order::Place { label, draft } => {
-            let _ = app.emit_to(EventTarget::webview_window(&label), PLACE_EVENT, draft);
+            let _ = app.emit_to(EventTarget::webview(&label), PLACE_EVENT, draft);
         }
     }
 
@@ -484,7 +563,7 @@ mod tests {
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
     use tauri::webview::InvokeRequest;
-    use tauri::{App, Manager, Url, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{App, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewBuilder, WindowBuilder};
 
     use super::{editor_capability, Desk};
 
@@ -501,21 +580,35 @@ mod tests {
         app
     }
 
-    fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
-        WebviewWindowBuilder::new(app, label, Default::default()).build().unwrap()
+    fn webview(app: &App<MockRuntime>, window: &str, label: &str) -> Webview<MockRuntime> {
+        let window = app.get_window(window).unwrap_or_else(|| WindowBuilder::new(app, window).build().unwrap());
+
+        window.add_child(WebviewBuilder::new(label, Default::default()), LogicalPosition::new(0.0, 0.0), LogicalSize::new(100.0, 100.0)).unwrap()
     }
 
-    fn allowed(window: &WebviewWindow<MockRuntime>, from: &str) -> bool {
-        !refused(window, from, "desk_state")
+    fn window(app: &App<MockRuntime>, label: &str) -> Webview<MockRuntime> {
+        webview(app, crate::WINDOW, label)
     }
 
-    fn refused(window: &WebviewWindow<MockRuntime>, from: &str, cmd: &str) -> bool {
+    fn allowed(webview: &Webview<MockRuntime>, from: &str) -> bool {
+        !refused_webview(webview, from, "desk_state")
+    }
+
+    struct Bare<'a>(&'a Webview<MockRuntime>);
+
+    impl AsRef<Webview<MockRuntime>> for Bare<'_> {
+        fn as_ref(&self) -> &Webview<MockRuntime> {
+            self.0
+        }
+    }
+
+    fn refused_webview(webview: &Webview<MockRuntime>, from: &str, cmd: &str) -> bool {
         let request = InvokeRequest { cmd: cmd.into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
 
-        get_ipc_response(window, request).is_err_and(|error| error.to_string().contains("not allowed"))
+        get_ipc_response(&Bare(webview), request).is_err_and(|error| error.to_string().contains("not allowed"))
     }
 
-    fn granted(label: &str) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    fn granted(label: &str) -> (App<MockRuntime>, Webview<MockRuntime>) {
         let app = app();
         let window = window(&app, label);
         app.add_capability(editor_capability(label, &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
@@ -550,29 +643,57 @@ mod tests {
     fn only_the_editor_may_reach_the_home_screen() {
         let (_app, window) = granted("home-1");
 
-        assert!(!refused(&window, EDITOR, "home_call"));
-        assert!(refused(&window, USER_SITE, "home_call"));
+        assert!(!refused_webview(&window, EDITOR, "home_call"));
+        assert!(refused_webview(&window, USER_SITE, "home_call"));
     }
 
     #[test]
     fn only_the_editor_may_fill_the_screen() {
         let (_app, window) = granted("project-1");
 
-        assert!(!refused(&window, EDITOR, "immersive"));
-        assert!(refused(&window, USER_SITE, "immersive"));
+        assert!(!refused_webview(&window, EDITOR, "immersive"));
+        assert!(refused_webview(&window, USER_SITE, "immersive"));
     }
 
     #[test]
     fn another_window_gets_nothing_from_that_origin() {
         let (app, _editor) = granted("project-1");
 
-        assert!(!allowed(&window(&app, "other"), EDITOR));
+        assert!(!allowed(&webview(&app, "other-window", "other"), EDITOR));
     }
 
     #[test]
     fn only_a_loopback_address_can_be_an_editor() {
         assert!(editor_capability("project-1", &Url::parse("http://evil.example/").unwrap()).is_none());
         assert!(editor_capability("remote-abcdefghij", &Url::parse("https://abcdefghij.feega.cloud/").unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_window_event_belongs_to_the_webview_on_screen() {
+        assert_eq!(super::event_webview("editor", Some("project-2")), Some("project-2"));
+        assert_eq!(super::event_webview("editor", Some("launch")), Some("launch"));
+        assert_eq!(super::event_webview("editor", Some("settings")), None);
+        assert_eq!(super::event_webview("editor", None), None);
+        assert_eq!(super::event_webview("settings", Some("project-2")), None);
+    }
+
+    #[test]
+    fn the_editor_capability_names_its_webview_not_the_window() {
+        let capability: serde_json::Value = serde_json::from_str(&editor_capability("project-1", &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
+
+        assert_eq!(capability["webviews"], json!(["project-1"]));
+        assert_eq!(capability["windows"], json!([]));
+    }
+
+    #[test]
+    fn another_webview_in_the_same_window_gets_nothing_from_that_origin() {
+        let app = app();
+        let editor = window(&app, "project-1");
+        let other = window(&app, "project-2");
+        app.add_capability(editor_capability("project-1", &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
+
+        assert!(!refused_webview(&editor, EDITOR, "desk_state"));
+        assert!(refused_webview(&other, EDITOR, "desk_state"));
     }
 
     #[test]
@@ -605,7 +726,7 @@ mod tests {
         for _ in 0..2 {
             let body = InvokeBody::Json(json!({ "act": "switch", "key": "host" }));
             let request = InvokeRequest { cmd: "desk_act".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(LAUNCH_ORIGIN).unwrap(), body, headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
-            get_ipc_response(&launch, request).unwrap();
+            get_ipc_response(&Bare(&launch), request).unwrap();
         }
 
         assert_eq!(tries.load(Ordering::SeqCst), 1);
