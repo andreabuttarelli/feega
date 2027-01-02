@@ -1119,7 +1119,7 @@ describe('the chats in the sidebar', () => {
     expect(states.every((order) => order.state.chatRail.pins[0] === 'one')).toBe(true);
   });
 
-  it('groups chats put on screen together and never forgets chats missing from a scene', async () => {
+  it('seeds one chat group once and never forgets chats missing from a scene', async () => {
     const desk = service();
     await opened(desk, shop);
     desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['one', 'two'] });
@@ -1131,8 +1131,7 @@ describe('the chats in the sidebar', () => {
     desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['three', 'four'] });
     await settled();
 
-    expect(saved().chatRail.groups[0]).toEqual(seeded.groups[0]);
-    expect(saved().chatRail.groups.map((group: { chats: string[] }) => group.chats)).toEqual([['one', 'two'], ['three', 'four']]);
+    expect(saved().chatRail).toEqual(seeded);
   });
 
   it('pushes no state when nothing changed', async () => {

@@ -50,7 +50,7 @@ The agent you message can answer, or message others the same way.
 
 ## Chats of a group
 
-In the Feega desktop app, chats that share a group can message each other, with or without a role. The chats you have on screen together are one group. A chat you put beside others joins them and leaves the group it was in. Closing a chat keeps it in the group, so the others can still reach it.
+In the Feega desktop app, chats that share a group can message each other, with or without a role. You make a group in the sidebar: drag a chat on another, or use **add chat** in its menu. Opening a chat or starting a new one never changes a group. Closing a chat keeps it in the group, so the others can still reach it.
 
 - Each chat knows the others: name, project and provider. It hears about a change at its next turn.
 - It messages one of them and the reply comes back to its own chat, later. Both chats show who sent what, with that chat's name and face.
