@@ -3,11 +3,11 @@ process.env.DO_NOT_TRACK = '1';
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { connect as dial, createServer as createWire, type Server as NetServer, type Socket } from 'node:net';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 
@@ -34,6 +34,8 @@ import { Outbox } from '../../mobile/src/transport/outbox';
 import { phoneOwner } from '../../mobile/src/transport/phone-owner';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mobile/src/transport/relay';
 import { openSocket } from '../../mobile/src/transport/socket-link';
+import { reachIn, reachedLine, secretLine } from '../../inspect/src/host/peer/desk-lines';
+import { NO_PROJECT } from '../../mobile/src/transport/types';
 import { shareClient } from '../../inspect/src/host/share/client';
 import { BOOT_MS, LOOPBACK, SECRET, bootRelay, hostTicket, sleep, type Relay } from './rig';
 
@@ -80,7 +82,9 @@ describe('the same account on computer and phone connects with no code', () => {
   let home = '';
   let settings = '';
   let cli: ChildProcess | null = null;
-  let startComputer = () => {};
+  let startComputer = (..._args: string[]) => {};
+  let launch = (_dir: string, _args: string[], _more?: NodeJS.ProcessEnv): ChildProcess => null as never;
+  const others: ChildProcess[] = [];
   let phone: HostTransport | null = null;
   const cliLog: string[] = [];
   const secrets = new Map<string, string>();
@@ -276,11 +280,19 @@ describe('the same account on computer and phone connects with no code', () => {
     if (!existsSync(CLI)) {
       throw new Error('npx/dist is not built: run npm run build in npx/');
     }
-    const env = { PATH: process.env.PATH, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${(wire.address() as AddressInfo).port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
-    startComputer = () => {
-      cli = spawn(process.execPath, [CLI, project, '--no-open', '--port', '0'], { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
-      cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
-      cli.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));
+    mkdirSync(join(scratch, 'bin'), { recursive: true });
+    symlinkSync(process.execPath, join(scratch, 'bin/node'));
+    symlinkSync(realpathSync(join(dirname(process.execPath), 'npm')), join(scratch, 'bin/npm'));
+    const env = { PATH: [join(scratch, 'bin'), '/usr/bin', '/bin'].join(':'), HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${(wire.address() as AddressInfo).port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+    launch = (dir, args, more = {}) => {
+      const child = spawn(process.execPath, [CLI, ...args, '--no-open', '--port', '0'], { cwd: dir, env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'pipe'] });
+      child.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
+      child.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));
+
+      return child;
+    };
+    startComputer = (...args) => {
+      cli = launch(project, args.length ? args : [project]);
     };
     startComputer();
     await computerIsOn();
@@ -290,6 +302,7 @@ describe('the same account on computer and phone connects with no code', () => {
   afterAll(() => {
     phone?.close();
     cli?.kill('SIGTERM');
+    others.forEach((child) => child.kill('SIGKILL'));
     relay?.stop();
     wire?.close();
     wired.forEach((pair) => pair.forEach((socket) => socket.destroy()));
@@ -411,6 +424,89 @@ describe('the same account on computer and phone connects with no code', () => {
 
     expect(ms).toBeLessThan(BACK_WITHIN_MS);
   }, 180_000);
+
+  const restarted = async (...args: string[]) => {
+    phone?.close();
+    const stopped = new Promise((resolve) => cli!.once('exit', resolve));
+    cli!.kill('SIGKILL');
+    await stopped;
+    startComputer(...args);
+    const [host] = await listHosts(apiFor(OWNER));
+    await msUntilChats(host.id);
+
+    return host.id;
+  };
+
+  const siteOf = (dir: string) => {
+    const marker = join(dir, 'site-started');
+    mkdirSync(join(dir, 'node_modules'), { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', scripts: { dev: 'node dev.js' } }));
+    writeFileSync(join(dir, 'dev.js'), "require('node:fs').writeFileSync('site-started', ''); setInterval(() => {}, 1000);");
+
+    return () => existsSync(marker);
+  };
+
+  const says = (id: string, text: string) => until(async () => (await phone!.history(id)).some((item) => JSON.stringify(item).includes(text)), WAIT_MS, `"${text}" in the chat`).catch((error) => {
+    throw new Error(`${error.message}\nlog: ${cliLog.join('')}`);
+  });
+
+  it('is reachable from the home page alone, with the chats of closed projects and new ones in none', async () => {
+    await restarted('--wait-folder');
+
+    const id = await phone!.start('hello from the home page', { provider: 'claude', project: NO_PROJECT });
+
+    await says(id, 'hello from the home page');
+    expect((await phone!.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
+  }, 120_000);
+
+  it('writes into a closed project from the home page without starting its site', async () => {
+    const studio = join(scratch, 'studio');
+    const started = siteOf(studio);
+    await restarted('--wait-folder');
+    let heard = '';
+    cli!.stdout!.on('data', (chunk) => (heard += String(chunk)));
+    cli!.stdin!.write(secretLine('desk-secret'));
+    const closed = (await phone!.listThreads()).find((thread) => thread.title === 'Make the hero headline bigger')!;
+
+    await phone!.send(closed.id, 'written from the phone').catch(() => undefined);
+    const key = await until(() => heard.split('\n').map((line) => reachIn(line.trim())).find((found) => found !== null), WAIT_MS, 'the desk to be asked');
+    const engine = launch(studio, [studio], { FEEGA_SITE: 'later' });
+    others.push(engine);
+    let up = '';
+    engine.stdout!.on('data', (chunk) => (up += String(chunk)));
+    engine.stdin!.write(secretLine('engine-secret'));
+    const url = await until(() => /editor (?:up|ready) on (http\S+)/.exec(up)?.[1], WAIT_MS, 'the chat engine');
+    cli!.stdin!.write(reachedLine({ key, url, secret: 'engine-secret' }));
+
+    await says(closed.id, 'written from the phone');
+    await sleep(2000);
+    expect(started()).toBe(false);
+    engine.kill('SIGKILL');
+  }, 120_000);
+
+  it('links while the site of the open project never starts', async () => {
+    const slow = join(scratch, 'slow');
+    mkdirSync(slow, { recursive: true });
+    const started = siteOf(slow);
+
+    await restarted(slow);
+    await until(started, WAIT_MS, 'the site to be tried');
+
+    expect((await phone!.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
+  }, 120_000);
+
+  it('is taken over within seconds when the process that holds the link closes', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    const second = launch(join(scratch, 'site'), [join(scratch, 'site')]);
+    others.push(second);
+    await sleep(3000);
+
+    cli!.kill('SIGKILL');
+    const ms = await msUntilChats(host.id);
+
+    expect(ms).toBeLessThan(12_000);
+    cli = second;
+  }, 120_000);
 
   it('closes the link when the computer signs out', async () => {
     const [host] = await listHosts(apiFor(OWNER));

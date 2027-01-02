@@ -85,6 +85,9 @@ import { HostAuth, phoneHost, rejoinedHost, runHostCommand, retiredHost } from '
 import { autoLink, keepStepping } from './host/auto-link';
 import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
+import { pageAsked, siteWanted } from './site-later';
+import { SITE_ENV, Site } from '../../inspect/src/host/peer/site';
+import { makeFreeFolder } from '../../inspect/src/host/ai/free-folder';
 import type { PhonePort } from '../../inspect/src/host/phone-port';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
@@ -318,7 +321,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
 
 const desk = deskLink((line) => say(line));
 
-type EditorPhone = { port: PhonePort; connect: () => void };
+type EditorPhone = { port: PhonePort; connect: () => void; close: () => void };
 
 const AUTO_LINK_EVERY_MS = 5_000;
 
@@ -362,7 +365,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appNow: () => editor.appUrl() ?? null, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       })
   });
   const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
@@ -372,6 +375,10 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
     connect: () => {
       stopAutoLink();
       stopAutoLink = keepStepping(step, (changed) => store.subscribe?.(changed) ?? (() => undefined), AUTO_LINK_EVERY_MS);
+    },
+    close: () => {
+      stopAutoLink();
+      port.close();
     }
   };
 }
@@ -575,11 +582,36 @@ async function main(): Promise<number> {
   let activeTransport = transport;
   const machineOwner = hostMode.mode === HostMode.Sandbox ? machinePerson(hostEnv) : undefined;
   const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, machineOwner });
+  const wanted = siteWanted(process.env);
+  delete process.env[SITE_ENV];
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
+  async function chatsFromHome(): Promise<() => Promise<void>> {
+    const root = makeFreeFolder(homedir());
+    const own = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, computerChats(root, undefined, desk));
+    const chats = wiring.transport(own.transport);
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: chats, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
+    const phone = editorPhone(root, { editorUrl: own.url, appUrl: () => undefined, post: (message: ViewMessage) => void chats.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv });
+    if (!phone) {
+      await own.close();
+
+      return async () => undefined;
+    }
+
+    const editing = inspectSession({ ...host, chooseApp: async () => null, chooseScript: async () => null, projectChoice: ProjectChoice.Switcher, phone: phone.port }, root, null);
+    phone.connect();
+
+    return async () => {
+      phone.close();
+      await editing.stop();
+      await own.close();
+    };
+  }
+
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner }));
+    const later = wanted === Site.Later ? pageAsked(activeTransport) : null;
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: later?.transport ?? activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner }));
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
@@ -614,10 +646,20 @@ async function main(): Promise<number> {
       return result;
     };
     const opening = sandboxed ? sandboxOpen({ say, share: () => editing.share(basename(root)), site: siteOf }) : null;
-    const started = await (opening ? opening.site : siteOf());
-    appUrlNow = 'refused' in started ? undefined : started.url;
-    say(readyLine(editor.url));
+    const site = async () => {
+      const started = await (opening ? opening.site : siteOf());
+      appUrlNow = 'refused' in started ? undefined : started.url;
+    };
     phone?.connect();
+    if (later) {
+      say(readyLine(editor.url));
+      void later.page.then(site);
+
+      return true;
+    }
+
+    await site();
+    say(readyLine(editor.url));
     const [shouldNotice, tip] = await Promise.all([
       noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env }),
       terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI })
@@ -694,8 +736,10 @@ async function main(): Promise<number> {
     const post = (message: ViewMessage) => void transport.send(message);
     const waiting = waitTransport(transport, waitingAi, homeApps({ api: accountApi.apps, signedIn: async () => Boolean(await account.read()), post, openExternal: openUrl, log: say }));
     say(upLine(editor.url));
+    const leaveHome = await chatsFromHome();
     const ask = await folderFrom(process.stdin);
     process.env.PATH = ask.path;
+    await leaveHome();
     activeTransport = await waiting.handoff();
     waitingAi = null;
     if (!(await edit(ask.dir))) {

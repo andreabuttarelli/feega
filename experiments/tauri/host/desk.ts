@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
@@ -7,6 +8,8 @@ import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home
 import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { idleWatch, roomFor } from '../../../desktop/src/main/behind';
 import { working } from '../../../inspect/src/host/peer/kept';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
+import { Site } from '../../../inspect/src/host/peer/site';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
@@ -90,7 +93,8 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
-  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> } & Partial<Line>>;
+  userHome?: string;
+  start: (dir: string | null, port: number, events: CliEvents, site: Site) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> } & Partial<Line>>;
   busy?: (root: string) => boolean;
   usedBy?: (pid: number) => number | null;
   closed?: (label: string) => void;
@@ -141,7 +145,7 @@ const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 
-export function deskService({ store, platform, send, closed, start, home, access, pick, usedBy = () => null, log = () => undefined, busy: working = () => false }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, access, pick, usedBy = () => null, userHome = homedir(), log = () => undefined, busy: working = () => false }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
   let behinds: Project[] = [];
@@ -490,7 +494,8 @@ export function deskService({ store, platform, send, closed, start, home, access
       },
       onHealth: ({ event, data }) => log(event, data)
     };
-    const begun: Promise<void> = start(project.root || project.dir || null, port, events)
+    const site = behinds.includes(project) ? Site.Later : Site.Now;
+    const begun: Promise<void> = start(project.root || project.dir || null, port, events, site)
       .then(async (host) => {
         if (gone(project, turn)) {
           await host.stop();
@@ -616,12 +621,14 @@ export function deskService({ store, platform, send, closed, start, home, access
     return pending.then((project) => project && readied(project));
   };
 
-  const recent = (dir: string) => store.get().recents.some((each) => each.dir === dir);
+  const reachable = () => [...store.get().recents.map((each) => each.dir), freeFolder(userHome)];
+
+  const recent = (dir: string) => reachable().includes(dir);
 
   const keyOf = (dir: string) => (existsSync(dir) ? dirKey(dir) : null);
 
   const reach = async (asker: Project, key: string) => {
-    const dir = store.get().recents.find((each) => keyOf(each.dir) === key)?.dir;
+    const dir = reachable().find((each) => keyOf(each) === key);
     const found = dir ? await openBehind(dir).catch(() => null) : null;
     const open = found && recent(found.dir) ? found : null;
     asker.line?.reached({ key, url: open?.url ?? null, secret: open?.line?.secret ?? '' });
@@ -1232,7 +1239,7 @@ export async function serve(data: string) {
     closed: (label) => system.closed(label),
     access: folderAccess,
     pick: () => screen.pickFolder(),
-    start: (dir, port, events) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell))
+    start: (dir, port, events, site) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud, site }, events, shell))
   });
   void screen.refresh();
 
