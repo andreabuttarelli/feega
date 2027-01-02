@@ -74,6 +74,19 @@ describe('the sidebar', () => {
     settingsStore(dir).setRailOpen(true);
     expect(settingsStore(dir).get().railOpen).toBe(true);
   });
+
+  it('remembers the width across projects and validates what it reads', () => {
+    const dir = fresh();
+    expect(settingsStore(dir).get().railWidth).toBe(288);
+    settingsStore(dir).setRailWidth(360);
+    expect(settingsStore(dir).get().railWidth).toBe(360);
+    settingsStore(dir).setRailWidth(999);
+    expect(settingsStore(dir).get().railWidth).toBe(480);
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ railWidth: 12 }));
+    expect(settingsStore(dir).get().railWidth).toBe(240);
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ railWidth: 'wide' }));
+    expect(settingsStore(dir).get().railWidth).toBe(288);
+  });
 });
 
 describe('the project filter', () => {

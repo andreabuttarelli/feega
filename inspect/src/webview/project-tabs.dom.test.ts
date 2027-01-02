@@ -48,7 +48,7 @@ const project = (key: string, current: boolean, tabs: { id: string; title: strin
   ...over
 });
 
-const state = (projects: MenuProject[], filter?: DeskState['filter']): DeskState => ({ projects, cloud: [], chats: [], railOpen: false, signedIn: false, fullScreen: false, platform: 'darwin', updateReady: false, filter });
+const state = (projects: MenuProject[], filter?: DeskState['filter']): DeskState => ({ projects, cloud: [], chats: [], railOpen: false, railWidth: 288, signedIn: false, fullScreen: false, platform: 'darwin', updateReady: false, filter });
 
 const show = (desk: DeskState | null, tabs: Tab[], extra: Record<string, unknown> = {}) => {
   mockDesk.desk.state = desk;

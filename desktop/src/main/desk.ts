@@ -5,6 +5,7 @@ import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskStat
 import type { PublishMark } from '../../../inspect/src/webview/publish-button';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { RAIL_DEFAULT_PX } from '../../../inspect/src/webview/rail-width';
 import { allChats, chatsProject, type AllChat, type AllChatsProject, type IndexedProject } from '../../../inspect/src/host/chats/all-chats';
 import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
@@ -105,11 +106,12 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
   return allChats({ projects, viewer });
 };
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = []): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, railWidth = RAIL_DEFAULT_PX, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = []): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   chats,
   railOpen,
+  railWidth,
   signedIn: state.email !== null,
   fullScreen: state.fullScreen,
   platform,

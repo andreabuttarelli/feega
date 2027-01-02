@@ -50,6 +50,7 @@ export type DeskState = {
   cloud: CloudProject[];
   chats: DeskChat[];
   railOpen: boolean;
+  railWidth: number;
   signedIn: boolean;
   fullScreen: boolean;
   platform: string;
@@ -73,6 +74,7 @@ export enum DeskAct {
   OpenBrowser = 'open-browser',
   ShowFolder = 'show-folder',
   ToggleRail = 'toggle-rail',
+  SetRailWidth = 'set-rail-width',
   ShowTab = 'show-tab',
   CloseTab = 'close-tab',
   ProjectMenu = 'project-menu',

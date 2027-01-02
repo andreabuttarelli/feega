@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { NamedSelection, ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { RAIL_DEFAULT_PX, railWidthFrom } from '../../../inspect/src/webview/rail-width';
 import { type LastSession } from './last-session';
 import { type Preferences } from './types';
 
@@ -9,7 +10,7 @@ const MAX_RECENTS = 12;
 
 export type Recent = { dir: string; at: number };
 
-export type Settings = LastSession & { agent: string | null; sessionSaved: boolean; recents: Recent[]; skipped: boolean; railOpen: boolean; projectTabs: Record<string, DeskTabs>; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; projectFilter: ProjectFilterState; projectSelections: NamedSelection[] };
+export type Settings = LastSession & { agent: string | null; sessionSaved: boolean; recents: Recent[]; skipped: boolean; railOpen: boolean; railWidth: number; projectTabs: Record<string, DeskTabs>; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; projectFilter: ProjectFilterState; projectSelections: NamedSelection[] };
 
 export const AUTO_PORT = 0;
 
@@ -17,7 +18,7 @@ const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch
 
 const EMPTY_FILTER: ProjectFilterState = { keys: [], folders: [], name: null };
 
-const EMPTY: Settings = { agent: null, sessionSaved: false, recents: [], skipped: false, railOpen: false, projectTabs: {}, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, projectFilter: EMPTY_FILTER, projectSelections: [] };
+const EMPTY: Settings = { agent: null, sessionSaved: false, recents: [], skipped: false, railOpen: false, railWidth: RAIL_DEFAULT_PX, projectTabs: {}, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, projectFilter: EMPTY_FILTER, projectSelections: [] };
 
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((one): one is string => typeof one === 'string'))] : []);
 
@@ -65,6 +66,7 @@ export function settingsStore(userData: string) {
     telemetryOff = stored.preferences?.telemetry === false;
     current = { ...EMPTY, ...stored, recents, projectTabs: stored.projectTabs && typeof stored.projectTabs === 'object' ? stored.projectTabs : {}, preferences: { ...DEFAULT_PREFERENCES, ...stored.preferences }, projectFilter: filterOf(stored.projectFilter), projectSelections: selectionsOf(stored.projectSelections) };
     current.railOpen = stored.railOpen === true;
+    current.railWidth = railWidthFrom(stored.railWidth);
   } catch {
     current = EMPTY;
   }
@@ -100,6 +102,7 @@ export function settingsStore(userData: string) {
       save({ ...current, projectTabs });
     },
     setRailOpen: (railOpen: boolean) => save({ ...current, railOpen }),
+    setRailWidth: (railWidth: number) => save({ ...current, railWidth: railWidthFrom(railWidth) }),
     setProjectFilter: (projectFilter: ProjectFilterState) => save({ ...current, projectFilter: filterOf(projectFilter) }),
     setProjectSelections: (projectSelections: NamedSelection[]) => save({ ...current, projectSelections: selectionsOf(projectSelections) }),
     prefer: (change: Partial<Preferences>) => save({ ...current, preferences: { ...current.preferences, ...change } })

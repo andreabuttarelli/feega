@@ -930,15 +930,17 @@ describe('the chats in the sidebar', () => {
   it('remembers the sidebar open in the desktop settings', async () => {
     const desk = service();
     await opened(desk, shop);
-    expect(last(Order.State)).toMatchObject({ state: { railOpen: false } });
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: false, railWidth: 288 } });
 
     desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ToggleRail, key: '' });
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.SetRailWidth, key: '360' });
 
-    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true } });
+    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true, railWidth: 360 } });
     expect(saved().railOpen).toBe(true);
+    expect(saved().railWidth).toBe(360);
     const again = service();
     await opened(again, shop);
-    expect(last(Order.State)).toMatchObject({ state: { railOpen: true } });
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: true, railWidth: 360 } });
   });
 
   it('keeps the project selection in the state and brings forward a selected project', async () => {
@@ -1031,7 +1033,7 @@ describe('the chats in the sidebar', () => {
     const { label } = last(Order.Navigate) as { label: string };
     desk.hear({ say: 'loaded', label });
     desk.hear({ say: 'start', dir: shop });
-    await settled();
+    await vi.waitFor(() => expect(desk.projects()).toHaveLength(1));
 
     expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
   });

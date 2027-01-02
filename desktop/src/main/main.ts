@@ -282,13 +282,13 @@ app.whenReady().then(() => {
   }
 
   const pushDesk = (now: ReturnType<typeof state>) => {
-    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections);
     if (!stateChanged(lastDesk, desk)) {
       return;
     }
     lastDesk = stateText(desk);
     for (const tab of now.tabs) {
-      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections);
       tabs.send(tab.id, Channel.Desk, own);
     }
     tabs.sendHome(Channel.Desk, desk);
@@ -777,7 +777,7 @@ app.whenReady().then(() => {
     watchOpen();
     const id = tabs.tabOf(event.sender);
 
-    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections);
   });
   ipcMain.handle(Channel.TakeTab, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -919,6 +919,15 @@ app.whenReady().then(() => {
       if (open) {
         updateChats(state());
       }
+      publish();
+      return undefined;
+    },
+    [DeskAct.SetRailWidth]: (key) => {
+      const width = Number(key);
+      if (width === settings.get().railWidth) {
+        return undefined;
+      }
+      settings.setRailWidth(width);
       publish();
       return undefined;
     },

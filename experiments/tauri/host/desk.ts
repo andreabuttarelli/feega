@@ -297,7 +297,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     const built = shape(current);
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
-      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().projectFilter, store.get().projectSelections);
+      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections);
       const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn };
       const sig = stateText(full);
       if (!stateChanged(lastStates.get(project.label) ?? '', full)) {
@@ -944,6 +944,14 @@ export function deskService({ store, platform, send, closed, start, home, access
       if (open) {
         updateChats();
       }
+      tell();
+    },
+    [DeskAct.SetRailWidth]: (key) => {
+      const width = Number(key);
+      if (width === store.get().railWidth) {
+        return;
+      }
+      store.setRailWidth(width);
       tell();
     },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
