@@ -1,3 +1,4 @@
+import type { AwayBridge } from './away-chat.svelte';
 import type { CarriedDraft } from './carried-draft';
 import type { HomeBridge } from './home/home-bridge';
 import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../messages';
@@ -74,9 +75,13 @@ export type PageSnapAsk = { url: string; width: number; height: number; scale: n
 export type PageSnapReply = { png: string; height: number; capped: boolean };
 export type PageShot = { url: string; width: number; height: number; scale: number };
 
-export type PlaceBridge = { toHome: (draft: CarriedDraft) => Promise<boolean>; toProject: (key: string, draft: CarriedDraft) => Promise<boolean>; toFolder: (draft: CarriedDraft) => Promise<boolean>; take: () => Promise<CarriedDraft | null>; on: (handle: (draft: CarriedDraft) => void) => () => void; url: (url: string) => void };
+export type PlaceBridge = { toHome: (draft: CarriedDraft) => Promise<boolean>; toProject: (key: string, draft: CarriedDraft) => Promise<boolean>; toFolder: (draft: CarriedDraft) => Promise<boolean>; take: () => Promise<CarriedDraft | null>; on: (handle: (draft: CarriedDraft) => void) => () => void; url: (url: string) => void } & AwayBridge;
 
-export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; saveFile?: (ask: { name: string; data: string; mimeType?: string }) => Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }>; reveal?: (file: string) => void; pathOf?: (file: File) => string | undefined; opensFolder?: (file: File) => boolean; report?: (summary: ReportSummary) => void; openSettings?: () => void; views?: (state: ShellViews) => void; immersive?: (on: boolean) => void; playing?: (on: boolean) => void; onShow?: (handle: (id: string) => void) => void; onClose?: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; place?: PlaceBridge; onLogoMenu?: (handle: () => void) => void; onPhoneMenu?: (handle: () => void) => void; onNotice?: (handle: (text: string) => void) => void; usage?: (percent: number | null) => void };
+export type DesktopPreferences = { editorPort: number; reopenOnLaunch: boolean; automaticUpdates: boolean; cloud: boolean };
+
+export type PreferencesBridge = { read: () => Promise<DesktopPreferences>; write: (change: Partial<DesktopPreferences>) => Promise<DesktopPreferences>; relayout: (layout: string) => Promise<unknown> };
+
+export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; saveFile?: (ask: { name: string; data: string; mimeType?: string }) => Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }>; reveal?: (file: string) => void; pathOf?: (file: File) => string | undefined; opensFolder?: (file: File) => boolean; report?: (summary: ReportSummary) => void; preferences?: PreferencesBridge; onSettings?: (handle: () => void) => void; views?: (state: ShellViews) => void; immersive?: (on: boolean) => void; playing?: (on: boolean) => void; onShow?: (handle: (id: string) => void) => void; onClose?: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; place?: PlaceBridge; onLogoMenu?: (handle: () => void) => void; onPhoneMenu?: (handle: () => void) => void; onNotice?: (handle: (text: string) => void) => void; usage?: (percent: number | null) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: DesktopShell }).feegaDesktop;
 

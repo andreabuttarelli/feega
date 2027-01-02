@@ -7,6 +7,7 @@ export const AUTH_PATH = '/__feega/auth';
 export const HOST_PATH = '/host';
 export const CLOSE_PATH = '/close';
 export const EDITOR_SOCKET_PATH = '/feega-host';
+export const EDITOR_NOT_YET = 'on your computer, click the phone icon to open it from here';
 export const GUEST_PREFIX = 'guest:';
 
 export const isGuest = (userId: string) => userId.startsWith(GUEST_PREFIX);

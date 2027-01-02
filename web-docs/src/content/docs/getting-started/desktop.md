@@ -66,8 +66,8 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 - **Tabs per folder.** Add a folder with the plus button, or drag folders from your file manager onto the window (macOS only in the Tauri build). Each folder gets its own tab with its own dev server and editor. The tab bar shows the tabs of every open project grouped by project, with each project's favicon.
 - **Monorepos.** If a folder holds several apps, the tab asks which one to open.
 - **Sign in.** Sign in from the account chip to use your Feega account, or continue without one.
-- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready, restart" button stays at the top of the chat, or next to publish when the canvas is widened. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**. On a Mac with version 0.10.2 or older, a second update can fail every time with "The update failed". Open Feega in VS Code or run `npx feega` once, version 0.11 or newer: it repairs the update, then press **retry**. Or install the new version once by hand, from the [download page](https://www.feega.app/download) or with `curl -fsSL https://www.feega.app/install | sh`. Your projects and settings stay.
-- **Settings.** Open them with Cmd+, or from **Settings** in the Feega menu:
+- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready, restart" button stays at the top of the chat, or next to publish when the chat is not docked. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**. On a Mac with version 0.10.2 or older, a second update can fail every time with "The update failed". Open Feega in VS Code or run `npx feega` once, version 0.11 or newer: it repairs the update, then press **retry**. Or install the new version once by hand, from the [download page](https://www.feega.app/download) or with `curl -fsSL https://www.feega.app/install | sh`. Your projects and settings stay.
+- **Settings.** Open them with Cmd+, from **Settings** in the Feega menu, or with the gear at the bottom of the sidebar. The **Desktop app** topic holds:
 
 | Setting | Meaning |
 |---|---|
@@ -75,4 +75,4 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 | Open last projects on launch | On by default. Reopens the folders that were open when you quit, in the same order, with the same tab active. A folder that no longer exists is skipped. |
 | Feega Cloud (beta) | Off by default. Also in the Feega menu. Applies to editors opened after you change it. |
 
-The same page lists the editor settings under General, Dev server, AI agents and Notifications. They are the settings of the Feega menu, stored once for every project opened in the desktop app, so a change here or in the editor is the same value. **Anonymous usage counts** is one of them. See [Privacy](/more/privacy/).
+The other topics hold the editor settings, stored once for every project opened in the desktop app. **Anonymous usage counts** is one of them. See [Privacy](/more/privacy/).

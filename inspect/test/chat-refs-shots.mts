@@ -113,15 +113,15 @@ async function start(): Promise<{ page: Page; close: () => Promise<void>; shot: 
   if (CHAT) {
     await page.setViewportSize({ width: 1440, height: 900 });
     if (FLOATING) {
-      await page.locator('[data-testid=side-wide]').click();
+      await page.locator('[data-testid=chat-float-out]').click();
       await page.waitForTimeout(900);
     }
     await page.locator('[data-testid=ai-input]').waitFor({ timeout: 15_000 });
-    const back = FLOATING ? '[data-testid=float-back]' : '[data-testid=side-wide]';
+    const back = FLOATING ? '[data-testid=float-back]' : '[data-testid=chat-float-out]';
     const flip = async () => {
       await page.locator(back).first().click();
       await page.waitForTimeout(900);
-      await page.locator(FLOATING ? '[data-testid=side-wide]' : '[data-testid=float-back]').first().click();
+      await page.locator(FLOATING ? '[data-testid=chat-float-out]' : '[data-testid=float-back]').first().click();
       await page.waitForTimeout(900);
     };
     return { page, close: () => panel.close(), shot: async (name) => void (await page.waitForTimeout(500), await page.screenshot({ path: join(SHOTS, `${TAG}-${name}.png`) })), reopen: flip };

@@ -4,10 +4,10 @@
     return;
   }
   const invoke = (command, args) => internals.invoke(command, args);
-  const label = internals.metadata.currentWindow.label;
+  const label = internals.metadata.currentWebview.label;
   const listen = (event, handle) => {
     let active = true;
-    const id = invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
+    const id = invoke('plugin:event|listen', { event, target: { kind: 'Webview', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
 
     return () => {
       active = false;
@@ -56,7 +56,9 @@
       toFolder: (draft) => placeCall('placeFolder', draft),
       take: () => placeCall('placeTake'),
       on: (handle) => listen('desk:place', handle),
-      url: (url) => void placeCall('placeUrl', url)
+      url: (url) => void placeCall('placeUrl', url),
+      computers: () => placeCall('placeComputers'),
+      send: (ask) => placeCall('placeSend', ask)
     }
   }));
   const ARRIVED = 'feega-arrived';
@@ -93,6 +95,14 @@
     heldNotice && handle(heldNotice);
     heldNotice = null;
   };
+  let openSettings = null;
+  on('settings')(() => (openSettings ? openSettings() : send('settingsWindow')));
+  shell.onSettings = (handle) => (openSettings = handle);
+  shell.preferences = {
+    read: () => call('preferences'),
+    write: (change) => call('prefer', change),
+    relayout: (layout) => call('relayout', layout)
+  };
   shell.home = {
     landing: () => ({ coming: project || sessionStorage.getItem(ARRIVED) !== null, arrival: null }),
     onArrival: (handle) => {
@@ -107,6 +117,7 @@
       on('state')(handle);
     },
     open: (dir, lines, follow) => call('open', dir, lines, follow),
+    openComputer: (id, project) => call('openComputer', id, ...(project === undefined ? [] : [project])),
     pickFolder: (lines) => call('pickFolder', lines),
     switchTo: (key, follow) => send('switchTo', key, follow),
     forget: (dir) => send('forget', dir),

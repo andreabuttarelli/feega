@@ -61,7 +61,11 @@ export function linkLease(home: string, pid = process.pid, alive = processAlive)
       }
 
       const now = new Date();
-      utimesSync(path, now, now);
+      try {
+        utimesSync(path, now, now);
+      } catch {
+        return;
+      }
     },
     release: () => void (holder() === pid && rmSync(path, { force: true }))
   };

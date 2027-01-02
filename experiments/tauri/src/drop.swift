@@ -28,7 +28,7 @@ private func dropped(_ url: URL) -> [String: Any] {
 }
 
 private func tell(_ view: AnyObject, _ drag: NSDraggingInfo) {
-    guard let web = view as? WKWebView, editors.contains(web), drag.draggingSource == nil else { return }
+    guard let web = view as? WKWebView, editors.contains(web), !web.isHiddenOrHasHiddenAncestor, drag.draggingSource == nil else { return }
     let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     guard let files = json(urls.map(dropped)) else { return }
     web.evaluateJavaScript("window.feegaDropped?.(\(files))")

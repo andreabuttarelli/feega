@@ -55,7 +55,7 @@ fn obey(app: &AppHandle, order: Order) {
             }
         }
         Order::Push { label, event, payload } => {
-            let _ = app.emit_to(EventTarget::webview_window(label), &format!("home:{event}"), payload);
+            let _ = app.emit_to(EventTarget::webview(label), &format!("home:{event}"), payload);
         }
         Order::Choose { id, at, ask } => {
             let handle = app.clone();

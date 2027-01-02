@@ -5,7 +5,7 @@ export function watchSocket(socket: WebSocket, everyMs: number, silent: () => vo
   const hear = () => void (heard = true);
 
   const timer = setInterval(() => {
-    if (!heard) {
+    if (!heard || socket.readyState !== socket.OPEN) {
       clearInterval(timer);
       socket.terminate();
       silent();
@@ -21,5 +21,6 @@ export function watchSocket(socket: WebSocket, everyMs: number, silent: () => vo
   socket.on('open', hear);
   socket.on('message', hear);
   socket.on('pong', hear);
+  socket.on('unexpected-response', () => clearInterval(timer));
   socket.on('close', () => clearInterval(timer));
 }

@@ -154,6 +154,12 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
 
   const ports = {
     open: (dir: string, follow = '') => void bridge?.open(dir, lines(), follow).then(answered),
+    openComputer: (id: string, project?: string) => {
+      const answer = bridge?.openComputer?.(id, project);
+      if (answer) {
+        void answer.then(answered);
+      }
+    },
     pickFolder: () => void bridge?.pickFolder(lines()).then(answered),
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
     newProduct: freshen,

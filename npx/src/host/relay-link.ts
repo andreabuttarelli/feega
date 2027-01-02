@@ -1,5 +1,6 @@
 import { Leaving, shareClient, type ShareClient, type ShareClientOptions } from '../../../inspect/src/host/share/client';
 import type { Elsewhere } from '../../../inspect/src/host/phone/elsewhere';
+import type { Reach } from '../../../inspect/src/host/peer/away-lines';
 import type { Door } from '../../../inspect/src/host/share/door';
 import type { OwnerCheck } from '../../../inspect/src/host/share/owner-device';
 import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
@@ -20,16 +21,26 @@ export type RelayConnector = {
   door?: Door;
   phones?: PhoneGate;
   elsewhere?: Elsewhere;
+  reach?: Reach;
   attach?: ShareClientOptions['attach'];
   presence?: (visitors: Present[]) => void;
   client?: (options: ShareClientOptions) => ShareClient;
 };
 
-export function relayConnector({ relay, web, editorUrl, appUrl, appNow, root, seal, owner, door, phones, elsewhere, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
+export function relayConnector({ relay, web, editorUrl, appUrl, appNow, root, seal, owner, door, phones, elsewhere, reach, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
   return ({ token, origin, ticket, onEnded }) => {
-    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, appNow, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => onEnded() });
-    opened.ready.catch(async () => onEnded(await refusalStatus(relay, token)));
+    const ended = (status?: number) => {
+      presence?.([]);
+      onEnded(status);
+    };
+    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, appNow, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, reach, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => ended() });
+    opened.ready.catch(async () => ended(await refusalStatus(relay, token)));
 
-    return { close: opened.close };
+    return {
+      close: () => {
+        presence?.([]);
+        opened.close();
+      }
+    };
   };
 }

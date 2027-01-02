@@ -11,6 +11,16 @@ It works in the VS Code extension and in `npx feega`.
 
 The agent works where the project is. On your computer, your own Claude Code, Codex or OpenCode answers; in Feega Cloud, only Feega AI answers, paid with your workspace's credits.
 
+## Run a chat on another computer
+
+In the Feega app on your Mac, an empty chat shows where it will run, under the field. The menu has one section for each other computer on your account, with **No project** and its projects. A computer that is off stays listed, with **off** and when it was last seen.
+
+Pick a row there and write. With the first message the chat starts on that computer, with its own Claude Code, Codex or OpenCode, and that computer opens in a window here. Nothing starts until you send, and your text stays in the field if it does not arrive.
+
+- On that computer, open a project and click the phone icon once, so this one may open it.
+- Selected elements and attached files stay on this computer. Pictures go with the message.
+- To open a folder on that computer, open it there first.
+
 ## Agents ask first
 
 Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, [the first setup](/getting-started/first-opening/), [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.

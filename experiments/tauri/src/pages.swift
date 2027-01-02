@@ -50,6 +50,19 @@ private final class Plane: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+private final class Watcher: NSView {
+    var gone: (() -> Void)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            gone?()
+        }
+    }
+}
+
 private final class Dots: NSView {
     override var isFlipped: Bool { true }
     var dot = NSColor.clear {
@@ -74,6 +87,7 @@ private enum How: UInt8 { case other, link }
 @_silgen_name("feega_guard_may") private func guardMay(_ place: UInt8, _ effect: UInt8) -> Bool
 @_silgen_name("feega_guard_follow") private func guardFollow(_ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_editor_top") private func guardEditorTop(_ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ source: UInt8, _ how: UInt8) -> UInt8
+@_silgen_name("feega_guard_remote") private func guardRemote(_ url: UnsafePointer<CChar>, _ editor: UnsafePointer<CChar>, _ site: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_popup") private func guardPopup(_ place: UInt8, _ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_retry") private func guardRetry(_ home: UnsafePointer<CChar>, _ failed: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
 @_silgen_name("feega_guard_free") private func guardFree(_ given: UnsafeMutablePointer<CChar>)
@@ -110,6 +124,10 @@ private class Guard: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         Go(rawValue: guardFollow(url, web.url?.absoluteString ?? "", how.rawValue)) ?? .stay
     }
 
+    func frame(_ url: String, _ current: String, _ how: How) -> Go {
+        Go(rawValue: guardFollow(url, current, how.rawValue)) ?? .stay
+    }
+
     private func may(_ effect: Effect, _ frame: WKFrameInfo) -> Bool {
         guardMay(place(of: frame).rawValue, effect.rawValue)
     }
@@ -126,7 +144,7 @@ private class Guard: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         guard let target = action.targetFrame else { return decisionHandler(.allow) }
         let how = how(action)
         let current = action.sourceFrame.request.url?.absoluteString ?? web.url?.absoluteString ?? ""
-        let go = target.isMainFrame ? top(url.absoluteString, web, action, how) : Go(rawValue: guardFollow(url.absoluteString, current, how.rawValue)) ?? .stay
+        let go = target.isMainFrame ? top(url.absoluteString, web, action, how) : frame(url.absoluteString, current, how)
         if go == .outside {
             openOutside(url)
         }
@@ -263,6 +281,47 @@ private final class Popup: Guard, NSWindowDelegate {
         titled = nil
         popups.removeAll { $0 === self }
     }
+}
+
+private var remoteGuards: [RemoteGuard] = []
+
+private final class RemoteGuard: Guard {
+    private let editorOrigin: String
+    private let siteOrigin: String
+    private weak var view: WKWebView?
+
+    init(_ web: WKWebView, editorOrigin: String, siteOrigin: String) {
+        self.editorOrigin = editorOrigin
+        self.siteOrigin = siteOrigin
+        super.init()
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        view = web
+    }
+
+    var ended: Bool { view == nil }
+
+    override func place(of frame: WKFrameInfo) -> Place { .editor }
+
+    override func downloadPlace(_ mainFrame: Bool) -> Place { .editor }
+
+    override func printPlace() -> Place { .editor }
+
+    override func top(_ url: String, _ web: WKWebView, _ action: WKNavigationAction, _ how: How) -> Go {
+        Go(rawValue: guardRemote(url, editorOrigin, siteOrigin, how.rawValue)) ?? .stay
+    }
+
+    override func frame(_ url: String, _ current: String, _ how: How) -> Go {
+        Go(rawValue: guardRemote(url, editorOrigin, siteOrigin, how.rawValue)) ?? .stay
+    }
+}
+
+@_cdecl("feega_remote_attach")
+public func remoteAttach(_ raw: UnsafeRawPointer, _ editor: UnsafePointer<CChar>, _ site: UnsafePointer<CChar>) {
+    let web = Unmanaged<WKWebView>.fromOpaque(raw).takeUnretainedValue()
+    let keeper = RemoteGuard(web, editorOrigin: String(cString: editor), siteOrigin: String(cString: site))
+    remoteGuards.removeAll { $0.ended }
+    remoteGuards.append(keeper)
 }
 
 private final class EditorGuard: Guard {
@@ -614,6 +673,10 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     private var waiting: [NSEvent] = []
     private var settling: Timer?
     private var watching: Any?
+    private var shown = true
+    private var hasRoom = false
+    private var behind: NSColor?
+    private var watcher: Watcher?
     private let guarding: EditorGuard
     private let pictures: Pictures
 
@@ -633,18 +696,45 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         stage.layer!.masksToBounds = true
         stage.addSubview(dots)
         editor.superview!.addSubview(stage, positioned: .below, relativeTo: editor)
+        shown = !editor.isHiddenOrHasHiddenAncestor
+        stage.isHidden = !shown
+        let watch = Watcher(frame: .zero)
+        watch.gone = { [weak self] in DispatchQueue.main.async { self?.end() } }
+        editor.addSubview(watch)
+        watcher = watch
         watching = NSEvent.addLocalMonitorForEvents(matching: moves.union(presses).union(holds).union(.scrollWheel)) { [weak self] event in
             guard let self else { return event }
             return self.pass(event)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(end), name: NSWindow.willCloseNotification, object: editor.window)
     }
 
-    @objc private func end() {
+    func owns(_ web: WKWebView) -> Bool { editor === web }
+
+    func setVisible(_ visible: Bool) {
+        shown = visible
+        stage.isHidden = !shown || !hasRoom
+        if shown {
+            applyBehind()
+        } else {
+            holding = nil
+            over = nil
+            waiting = []
+        }
+    }
+
+    private func applyBehind() {
+        editor.superview?.layer?.backgroundColor = behind?.cgColor
+    }
+
+    private func end() {
         watching.map(NSEvent.removeMonitor)
         watching = nil
+        watcher?.gone = nil
+        watcher?.removeFromSuperview()
+        watcher = nil
         pages.values.forEach { $0.close() }
         pages = [:]
+        stage.removeFromSuperview()
         editor.configuration.userContentController.removeAllScriptMessageHandlers()
         attached.removeAll { $0 === self }
     }
@@ -659,7 +749,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         if act == "up", let data = facts["data"] as? String {
             editor.evaluateJavaScript("window.feegaUp?.(\(data))", in: page.proxy, in: .page)
         }
-        if act == "focus", page.takes {
+        if act == "focus", page.takes, shown {
             editor.window?.makeFirstResponder(page.web)
         }
     }
@@ -704,9 +794,13 @@ private final class Pages: NSObject, WKScriptMessageHandler {
             page.close()
             pages[id] = nil
         }
-        editor.superview!.layer!.backgroundColor = color(facts["behind"])?.cgColor
+        behind = color(facts["behind"])
+        if shown {
+            applyBehind()
+        }
         let room = facts["stage"] as? Facts
-        stage.isHidden = room == nil
+        hasRoom = room != nil
+        stage.isHidden = !shown || !hasRoom
         if let room {
             let box = NSRect(x: number(room, "x"), y: number(room, "y"), width: number(room, "width"), height: number(room, "height"))
             paint(room, box)
@@ -717,6 +811,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
             pages.values.forEach { $0.holder.isHidden = true }
         }
         CATransaction.commit()
+        guard shown else { return }
         if let focused = pages.values.first(where: { editor.window?.firstResponder === $0.web }), !focused.takes {
             editor.window?.makeFirstResponder(editor)
         }
@@ -749,7 +844,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     }
 
     private func pass(_ event: NSEvent) -> NSEvent? {
-        guard event.window === editor.window || event.window == nil, pages.values.contains(where: { $0.takes }) || holding != nil else { return event }
+        guard shown, !editor.isHiddenOrHasHiddenAncestor, (event.window === editor.window || event.window == nil), pages.values.contains(where: { $0.takes }) || holding != nil else { return event }
         if event.type == .mouseMoved {
             aim(pointIn(event), event)
         } else if event.type != .scrollWheel, holding == nil, aims > 0 {
@@ -760,6 +855,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     }
 
     private func taken(_ event: NSEvent) -> Bool {
+        guard shown else { return false }
         let at = pointIn(event)
         let pressed = presses.contains(NSEvent.EventTypeMask(type: event.type))
         guard let id = holding ?? over, let page = pages[id] else {
@@ -839,4 +935,10 @@ public func attach(_ editor: UnsafeRawPointer, _ editorScript: UnsafePointer<CCh
     let web = Unmanaged<WKWebView>.fromOpaque(editor).takeUnretainedValue()
     tellDrops(of: web)
     attached.append(Pages(editor: web, editorScript: String(cString: editorScript), pageScript: String(cString: pageScript)))
+}
+
+@_cdecl("feega_pages_visible")
+public func pagesVisible(_ editor: UnsafeRawPointer, _ visible: UInt8) {
+    let web = Unmanaged<WKWebView>.fromOpaque(editor).takeUnretainedValue()
+    attached.first { $0.owns(web) }?.setVisible(visible != 0)
 }

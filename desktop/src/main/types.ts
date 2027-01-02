@@ -75,6 +75,7 @@ export enum Channel {
   RetryTab = 'retry-tab',
   Activate = 'activate',
   SetPreferences = 'set-preferences',
+  Preferences = 'preferences',
   OpenLink = 'open-link',
   Overlay = 'overlay',
   Menu = 'menu',

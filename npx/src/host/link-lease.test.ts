@@ -49,4 +49,12 @@ describe('one link per computer', () => {
 
     expect(leaseOf(2).tryClaim()).toBe(false);
   });
+
+  it('does not break the holder when its file is gone', () => {
+    const first = leaseOf(1);
+    first.tryClaim();
+    rmSync(join(home, '.feega', 'phone-link.lock'));
+
+    expect(() => first.renew()).not.toThrow();
+  });
 });

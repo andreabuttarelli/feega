@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::plugin::{Builder as Plugin, TauriPlugin};
-use tauri::{AppHandle, Manager, RunEvent, Webview, WebviewWindow, WindowEvent, Wry};
+use tauri::{AppHandle, Manager, RunEvent, Webview, WindowEvent, Wry};
 
 use crate::chrome::holds_editor;
 use crate::desk::Desk;
@@ -20,10 +20,10 @@ const WAIT: &str = "Wait";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static TERMINATING: AtomicBool = AtomicBool::new(false);
+static QUIT_CONFIRMING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Shell {
-    hidden: Mutex<Option<String>>,
     missed: Mutex<HashMap<String, u32>>,
 }
 
@@ -31,18 +31,25 @@ pub fn hear(app: &AppHandle, heard: Value) {
     app.state::<Desk>().tell(heard);
 }
 
-fn visible(app: &AppHandle) -> Option<WebviewWindow> {
-    app.webview_windows().into_values().find(|one| holds_editor(one.label()) && one.is_visible().unwrap_or(false))
+fn visible(app: &AppHandle) -> Option<Webview> {
+    let window = app.get_window(crate::WINDOW)?;
+    if !window.is_visible().unwrap_or(false) {
+        return None;
+    }
+    let label = crate::desk::shown_label(app)?;
+    holds_editor(&label).then(|| app.get_webview(&label)).flatten()
 }
 
 pub fn reveal(app: &AppHandle) {
-    let hidden = app.state::<Shell>().hidden.lock().unwrap().take();
-    let Some(window) = visible(app).or_else(|| hidden.and_then(|label| app.get_webview_window(&label))) else {
+    let Some(window) = app.get_window(crate::WINDOW) else {
         return;
     };
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+    if let Some(webview) = crate::desk::shown(app) {
+        let _ = webview.set_focus();
+    }
 }
 
 pub fn gone(webview: &Webview) {
@@ -54,29 +61,29 @@ pub fn gone(webview: &Webview) {
 }
 
 #[cfg(target_os = "macos")]
-fn end_web_process(window: &WebviewWindow) {
+fn end_web_process(webview: &Webview) {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
 
-    let _ = window.with_webview(|view| unsafe {
+    let _ = webview.with_webview(|view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
         let _: () = msg_send![web, _killWebContentProcessAndResetState];
     });
 }
 
 #[cfg(not(target_os = "macos"))]
-fn end_web_process(window: &WebviewWindow) {
-    crate::web::end_process(window);
+fn end_web_process(webview: &Webview) {
+    crate::web::end_process(webview);
 }
 
 pub fn say(why: String) {
     crate::dialog::alert("Feega", &why);
 }
 
-fn offer_reload(window: WebviewWindow) {
-    hear(window.app_handle(), json!({ "say": "stuck", "label": window.label() }));
+fn offer_reload(webview: Webview) {
+    hear(webview.app_handle(), json!({ "say": "stuck", "label": webview.label() }));
     let (tx, rx) = std::sync::mpsc::channel();
-    let _ = window.app_handle().run_on_main_thread(move || {
+    let _ = webview.app_handle().run_on_main_thread(move || {
         let reload = crate::dialog::warn_choice(
             "The editor stopped answering",
             "Your saved edits are in your files. Reload the editor to go on, or wait for it.",
@@ -88,8 +95,8 @@ fn offer_reload(window: WebviewWindow) {
     if !rx.recv().unwrap_or(false) {
         return;
     }
-    end_web_process(&window);
-    gone(window.as_ref());
+    end_web_process(&webview);
+    gone(&webview);
 }
 
 #[cfg(target_os = "macos")]
@@ -124,8 +131,34 @@ fn hold_terminate(app: &AppHandle) {
 #[cfg(not(target_os = "macos"))]
 fn hold_terminate(_app: &AppHandle) {}
 
+pub fn hold_quit(held: bool) {
+    QUIT_CONFIRMING.store(held, Ordering::SeqCst);
+}
+
+pub fn quit_held() -> bool {
+    QUIT_CONFIRMING.load(Ordering::SeqCst)
+}
+
+pub fn cancel_leave(app: &AppHandle) {
+    QUIT_CONFIRMING.store(false, Ordering::SeqCst);
+    if !TERMINATING.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(|| {
+        use objc2::runtime::AnyObject;
+        use objc2::{class, msg_send};
+
+        unsafe {
+            let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![shared, replyToApplicationShouldTerminate: false];
+        }
+    });
+}
+
 pub fn leave(app: &AppHandle) {
-    if !TERMINATING.load(Ordering::SeqCst) {
+    QUIT_CONFIRMING.store(false, Ordering::SeqCst);
+    if !TERMINATING.swap(false, Ordering::SeqCst) {
         app.exit(0);
         return;
     }
@@ -144,10 +177,10 @@ pub fn leave(app: &AppHandle) {
 fn watch(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(PING_EVERY);
-        let Some(window) = visible(&app) else {
+        let Some(webview) = visible(&app) else {
             continue;
         };
-        let label = window.label().to_string();
+        let label = webview.label().to_string();
         let missed = {
             let shell = app.state::<Shell>();
             let mut all = shell.missed.lock().unwrap();
@@ -157,11 +190,11 @@ fn watch(app: AppHandle) {
         };
         if missed > PINGS_MISSED_WHEN_STUCK {
             app.state::<Shell>().missed.lock().unwrap().remove(&label);
-            offer_reload(window);
+            offer_reload(webview);
             continue;
         }
         let heard = app.clone();
-        let _ = window.eval_with_callback("0", move |_| {
+        let _ = webview.eval_with_callback("0", move |_| {
             heard.state::<Shell>().missed.lock().unwrap().remove(&label);
         });
     });
@@ -178,10 +211,9 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 hold_terminate(app);
                 watch(app.clone());
             }
-            RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } if holds_editor(label) => {
+            RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } if label == crate::WINDOW => {
                 api.prevent_close();
-                if let Some(window) = app.get_webview_window(label) {
-                    *app.state::<Shell>().hidden.lock().unwrap() = Some(label.clone());
+                if let Some(window) = app.get_window(crate::WINDOW) {
                     let _ = window.hide();
                 }
             }

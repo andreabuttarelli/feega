@@ -17,7 +17,7 @@ const REMEMBERED_AS: &str = "editor";
 const EDITOR_WINDOWS: [&str; 3] = ["project-", "home-", "launch"];
 
 pub fn holds_editor(label: &str) -> bool {
-    EDITOR_WINDOWS.iter().any(|prefix| label.starts_with(prefix))
+    label == crate::WINDOW || EDITOR_WINDOWS.iter().any(|prefix| label.starts_with(prefix))
 }
 
 #[cfg(target_os = "macos")]
@@ -72,6 +72,7 @@ mod tests {
 
     #[test]
     fn holds_editor_matches_main_windows_only() {
+        assert!(holds_editor("editor"));
         assert!(holds_editor("project-1"));
         assert!(holds_editor("home-1"));
         assert!(holds_editor("launch"));
