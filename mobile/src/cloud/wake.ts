@@ -1,6 +1,6 @@
-import { isKeptChat, keptChatId, keptUuidOf, replyMidOf, KeptStatus, type KeptTurnInput } from './kept-chats';
+import { isKeptChat, keptChatId, keptUuidOf, replyMidOf, KeptStatus, type KeptPicture, type KeptTurnInput } from './kept-chats';
 import { Result, type Outcome } from './open';
-import type { Transport } from '../transport/types';
+import type { SendPicture, Transport } from '../transport/types';
 
 export type Waiting = {
   mid: string;
@@ -14,6 +14,7 @@ export type Waiting = {
   savedUser?: boolean;
   savedReply?: boolean;
   needsWork?: boolean;
+  pictures?: string[];
 };
 
 export type WakeStore = { load: () => Promise<string | null>; save: (text: string) => Promise<unknown> };
@@ -31,6 +32,7 @@ export type KeptPendingTurn = {
   text: string;
   reply: string;
   mids: string[];
+  pictures?: KeptPicture[];
 };
 
 export type KeptPending = {
@@ -74,7 +76,8 @@ const realPause = (ms: number): Promise<unknown> => new Promise((resolve) => set
 export const CLOUD_AGENT = 'feega';
 const EMPTY: Wake = { waiting: [], phase: Phase.Idle, line: '' };
 
-export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string): Promise<string> => transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid });
+export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string, pictures: SendPicture[] = []): Promise<string> =>
+  transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid, ...(pictures.length > 0 && { pictures }) });
 
 const plain = (line: string): string => (!line || HIDDEN_WORDS.test(line) ? RETRY_LINE : line);
 
@@ -321,7 +324,7 @@ export function wakeOf({ store, open, enter, deliver, adopt, kept, pause = realP
   const turnsOf = (entry: Waiting): KeptTurnInput[] => {
     const turns: KeptTurnInput[] = [];
     if (!entry.savedUser) {
-      turns.push({ mid: entry.mid, role: 'user', text: entry.text });
+      turns.push({ mid: entry.mid, role: 'user', text: entry.text, ...(entry.pictures?.length && { pictures: entry.pictures }) });
     }
 
     if (entry.reply !== undefined && !entry.savedReply) {
@@ -505,7 +508,8 @@ export function wakeOf({ store, open, enter, deliver, adopt, kept, pause = realP
       }
 
       seen.add(turn.mid);
-      combined.push({ mid: turn.mid, text: turn.text, reply: turn.reply, chat: baseChat, at: 0 });
+      const pictures = turn.pictures?.map((picture) => picture.id);
+      combined.push({ mid: turn.mid, text: turn.text, reply: turn.reply, chat: baseChat, at: 0, ...(pictures?.length && { pictures }) });
       mids.push(...turn.mids);
     }
 

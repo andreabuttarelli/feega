@@ -1,4 +1,4 @@
-export const MAX_PICTURES = 5;
+export const MAX_PICTURES = 4;
 export const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;

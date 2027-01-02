@@ -4,6 +4,7 @@ import {
   DirectOutcome,
   askDirect as sendDirect,
   directBody,
+  type DirectBlock,
   type DirectResult,
   type DirectTurn,
   type StreamFetch,
@@ -18,7 +19,10 @@ const DIRECT_MAX_WAITING = 20;
 const NOT_FOUND = 404;
 
 export { DirectOutcome };
-export type { DirectResult, DirectTurn, StreamFetch, StreamReply };
+export type { DirectBlock, DirectResult, DirectTurn, StreamFetch, StreamReply };
+
+const carriesPictures = (turns: readonly DirectTurn[]): boolean =>
+  turns.some((turn) => Array.isArray(turn.content) && turn.content.some((block) => block.type === 'image'));
 
 export type DirectRequest = {
   api: Pick<Api, 'base' | 'token'>;
@@ -52,7 +56,7 @@ export function askDirect({
   const oldUrl = `${api.base}${MESSAGES_PATH}`;
   const withFallback: StreamFetch = async (url, init) => {
     const reply = await send(url, init);
-    if (reply.status !== NOT_FOUND) {
+    if (reply.status !== NOT_FOUND || carriesPictures(turns)) {
       return reply;
     }
 

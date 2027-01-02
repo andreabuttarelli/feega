@@ -8,12 +8,12 @@ describe('photos in the composer', () => {
     const have = [photo('a'), photo('b'), photo('c')];
     const { photos, leftOut } = withPhotos(have, [photo('d'), photo('e'), photo('f'), photo('g')]);
 
-    expect(photos.map((one) => one.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
-    expect(leftOut).toBe(2);
+    expect(photos.map((one) => one.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(leftOut).toBe(3);
   });
 
   it('adds nothing when there is no room', () => {
-    const full = ['a', 'b', 'c', 'd', 'e'].map(photo);
+    const full = ['a', 'b', 'c', 'd'].map(photo);
 
     expect(withPhotos(full, [photo('f')])).toEqual({ photos: full, leftOut: 1 });
   });
@@ -24,8 +24,8 @@ describe('photos in the composer', () => {
 
   it('says how many pictures were left out', () => {
     expect(leftOutNote(0)).toBeNull();
-    expect(leftOutNote(1)).toBe('1 picture left out: a message takes up to 5.');
-    expect(leftOutNote(3)).toBe('3 pictures left out: a message takes up to 5.');
+    expect(leftOutNote(1)).toBe(`1 picture left out: a message takes up to ${MAX_PHOTOS}.`);
+    expect(leftOutNote(3)).toBe(`3 pictures left out: a message takes up to ${MAX_PHOTOS}.`);
   });
 });
 

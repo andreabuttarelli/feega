@@ -81,6 +81,7 @@ function setup(secret: string | null = KEY) {
   const deps: ChatDeps = {
     key: () => secret ?? undefined,
     store: () => fake.store,
+    pictures: () => fake.pictureStore,
     gate,
     now: () => new Date(Date.UTC(2027, 0, 1, 12, 0, tick++)).toISOString()
   };
@@ -267,6 +268,112 @@ describe('cloud chats handlers', () => {
     const res = await listed(deps, PROJ_A, 'tok-ada');
     expect(res.status).toBe(200);
     expect((await res.json()).chats.map((chat: { title: string }) => chat.title).sort()).toEqual(['', 'two']);
+  });
+
+  it('saves pictures with the turn, returns them when reopening, and deletes them with the chat', async () => {
+    const { fake, deps } = setup();
+    const PICTURE = '50000000-0000-4000-8000-000000000001';
+    await fake.pictureStore.insert({
+      id: PICTURE,
+      orgId: ORG_A,
+      projectId: PROJ_A,
+      authorId: ADA,
+      mimeType: 'image/png' as never,
+      sealed: 'v1.sealed',
+      nowIso: '2027-01-01T11:00:00.000Z'
+    });
+
+    const putRes = await putChat(
+      deps,
+      req('PUT', `/api/v1/cloud-chats/${CHAT_1}`, 'tok-ada', {
+        project: PROJ_A,
+        turns: [
+          { mid: 'm1', role: 'user', text: 'what is this?', pictures: [PICTURE] },
+          { mid: 'm1:a', role: 'assistant', text: 'a shop' }
+        ]
+      }),
+      CHAT_1
+    );
+    expect(putRes.status).toBe(200);
+
+    const getRes = await getChat(deps, req('GET', `/api/v1/cloud-chats/${CHAT_1}`, 'tok-ada'), CHAT_1);
+    const body = await getRes.json();
+    expect(body.pictures).toBe(true);
+    expect(body.turns[0].pictures).toEqual([{ id: PICTURE, mimeType: 'image/png' }]);
+
+    const foreign = await putChat(deps, req('PUT', `/api/v1/cloud-chats/${CHAT_2}`, 'tok-bob', { project: PROJ_A, turns: [{ mid: 'm1', role: 'user', text: 'mine', pictures: [PICTURE] }] }), CHAT_2);
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual({ error: 'not_found' });
+
+    await deleteChat(deps, req('DELETE', `/api/v1/cloud-chats/${CHAT_1}`, 'tok-ada'), CHAT_1);
+    expect(fake.pictures.size).toBe(0);
+  });
+
+  it('saves no turns when a picture cannot be attached in the same save', async () => {
+    const { fake, deps } = setup();
+    const PICTURE = '50000000-0000-4000-8000-000000000002';
+    await fake.pictureStore.insert({
+      id: PICTURE,
+      orgId: ORG_A,
+      projectId: PROJ_A,
+      authorId: ADA,
+      mimeType: 'image/png' as never,
+      sealed: 'v1.sealed',
+      nowIso: '2027-01-01T11:00:00.000Z'
+    });
+    const owned = fake.pictureStore.owned;
+    fake.pictureStore.owned = async (ids, where) => {
+      const rows = await owned(ids, where);
+      fake.pictures.set(PICTURE, { ...fake.pictures.get(PICTURE)!, chatId: CHAT_2, mid: 'other', usedAt: '2027-01-01T11:30:00.000Z' });
+
+      return rows;
+    };
+
+    const res = await putChat(
+      deps,
+      req('PUT', `/api/v1/cloud-chats/${CHAT_1}`, 'tok-ada', {
+        project: PROJ_A,
+        turns: [{ mid: 'm1', role: 'user', text: 'with picture', pictures: [PICTURE] }]
+      }),
+      CHAT_1
+    );
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
+    expect(fake.turns.filter((turn) => turn.chatId === CHAT_1)).toHaveLength(0);
+  });
+
+  it('creates no chat row when a picture cannot be attached on a new chat', async () => {
+    const { fake, deps } = setup();
+    const PICTURE = '50000000-0000-4000-8000-000000000003';
+    await fake.pictureStore.insert({
+      id: PICTURE,
+      orgId: ORG_A,
+      projectId: PROJ_A,
+      authorId: ADA,
+      mimeType: 'image/png' as never,
+      sealed: 'v1.sealed',
+      nowIso: '2027-01-01T11:00:00.000Z'
+    });
+    const owned = fake.pictureStore.owned;
+    fake.pictureStore.owned = async (ids, where) => {
+      const rows = await owned(ids, where);
+      fake.pictures.set(PICTURE, { ...fake.pictures.get(PICTURE)!, chatId: CHAT_2, mid: 'other', usedAt: '2027-01-01T11:30:00.000Z' });
+
+      return rows;
+    };
+
+    const res = await putChat(
+      deps,
+      req('PUT', `/api/v1/cloud-chats/${CHAT_1}`, 'tok-ada', {
+        project: PROJ_A,
+        turns: [{ mid: 'm1', role: 'user', text: 'with picture', pictures: [PICTURE] }]
+      }),
+      CHAT_1
+    );
+
+    expect(res.status).toBe(404);
+    expect(fake.chats.has(CHAT_1)).toBe(false);
   });
 
   it('marks turns moved idempotently and enforces delete permissions', async () => {

@@ -1404,7 +1404,8 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
-  const toAdoptedItem = (item: AdoptItem): Item => (item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text });
+  const toAdoptedItem = (item: AdoptItem, images?: ImageRef[]): Item =>
+    item.role === 'user' ? { kind: ItemKind.User, text: item.text, context: null, ...(images?.length && { images }), mids: [item.mid] } : { kind: ItemKind.Agent, text: item.text };
 
   const freshItems = (chat: Chat, items: AdoptItem[]): AdoptItem[] => {
     const kept: AdoptItem[] = [];
@@ -1427,14 +1428,14 @@ export function aiChat(deps: AiChatDeps) {
     return kept;
   };
 
-  const appendIdle = async (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): Promise<void> => {
+  const appendIdle = async (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string, refs?: WeakMap<AdoptItem, ImageRef[]>): Promise<void> => {
     await untilIdle(chat);
     if (chats.has(chat.record.id)) {
-      appendAdopted(chat, agent, items, request);
+      appendAdopted(chat, agent, items, request, refs);
     }
   };
 
-  const appendAdopted = (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string): string => {
+  const appendAdopted = (chat: Chat, agent: AcpId, items: AdoptItem[], request?: string, refs?: WeakMap<AdoptItem, ImageRef[]>): string => {
     const fresh = freshItems(chat, items);
     if (fresh.length === 0) {
       snapshot(chat, request);
@@ -1442,7 +1443,7 @@ export function aiChat(deps: AiChatDeps) {
       return chat.record.id;
     }
 
-    chat.record.items = [...chat.record.items, ...fresh.map(toAdoptedItem)];
+    chat.record.items = [...chat.record.items, ...fresh.map((item) => toAdoptedItem(item, refs?.get(item)))];
     chat.record.handoff = labelOf(agent);
     chat.record.updatedAt = deps.now();
     persist();
@@ -1462,22 +1463,22 @@ export function aiChat(deps: AiChatDeps) {
     return [...chats.values()].find((chat) => owned(chat, author) && items.some((item) => item.role === 'user' && holds(chat, item.mid)));
   };
 
-  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string, author?: string): string {
+  function adoptWith(agent: AcpId, items: AdoptItem[], refs: WeakMap<AdoptItem, ImageRef[]> | undefined, request?: string, cwd?: string, targetChat?: string, author?: string): string {
     load();
     const known = adoptedIn(items, targetChat, author);
     if (known) {
       if ((known.busy || known.opening) && freshItems(known, items).length > 0) {
-        void appendIdle(known, agent, items, request);
+        void appendIdle(known, agent, items, request, refs);
 
         return known.record.id;
       }
 
-      return appendAdopted(known, agent, items, request);
+      return appendAdopted(known, agent, items, request, refs);
     }
 
     const chat = created(agent, null, cwd, author);
     chat.opening = false;
-    Object.assign(chat.record, { title: titleOf(items[0].text), items: items.map(toAdoptedItem), handoff: labelOf(agent) });
+    Object.assign(chat.record, { title: titleOf(items[0].text), items: items.map((item) => toAdoptedItem(item, refs?.get(item))), handoff: labelOf(agent) });
     persist();
     snapshot(chat, request);
     deps.created(chats.size, live().length);
@@ -1485,6 +1486,31 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
 
     return chat.record.id;
+  }
+
+  function adopt(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string, author?: string): string {
+    return adoptWith(agent, items, undefined, request, cwd, targetChat, author);
+  }
+
+  async function adoptPictures(agent: AcpId, items: AdoptItem[], request?: string, cwd?: string, targetChat?: string, author?: string): Promise<string> {
+    const refs = new WeakMap<AdoptItem, ImageRef[]>();
+    const posted: { ref: ImageRef; data: string }[] = [];
+    for (const item of items) {
+      if (item.role !== 'user') {
+        continue;
+      }
+      const pictures = item.images;
+      if (!pictures?.length) {
+        continue;
+      }
+      const saved = await deps.images.save(pictures);
+      refs.set(item, saved);
+      saved.forEach((ref, at) => posted.push({ ref, data: pictures[at]!.data }));
+    }
+    const id = adoptWith(agent, items, refs, request, cwd, targetChat, author);
+    posted.forEach(({ ref, data }) => post({ kind: ToView.AiImageData, ...ref, chat: id, data }));
+
+    return id;
   }
 
   async function switchAgent(agent: AcpId, id?: string, role: RoleStart | null = null, author?: string) {
@@ -3197,6 +3223,7 @@ export function aiChat(deps: AiChatDeps) {
     start,
     importChat,
     adopt,
+    adoptPictures,
     switchAgent,
     send,
     editQueued,

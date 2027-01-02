@@ -588,9 +588,9 @@ export class HostTransport implements Transport {
       throw new Error(REFUSED_FALLBACK);
     }
 
-    const chat = await this.start(first.text, { provider: agent }, { context: null, files: [], mid: first.mid });
+    const chat = await this.start(first.text, { provider: agent }, { context: null, files: [], mid: first.mid, ...(first.images?.length && { pictures: first.images }) });
     for (const next of users.slice(1)) {
-      await this.send(chat, next.text, { context: null, files: [], mid: next.mid });
+      await this.send(chat, next.text, { context: null, files: [], mid: next.mid, ...(next.images?.length && { pictures: next.images }) });
     }
 
     return chat;

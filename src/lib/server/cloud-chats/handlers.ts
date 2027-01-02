@@ -6,11 +6,12 @@ import {
   CHAT_TURN_LIMIT,
   type ChatDeps,
   type ChatListRow,
-  type ChatPatch,
   type ChatRow,
   type ChatStore,
+  type NewChat,
   type ProjectAccess
 } from './ports';
+import { canBind } from './picture-ports';
 import { openTurn, sealTurn } from './seal';
 import { isUuid, parseMoved, parsePut } from './validate';
 
@@ -124,7 +125,7 @@ export async function listChats(deps: ChatDeps, request: Request, url: URL): Pro
     pending: row.pending
   }));
 
-  return answer({ chats });
+  return answer({ chats, pictures: true });
 }
 
 export async function getChat(deps: ChatDeps, request: Request, id: string): Promise<Response> {
@@ -135,6 +136,16 @@ export async function getChat(deps: ChatDeps, request: Request, id: string): Pro
 
   const { secret, store, chat } = opened;
   const rows = await store.turns(chat.id, CHAT_TURN_LIMIT);
+  const refs = await deps.pictures().forChat(chat.id);
+  const byMid = new Map<string, { id: string; mimeType: string }[]>();
+  for (const row of refs) {
+    if (row.mid === null) {
+      continue;
+    }
+    const at = byMid.get(row.mid) ?? [];
+    at.push({ id: row.id, mimeType: row.mimeType });
+    byMid.set(row.mid, at);
+  }
   try {
     const turns = rows.map((turn) => ({
       mid: turn.mid,
@@ -142,10 +153,11 @@ export async function getChat(deps: ChatDeps, request: Request, id: string): Pro
       text: openTurn(turn.sealed, secret, { projectId: chat.projectId, chatId: chat.id, mid: turn.mid, role: turn.role }),
       authorId: turn.authorId,
       createdAt: turn.createdAt,
-      moved: turn.movedAt !== null
+      moved: turn.movedAt !== null,
+      ...(byMid.has(turn.mid) && { pictures: byMid.get(turn.mid) })
     }));
 
-    return answer({ chat: chatView(chat), turns });
+    return answer({ chat: chatView(chat), turns, pictures: true });
   } catch {
     return unreadable();
   }
@@ -183,40 +195,44 @@ export async function putChat(deps: ChatDeps, request: Request, id: string): Pro
     return notFound();
   }
 
-  let chat = existing;
-  if (!chat) {
-    chat = await store.create({
-      id,
-      orgId: access.project.orgId,
-      projectId: access.project.id,
-      createdBy: access.userId,
-      agentName: input.agentName ?? null,
-      machineChat: input.machineChat ?? null,
-      nowIso
-    });
-    if (chat.projectId !== access.project.id || chat.createdBy !== access.userId) {
+  const pictureStore = deps.pictures();
+  for (const turn of input.turns) {
+    if (!turn.pictures?.length) {
+      continue;
+    }
+    const projectId = existing?.projectId ?? access.project.id;
+    const rows = await pictureStore.owned(turn.pictures, { projectId, authorId: access.userId });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const allowed = new Set(turn.pictures);
+    const bind = { chatId: id, mid: turn.mid, projectId, authorId: access.userId, nowIso };
+    if (byId.size !== allowed.size || turn.pictures.some((one) => !byId.has(one) || !canBind(byId.get(one)!, bind))) {
       return notFound();
     }
-  } else {
-    const patch: ChatPatch = { updatedAt: nowIso };
-    if (input.agentName !== undefined) {
-      patch.agentName = input.agentName;
-    }
-    if (input.machineChat !== undefined) {
-      patch.machineChat = input.machineChat;
-    }
-    await store.touch(chat.id, patch);
   }
 
+  const chat: NewChat = {
+    id,
+    orgId: existing?.orgId ?? access.project.orgId,
+    projectId: existing?.projectId ?? access.project.id,
+    createdBy: existing?.createdBy ?? access.userId,
+    agentName: existing ? (input.agentName !== undefined ? input.agentName : existing.agentName) : (input.agentName ?? null),
+    machineChat: existing ? (input.machineChat !== undefined ? input.machineChat : existing.machineChat) : (input.machineChat ?? null),
+    nowIso
+  };
   const turns = input.turns.map((turn) => ({
     chatId: chat.id,
     orgId: chat.orgId,
     mid: turn.mid,
     role: turn.role,
     authorId: access.userId,
-    sealed: sealTurn(turn.text, secret, { projectId: chat.projectId, chatId: chat.id, mid: turn.mid, role: turn.role })
+    nowIso,
+    sealed: sealTurn(turn.text, secret, { projectId: chat.projectId, chatId: chat.id, mid: turn.mid, role: turn.role }),
+    ...(turn.pictures?.length && { pictures: turn.pictures })
   }));
-  await store.append(turns);
+  const saved = await store.put(chat, turns);
+  if (!saved) {
+    return notFound();
+  }
 
   return answer({ id: chat.id, updatedAt: nowIso });
 }

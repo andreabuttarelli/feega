@@ -41,6 +41,13 @@ describe('direct-answer package', () => {
     expect(typeof parsed.system).toBe('string');
   });
 
+  it('keeps user content blocks in the body', () => {
+    const content = [{ type: 'text' as const, text: 'look' }, { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/png', data: 'AAAA' } }];
+    const parsed = JSON.parse(directBody([{ role: 'user', content }]));
+
+    expect(parsed.messages).toEqual([{ role: 'user', content }]);
+  });
+
   it('streams text deltas and returns Answered on message_stop', async () => {
     const deltas: string[] = [];
     const send: StreamFetch = async () =>

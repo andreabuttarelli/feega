@@ -10,8 +10,9 @@ import { ONE_CHAT } from '../state/one-chat';
 import { book } from '../transport/trail-book';
 import { legOf, modeOf } from '../transport/trail-leg';
 import { Result, openCloud, realClock } from './open';
+import { loadPicturesFor } from './pictures';
 import { CLOUD_AGENT, startInCloud, wakeOf, type Wake } from './wake';
-import type { AdoptItem, Attach, Transport } from '../transport/types';
+import type { AdoptItem, Attach, SendPicture, Transport } from '../transport/types';
 
 const STORE_KEY = 'feega.cloud-waiting';
 
@@ -105,10 +106,13 @@ export const wake = wakeOf({
   enter: async (projectId) => void entered.set(projectId, await reach!.enterProject(projectId, reach!.names.get(projectId) ?? '')),
   adopt: async (projectId, messages, chat) => {
     const transport = entered.get(projectId)!;
-    const items: AdoptItem[] = messages.flatMap((one) => [
-      { role: 'user' as const, text: one.text, mid: one.mid },
-      { role: 'agent' as const, text: one.reply! }
-    ]);
+    const client = reach?.api();
+    const items: AdoptItem[] = [];
+    for (const one of messages) {
+      const images = await loadPicturesFor(client, one.pictures);
+      items.push({ role: 'user', text: one.text, mid: one.mid, ...(images.length > 0 && { images }) });
+      items.push({ role: 'agent', text: one.reply! });
+    }
     const target = chat && !isKeptChat(chat) ? ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat) : undefined;
     const returned = await transport.adopt!(CLOUD_AGENT, items, target);
     const full = target && returned === target ? chat! : projectChatId(projectId, returned);
@@ -118,15 +122,17 @@ export const wake = wakeOf({
 
     return full;
   },
-  deliver: async (projectId, { chat, text, mid }) => {
+  deliver: async (projectId, { chat, text, mid, pictures: ids }) => {
     const transport = entered.get(projectId)!;
+    const client = reach?.api();
+    const pictures: SendPicture[] = await loadPicturesFor(client, ids);
     if (chat && !isKeptChat(chat)) {
-      await transport.send(ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat), text, { context: null, files: [], mid });
+      await transport.send(ownChatOf(legOf(book, chat, modeOf(ONE_CHAT)).chat), text, { context: null, files: [], mid, ...(pictures.length > 0 && { pictures }) });
 
       return chat;
     }
 
-    const made = projectChatId(projectId, await startInCloud(transport, text, mid));
+    const made = projectChatId(projectId, await startInCloud(transport, text, mid, pictures));
     rememberFirst(made, text, mid);
 
     return made;

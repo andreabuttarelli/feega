@@ -19,7 +19,7 @@ export function useSendHeld(): void {
     }
 
     void sendHeld(async (project, message) => {
-      const chat = await transport.start(message.text, { provider: DEFAULT_PROVIDER, ...message.target, project, ...(message.computer && { computer: message.computer }) }, { mid: message.mid, context: null, files: [] });
+      const chat = await transport.start(message.text, { provider: DEFAULT_PROVIDER, ...message.target, project, ...(message.computer && { computer: message.computer }) }, { mid: message.mid, context: null, files: [], ...(message.pictures?.length && { pictures: message.pictures }) });
       rememberFirst(chat, message.text, message.mid);
 
       return chat;

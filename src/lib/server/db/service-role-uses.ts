@@ -254,8 +254,8 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['hosts', 'mobile_devices', 'mobile_push_sends']
   },
   {
-    path: 'src/lib/server/cloud-chats/service-db.ts — chatsDb (routes /api/v1/cloud-chats, /api/v1/cloud-chats/[id] and /api/v1/cloud-chats/[id]/moved)',
-    why: "cloud_chats and cloud_chat_turns hold encrypted Cloud chat turns answered without a machine and grant nothing to anon/authenticated so no caller can read ciphertext directly or bypass project privacy rules. Every route requires a signed-in bearer user and checks openProject (View to read, Edit to write, personal_of restricted to that owner, 404 for missing or invisible projects and chats). org_id is always taken from the resolved project row, never from the request, and turns are encrypted per project with AES-256-GCM before storage using CLOUD_CHATS_KEY.",
-    tables: ['cloud_chats', 'cloud_chat_turns']
+    path: 'src/lib/server/cloud-chats/service-db.ts — chatsDb (routes /api/v1/cloud-chats, /api/v1/cloud-chats/[id], /api/v1/cloud-chats/[id]/moved, /api/v1/cloud-pictures, /api/v1/cloud-pictures/[id], the opening routes /api/cloud/ask and /api/cloud/pictures, and the unused-picture cleanup of the /api/v1/cloud/sandbox/reap cron)',
+    why: "cloud_chats, cloud_chat_turns and cloud_chat_pictures hold encrypted Cloud chat words and pictures answered without a machine and grant nothing to anon/authenticated so no caller can read ciphertext directly or bypass project privacy rules. Every route requires a signed-in bearer user and checks openProject (View to read, Edit to write, personal_of restricted to that owner, 404 for missing or invisible projects and chats); the opening routes prove the share-session opening token instead and take the person and project from that session. org_id is always taken from the resolved project row or session, never from the request. Only the author of a picture can upload, read or list it, and every missing, foreign, colleague or admin read answers the same not_found. Turns and pictures are encrypted per project with AES-256-GCM before storage using CLOUD_CHATS_KEY. The reap cron deletes only unused pictures older than a day.",
+    tables: ['cloud_chats', 'cloud_chat_turns', 'cloud_chat_pictures']
   }
 ] as const;

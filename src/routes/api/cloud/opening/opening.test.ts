@@ -13,6 +13,7 @@ vi.mock('$lib/server/cloud/relay-key', () => ({ relaySecret: () => mocks.secret 
 vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => mocks.db }));
 vi.mock('$lib/server/cloud-sandbox/deps', () => ({ sandboxDeps: () => ({ nowMs: () => mocks.nowMs }) }));
 vi.mock('$lib/server/cloud-sandbox/service', () => ({ statusOf: async () => mocks.status }));
+vi.mock('$lib/server/cloud-chats/picture-deps', () => ({ pictureKey: () => 'test-key' }));
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { GET } from './+server';
@@ -86,6 +87,7 @@ describe('GET /api/cloud/opening', () => {
       name: 'Demo App',
       steps: [{ id: 'fetch', label: 'Getting files', state: 'done' }],
       problem: null,
+      pictures: true,
       back: 'https://oh.feega.test/app/sandbox/tp1?problem=1'
     });
   });

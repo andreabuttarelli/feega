@@ -1401,7 +1401,7 @@ export enum AccountState {
   Cancelled = 'cancelled'
 }
 
-export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
+export type AdoptItem = { role: 'user'; text: string; mid: string; images?: Picture[] } | { role: 'agent'; text: string };
 
 export type HostMessage =
   | { kind: ToHost.Ready }

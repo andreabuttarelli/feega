@@ -1,7 +1,9 @@
 export const OPENING_PATH = '/__feega/opening';
 export const OPENING_ASK_PATH = '/__feega/ask';
+export const OPENING_PICTURE_PATH = '/__feega/picture';
 export const OPENING_TTL_S = 60;
 export const MAX_ASK_BYTES = 256 * 1024;
+export const MAX_PICTURE_BYTES = 4 * 1024 * 1024;
 
 export type PanelAsset = { type: string; cache: string };
 

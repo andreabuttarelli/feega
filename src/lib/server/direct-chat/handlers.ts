@@ -3,13 +3,16 @@ import { DIRECT_SYSTEM, type DirectTurn } from '../../../../packages/direct-answ
 import { forwardMessages } from '$lib/server/ai-credits/messages-proxy';
 import { notOffered, offered, proxyDeps } from '$lib/server/ai-credits/proxy-env';
 import { Http, reject } from '$lib/server/cloud/access';
+import { MAX_REQUEST_BYTES } from '$lib/server/cloud-chats/picture';
 import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
 import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
 import { billedCaller, type Billed } from '$lib/server/cloud-sandbox/machine-auth-db';
 import type { TeamProject } from '$lib/server/cloud/project-access';
 import { snapshotOf } from '$lib/server/web-boards/handlers';
 import { BOARD_SYSTEM, BOARD_TOOL_DEFS, BoardAccess, runBoardTool, type BoardContext } from './board-tools';
+import { readJsonLimited } from './body';
 import { pingEvent, runLoop, type LoopPorts } from './loop';
+import { resolveModelTurns } from './model-pictures';
 import { validTurns } from './turns';
 
 const SSE_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' };
@@ -81,9 +84,20 @@ export const directRoute: RequestHandler = async ({ request, url }) => {
     return caller;
   }
 
-  const turns: DirectTurn[] | null = validTurns(await request.json().catch(() => null));
+  const read = await readJsonLimited(request, MAX_REQUEST_BYTES);
+  if (!read.ok) {
+    return reject(read.tooLarge ? 'body_too_large' : 'invalid_turns', read.tooLarge ? Http.TooLarge : Http.BadRequest);
+  }
+  const turns: DirectTurn[] | null = validTurns(read.body);
   if (!turns) {
     return reject('invalid_turns', Http.BadRequest);
+  }
+
+  const resolved = await resolveModelTurns(turns, { projectId: caller.projectId, authorId: caller.userId });
+  if (!resolved.ok) {
+    const status = resolved.error === 'unreadable' ? Http.ServerError : resolved.error === 'not_offered' ? Http.NotFound : Http.NotFound;
+
+    return reject(resolved.error, status);
   }
 
   const tools = await toolsFor(caller);
@@ -124,7 +138,7 @@ export const directRoute: RequestHandler = async ({ request, url }) => {
           return;
         }
       };
-      void runLoop(turns, {
+      void runLoop(resolved.turns, {
         send,
         emit,
         ping: () => emit(pingEvent()),

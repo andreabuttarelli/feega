@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { exports } from 'cloudflare:workers';
 import { Audience, verifyToken } from '../../packages/share-protocol/src/token';
-import { MAX_ASK_BYTES, OPENING_ASK_PATH, OPENING_PATH, isPanelPath, lacksPiece, openingHtml, panelAsset } from '../src/opening';
+import { MAX_ASK_BYTES, MAX_PICTURE_BYTES, OPENING_ASK_PATH, OPENING_PATH, OPENING_PICTURE_PATH, isPanelPath, lacksPiece, openingHtml, panelAsset } from '../src/opening';
 import { HOST_VISIT_COOKIE } from '../../packages/share-protocol/src/visitor';
 import { SECRET, connectHost, cookieFor, freshSid, nowS, ticketFor, visit, visitorUrl } from './harness';
 
@@ -127,6 +127,38 @@ describe('visitor with wait claim while host is away', () => {
     expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin: 'https://evil.example' }, body: '{}' })).status).toBe(403);
     expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader }, body: '{}' })).status).toBe(403);
     expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin }, body: 'x'.repeat(MAX_ASK_BYTES + 1) })).status).toBe(413);
+  });
+
+  it('streams POST /__feega/picture with an opening bearer token and no cookie', async () => {
+    const sid = freshSid();
+    const url = visitorUrl(sid, OPENING_PICTURE_PATH);
+    const origin = new URL(url).origin;
+    let capturedAuth = '';
+    let capturedCookie: string | null = null;
+    let capturedTarget = '';
+    vi.stubGlobal('fetch', async (target: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      capturedAuth = headers.get('authorization') ?? '';
+      capturedCookie = headers.get('cookie');
+      capturedTarget = target;
+
+      return new Response(JSON.stringify({ id: 'pic-1', mimeType: 'image/png' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const cookie = await cookieFor(sid, { sub: 'ada', wait: true });
+    const cookieHeader = `${HOST_VISIT_COOKIE}=${cookie.split('=')[1]}`;
+
+    expect((await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin }, body: 'x' })).status).toBe(200);
+    const oversized = await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin }, body: 'x'.repeat(MAX_PICTURE_BYTES + 1) });
+    const response = await exports.default.fetch(url, { method: 'POST', headers: { cookie: cookieHeader, origin, 'content-type': 'image/png' }, body: 'PNG' });
+    const verified = await verifyToken(capturedAuth.replace('Bearer ', ''), SECRET, nowS());
+
+    expect(oversized.status).toBe(413);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(capturedCookie).toBeNull();
+    expect(capturedTarget).toBe('http://web.test/api/cloud/pictures');
+    expect(verified).toMatchObject({ ok: true, claims: { aud: Audience.Opening, sid, sub: 'ada' } });
+    vi.unstubAllGlobals();
   });
 
   it('streams POST /__feega/ask with an opening bearer token, no cache, and no cookie', async () => {

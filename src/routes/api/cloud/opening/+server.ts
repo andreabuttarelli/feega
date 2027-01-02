@@ -4,6 +4,7 @@ import { Phase, viewOf } from '$lib/cloud/client/sandbox-view';
 import { sandboxPathOf } from '$lib/projects/paths';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openingCaller } from '$lib/server/cloud/opening-caller';
+import { pictureKey } from '$lib/server/cloud-chats/picture-deps';
 import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
 import { statusOf, type Status } from '$lib/server/cloud-sandbox/service';
 
@@ -57,7 +58,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const moved = status.sid !== null && status.sid !== claims.sid;
 
   return json(
-    { name, steps: status.opening?.steps ?? [], problem, back: `${url.origin}${sandboxPathOf(projectId)}?problem=1`, ...(moved && { next: `${url.origin}/s/${status.sid}` }) },
+    { name, steps: status.opening?.steps ?? [], problem, pictures: Boolean(pictureKey()), back: `${url.origin}${sandboxPathOf(projectId)}?problem=1`, ...(moved && { next: `${url.origin}/s/${status.sid}` }) },
     { headers: { 'cache-control': 'no-store' } }
   );
 };
