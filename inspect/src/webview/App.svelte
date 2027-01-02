@@ -174,6 +174,7 @@
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type DeskTabAsk, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
+  import { takeOnce } from './take-once';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
   import { playBar } from './play-bar.svelte';
@@ -2766,7 +2767,7 @@ import { canvasSurface } from './canvas-surface';
   const railChats = $derived(deskNow.state?.chats ?? localChats);
   let wantedChat = $state<string | null>(null);
   let asksTaken = false;
-  let chatTaken = false;
+  const chatTaken = takeOnce();
   let tabTaken = false;
   let tabsApplied = $state(false);
 
@@ -2834,10 +2835,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    if (!chatLayout || !chatReady || chatTaken || !deskBridge?.takeChat) {
+    const projectDir = home.place === HomePlace.Project ? (home.arrival?.dir ?? null) : null;
+    if (!chatLayout || !chatReady || !deskBridge?.takeChat || !chatTaken(projectDir)) {
       return;
     }
-    chatTaken = true;
     void deskBridge.takeChat().then((chat) => {
       if (chat) {
         wantedChat = chat;

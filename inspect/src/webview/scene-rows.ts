@@ -24,7 +24,6 @@ export type SceneRowsInput = {
   currentChat?: string | null;
   currentProject?: string;
   mode?: SceneListMode;
-  off?: readonly string[];
 };
 
 export type SingleSceneRow<T extends SceneChat> = { kind: SceneRowKind.Chat; chat: T };
@@ -89,10 +88,9 @@ export function sceneRows<T extends SceneChat>(chats: readonly T[], input: Scene
   if (input.mode === SceneListMode.Singles) {
     return chats.map((chat) => ({ kind: SceneRowKind.Chat, chat }));
   }
-  const off = new Set(input.off ?? []);
   const ids = new Set(input.scene);
   const onScene = (chat: T): boolean =>
-    !off.has(chat.chat) && (ids.has(chat.chat) || (chat.project === input.currentProject && chat.chat === input.currentChat));
+    ids.has(chat.chat) || (chat.project === input.currentProject && chat.chat === input.currentChat);
   const groups = new Map<string, { members: T[]; anchor: number }>();
 
   chats.forEach((chat, index) => {

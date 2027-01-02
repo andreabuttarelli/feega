@@ -105,7 +105,9 @@ const markCount = () => faces().querySelectorAll('.mark').length;
 
 const hold = (entries: Record<string, string> = { side: 'side', float: 'float' }) => {
   const front = vi.fn();
-  holds.push(openChats.hold(() => Object.keys(entries).map((chat) => ({ chat, front }))));
+  let held = $state.raw(Object.keys(entries));
+  const drop = (gone: string) => (held = held.filter((chat) => chat !== gone));
+  holds.push(openChats.hold(() => held.map((chat) => ({ chat, front, drop: () => drop(chat) }))));
   flushSync();
 
   return front;
@@ -143,7 +145,7 @@ describe('scene rows in the sidebar', () => {
 
     mounted && unmount(mounted);
     holds.splice(0).forEach((stop) => stop());
-    hold({ side: 'side', float: 'float' });
+    hold({ side: 'side', float: 'float', four: 'four' });
     show({
       chats: [
         chat('shop', 'mine', 'Hero', 10),
@@ -157,14 +159,14 @@ describe('scene rows in the sidebar', () => {
     expect(faces().querySelector('[data-testid=rail-scene-more]')?.textContent).toBe('+1');
   });
 
-  it('keeps the scene faces still until hover or focus', () => {
+  it('keeps the scene faces still until hover or focus', async () => {
     hold();
     show({ chats: [chat('shop', 'mine', 'Hero', 10), chat('shop', 'side', 'Side', 5)] });
     const scene = sceneRow()!;
     expect(scene.querySelectorAll('[data-testid=living-face]')).toHaveLength(0);
-    fire(scene, 'pointerenter');
-    expect(scene.querySelectorAll('[data-testid=living-face]').length).toBeGreaterThan(0);
-    fire(scene, 'pointerleave');
+    fire(scene.closest('.scene-row')!, 'pointerenter');
+    await vi.waitFor(() => expect(scene.querySelectorAll('[data-testid=living-face]').length).toBeGreaterThan(0));
+    fire(scene.closest('.scene-row')!, 'pointerleave');
     expect(scene.querySelectorAll('[data-testid=living-face]')).toHaveLength(0);
   });
 
@@ -220,7 +222,7 @@ describe('scene rows in the sidebar', () => {
     const side = document.querySelector<HTMLElement>('[data-testid=rail-scene-chat][data-chat=side]')!;
     click(side.querySelector('.scene-member-main')!);
     expect(front).toHaveBeenCalledOnce();
-    expect(row('side')?.getAttribute('aria-disabled')).toBeNull();
+    expect(document.querySelector('[data-testid=rail-scene-chat][data-chat=mine] [data-testid=rail-scene-remove]')).toBeNull();
 
     click(side.querySelector('[data-testid=rail-scene-rename]')!);
     const input = document.querySelector<HTMLInputElement>('[data-testid=rail-chat-rename-input]')!;
@@ -230,7 +232,7 @@ describe('scene rows in the sidebar', () => {
     flushSync();
     expect(toHost).toHaveBeenCalledWith({ kind: ToHost.AiRename, chat: 'side', title: 'Renamed' });
 
-    click(side.querySelector('[data-testid=rail-scene-remove]')!);
+    click(document.querySelector('[data-testid=rail-scene-chat][data-chat=side] [data-testid=rail-scene-remove]')!);
     expect(sceneRow()).toBeNull();
     expect(row('mine')).not.toBeNull();
     expect(row('side')).not.toBeNull();

@@ -153,8 +153,7 @@
     scene: openChats.scene(),
     currentChat,
     currentProject: currentKey,
-    mode: needleNow !== '' || archivedOnly ? SceneListMode.Singles : SceneListMode.Grouped,
-    off: openChats.hidden()
+    mode: needleNow !== '' || archivedOnly ? SceneListMode.Singles : SceneListMode.Grouped
   });
   const grouped = $derived(sceneRows(filtered, sceneInput));
   const rows = $derived(grouped.slice(0, limit));
@@ -693,7 +692,7 @@
                             {#if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{:else if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>{/if}
                           </button>
                           <button type="button" class="scene-member-act" aria-label={`Rename ${chat.title}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
-                          <button type="button" class="scene-member-act" aria-label={`Take ${chat.title} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>
+                          {#if openChats.removable(chat.chat)}<button type="button" class="scene-member-act" aria-label={`Take ${chat.title} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>{/if}
                         </div>
                       {/if}
                     {/each}

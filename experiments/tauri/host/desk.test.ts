@@ -911,6 +911,22 @@ describe('the chats in the sidebar', () => {
     expect(desk.takeChat(openedLink!.label)).toBe('one');
   });
 
+  it('does not treat the home spare as ready for chats', async () => {
+    writeChats(shop, ['one', 'two']);
+    const { desk, label } = await atHome();
+
+    expect(desk.takeChat(label)).toBeNull();
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+    orders = [];
+
+    desk.hear({ say: 'act', label, act: DeskAct.Switch, key: label, chat: 'two' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toEqual([]);
+    expect(desk.takeChat(label)).toBe('two');
+    expect(desk.takeChat(label)).toBeNull();
+  });
+
   it('remembers the sidebar open in the desktop settings', async () => {
     const desk = service();
     await opened(desk, shop);

@@ -16,8 +16,7 @@ const sceneOf = (ids: string[], currentChat: string | null = 'one') => ({
   scene: ids,
   currentChat,
   currentProject: 'shop',
-  mode: SceneListMode.Grouped,
-  off: []
+  mode: SceneListMode.Grouped
 });
 
 describe('sceneRows', () => {
@@ -107,11 +106,5 @@ describe('sceneRows', () => {
 
     expect(rows.map((row) => row.kind)).toEqual([SceneRowKind.Chat, SceneRowKind.Chat]);
     expect(rows.map((row) => row.kind === SceneRowKind.Chat && row.chat.chat)).toEqual(['one', 'two']);
-  });
-
-  it('leaves a chat taken off the scene as a normal row', () => {
-    const rows = sceneRows([chat('one'), chat('two')], { ...sceneOf(['one', 'two']), off: ['two'] });
-
-    expect(rows.map((row) => row.kind)).toEqual([SceneRowKind.Chat, SceneRowKind.Chat]);
   });
 });

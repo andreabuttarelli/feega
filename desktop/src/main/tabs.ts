@@ -24,6 +24,7 @@ import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/sr
 import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { closeTabIn, viewsChanged } from './desk-tabs';
 import type { FrontTarget } from './desk-filter';
+import type { PlaceWindow } from './place';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -609,8 +610,16 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     changed();
   };
 
+  const windows = (): PlaceWindow[] => {
+    const open = listed().map((tab) => ({ key: tab.info.id, dir: tab.info.dir, ready: tab.loaded && tab.info.status === TabStatus.Ready }));
+    const home = spare ? tabs.get(spare) : undefined;
+
+    return home ? [...open, { key: home.info.id, dir: home.info.dir, ready: home.loaded && home.info.status === TabStatus.Ready }] : open;
+  };
+
   return {
     list: () => listed().map((t) => t.info),
+    windows,
     doze,
     ready: ensureSpare,
     landed: (contents: WebContents): Landing => {

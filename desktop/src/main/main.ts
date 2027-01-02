@@ -61,7 +61,7 @@ import pkg from '../../package.json';
 import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
-import { Channel, NodeStatus, TabStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
+import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
 import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
@@ -819,7 +819,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(Channel.TakeChat, (event) => {
     const id = tabs.tabOf(event.sender);
-    if (!id) {
+    const tab = tabs.list().find((one) => one.id === id);
+    if (!id || !tab?.dir) {
       return null;
     }
     chatTabs.add(id);
@@ -956,9 +957,9 @@ app.whenReady().then(() => {
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
   const place = placeService({
-    windows: () => tabs.list().map((tab) => ({ key: tab.id, dir: tab.dir, ready: tab.status === TabStatus.Ready })),
+    windows: () => tabs.windows(),
     send: (key, draft) => tabs.send(key, Channel.PlaceCarry, draft),
-    show: (key) => tabs.activate(key),
+    show: (key) => tabs.activate(key !== null && tabs.list().some((tab) => tab.id === key) ? key : null),
     open: async (dir) => (await openDir(dir)).ok,
     pick: async () => {
       const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
