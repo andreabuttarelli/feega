@@ -4693,6 +4693,57 @@ export type Database = {
           },
         ]
       }
+      host_projects: {
+        Row: {
+          host_id: string
+          org_id: string
+          projects: Json
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          host_id: string
+          org_id: string
+          projects?: Json
+          updated_at?: string
+        }
+        Update: {
+          host_id?: string
+          org_id?: string
+          projects?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "host_projects_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: true
+            referencedRelation: "hosts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "host_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_addon_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "host_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "host_projects_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       hosts: {
         Row: {
           created_at: string
