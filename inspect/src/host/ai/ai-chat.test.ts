@@ -1,4 +1,5 @@
 import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
+import type { ModelTokens } from '../usage/tokens';
 import { viewBlock } from './view-block';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,11 +58,11 @@ const memoryProbes = () => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string; models?: AiChatDeps['models']; now?: () => number };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string; models?: AiChatDeps['models']; now?: () => number; costs?: AiChatDeps['costs'] };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper, models, now: customNow }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper, models, now: customNow, costs }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -143,6 +144,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     models,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
+    costs,
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 
@@ -1050,6 +1052,19 @@ describe('the adapter in the chat', () => {
     expect(env.ANTHROPIC_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(env.ANTHROPIC_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
+    t.chat.close();
+  });
+
+  it('counts the tokens of Feega under Feega, and never its dollars', async () => {
+    const counts: [string, ModelTokens[]][] = [];
+    const costs = { add: () => expect.unreachable(), count: (agent: string, _turn: string, used: ModelTokens[]) => void counts.push([agent, used]) };
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' }, costs });
+
+    await t.chat.start(AcpId.Feega);
+    await t.chat.send('billed', null);
+    await done(t, 1);
+
+    expect(counts).toEqual([['feega', [{ model: 'claude-sonnet-5-6', tokens: { input: 100, output: 20, cachedRead: 900, cachedWrite: 0 } }]]]);
     t.chat.close();
   });
 

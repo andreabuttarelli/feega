@@ -132,7 +132,9 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     updates: () => true
   });
 
+  const costs = costStore();
   const ai = aiChat({
+    costs,
     ...(deps.keeper && { keeper: deps.keeper }),
     idleMs: IDLE_MS,
     root: () => root,
@@ -167,7 +169,8 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
   const showUsage = usageDesk({
     post: (message) => stopped || deps.post(message),
     scope: () => (env().onlyFeega ? UsageScope.Credits : UsageScope.Own),
-    costs: () => costStore().totals(),
+    costs: () => costs.totals(),
+    tokens: () => costs.tokens(),
     quotas: () => ai.quotas(),
     use: async (by) => {
       const periods = await deps.account?.creditUse?.(by);

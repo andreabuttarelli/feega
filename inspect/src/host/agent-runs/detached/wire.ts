@@ -2,6 +2,7 @@ import type { Socket } from 'node:net';
 import type { AgentEvent, Launch, McpServerSpec, Picture } from '../../ai/agent-session';
 import type { Stance } from '../../ai/permission-policy';
 import type { CostReading } from '../../usage/cost-ledger';
+import type { TurnUsage } from '../../usage/tokens';
 import type { AgentQuota } from '../../usage/quota';
 
 export enum Op {
@@ -26,7 +27,8 @@ export enum Frame {
   File = 'file',
   Failed = 'failed',
   Quota = 'quota',
-  Cost = 'cost'
+  Cost = 'cost',
+  Tokens = 'tokens'
 }
 
 export enum FileCall {
@@ -56,6 +58,7 @@ export type Message =
   | { frame: Frame.Reply; rid: number; error?: string; code?: number; injected?: boolean; quota?: AgentQuota | null }
   | { frame: Frame.Quota; quota: AgentQuota }
   | { frame: Frame.Cost; cost: CostReading }
+  | { frame: Frame.Tokens; turn: TurnUsage }
   | { frame: Frame.File; id: number; call: FileCall; path: string; from?: number; count?: number; content?: string }
   | { frame: Frame.Failed; reason: string };
 

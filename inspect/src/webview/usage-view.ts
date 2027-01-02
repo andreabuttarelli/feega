@@ -30,7 +30,7 @@ export type Share = { label: string; percent: number };
 
 export type UsageRing = { percent: number | null; tone: UsageTone; shares: Share[] };
 
-export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, use: null };
+export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, tokens: {}, use: null };
 
 export const FEEGA_ID = 'feega';
 

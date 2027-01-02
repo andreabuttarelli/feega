@@ -34,6 +34,8 @@ const SESSION_MODELS = process.argv.includes('models');
 const UNCATEGORIZED = process.argv.includes('uncategorized');
 const NO_MODELS = process.argv.includes('no-models');
 const QUOTA = process.argv.includes('quota');
+const BILL_COUNT = { inputTokens: 100, outputTokens: 20, cachedReadTokens: 900, totalTokens: 1020 };
+const BILL = { usage: BILL_COUNT, _meta: { quota: { model_usage: [{ model: 'claude-sonnet-5-6', token_count: BILL_COUNT }] } } };
 const quotaPools = (usedPercent) => ({ pools: [{ poolId: 'plan', label: 'Plan usage', meters: [{ meterId: 'five_hour', window: 'PT5H', usedPercent }] }] });
 const uncategorizedOptions = () => [
   { id: 'model', name: 'Model', type: 'select', currentValue: chosen.model, options: MODELS },
@@ -354,6 +356,10 @@ const handlers = {
     await cx.client.notify('quota/status_update', quotaPools(90));
     return 'end_turn';
   },
+  billed: async (cx, ms = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    return 'end_turn';
+  },
   priced: async (cx, ms = 0) => {
     await new Promise((resolve) => setTimeout(resolve, Number(ms)));
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: 0.4, currency: 'USD' } } });
@@ -548,7 +554,9 @@ const app = agent({ name: 'fake' })
     running += 1;
     cancelNow = false;
     try {
-      return { stopReason: await handler(cx, arg) };
+      const stopReason = await handler(cx, arg);
+
+      return name === 'billed' ? { stopReason, ...BILL } : { stopReason };
     } finally {
       running -= 1;
     }

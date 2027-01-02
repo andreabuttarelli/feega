@@ -1,4 +1,5 @@
 import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
+import { tally } from '../usage/cost-ledger';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
 import { identitiesOf, lookForChat, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
@@ -284,7 +285,7 @@ export type AiChatDeps = {
   startMs?: number;
   compact?: { get: () => CompactSettings; set: (settings: CompactSettings) => void };
   models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
-  costs?: Pick<CostStore, 'add'>;
+  costs?: Pick<CostStore, 'add' | 'count'>;
   limitsHeard?: (readings: Record<string, QuotaReading>) => void;
   helpers?: { get: () => Record<string, boolean>; set: (provider: string, allowed: boolean) => void };
   turns?: TurnStore;
@@ -1230,7 +1231,7 @@ export function aiChat(deps: AiChatDeps) {
       await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
-        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), ...(!usesGateway(record.agent) && { onQuota: (quota) => (limits.heard(record.agent, quota), deps.limitsHeard?.(limits.all())), onCost: (cost) => deps.costs?.add(record.agent, cost) }), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), ...(!usesGateway(record.agent) && { onQuota: (quota) => (limits.heard(record.agent, quota), deps.limitsHeard?.(limits.all())), onCost: (cost) => deps.costs?.add(record.agent, cost) }), onTokens: (turn) => tally(deps.costs, record.agent, elsewhere !== null, turn), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       if (starting.signal.aborted) {
         session.stop();
         return false;

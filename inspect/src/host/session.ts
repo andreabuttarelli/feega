@@ -961,6 +961,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post: (message) => post(message),
     scope: () => (agentEnv().onlyFeega ? UsageScope.Credits : UsageScope.Own),
     costs: () => costs.totals(),
+    tokens: () => costs.tokens(),
     quotas: () => ai.quotas(),
     use: async (by) => {
       const periods = await platform.teams?.creditUse?.(by);
