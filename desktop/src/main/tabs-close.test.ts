@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
   session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined }, on: () => undefined, setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined } },
   webFrameMain: undefined,
   WebContentsView: class {
-    webContents = { id: 1, ipc: { on() {} }, on() {}, close() {}, setWindowOpenHandler() {}, loadURL: () => Promise.resolve(), send() {}, executeJavaScript: () => Promise.resolve() };
+    webContents = { id: 1, focus() {}, ipc: { on() {} }, on() {}, close() {}, setWindowOpenHandler() {}, loadURL: () => Promise.resolve(), send() {}, executeJavaScript: () => Promise.resolve() };
     setBackgroundColor() {}
     setVisible() {}
     setBounds() {}

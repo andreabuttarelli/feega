@@ -25,6 +25,10 @@ use std::ffi::OsStr;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(target_os = "macos")]
@@ -53,6 +57,7 @@ const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
     fn feega_pages_visible(editor: *const c_void, visible: u8);
+    fn feega_seat(page: *const c_void, shell: *const c_void, left: f64, top: f64, right: f64, bottom: f64, over: u8);
 }
 
 #[cfg(target_os = "macos")]
@@ -110,6 +115,28 @@ pub fn show_native(webview: &Webview, visible: bool) {
 #[cfg(not(target_os = "macos"))]
 pub fn show_native(_webview: &Webview, _visible: bool) {}
 
+#[cfg(target_os = "macos")]
+fn native_of(webview: &Webview) -> usize {
+    let found = Arc::new(AtomicUsize::new(0));
+    let into = found.clone();
+    let _ = webview.with_webview(move |view| into.store(view.inner() as usize, Ordering::SeqCst));
+
+    found.load(Ordering::SeqCst)
+}
+
+#[cfg(target_os = "macos")]
+pub fn seat_native(page: &Webview, shell: Option<(&Webview, &desk::Around)>) {
+    let web = native_of(page);
+    if web == 0 {
+        return;
+    }
+    let (around, left, top, right, bottom, over) = shell.map_or((0, 0.0, 0.0, 0.0, 0.0, false), |(webview, at)| (native_of(webview), at.left, at.top, at.right, at.bottom, at.over));
+    unsafe { feega_seat(web as *const c_void, around as *const c_void, left, top, right, bottom, u8::from(over)) };
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn seat_native(_page: &Webview, _shell: Option<(&Webview, &desk::Around)>) {}
+
 #[cfg(any(target_os = "macos", test))]
 fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
     let Some(dir) = own_data else {
@@ -166,7 +193,9 @@ pub fn build_webview(app: &AppHandle, label: &str, data: &Path) -> tauri::Result
     #[cfg(not(target_os = "macos"))]
     let builder = web::guarded(builder, app, label);
     let size = window.inner_size()?;
-    let webview = window.add_child(builder.auto_resize(), PhysicalPosition::new(0, 0), size)?;
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.auto_resize();
+    let webview = window.add_child(builder, PhysicalPosition::new(0, 0), size)?;
     let _ = webview.hide();
     #[cfg(not(target_os = "macos"))]
     web::watch(&webview)?;

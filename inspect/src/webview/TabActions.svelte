@@ -5,13 +5,13 @@
   import PeerAvatars from './PeerAvatars.svelte';
   import { Piece } from './shell-plan';
 
-  let { pieces, share, publish }: { pieces: Piece[]; share: Snippet; publish?: Snippet } = $props();
+  let { pieces, share, publish, here = true }: { pieces: Piece[]; share: Snippet; publish?: Snippet; here?: boolean } = $props();
 </script>
 
 <div class="actions" data-testid="tab-actions">
-  {#if pieces.includes(Piece.Share) && presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
+  {#if here && pieces.includes(Piece.Share) && presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {#each pieces as id (id)}
-    {#if id === Piece.Share}{@render share()}{:else if id === Piece.Publish && publish}{@render publish()}{/if}
+    {#if id === Piece.Share}{@render share()}{:else if id === Piece.Publish && publish && here}{@render publish()}{/if}
   {/each}
 </div>
 

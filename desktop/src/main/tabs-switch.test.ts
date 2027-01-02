@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
   WebContentsView: class {
     visible = false;
     paint: () => void = () => undefined;
-    webContents = { id: 1, ipc: { on() {} }, on() {}, close() {}, setWindowOpenHandler() {}, loadURL: () => Promise.resolve(), send() {}, executeJavaScript: () => new Promise<void>((done) => (this.paint = done)) };
+    webContents = { id: 1, focus() {}, ipc: { on() {} }, on() {}, close() {}, setWindowOpenHandler() {}, loadURL: () => Promise.resolve(), send() {}, executeJavaScript: () => new Promise<void>((done) => (this.paint = done)) };
     constructor() {
       made.views.push(this);
     }

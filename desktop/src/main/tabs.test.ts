@@ -22,6 +22,7 @@ vi.mock('electron', () => ({
     webContents = {
       id: 1,
       ipc: { on() {} },
+      focus() {},
       on: (event: string, listener: (...args: unknown[]) => void) => {
         electron.listeners.set(event, listener);
       },
