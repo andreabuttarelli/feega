@@ -17,12 +17,12 @@ vi.mock('./host', () => ({
 
 import SwipesFeed from './SwipesFeed.svelte';
 import { desk } from './desk-state.svelte';
-import { askInbox, entries, sending } from './inbox-entries.svelte';
+import { askInbox, entries, inboxCount, sending } from './inbox-entries.svelte';
 
 const item: InboxItem = { id: 'note:1', agent: 'Designer', chat: null, title: 'Pick a headline', body: '', yes: 'Use it', answers: [], sure: false, undoes: [], at: 1, seen: false, later: false, busy: false, failure: null, replies: 0, tries: 0 };
 
-const away = (queued: { project: string; id: string; act: InboxAct }[] = []) => {
-  desk.state = { projects: [], chats: [], awayInbox: [{ computer: 'mini', name: 'Studio', online: true, projects: [{ key: 'site', name: 'Site', inbox: [item] }], queued }] } as unknown as DeskState;
+const away = (queued: { project: string; id: string; act: InboxAct }[] = [], unsent = 0) => {
+  desk.state = { projects: [], chats: [], awayInbox: [{ computer: 'mini', name: 'Studio', online: true, projects: [{ key: 'site', name: 'Site', inbox: [item] }], queued, unsent }] } as unknown as DeskState;
   flushSync();
 };
 
@@ -53,4 +53,10 @@ it('keeps an answer to another computer on its way until the request changes', (
   away();
 
   expect(sending(entries()[0])).toBe(true);
+});
+
+it('counts the requests that stayed on the other computer', () => {
+  away([], 12);
+
+  expect(inboxCount()).toBe(13);
 });

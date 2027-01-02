@@ -9,7 +9,7 @@ The Inbox holds what your agents need from you. Open it from **Inbox** at the to
 
 In the Mac app the Inbox shows the requests of every project open on the computer. A closed project shows its requests when you open it again.
 
-Signed in with the same account on more than one computer, every computer shows one Inbox with the requests of all of them, and the name of the computer next to each. Answer from any of them: the answer goes to the computer that asked. If that computer is off, its last requests stay in the list and your answer goes out when it is back with the project open. Page previews and email drafts show in full only on the computer that made them; **Open chat** opens the chat from there.
+Signed in with the same account on more than one computer, every computer shows one Inbox with the requests of all of them, and the name of the computer next to each. Answer from any of them: the answer goes to the computer that asked. If that computer is off, its last requests stay in the list and your answer goes out when it is back with the project open. If a computer has too many long requests to send, the others count them all and say how many are left to read there. Page previews and email drafts show in full only on the computer that made them; **Open chat** opens the chat from there.
 
 Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a [proposal](/editing/proposals/), one per turn, and land here. Other files, and everything you edit by hand, are written directly.
 

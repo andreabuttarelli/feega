@@ -10,17 +10,17 @@ export type Computer = { id: string; name: string };
 
 export type SharedProject = { key: string; name: string; inbox: InboxItem[] };
 
-export type InboxRows = { kind: ShareKind.Rows; projects: SharedProject[]; taken: string[] };
+export type InboxRows = { kind: ShareKind.Rows; projects: SharedProject[]; taken: string[]; unsent: number };
 
 type HeldAsk = { rid: string; project: string; ask: InboxAsk };
 
 export type InboxAskMessage = HeldAsk & { kind: ShareKind.Ask };
 
-export type Held = { name: string; projects: SharedProject[]; asks: HeldAsk[] };
+export type Held = { name: string; projects: SharedProject[]; asks: HeldAsk[]; unsent?: number };
 
 export type AwayInboxState = Record<string, Held>;
 
-export type AwayInbox = { computer: string; name: string; online: boolean; projects: SharedProject[]; queued: { project: string; id: string; act: InboxAct }[] };
+export type AwayInbox = { computer: string; name: string; online: boolean; projects: SharedProject[]; queued: { project: string; id: string; act: InboxAct }[]; unsent: number };
 
 export type OwnInboxDeps = {
   projects: () => SharedProject[];
@@ -105,10 +105,14 @@ const fitting = (projects: SharedProject[]): SharedProject[] => {
   return projects.slice(0, PROJECTS_MAX).map((project) => ({ ...project, inbox: project.inbox.filter((item) => kept.has(item)) }));
 };
 
-export const rowsOf = (value: unknown): InboxRows | null => {
-  const { kind, projects, taken } = fieldsOf(value);
+const waitingIn = (projects: SharedProject[]): number => projects.flatMap((project) => project.inbox).filter((item) => !item.later).length;
 
-  return kind === ShareKind.Rows && Array.isArray(projects) && projects.length <= PROJECTS_MAX && projects.every(isProject) && areTexts(taken) ? { kind, projects, taken: taken as string[] } : null;
+const countOf = (value: unknown): number => (Number.isInteger(value) ? Math.max(0, value as number) : 0);
+
+export const rowsOf = (value: unknown): InboxRows | null => {
+  const { kind, projects, taken, unsent } = fieldsOf(value);
+
+  return kind === ShareKind.Rows && Array.isArray(projects) && projects.length <= PROJECTS_MAX && projects.every(isProject) && areTexts(taken) ? { kind, projects, taken: taken as string[], unsent: countOf(unsent) } : null;
 };
 
 export const askOf = (value: unknown): InboxAskMessage | null => {
@@ -136,7 +140,12 @@ export function ownInbox({ projects, act, save, saved }: OwnInboxDeps) {
   let taken = saved;
 
   return {
-    rows: (): InboxRows => ({ kind: ShareKind.Rows, projects: fitting(projects()), taken }),
+    rows: (): InboxRows => {
+      const all = projects();
+      const sent = fitting(all);
+
+      return { kind: ShareKind.Rows, projects: sent, taken, unsent: waitingIn(all) - waitingIn(sent) };
+    },
     take: ({ rid, project, ask }: InboxAskMessage): void => {
       if (taken.includes(rid) || !projects().some((one) => one.key === project)) {
         return;
@@ -165,7 +174,7 @@ export function awayInboxes({ say, changed, save, saved, newId }: AwayInboxesDep
         return;
       }
       const waiting = (computers.get(id)?.asks ?? []).filter((one) => !rows.taken.includes(one.rid));
-      const next = { name, projects: rows.projects, asks: waiting };
+      const next = { name, projects: rows.projects, asks: waiting, unsent: rows.unsent };
       if (!same(computers.get(id), next)) {
         computers.set(id, next);
         keep();
@@ -188,12 +197,13 @@ export function awayInboxes({ say, changed, save, saved, newId }: AwayInboxesDep
       left.length > 0 && keep();
     },
     rows: (online: string[]): AwayInbox[] =>
-      [...computers].map(([computer, { name, projects, asks }]) => ({
+      [...computers].map(([computer, { name, projects, asks, unsent = 0 }]) => ({
         computer,
         name,
         online: online.includes(computer),
         projects: projects.map((project) => ({ ...project, inbox: project.inbox.map((item) => marked(item, project.key, asks)) })),
-        queued: asks.map(({ project, ask }) => ({ project, id: ask.id, act: ask.act }))
+        queued: asks.map(({ project, ask }) => ({ project, id: ask.id, act: ask.act })),
+        unsent
       }))
   };
 }

@@ -8,7 +8,7 @@
   import { agoOf } from './ai-view';
   import { DialogSize } from './dialog';
   import { InboxAct, UndoStep, previewLine } from './inbox-item';
-  import { askInbox, entries, entryId, farChatOf, fromOf, type InboxEntry } from './inbox-entries.svelte';
+  import { askInbox, entries, entryId, farChatOf, fromOf, unsentNotes, type InboxEntry } from './inbox-entries.svelte';
   import { closeInbox, swipe } from './swipe-state.svelte';
 
   let { onfar }: { onfar: (chat: string) => void } = $props();
@@ -116,6 +116,7 @@
               {#if !entry.seen}<i class="dot" role="img" aria-label="Not opened yet" data-testid="inbox-new"></i>{/if}
             </button>
           {/each}
+          {#each unsentNotes() as note (note)}<p class="more" data-testid="inbox-more">{note}</p>{/each}
         </div>
         {#if last && settled}
           <div class="undo" role="status" data-testid="inbox-undo-bar">
@@ -127,7 +128,7 @@
     {/if}
     {#if shown}
       {#key entryId(shown)}<InboxMessage entry={shown} {drafts} onact={(next, text) => act(shown, next, text)} onback={narrow ? () => (chosen = null) : undefined} />{/key}
-    {:else if !list.length}
+    {:else if !list.length && !unsentNotes().length}
       <div class="empty" data-testid="inbox-empty">
         <InboxIcon size={28} />
         <strong>Nothing waiting for you</strong>
@@ -258,6 +259,14 @@
     display: block;
     min-height: 18px;
     padding-right: 16px;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .more {
+    margin: 0;
+    padding: 12px 10px;
     color: var(--ui-text-2);
     font-size: 13px;
     line-height: 18px;

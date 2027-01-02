@@ -168,6 +168,18 @@ describe('one Inbox on every computer', () => {
     expect(own.rows().projects[0].inbox.map((one) => one.id)).toEqual(['note:1']);
   });
 
+  it('tells the other computers how many waiting requests did not fit', () => {
+    const net = network();
+    const body = 'x'.repeat(130_000);
+    net.join('mini', [item('note:1'), item('note:2', { body }), item('note:3', { body }), item('note:4', { body, later: true })]);
+    const air = net.join('air');
+    net.meet('mini', 'air');
+
+    expect(idsOn(air.away)).toEqual([`mini/${SITE}/note:1`]);
+    expect(air.away.rows([])[0].unsent).toBe(2);
+    expect(net.join('air', [], air.saved).away.rows([])[0].unsent).toBe(2);
+  });
+
   it('refuses an act it does not know', () => {
     expect(awayAskOf(JSON.stringify({ project: SITE, ask: { act: 'format', id: 'note:1' } }))).toBeNull();
     expect(awayAskOf('nope')).toBeNull();

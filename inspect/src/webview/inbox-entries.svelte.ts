@@ -33,9 +33,13 @@ const fromAway = $derived(
 
 const all = $derived(inOrder([...fromHere, ...fromOthers, ...fromAway]));
 
-const waitingCount = $derived(all.filter((entry) => !entry.later && !entry.away?.answered).length);
+const unsent = $derived((desk.state?.awayInbox ?? []).filter((one) => one.unsent > 0));
+
+const waitingCount = $derived(all.filter((entry) => !entry.later && !entry.away?.answered).length + unsent.reduce((sum, one) => sum + one.unsent, 0));
 
 export const entries = (): InboxEntry[] => all;
+
+export const unsentNotes = (): string[] => unsent.map((one) => `${one.unsent} more ${one.unsent === 1 ? 'request' : 'requests'} on ${one.name}. Open Feega there to see ${one.unsent === 1 ? 'it' : 'them'}.`);
 
 export const inboxCount = (): number => waitingCount;
 

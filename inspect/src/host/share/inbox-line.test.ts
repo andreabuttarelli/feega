@@ -74,7 +74,7 @@ let closers: (() => unknown)[] = [];
 afterEach(() => void closers.splice(0).forEach((close) => close()));
 
 const item = { id: 'note:1', agent: 'Designer', chat: 'c1', title: 'Pick a headline', body: 'Two are ready.', yes: 'Use it', answers: [], sure: false, undoes: [], at: 1, seen: false, later: false, busy: false, failure: null, replies: 0, tries: 0 };
-const rows = (title = item.title): InboxRows => ({ kind: ShareKind.Rows, projects: [{ key: 'site', name: 'Site', inbox: [{ ...item, title }] }], taken: [] });
+const rows = (title = item.title): InboxRows => ({ kind: ShareKind.Rows, projects: [{ key: 'site', name: 'Site', inbox: [{ ...item, title }] }], taken: [], unsent: 0 });
 const ask = { kind: ShareKind.Ask as const, rid: 'r1', project: 'site', ask: { act: InboxAct.Yes, id: 'note:1' } };
 const quiet = () => new Promise((resolve) => setTimeout(resolve, QUIET_MS));
 

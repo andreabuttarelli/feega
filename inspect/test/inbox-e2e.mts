@@ -187,7 +187,7 @@ await page.evaluate(() => (window as unknown as { farSays: (inbox: unknown[]) =>
 await at('inbox-empty').waitFor();
 
 const STUDIO = { id: 'note:studio', agent: 'Designer', chat: 'studio-chat', title: 'Which hero photo goes live?', body: 'Both are cropped and compressed.\n\n- **Desk by the window**\n- **Team at the whiteboard**', yes: 'Yes', answers: ['The desk', 'The team'], sure: false, undoes: ['no'], at: Date.now() - 120_000, seen: false, later: false, busy: false, failure: null, replies: 0, tries: 0 };
-const studio = (online: boolean, queued: unknown[] = []) => [{ computer: 'studio', name: 'Studio Mac', online, projects: [{ key: 'shop', name: 'shop', inbox: [STUDIO] }], queued }];
+const studio = (online: boolean, queued: unknown[] = [], unsent = 0) => [{ computer: 'studio', name: 'Studio Mac', online, projects: [{ key: 'shop', name: 'shop', inbox: [STUDIO] }], queued, unsent }];
 const studioChat = { project: 'shop', projectName: 'shop', icon: null, chat: 'studio-chat', title: 'Hero', agent: 'claude', slug: null, face: null, updatedAt: 1, state: 'idle', computer: { id: 'studio', name: 'Studio Mac', online: true, remote: 'studio-chat' } };
 const say = (away: unknown[], chats: unknown[] = []) => page.evaluate(([one, two]) => (window as unknown as { farSays: (inbox: unknown[], away: unknown[], chats: unknown[]) => void }).farSays([], one, two), [away, chats]);
 const sent = () => page.evaluate(() => (window as unknown as { farActs: string[][] }).farActs.filter(([act]) => act === 'away-inbox').map(([, key, ask]) => [key, JSON.parse(ask)]));
@@ -206,6 +206,9 @@ await say(studio(false, [{ project: 'shop', id: 'note:studio', act: 'reply' }]))
 await until('the answer waits for its computer', async () => (await at('inbox-note').innerText()) === 'Your answer goes out when Studio Mac is back.');
 assert.equal(await at('inbox-answer').first().isDisabled(), true);
 await shot('14-computer-off');
+await say(studio(true, [], 12));
+await until('the requests left on the other computer are named', async () => (await at('inbox-more').innerText()) === '12 more requests on Studio Mac. Open Feega there to see them.');
+await shot('16-more-there');
 await say(studio(true), [studioChat]);
 await at('inbox-open-chat').click();
 await at('inbox-dialog').waitFor({ state: 'detached' });
