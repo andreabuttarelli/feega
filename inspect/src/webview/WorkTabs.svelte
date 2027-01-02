@@ -1345,6 +1345,15 @@
     gap: 0;
   }
 
+  :global(.shell-bar) .track:has(:global(.group-pill)) {
+    padding: 0;
+    background: transparent;
+  }
+
+  :global(.shell-bar) .track:has(:global(.group-pill)) .wt-strip {
+    gap: 8px;
+  }
+
   :global(.shell-bar) .wt-strip {
     mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent);
   }
