@@ -95,7 +95,7 @@
 {/snippet}
 
 <style>
-  .usage-pop { display: contents; --pop-w: 460px; }
+  .usage-pop { display: contents; --sh-menu-w: min(460px, calc(100vw - var(--rail-now, 0px) - 8px)); --sh-menu-h: calc(100vh - 24px); }
   h2 { margin: 4px 6px 8px; font-size: 20px; font-weight: 600; }
   .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 14px; border-radius: var(--sh-r-row); background: var(--sh-hover); }
