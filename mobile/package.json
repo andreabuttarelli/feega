@@ -5,7 +5,6 @@
   "main": "expo-router/entry",
   "scripts": {
     "panel": "node scripts/build-panel.mjs",
-    "eas-build-post-install": "npm ci --prefix .. --ignore-scripts && npm run panel",
     "start": "expo start",
     "web": "expo start --web",
     "check": "tsc --noEmit",
