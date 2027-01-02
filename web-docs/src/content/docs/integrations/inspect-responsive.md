@@ -50,7 +50,7 @@ and undo keep working after you scroll. A page that fills the screen, like a gam
 does in a browser window.
 
 In Full page, when the cards are tall enough to use a lot of memory, Feega says so once and
-offers **Use fixed size** (Device screen) or **Keep full height**.
+offers **Use fixed size** (Device screen). Close the notice to keep full height.
 
 ## Choose where an edit lands
 

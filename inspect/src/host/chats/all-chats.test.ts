@@ -158,6 +158,27 @@ describe('all chats', () => {
     expect(chatExists(shared.dir, 'one')).toBe(false);
   });
 
+  it('lists one row for a chat in two projects, the newest copy', () => {
+    const old = project('old');
+    const fresh = project('fresh');
+    writeIndex(old, [chat('same', 5, { title: 'Old' })]);
+    writeIndex(fresh, [chat('same', 9, { title: 'New' })]);
+
+    const rows = allChats([old, fresh]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ chat: 'same', title: 'New', project: 'fresh' });
+  });
+
+  it('leaves the chats of an app folder to that folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'feega-nested-'));
+    const chats = join(dir, 'landing', '.feega', 'chats');
+    mkdirSync(chats, { recursive: true });
+    writeFileSync(join(chats, 'index.json'), JSON.stringify({ one: chat('one', 10) }));
+
+    expect(allChats([{ key: 'repo', dir }, { key: 'app', dir: join(dir, 'landing') }]).map((row) => row.project)).toEqual(['app']);
+  });
+
   it('marks the chats a project has on the scene', () => {
     const shared = project('scene', { scene: ['one'] });
     writeIndex(shared, [chat('one', 10), chat('two', 5)]);

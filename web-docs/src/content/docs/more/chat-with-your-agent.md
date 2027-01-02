@@ -173,7 +173,7 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 
 | File | In the chat | Click |
 | --- | --- | --- |
-| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | One image uses the width of the chat, up to a height limit, never larger than it is. Several form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
 | Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
 | HTML (`html`) | Preview card, scaled to fit | Opens at full size |
 | Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
@@ -288,11 +288,11 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. The project has a face too. Feega writes it in `.feega/face.json` only when you change it. **routines** opens your routines.
 
 ## Several chats at once
 
-The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting. A new chat opens beside the open one, docked if there is room, otherwise floating.
 
 Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or any edge or corner of a floating one, to resize it. A floating panel keeps its size after a reload.
 

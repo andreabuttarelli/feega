@@ -30,6 +30,18 @@ describe('desk chats', () => {
     expect(rows[0]?.state).toBe(ChatState.Idle);
   });
 
+  it('gives each chat its own state from the ids the summary carries', () => {
+    const dir = project();
+    index(dir, ['one', 'two', 'three']);
+    const state = { tabs: [{ id: 'tab-1', dir, name: 'shop' }], recents: [] } as never;
+    const summaries: Map<string, DeskSummary> = new Map([['tab-1', { working: true, waiting: 1, workingChats: ['one'], waitingChats: ['two'] }]]);
+    const rows = deskChats(state, summaries);
+
+    expect(rows.find((row) => row.chat === 'one')?.state).toBe(ChatState.Working);
+    expect(rows.find((row) => row.chat === 'two')?.state).toBe(ChatState.Waiting);
+    expect(rows.find((row) => row.chat === 'three')?.state).toBe(ChatState.Idle);
+  });
+
   it('carries the project filter and named selections in the desk state', () => {
     const dir = project();
     const state = { tabs: [{ id: 'tab-1', dir, name: 'shop', status: 'ready', views: [], view: 'home' }], recents: [{ dir: '/work/blog', name: 'blog', at: 4 }], active: 'tab-1', home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;

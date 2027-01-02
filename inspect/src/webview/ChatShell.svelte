@@ -687,14 +687,7 @@
 
   .chat-shell.alone > :global(.chat-column) {
     margin-right: calc(var(--sh-gap) + var(--dock-r));
-  }
-
-  .chat-shell.alone:not(.chat-right) > :global(.chat-column) {
     margin-left: calc(var(--rail-gap) + var(--dock-l));
-  }
-
-  .chat-shell.alone.chat-right > :global(.chat-column) {
-    margin-left: var(--dock-l);
   }
 
   .chat-shell.alone :global(.chat-column .head-slot) {

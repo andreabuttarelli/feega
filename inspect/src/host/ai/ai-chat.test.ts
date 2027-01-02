@@ -29,6 +29,7 @@ import type { SavedProbes } from './provider-probes';
 import { basename } from 'node:path';
 import { nameOf } from '../../../../packages/faces/src';
 import type { Alert } from './agent-alert';
+import { lookForChat } from '../../../../packages/faces/src';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
@@ -143,7 +144,6 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     models,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
-    face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 
@@ -164,15 +164,16 @@ const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.
 let viewShown: string | null = null;
 
 describe('attachments', () => {
-  it('gives the chat the face on screen at its first message and keeps it', async () => {
+  it('keeps the face of the chat itself at its first message', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);
 
     await t.chat.send('echo', null);
     await done(t, 1);
 
-    expect(t.rows()[0]!.face).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
-    expect(t.rows()[0]!.name).toBeTruthy();
+    const [born] = t.rows();
+    expect(born!.face).toEqual(lookForChat(born!.id));
+    expect(born!.name).toBeTruthy();
   });
 
   it('hands the agent the paths of the attached files, named like @file mentions', async () => {
