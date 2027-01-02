@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FEEGO, identityOf, nameOf } from '../../../packages/faces/src';
+import { identityOf, lookForChat, nameOf } from '../../../packages/faces/src';
 import { peopleIn } from './chat-people';
 
 const chats = [
@@ -15,13 +15,15 @@ describe('who each chat is on the phone', () => {
 
     expect(one.persona).not.toBe(two.persona);
     expect(one.face).not.toEqual(two.face);
+    expect(one.face).toEqual(lookForChat('a'));
+    expect(two.face).toEqual(lookForChat('b'));
   });
 
   it('gives a chat the name and face the computer shows', () => {
     const two = peopleIn(chats)[1];
 
     expect(two.persona).toBe(nameOf(shop, 'b'));
-    expect(two.face).toEqual(identityOf(shop, 'b', DEFAULT_FEEGO)!.face);
+    expect(two.face).toEqual(identityOf(shop, 'b')!.face);
   });
 
   it('keeps what the computer sends', () => {

@@ -286,7 +286,7 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. The project has a face too. Feega writes it in `.feega/face.json` only when you change it. **routines** opens your routines.
 
 ## Several chats at once
 

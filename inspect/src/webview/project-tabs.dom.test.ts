@@ -76,7 +76,6 @@ const show = (desk: DeskState | null, tabs: Tab[], extra: Record<string, unknown
     ondetach: vi.fn(),
     onscatter: vi.fn(),
     onwide: vi.fn(),
-    onadd: vi.fn(),
     ...extra
   };
   mounted = mount(WorkTabs, { target: document.body, props: props as never });
@@ -230,7 +229,15 @@ it('shows no apps in the plus menu without several apps', () => {
 
   click(document.querySelector<HTMLElement>('[data-testid=tab-plus]')!);
   expect(document.querySelectorAll('[data-testid=tab-app]')).toHaveLength(0);
-  expect(document.querySelector('[data-testid=tab-add]')).not.toBeNull();
+  expect(document.querySelector('[data-testid=tab-menu]')).not.toBeNull();
+});
+
+it('offers no add item in the plus menu', () => {
+  const local = { ...newTab(SideTab.Page, '/', 'Home'), id: 'shop-home' };
+  show(state([project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main')]), [local]);
+
+  click(document.querySelector<HTMLElement>('[data-testid=tab-plus]')!);
+  expect([...document.querySelectorAll('[data-testid=tab-menu] button')].map((one) => one.textContent!.trim())).not.toContain('add');
 });
 
 it('keeps the current group with favicon and plus when its last tab is closed, beside the others', () => {

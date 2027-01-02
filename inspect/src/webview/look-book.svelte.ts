@@ -36,7 +36,7 @@ export function lookBookOf() {
       }
       const chat = chatOfSeed(seed);
       if (chat !== null) {
-        return chatFaces.worn(chat) ?? faceOfChat(chatFaces.rows, chat, feegoFace.look);
+        return chatFaces.worn(chat) ?? faceOfChat(chatFaces.rows, chat);
       }
 
       return agents[seed] ?? personas[seed] ?? homeLookOf(seed);

@@ -70,6 +70,18 @@ describe('chats of the other opened projects', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });
 
+  it('lists a chat kept in two projects once', () => {
+    listed = [here, there, project('copy', { c0: 'Other', c1: 'Fix the header, newer' })];
+
+    expect(listOf().map((row) => row.title)).toEqual([undefined, 'Fix the header, newer', 'Other']);
+  });
+
+  it('leaves out the copy of a chat the current project has', () => {
+    listed = [here, there, project('copy', { own: 'Mine, older' })];
+
+    expect(listOf().map((row) => row.title)).toEqual([undefined, 'Fix the header']);
+  });
+
   it('skips a listed folder that is gone', () => {
     rmSync(there, { recursive: true });
 

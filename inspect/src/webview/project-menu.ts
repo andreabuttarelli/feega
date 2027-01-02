@@ -93,7 +93,7 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[] };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[] };
 
 export type { NamedSelection, ProjectFilterState };
 

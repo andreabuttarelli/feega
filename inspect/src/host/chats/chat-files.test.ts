@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ItemKind } from '../ai/transcript';
+import { lookForChat } from '../../../../packages/faces/src';
 import { ArchiveReason, chatAuthorReader, chatFilesOf, isPersonArchived } from './chat-files';
 
 const meta = { id: 'one', agent: 'opencode', slug: null, title: 'Blue button', createdAt: 1, updatedAt: 1 };
@@ -19,6 +20,32 @@ it('names a transcript by its full path, so an agent in any worktree can read it
   expect(await files.read('one')).toEqual(items);
   expect(path).toBe(join(project, '.feega/chats/one.jsonl'));
   expect(hit.file).toBe(path);
+});
+
+it('still reads, renames and archives a chat saved in an app folder without touching it', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-legacy-'));
+  const app = join(project, 'landing');
+  const legacy = chatFilesOf(() => app);
+  const legacyIndex = join(app, '.feega/chats/index.json');
+  const legacyTranscript = join(app, '.feega/chats/one.jsonl');
+  await legacy.save({ ...meta, title: 'Blue button' }, items);
+  const before = [readFileSync(legacyIndex, 'utf8'), readFileSync(legacyTranscript, 'utf8')];
+  const files = chatFilesOf(() => project, undefined, () => app);
+
+  expect(Object.keys(await files.index())).toEqual(['one']);
+  expect(await files.read('one')).toEqual(items);
+  expect(await files.search('blue', 5)).toEqual([expect.objectContaining({ id: 'one', archived: false, file: legacyTranscript })]);
+
+  await files.archive({ ...meta, title: 'Blue button' }, true);
+  expect((await files.index()).one).toMatchObject({ archived: true, archiveReason: ArchiveReason.Person });
+  expect(await files.read('one')).toEqual(items);
+  expect(await files.search('blue', 5)).toEqual([expect.objectContaining({ id: 'one', archived: true })]);
+
+  await files.save({ ...meta, title: 'Renamed' }, items);
+  expect((await files.index()).one).toMatchObject({ title: 'Renamed' });
+  expect(await files.read('one')).toEqual(items);
+  expect(files.pathOf('one')).toBe(join(project, '.feega/chats/one.jsonl'));
+  expect([readFileSync(legacyIndex, 'utf8'), readFileSync(legacyTranscript, 'utf8')]).toEqual(before);
 });
 
 it('keeps the author of a chat in the index', async () => {
@@ -96,4 +123,48 @@ it('keeps the person archive across later saves', async () => {
   await files.save({ ...meta, title: 'Renamed' }, items);
 
   expect((await files.index()).one).toMatchObject({ title: 'Renamed', archived: true, archiveReason: ArchiveReason.Person });
+});
+
+it('stores a face for every chat of the index at the first save, and keeps the stored ones', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-faces-'));
+  const path = join(project, '.feega/chats/index.json');
+  const own = { shape: 'drop', color: '#0f9d58', face: 'grin' };
+  mkdirSync(join(project, '.feega/chats'), { recursive: true });
+  writeFileSync(path, JSON.stringify({ asleep: { ...meta, id: 'asleep', archived: false }, chosen: { ...meta, id: 'chosen', archived: false, face: own } }));
+
+  await chatFilesOf(() => project).save(meta, items);
+  const index = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { face?: unknown }>;
+
+  expect(index.asleep.face).toEqual(lookForChat('asleep'));
+  expect(index.one.face).toEqual(lookForChat('one'));
+  expect(index.chosen.face).toEqual(own);
+});
+
+it('keeps the chats out of git from the first write, a chat with no message too', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-git-'));
+
+  await chatFilesOf(() => project).save(meta, []);
+
+  expect(readFileSync(join(project, '.feega/chats/.gitignore'), 'utf8')).toBe('*\n');
+});
+
+it('stores the missing faces when a project opens, and writes nothing once they are there', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-open-faces-'));
+  const path = join(project, '.feega/chats/index.json');
+  const files = chatFilesOf(() => project);
+  await files.adopt([], {});
+
+  expect(existsSync(path)).toBe(false);
+
+  mkdirSync(join(project, '.feega/chats'), { recursive: true });
+  writeFileSync(path, JSON.stringify({ asleep: { id: 'asleep', agent: 'claude', slug: null, title: 'Asleep', createdAt: 1, updatedAt: 1, archived: false } }));
+  await files.adopt([], {});
+  const stored = readFileSync(path, 'utf8');
+
+  expect(JSON.parse(stored).asleep.face).toEqual(lookForChat('asleep'));
+
+  const written = statSync(path).ino;
+  await files.adopt([], {});
+
+  expect(statSync(path).ino).toBe(written);
 });
