@@ -264,6 +264,8 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, StartKind, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { costStore } from './usage/cost-ledger';
+import { usageDesk, UsageScope } from './usage/usage-desk';
 import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
@@ -855,6 +857,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
+  const costs = costStore();
   const ai = aiChat({
     ...(platform.keeper && { keeper: platform.keeper }),
     confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
@@ -936,6 +939,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    costs,
+    limitsHeard: (agents) => post({ kind: ToView.Usage, report: { agents } }),
     turns: { load: () => platform.stored<TurnEntry[]>(Stored.TurnLog) ?? [], save: (turns) => void platform.store(Stored.TurnLog, turns).catch((error) => platform.log(`Feega: turn record not saved: ${error}`)) },
     compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
@@ -950,6 +955,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
       agentEdited(out);
       await postHistory();
+    }
+  });
+  const showUsage = usageDesk({
+    post: (message) => post(message),
+    scope: () => (agentEnv().onlyFeega ? UsageScope.Credits : UsageScope.Own),
+    costs: () => costs.totals(),
+    quotas: () => ai.quotas(),
+    use: async (by) => {
+      const periods = await platform.teams?.creditUse?.(by);
+
+      return periods ? { by, periods } : null;
     }
   });
   const prepareAgents = () => {
@@ -3759,6 +3775,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
+    [ToHost.UsageOpen]: (m) => (ai.refreshProviders(), void showUsage(m.period)),
     [ToHost.AiList]: (m) => (ai.list(m.reason), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),

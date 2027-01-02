@@ -20,6 +20,7 @@ import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 import { asOpened, realFolder } from './linked-folder';
+import { QUOTA_STATUS, QUOTA_UPDATE, quotaOf } from '../usage/quota';
 
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
@@ -206,6 +207,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   let configs: ConfigView[] = [];
   let models: ConfigView | null = null;
   let replaying = false;
+  let carried = false;
   let opened = false;
   let closing = false;
   let output = '';
@@ -295,7 +297,13 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     return task;
   };
 
-  const updated = ({ update }: SessionNotification) => {
+  const priced = (from: string, cost: { amount: number; currency: string } | null | undefined) => {
+    if (cost && from === sessionId) {
+      deps.onCost?.({ session: from, amount: cost.amount, currency: cost.currency, carried });
+    }
+  };
+
+  const updated = ({ sessionId: from, update }: SessionNotification) => {
     if (replaying) {
       return;
     }
@@ -320,6 +328,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       configChanged(update.configOptions);
     } else if (update.sessionUpdate === 'usage_update') {
       deps.emit({ kind: AgentEventKind.Usage, used: update.used, size: update.size });
+      priced(from, update.cost);
     } else if (update.sessionUpdate === 'plan') {
       deps.emit({ kind: AgentEventKind.Plan, entries: update.entries.map((e) => ({ content: e.content, status: e.status })) });
     } else {
@@ -373,6 +382,12 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const app = client({ name: CLIENT_NAME })
     .onNotification(methods.client.session.update, (cx) => updated(cx.params))
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
+    .onNotification(QUOTA_UPDATE, (params) => params, (cx) => {
+      const quota = quotaOf(cx.params);
+      if (quota) {
+        deps.onQuota?.(quota);
+      }
+    })
     .onRequest(methods.client.fs.readTextFile, async (cx) => {
       guarded(cx.params.path, Touch.Read);
       return { content: await deps.files.read(underOpened(cx.params.path), cx.params.line ?? undefined, cx.params.limit ?? undefined) };
@@ -402,6 +417,14 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const takesFork = (hello.agentCapabilities as { sessionCapabilities?: { fork?: object } } | undefined)?.sessionCapabilities?.fork !== undefined;
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
+
+  const takesQuota = (hello.agentCapabilities as { quota?: object } | undefined)?.quota !== undefined;
+
+  const readQuota = async () => {
+    const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<unknown>;
+
+    return quotaOf(await rawRequest.call(connection.agent, QUOTA_STATUS, {}));
+  };
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
 
@@ -464,6 +487,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const resumed = copied ?? (deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null);
   const created = resumed ?? (await alive(fresh()));
   sessionId = created.sessionId;
+  carried = resumed !== null;
   if (created.modes?.availableModes.length) {
     available = created.modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? '' }));
     modeChanged(created.modes.currentModeId);
@@ -551,6 +575,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     },
     ...(takesSteering && { steer }),
     answer,
+    ...(takesQuota && { quota: readQuota }),
     setMode: async (id) => {
       await connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: id });
       modeChanged(id);

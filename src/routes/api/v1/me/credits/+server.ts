@@ -30,6 +30,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   return json({
     balance: buckets.monthly + buckets.extra,
     monthly: buckets.monthly,
+    ...(buckets.monthlyTotal > 0 && { monthlyTotal: buckets.monthlyTotal, renewsAt: buckets.monthlyEndsAt }),
     plan: subscription !== null,
     packs: topUpsOnSale(currency),
     currency,
