@@ -969,14 +969,14 @@
     width: 52px;
     height: 100%;
     box-sizing: border-box;
-    padding: 16px 0 12px;
-    --logo-top: 16px;
+    padding: var(--logo-top) 0 12px;
+    --logo-top: calc(var(--sh-gap, 8px) + (var(--sh-h32, 32px) - var(--sh-h36, 36px)) / 2);
   }
 
   .rail.open .inner {
     align-items: stretch;
     width: 100%;
-    padding: 16px 12px 12px;
+    padding: var(--logo-top) 12px 12px;
   }
 
   .rail-head {
@@ -984,7 +984,7 @@
     flex: none;
     align-items: center;
     gap: 2px;
-    height: 36px;
+    height: var(--sh-h36, 36px);
     margin-bottom: 10px;
   }
 
@@ -1173,7 +1173,7 @@
   .rail.open .filter-menu {
     position: absolute;
     z-index: 90;
-    top: 56px;
+    top: calc(var(--logo-top, 16px) + var(--sh-h36, 36px) + 4px);
     left: 12px;
     width: min(220px, calc(100% - 24px));
     max-height: calc(100% - 64px);
