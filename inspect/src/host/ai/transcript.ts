@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../../../packages/faces/src';
 import { MessageOrigin, type Sender, type TaskCard } from '../../messages';
 import { AgentEventKind, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type ImageRef, type OptionView, type PlanEntryView, type ToolView } from './agent-session';
 
@@ -20,7 +21,7 @@ export enum PeerKind {
 
 export type ConnectAction = { label: string; toolkit: string };
 
-export type PeerFrom = { slug: string; name: string; provider: string; chat?: string; launched?: string };
+export type PeerFrom = { slug: string; name: string; provider: string; chat?: string; launched?: string; face?: FeegoLook; address?: string };
 
 export type Item =
   | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true; imported?: true; takeBack?: string; mids?: string[]; local?: true }

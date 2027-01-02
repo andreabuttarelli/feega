@@ -339,9 +339,9 @@ export const FAMILIES: Family[] = [
     name: 'feega_team',
     summary: 'The agents of this project and the editors on this machine.',
     actions: {
-      agents: { tool: 'feega_team', access: Access.Read, hint: 'slug, name, role and provider of each agent; message one with feega_message_agent' },
+      agents: { tool: 'feega_team', access: Access.Read, hint: 'slug, name, role and provider of each agent, and the chats in your group with their address; message one with feega_message_agent' },
       editors: { tool: 'feega_editors', access: Access.Read, hint: 'Feega editors running on this machine, with project and last use' },
-      message: { tool: 'feega_message_agent', lean: LeanTool.Helpers, hint: 'message another agent by slug from agents; with wait true returns its reply, otherwise the reply arrives later in your thread; only inside a Feega agent chat; no messaging yourself or back along the chain' }
+      message: { tool: 'feega_message_agent', lean: LeanTool.Helpers, hint: 'message another agent by slug from agents, or a chat in your group by its address; with wait true returns its reply, otherwise the reply arrives later in your thread; only inside a Feega agent chat; no messaging yourself or back along the chain' }
     }
   },
   {
