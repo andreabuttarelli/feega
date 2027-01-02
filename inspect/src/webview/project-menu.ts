@@ -33,6 +33,8 @@ export type DeskChat = {
   project: string;
   projectKey?: string;
   projectName: string;
+  computer?: string;
+  computerName?: string;
   icon: string | null;
   chat: string;
   title: string;

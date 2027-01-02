@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { Problem, type EditAsk } from '../messages';
@@ -32,8 +32,10 @@ import { EDITOR_OAUTH_PATH, editorOauthLink, setOauthCookies, setOauthReady } fr
 import { signInFromUri } from './sign-in';
 import { DEV_PLUGINS_SETTING, approveInModal, beforeProvider, vsCodePlatform, type VsCodeHost } from './vscode-platform';
 import { accountToken } from './account';
-import { cloudApi } from './cloud-api';
+import { CLOUD_BASE, cloudApi } from './cloud-api';
 import { editorServer } from './editor-server';
+import { farChats } from './peer/far-chats';
+import { feegaHome } from './feega-home';
 import type { Platform } from './platform';
 import { SettingKey } from '../settings';
 import { RELAY_URL } from './share/share-host';
@@ -82,8 +84,9 @@ const relayUrlSetting = (): string => vscode.workspace.getConfiguration().get<st
 function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { platform: Platform; stopRemote: () => Promise<void> } {
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
+  const far = farChats(remote.transport, { base: process.env[WEB_URL_VAR] ?? CLOUD_BASE, token, name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
   const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: relayUrlSetting() || (process.env[RELAY_URL_VAR] ?? RELAY_URL), webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl, peers: () => loadRuntime(policyOf(process.env), process.env) });
-  return { platform: { ...base, ...remote.transport, share: ports.share, cloud: ports.cloud }, stopRemote: remote.stop };
+  return { platform: { ...base, ...remote.transport, ...far.transport, share: ports.share, cloud: ports.cloud }, stopRemote: async () => (far.stop(), await remote.stop()) };
 }
 
 

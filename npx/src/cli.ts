@@ -94,6 +94,7 @@ import { relayConnector } from './host/relay-link';
 import { desktopGroupLink } from '../../inspect/src/host/chats/group-link';
 import { groupCalls } from '../../inspect/src/host/peer/group-calls';
 import { awayGroup } from '../../inspect/src/host/peer/away-group';
+import { farChats } from '../../inspect/src/host/peer/far-chats';
 import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
 import { computerChats, computerProjects, hostChats } from './host/phone-chats';
 import { deskLink } from '../../inspect/src/host/peer/desk';
@@ -305,9 +306,10 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
   const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, away);
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
+  const far = farChats(transport, { base: hostEnv.FEEGA_WEB_URL ?? CLOUD_BASE, token: () => callerTokenOf(hostEnv, account), name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] }, ...(groupAway && { groupAway }) }));
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: far.transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] }, ...(groupAway && { groupAway }) }));
   const platform = { ...host, notifyUser, notifyPhone, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
   await killOrphans(memoOf(platform));
   const editing = inspectSession(platform, root, null);
@@ -317,7 +319,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
     say(`feega host: the dev server did not start (${friendlyReason(started)}). The editor still opens.`);
   }
 
-  return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (await editing.stop(), await editor.close()) };
+  return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (far.stop(), await editing.stop(), await editor.close()) };
 }
 
 const desk = deskLink((line) => say(line));
@@ -595,9 +597,12 @@ async function main(): Promise<number> {
   const groupAway = awayGroup({ base: hostEnv.FEEGA_WEB_URL ?? CLOUD_BASE, token: () => callerTokenOf(hostEnv, account), ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null, name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
+  let far: ReturnType<typeof farChats> | null = null;
 
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner, groupAway }));
+    far?.stop();
+    far = farChats(activeTransport, { base: hostEnv.FEEGA_WEB_URL ?? CLOUD_BASE, token: () => callerTokenOf(hostEnv, account), name: hostname(), keys: join(feegaHome(), 'computer-links.json') });
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: far.transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner, groupAway }));
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
@@ -663,6 +668,7 @@ async function main(): Promise<number> {
 
   const stop = async () => {
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
+    far?.stop();
     await waitingAi?.stop();
     await session?.stop();
     await editor.close();
