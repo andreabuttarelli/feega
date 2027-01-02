@@ -2495,15 +2495,24 @@
     text-align: center;
   }
 
-  .inbox-tile {
+  .me.inbox-tile {
     position: relative;
     flex: none;
+    width: 36px;
+    height: 36px;
+    margin: 2px 0;
+    border-radius: 10px;
+  }
+
+  .me.inbox-tile:hover {
+    background: #171717;
   }
 
   .inbox-tile .inbox-count {
     position: absolute;
-    top: -6px;
-    right: -8px;
+    top: 0;
+    right: -1px;
+    box-sizing: border-box;
     min-width: 16px;
     padding: 0 4px;
     font-size: 11px;
