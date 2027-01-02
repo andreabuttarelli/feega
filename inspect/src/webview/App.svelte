@@ -173,6 +173,7 @@
   import { openChats } from './open-chats.svelte';
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
+  import { RAIL_DEFAULT_PX, clampRail, railWidthFrom } from './rail-width';
   import RailPopover from './RailPopover.svelte';
   import LogoMenu from './LogoMenu.svelte';
   import PhonePanel from './PhonePanel.svelte';
@@ -2701,6 +2702,30 @@ import { canvasSurface } from './canvas-surface';
   };
   let localRailOpen = $state(readRailOpen());
   const railOpen = $derived(deskBridge ? (deskNow.state?.railOpen ?? false) : localRailOpen);
+  const RAIL_WIDTH_KEY = 'feega.rail.width';
+  const readRailWidth = () => {
+    try {
+      return railWidthFrom(localStorage.getItem(RAIL_WIDTH_KEY));
+    } catch {
+      return RAIL_DEFAULT_PX;
+    }
+  };
+  let railWidth = $state(readRailWidth());
+  let railOwned = $state(false);
+  let railDragging = $state(false);
+  const railWidthNow = $derived(clampRail(railWidth, windowW));
+
+  $effect(() => {
+    if (!deskBridge || railDragging) {
+      return;
+    }
+    const next = railWidthFrom(deskNow.state?.railWidth);
+    if (railOwned && next !== railWidth) {
+      return;
+    }
+    railOwned = false;
+    railWidth = next;
+  });
   const railOn = $derived(chatLayout && !phone);
   const railShown = $derived(railOn && paneId === null);
   const barred = $derived(chatLayout && !phone && paneId === null);
@@ -2770,6 +2795,26 @@ import { canvasSurface } from './canvas-surface';
       localStorage.setItem(RAIL_KEY, localRailOpen ? '1' : '0');
     } catch {
       return;
+    }
+  }
+
+  function saveRailWidth(px: number) {
+    railOwned = true;
+    if (deskBridge) {
+      deskBridge.act(DeskAct.SetRailWidth, String(px));
+      return;
+    }
+    try {
+      localStorage.setItem(RAIL_WIDTH_KEY, String(px));
+    } catch {
+      return;
+    }
+  }
+
+  function railDragState(on: boolean) {
+    railDragging = on;
+    if (on) {
+      railOwned = true;
     }
   }
 
@@ -9311,7 +9356,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
@@ -9430,7 +9475,7 @@ import { canvasSurface } from './canvas-surface';
     {#if projectDrawn && inUse && url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} unread={tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text} {mode} onmode={chooseTool} chat={chatFloat} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
 {/snippet}
 
-<div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} class:rail-open={railOpen} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
+<div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} class:rail-open={railOpen} class:rail-resizing={railDragging} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px; --rail-width: ${railWidthNow}px`}>
 {#if skin === Skin.Chat}
 <ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatSolo} alone={chatSolo} floatKey={projectName || 'project'} resumedFloat={workFloat} onfloatchange={(one) => (savedWorkFloat = one)} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}

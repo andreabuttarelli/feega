@@ -240,6 +240,8 @@ describe('scene rows in the sidebar', () => {
   it('splits the scene row into single rows while searching', () => {
     hold();
     show({ chats: [chat('shop', 'mine', 'Hero', 10), chat('shop', 'side', 'Side', 5)] });
+    (document.querySelector<HTMLButtonElement>('button[aria-label="Search chats"]')!).click();
+    flushSync();
     const input = document.querySelector<HTMLInputElement>('[data-testid=rail-search]')!;
     input.value = 'e';
     input.dispatchEvent(new Event('input', { bubbles: true }));

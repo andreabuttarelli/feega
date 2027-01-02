@@ -74,6 +74,19 @@ describe('the sidebar', () => {
     settingsStore(dir).setRailOpen(true);
     expect(settingsStore(dir).get().railOpen).toBe(true);
   });
+
+  it('remembers the width across projects and validates what it reads', () => {
+    const dir = fresh();
+    expect(settingsStore(dir).get().railWidth).toBe(288);
+    settingsStore(dir).setRailWidth(360);
+    expect(settingsStore(dir).get().railWidth).toBe(360);
+    settingsStore(dir).setRailWidth(999);
+    expect(settingsStore(dir).get().railWidth).toBe(480);
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ railWidth: 12 }));
+    expect(settingsStore(dir).get().railWidth).toBe(240);
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ railWidth: 'wide' }));
+    expect(settingsStore(dir).get().railWidth).toBe(288);
+  });
 });
 
 describe('the project filter', () => {
@@ -95,6 +108,24 @@ describe('the project filter', () => {
 
     expect(settings.projectFilter).toEqual({ keys: [], folders: [], name: null });
     expect(settings.projectSelections).toEqual([]);
+  });
+});
+
+describe('the chat rail', () => {
+  it('round trips groups and pins, cleaned on read', () => {
+    const dir = fresh();
+    const store = settingsStore(dir);
+    store.setChatRail({ groups: [{ id: 'g1', name: ' work ', chats: ['a', 'b'] }], pins: ['g1', 'a'] });
+
+    expect(settingsStore(dir).get().chatRail).toEqual({ groups: [{ id: 'g1', name: 'work', chats: ['a', 'b'] }], pins: ['g1'] });
+    expect(settingsStore(fresh()).get().chatRail).toBeNull();
+  });
+
+  it('cleans broken saved rail data without crashing', () => {
+    const dir = fresh();
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ chatRail: { groups: [{ id: 'g1', chats: ['a'] }, 'bad'], pins: ['x', 'x'] } }));
+
+    expect(settingsStore(dir).get().chatRail).toEqual({ groups: [], pins: ['x'] });
   });
 });
 

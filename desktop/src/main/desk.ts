@@ -1,10 +1,12 @@
 import { basename } from 'node:path';
 import { mergeRecents, type EditorRecent } from './editor-recents';
+import { emptyRail, type ChatRail } from '../../../inspect/src/webview/chat-groups';
 import { emptyFilter, type NamedSelection, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { PublishMark } from '../../../inspect/src/webview/publish-button';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { RAIL_DEFAULT_PX } from '../../../inspect/src/webview/rail-width';
 import { allChats, chatsProject, type AllChat, type AllChatsProject, type IndexedProject } from '../../../inspect/src/host/chats/all-chats';
 import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
@@ -115,17 +117,19 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
   return allChats({ projects, viewer });
 };
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = []): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, railWidth = RAIL_DEFAULT_PX, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = [], chatRail: ChatRail = emptyRail()): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   chats,
   railOpen,
+  railWidth,
   signedIn: state.email !== null,
   fullScreen: state.fullScreen,
   platform,
   updateReady: state.update.state === UpdateState.Ready,
   filter,
-  selections
+  selections,
+  chatRail
 });
 
 export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
