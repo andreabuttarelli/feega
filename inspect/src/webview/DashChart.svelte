@@ -2,7 +2,7 @@
   import { ChartStyle } from '../host/data/dashboard-spec';
   import { BOX, type ChartSize, areaOf, barsOf, compact, frameOf, lineOf, peakOf, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
 
-  type Series = Seriesed & { dashed?: boolean };
+  type Series = Seriesed & { dashed?: boolean; colour?: string };
   type Props = { labels: string[]; series: Series[]; chart: ChartStyle; title: string };
 
   let { labels, series, chart, title }: Props = $props();
@@ -18,6 +18,7 @@
   const frame = $derived(frameOf(labels.length, peakOf(series, chart), size));
   const bars = $derived(BARS.includes(chart) ? barsOf(series, chart, frame) : []);
   const tick = (name: string) => (/^\d{4}-\d{2}-\d{2}/.test(name) ? name.slice(5, 10) : name.length > 10 ? name.slice(5) : name);
+  const colourOf = (index: number) => series[index]?.colour ?? seriesColour(index);
   const at = $derived(hovered === null ? null : hovered);
 </script>
 
@@ -26,7 +27,7 @@
     {#if series.length > 1}
       <ul class="legend" data-testid="chart-legend">
         {#each series as one, s (one.name)}
-          <li><i class:dashed={one.dashed} style={`--c: ${seriesColour(s)}`}></i>{one.name}</li>
+          <li><i class:dashed={one.dashed} style={`--c: ${colourOf(s)}`}></i>{one.name}</li>
         {/each}
       </ul>
     {/if}
@@ -38,16 +39,16 @@
       {/each}
       {#if chart === ChartStyle.Area}
         {#each series as one, s (one.name)}
-          <path d={areaOf(one.values, frame)} style={`--c: ${seriesColour(s)}`} class="area" />
+          <path d={areaOf(one.values, frame)} style={`--c: ${colourOf(s)}`} class="area" />
         {/each}
       {/if}
       {#if chart === ChartStyle.Line || chart === ChartStyle.Area}
         {#each series as one, s (one.name)}
-          <path d={lineOf(one.values, frame)} style={`--c: ${seriesColour(s)}`} class="stroke" class:dashed={one.dashed} />
+          <path d={lineOf(one.values, frame)} style={`--c: ${colourOf(s)}`} class="stroke" class:dashed={one.dashed} />
         {/each}
       {:else}
         {#each bars as bar (`${bar.series}-${bar.index}`)}
-          <rect x={bar.x} y={bar.y} width={Math.max(0, bar.w)} height={Math.max(0, bar.h)} rx="2" style={`--c: ${seriesColour(bar.series)}`} class="bar" class:hot={at === bar.index} />
+          <rect x={bar.x} y={bar.y} width={Math.max(0, bar.w)} height={Math.max(0, bar.h)} rx="2" style={`--c: ${colourOf(bar.series)}`} class="bar" class:hot={at === bar.index} />
         {/each}
       {/if}
       {#each labels as _, i (i)}

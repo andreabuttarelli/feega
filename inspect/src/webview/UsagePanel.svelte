@@ -3,21 +3,18 @@
   import type { AcpAgent } from '../host/ai/acp-agents';
   import { UseGroup } from '../host/usage/credit-use';
   import type { UsageReport } from '../host/usage/usage-desk';
-  import { ChartStyle } from '../host/data/dashboard-spec';
   import RailPopover from './RailPopover.svelte';
   import CtaButton from './CtaButton.svelte';
-  import Segmented from './Segmented.svelte';
-  import DashChart from './DashChart.svelte';
+  import UsageGraph from './UsageGraph.svelte';
+  import { CHART_ALL, spentWords, usageChart } from './usage-chart';
   import UsageMeter from './UsageMeter.svelte';
   import { CtaLook } from './cta-look';
   import { creditsOfferOf, creditsUsedPercent, markOf } from './ai-view';
-  import { RowNote, clockText, dayText, moneyText, periodText, providerRows, resetText, toneOf, type ProviderRow } from './usage-view';
+  import { RowNote, clockText, dayText, providerRows, resetText, toneOf, type ProviderRow } from './usage-view';
 
   type Props = { report: UsageReport; credits: AiCredits | null; agents: AcpAgent[]; signedIn: boolean; by: UseGroup; onclose: () => void; onbuy: () => void; onsignin: () => void; onperiod: (by: UseGroup) => void };
 
   let { report, credits, agents, signedIn, by, onclose, onbuy, onsignin, onperiod }: Props = $props();
-
-  const PERIODS = Object.values(UseGroup).map((value) => ({ value, label: value }));
 
   const NOTES: Record<RowNote, (label: string) => string> = {
     [RowNote.AfterChat]: (label) => `limits show once a chat with ${label} is open`,
@@ -30,6 +27,9 @@
   const opener = document.activeElement as HTMLElement | null;
   const now = Date.now();
 
+  let pick = $state(CHART_ALL);
+
+  const chart = $derived(usageChart({ report, agents, pick, by, now }));
   const rows = $derived(providerRows(agents, report, now));
   const percent = $derived(creditsUsedPercent(credits));
   const topUp = $derived(percent === null ? 0 : Math.max(0, (credits?.balance ?? 0) - (credits?.monthly ?? 0)));
@@ -41,7 +41,7 @@
     opener?.focus();
   }
 
-  const costWords = ({ cost }: ProviderRow): string => `estimated cost ${Object.entries(cost!.amounts).map(([currency, amount]) => moneyText(amount, currency)).join(', ')} since ${dayText(cost!.since)}`;
+  const costWords = ({ id, cost }: ProviderRow): string => `${spentWords(cost!.amounts, agents.find((each) => each.id === id)?.billing)} since ${dayText(cost!.since)}`;
 </script>
 
 <RailPopover label="usage" testid="usage-panel" onclose={closed}>
@@ -62,18 +62,10 @@
         {#if !credits.enabled}<p class="note">no Feega AI credits</p>{/if}
         {#if percent !== null}<UsageMeter meter={{ label: 'monthly credits', percent, tone: toneOf(percent) }} detail={renews} />{/if}
         {#if topUp > 0}<p class="note">includes {topUp.toLocaleString()} top-up credits</p>{/if}
-        {#if report.use}
-          <div class="head">
-            <span>credits used</span>
-            <div class="periods"><Segmented options={PERIODS} value={by} label="Period" testid="usage-period" onpick={onperiod} /></div>
-          </div>
-          <div class="graph" data-testid="usage-graph">
-            <DashChart labels={report.use.periods.map(({ start }) => periodText(start, report.use!.by))} series={[{ name: 'credits', values: report.use.periods.map((each) => each.credits) }]} chart={ChartStyle.Bar} title="Feega credits used" />
-          </div>
-        {/if}
         <CtaButton data-testid="usage-buy" onclick={onbuy}>{buyWords}</CtaButton>
       {/if}
     </section>
+    <UsageGraph {chart} {by} onpick={(next) => (pick = next)} {onperiod} />
     {#each rows as row (row.id)}
       <section class="block" class:quiet={row.meters.length === 0 && !row.cost} data-testid="usage-provider">
         <div class="top">
@@ -114,8 +106,5 @@
   .quiet .note { padding-left: 28px; }
   .action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .action :global(.cta) { flex: none; white-space: nowrap; }
-  .head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; font-size: 13px; }
-  .periods { --seg-text: 13px; --seg-h: 30px; }
-  .graph :global(.plot) { height: 104px; min-height: 104px; aspect-ratio: auto; }
   .block :global(.cta) { height: 32px; padding: 0 14px; font-size: 13px; }
 </style>
