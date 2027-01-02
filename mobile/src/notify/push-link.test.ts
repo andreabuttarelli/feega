@@ -10,12 +10,16 @@ const memoryStore = (): TextStore => {
 };
 
 describe('parsePushLink', () => {
-  it('accepts the four contract deep link forms', () => {
+  it('accepts thread, inbox and legacy swipes deep link forms', () => {
     expect(parsePushLink('feega-mobile://thread/chat-42')).toEqual({ kind: PushTarget.Thread, id: 'chat-42' });
     expect(parsePushLink('feega-mobile://thread/chat%20with%20space')).toEqual({ kind: PushTarget.Thread, id: 'chat with space' });
-    expect(parsePushLink('feega-mobile://swipes')).toEqual({ kind: PushTarget.Swipes, focus: null });
-    expect(parsePushLink('feega-mobile://swipes?focus=prop-9')).toEqual({ kind: PushTarget.Swipes, focus: 'prop-9' });
-    expect(parsePushLink('feega-mobile://swipes?focus=p%2F1')).toEqual({ kind: PushTarget.Swipes, focus: 'p/1' });
+    expect(parsePushLink('feega-mobile://swipes')).toEqual({ kind: PushTarget.Inbox, focus: null });
+    expect(parsePushLink('feega-mobile://swipes?focus=prop-9')).toEqual({ kind: PushTarget.Inbox, focus: 'prop-9' });
+    expect(parsePushLink('feega-mobile://swipes?focus=p%2F1')).toEqual({ kind: PushTarget.Inbox, focus: 'p/1' });
+    expect(parsePushLink('feega-mobile://inbox')).toEqual({ kind: PushTarget.Inbox, focus: null });
+    expect(parsePushLink('feega-mobile://inbox?focus=prop-9')).toEqual({ kind: PushTarget.Inbox, focus: 'prop-9' });
+    expect(parsePushLink('feega-mobile://inbox/prop-9')).toEqual({ kind: PushTarget.Inbox, focus: 'prop-9' });
+    expect(parsePushLink('feega-mobile://inbox/p%201')).toEqual({ kind: PushTarget.Inbox, focus: 'p 1' });
     expect(parsePushLink('feega-mobile://')).toEqual({ kind: PushTarget.Chats });
   });
 
@@ -41,7 +45,13 @@ describe('parsePushLink', () => {
       'feega-mobile://swipes?focus=',
       'feega-mobile://swipes?other=1',
       'feega-mobile://swipes?focus=p1&other=2',
-      'feega-mobile://swipes#frag'
+      'feega-mobile://swipes#frag',
+      'feega-mobile://inbox/',
+      'feega-mobile://inbox/a/b',
+      'feega-mobile://inbox/..',
+      'feega-mobile://inbox?focus=',
+      'feega-mobile://inbox?other=1',
+      'feega-mobile://inbox#frag'
     ];
 
     for (const link of rejected) {
@@ -59,7 +69,8 @@ describe('TapGate', () => {
 
     expect(gate.take({ id: 'push-1', link: 'feega-mobile://thread/c1' })).toEqual({ kind: PushTarget.Thread, id: 'c1' });
     expect(gate.take({ id: 'push-1', link: 'feega-mobile://thread/c1' })).toBeNull();
-    expect(gate.take({ id: 'push-2', link: 'feega-mobile://swipes?focus=p1' })).toEqual({ kind: PushTarget.Swipes, focus: 'p1' });
+    expect(gate.take({ id: 'push-2', link: 'feega-mobile://swipes?focus=p1' })).toEqual({ kind: PushTarget.Inbox, focus: 'p1' });
+    expect(gate.take({ id: 'push-3', link: 'feega-mobile://inbox/p2' })).toEqual({ kind: PushTarget.Inbox, focus: 'p2' });
   });
 });
 

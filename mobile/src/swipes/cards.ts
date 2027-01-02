@@ -47,7 +47,7 @@ export function cardOf(proposal: Proposal): SwipeCard {
   const kind = KIND_OF[proposal.kind];
   const { brief } = proposal;
 
-  return { id: proposal.id, kind, agent: proposal.agent, title: brief?.asks ?? proposal.title, why: proposal.away ? `Waiting for ${proposal.away}` : WHY[proposal.kind], at: 0, groupKey: brief ? proposal.id : GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
+  return { id: proposal.id, kind, agent: proposal.agent, title: brief?.asks ?? proposal.title, why: proposal.away ? `Waiting for ${proposal.away}` : WHY[proposal.kind], at: proposal.at ?? 0, groupKey: brief ? proposal.id : GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
 }
 
 const inView = (proposal: Proposal, project: string | null): boolean => proposal.kind === CardKind.Run || project === null || proposal.project === project;

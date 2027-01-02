@@ -115,6 +115,7 @@ export type Proposal = {
   beforeUrl: string;
   afterUrl: string;
   project: string;
+  at?: number;
   away?: string;
   brief?: Brief;
 };

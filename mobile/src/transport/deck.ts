@@ -24,7 +24,23 @@ const firstLine = (text: string, max: number): string => {
 
 const staleNoteOf = (shape: Row | undefined): string | null => (shape?.stale?.length ? `${shape.stale.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null);
 
+const atOf = (raw: unknown): number | undefined => {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw;
+  }
+
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  return undefined;
+};
+
 export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
+  const at = atOf(row.at);
+
   return {
     id: row.id,
     kind: CardKind.Proposal,
@@ -43,6 +59,7 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
     beforeUrl: '',
     afterUrl: '',
     project: row.project,
+    ...(at ? { at } : {}),
     ...(row.brief ? { brief: row.brief } : {})
   };
 }
@@ -72,6 +89,7 @@ const sumOf = (run: Row, side: 'added' | 'removed'): number | null => {
 export function cardOfRun(run: Row): Proposal {
   const said = run.summary || run.prompt;
   const about = run.project ? `In ${run.project}. ${said}` : said;
+  const at = atOf(run.updatedAt ?? run.at ?? run.createdAt);
 
   return {
     id: run.id,
@@ -90,7 +108,8 @@ export function cardOfRun(run: Row): Proposal {
     state: ProposalState.Ready,
     beforeUrl: '',
     afterUrl: '',
-    project: ''
+    project: '',
+    ...(at ? { at } : {})
   };
 }
 

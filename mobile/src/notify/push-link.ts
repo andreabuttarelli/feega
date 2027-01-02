@@ -7,6 +7,9 @@ export const LOCAL_NOTICE_ID = 'feega.decisions';
 
 const PREFIX = `${OWN_SCHEME}://`;
 const THREAD_PREFIX = 'thread/';
+const INBOX = 'inbox';
+const INBOX_QUERY = 'inbox?';
+const INBOX_PREFIX = 'inbox/';
 const SWIPES = 'swipes';
 const SWIPES_QUERY = 'swipes?';
 const FOCUS_PARAM = 'focus';
@@ -17,13 +20,13 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 
 export enum PushTarget {
   Chats = 'chats',
-  Swipes = 'swipes',
+  Inbox = 'inbox',
   Thread = 'thread'
 }
 
 export type PushRoute =
   | { kind: PushTarget.Chats }
-  | { kind: PushTarget.Swipes; focus: string | null }
+  | { kind: PushTarget.Inbox; focus: string | null }
   | { kind: PushTarget.Thread; id: string };
 
 export type NoticeTap = { id: string; link: unknown };
@@ -76,14 +79,26 @@ export function parsePushLink(raw: unknown): PushRoute {
     return CHATS;
   }
 
-  if (rest === SWIPES) {
-    return { kind: PushTarget.Swipes, focus: null };
+  if (rest === SWIPES || rest === INBOX) {
+    return { kind: PushTarget.Inbox, focus: null };
   }
 
   if (rest.startsWith(SWIPES_QUERY)) {
     const focus = parseFocus(rest.slice(SWIPES_QUERY.length));
 
-    return focus ? { kind: PushTarget.Swipes, focus } : CHATS;
+    return focus ? { kind: PushTarget.Inbox, focus } : CHATS;
+  }
+
+  if (rest.startsWith(INBOX_QUERY)) {
+    const focus = parseFocus(rest.slice(INBOX_QUERY.length));
+
+    return focus ? { kind: PushTarget.Inbox, focus } : CHATS;
+  }
+
+  if (rest.startsWith(INBOX_PREFIX)) {
+    const focus = decodeSegment(rest.slice(INBOX_PREFIX.length));
+
+    return focus ? { kind: PushTarget.Inbox, focus } : CHATS;
   }
 
   if (rest.startsWith(THREAD_PREFIX)) {

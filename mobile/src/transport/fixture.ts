@@ -110,7 +110,8 @@ const PROPOSALS: Proposal[] = [
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.PricingBefore),
     afterUrl: pageUrl(Look.PricingAfter),
-    project: 'feega-site'
+    project: 'feega-site',
+    at: NOW - 4 * MINUTE_MS
   },
   {
     id: 'p-hero',
@@ -129,7 +130,8 @@ const PROPOSALS: Proposal[] = [
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.HeroBefore),
     afterUrl: pageUrl(Look.HeroAfter),
-    project: 'feega-site'
+    project: 'feega-site',
+    at: NOW - 18 * MINUTE_MS
   },
   {
     id: 'p-checkout',
@@ -148,7 +150,8 @@ const PROPOSALS: Proposal[] = [
     state: ProposalState.Ready,
     beforeUrl: pageUrl(Look.CheckoutBefore),
     afterUrl: pageUrl(Look.CheckoutAfter),
-    project: 'shop'
+    project: 'shop',
+    at: NOW - 60 * MINUTE_MS
   }
 ];
 
