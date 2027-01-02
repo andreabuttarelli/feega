@@ -54,10 +54,16 @@ Under 100 credits, the AI panel shows a low-balance notice with a button to chan
 
 The ring at the bottom of the sidebar shows your fullest provider: blue, amber from 80%, red at the limit, grey when nothing is known. Hover it to read each provider's number, and click it to open **usage**.
 
-- **Feega**: the credits left, how much of the month is spent, when it renews, and the credits used by day, week or month.
+**usage** opens on a graph by day, week or month, with one line for each provider's tokens. Pick one to see its input and output tokens, and press **show** beside **cached** to add the cached ones. **Feega credits** shows the credits used instead.
+
+Under the graph:
+
+- **Feega**: the credits left, how much of the month is spent and when it renews.
 - **Claude Code and Codex**: their own limits and reset times, once a chat with them is open. Feega asks at most once a minute, and the question uses no model tokens.
-- **Agents that report a cost**, such as OpenCode: the estimated cost of the chats run in Feega on this computer, since the date shown. It is what the agent reports, not a bill.
-- Other providers do not share their usage.
+- **Agents that report a cost**, such as Claude Code and OpenCode: what they report for the chats run in Feega on this computer, since the date shown. On a subscription it reads **worth about … at API prices**: it is not money you spent.
+- Other providers do not share their limits.
+
+Tokens are counted from the answers of Claude Code, Codex, OpenCode, Gemini CLI and Feega, in Feega only, on this computer. Only numbers and model names are kept, never chats. What you run in a terminal is not counted. OpenCode, and Feega models other than Claude, report only the last step of each answer, so their count is lower than the real one. Other agents send no numbers Feega can count.
 
 In Feega Cloud only Feega credits are shown. People who open a shared link never see your usage.
 

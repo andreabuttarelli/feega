@@ -4,6 +4,7 @@ import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, ty
 import type { Stance } from '../../ai/permission-policy';
 import type { Keeper } from '../../awake/keeper';
 import type { CostReading } from '../../usage/cost-ledger';
+import type { TurnUsage } from '../../usage/tokens';
 import type { AgentQuota } from '../../usage/quota';
 import { directFiles } from './direct-files';
 import type { RunFiles } from './run-files';
@@ -38,6 +39,8 @@ type Host = { socket: Socket; relay: boolean };
 
 type Waiting = { call: FileCall; path: string; from?: number; count?: number; content?: string; resolve: (content: string) => void; reject: (error: Error) => void };
 
+const ANSWERS_KEPT = 50;
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }: SupervisorOptions): Promise<Supervisor> => {
@@ -56,6 +59,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
   let unseenEnd = false;
   let asked = 0;
   let spent: CostReading | null = null;
+  let answered: TurnUsage[] = [];
   let settle: (exit: Exit) => void = () => undefined;
   const closed = new Promise<Exit>((resolve) => (settle = resolve));
   const waiting = new Map<number, Waiting>();
@@ -119,6 +123,10 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     onCost: (cost: CostReading) => {
       spent = cost;
       host && send(host.socket, { frame: Frame.Cost, cost });
+    },
+    onTokens: (turn: TurnUsage) => {
+      answered = [...answered, turn].slice(-ANSWERS_KEPT);
+      host && send(host.socket, { frame: Frame.Tokens, turn });
     }
   };
 
@@ -214,6 +222,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     unrest();
     send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, limits: ready.quota !== undefined, working: meta.phase === RunPhase.Working, last });
     spent && send(socket, { frame: Frame.Cost, cost: spent });
+    answered.forEach((turn) => send(socket, { frame: Frame.Tokens, turn }));
   };
 
   const reply = (socket: Socket, rid: number, work: Promise<unknown>) =>

@@ -37,7 +37,8 @@
   import { EMPTY_PANELS, PanelMode, PanelSide, open as openPanel, openBeside, setMode } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
-  import { SceneRowKind } from './scene-rows';
+  import { isMenuKey } from './rail-menu';
+  import { SceneRowKind, titleOf } from './scene-rows';
   import { GROUP_NAME_MAX, ChatRailOp, emptyRail, railRows, splitRecent, type ChatGroup, type ChatRail, type ChatRailChange, type RailGroupRow, type RailRow } from './chat-groups';
   import { ChatSide } from '../view-places';
   import { type Pairing } from './rail-phone';
@@ -86,7 +87,7 @@
   const FACE_ROWS = 6;
   const FACE_PX = 28;
   const MENU_W = 180;
-  const MENU_H = 190;
+  const MENU_H = 230;
   const CALM = '(prefers-reduced-motion: reduce)';
   const DRAG_START_PX = 5;
   const SCROLL_EDGE_PX = 28;
@@ -179,7 +180,7 @@
   const pinSet = $derived(new Set(railData.pins));
   const localNames = $derived([...new Set(list.filter(liveOf).map((chat) => chat.projectName).filter((name) => name !== ''))]);
   const inSelection = (chat: AllChat): boolean => (local ? localProject === '' || chat.projectName === localProject : inFilter(shownFilter, chat.project));
-  const searchText = (chat: AllChat): string => `${chat.title} ${chat.last ?? ''} ${chat.projectName} ${chat.agent} ${metaOf(chat)}`.toLowerCase();
+  const searchText = (chat: AllChat): string => `${titleOf(chat)} ${chat.last ?? ''} ${chat.projectName} ${chat.agent} ${metaOf(chat)}`.toLowerCase();
   const baseOf = (chat: AllChat): boolean => (archivedOnly ? archivedOf(chat) : liveOf(chat));
   const needleNow = $derived(query.trim().toLowerCase());
   const matchesNow = (chat: AllChat): boolean => !needleNow || searchText(chat).includes(needleNow);
@@ -269,7 +270,7 @@
     menu = { kind: 'chat', chat, ...(group && { group }), ...menuSpot(event.clientX, event.clientY) };
   }
 
-  function openMore(event: MouseEvent, chat: AllChat, group?: RailGroupRow<AllChat>) {
+  function openMore(event: Event, chat: AllChat, group?: RailGroupRow<AllChat>) {
     event.preventDefault();
     event.stopPropagation();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -282,11 +283,22 @@
     menu = { kind: 'group', group, ...menuSpot(event.clientX, event.clientY) };
   }
 
-  function openGroupMore(event: MouseEvent, group: RailGroupRow<AllChat>) {
+  function openGroupMore(event: Event, group: RailGroupRow<AllChat>) {
     event.preventDefault();
     event.stopPropagation();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     menu = { kind: 'group', group, x: Math.max(8, rect.right - MENU_W), y: Math.max(8, Math.min(rect.bottom + 4, (globalThis.innerHeight || MENU_H) - MENU_H)) };
+  }
+
+  function menuKey(event: KeyboardEvent, show: (event: Event) => void) {
+    if (isMenuKey(event)) {
+      show(event);
+    }
+  }
+
+  function addChat(chat: AllChat) {
+    menu = null;
+    onact(DeskAct.AddChat, chat.project, chat.chat);
   }
 
   function beginRename(chat: AllChat) {
@@ -583,7 +595,11 @@
     return list.filter((chat) => liveOf(chat) && !skip.has(chat.chat));
   };
 
-  const groupTitle = (group: ChatGroup): string => group.name ?? group.chats.map((id) => list.find((chat) => chat.chat === id)?.title ?? id).join(', ');
+  const groupTitle = (group: ChatGroup): string => group.name ?? group.chats.map((id) => {
+    const found = list.find((chat) => chat.chat === id);
+
+    return found ? titleOf(found) : id;
+  }).join(', ');
 
   const rowFromGroup = (id: string): RailGroupRow<AllChat> | undefined => {
     const group = railData.groups.find((one) => one.id === id);
@@ -860,7 +876,7 @@
     const slot = rowEl ? slotAt(rows, clientY, rowEl) : 0;
     const spot = Math.min(slot, railData.pins.length);
     const key = rowEl ? `${rowEl.dataset.railRow === 'group' ? 'group' : 'chat'}:${rowEl.dataset.rowId}` : 'pin';
-    const line = lineFor(rows, slot, rowEl);
+    const line = rowEl ? lineFor(rows, slot, rowEl) : null;
     if (source.pinned) {
       const from = railData.pins.indexOf(source.id);
       const at = Math.max(0, Math.min(railData.pins.length - 1, from >= 0 && from < spot ? spot - 1 : spot));
@@ -1049,7 +1065,7 @@
     }
     const chat = (source.row as RailRow<AllChat> & { kind: SceneRowKind.Chat }).chat;
 
-    return { title: chat.title, chat, row: source.row };
+    return { title: titleOf(chat), chat, row: source.row };
   };
 
   $effect(() => {
@@ -1207,16 +1223,17 @@
       data-project={chat.project}
       data-rail-row="chat"
       data-row-id={chat.chat}
-      data-row-label={chat.title}
+      data-row-label={titleOf(chat)}
       data-row-group={groupId ?? undefined}
       data-row-group-label={groupName}
       onpointerdown={(event) => startRowDrag(event, chatSource(chat, { kind: SceneRowKind.Chat, chat }, false, groupId ?? undefined))}
       oncontextmenu={(event) => openMenu(event, chat, groupId ? rowFromGroup(groupId) : undefined)}
+      onkeydown={(event) => menuKey(event, (at) => openMore(at, chat, groupId ? rowFromGroup(groupId) : undefined))}
     >
-      <button type="button" class="scene-member-main chat-item" aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} onclick={() => pick(chat)}>
+      <button type="button" class="scene-member-main chat-item" aria-label={`${titleOf(chat)}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} onclick={() => pick(chat)}>
         <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
         <span class="chat-text">
-          <span class="chat-title">{chat.title}</span>
+          <span class="chat-title">{titleOf(chat)}</span>
           <span class="chat-meta">{metaOf(chat)}</span>
         </span>
         <span class="chat-side">
@@ -1239,7 +1256,7 @@
       data-testid="rail-chat-row"
       data-rail-row="chat"
       data-row-id={chat.chat}
-      data-row-label={chat.title}
+      data-row-label={titleOf(chat)}
       data-row-pinned={pinned ? 'true' : undefined}
       onpointerenter={() => hoverOn(key)}
       onpointerleave={() => hoverOff(key)}
@@ -1247,10 +1264,11 @@
       onfocusout={() => focusOff(key)}
       onpointerdown={(event) => startRowDrag(event, chatSource(chat, { kind: SceneRowKind.Chat, chat }, pinned))}
       oncontextmenu={(event) => openMenu(event, chat)}
+      onkeydown={(event) => menuKey(event, (at) => openMore(at, chat))}
     >
-      <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} onclick={() => pick(chat)}>
+      <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${titleOf(chat)}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} onclick={() => pick(chat)}>
         <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
-        <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
+        <span class="chat-text"><span class="chat-title">{titleOf(chat)}</span><span class="chat-meta">{metaOf(chat)}</span></span>
         <span class="chat-side">
           {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
           {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
@@ -1285,7 +1303,7 @@
     data-row-id={row.groupId}
     data-row-label={row.title}
     data-row-pinned={pinned ? 'true' : undefined}
-    onkeydown={(event) => groupKeydown(event, row.groupId)}
+    onkeydown={(event) => (groupKeydown(event, row.groupId), menuKey(event, (at) => openGroupMore(at, row)))}
     onpointerenter={() => hoverOn(key)}
     onpointerleave={() => hoverOff(key)}
     onfocusin={() => focusOn(key)}
@@ -1469,8 +1487,8 @@
               {@const on = current(chat)}
               {@const key = chatKey(chat)}
               {@const pinned = pinSet.has(chat.chat)}
-              <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
-                <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+              <RailTip label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`}>
+                <button type="button" class="face-tile" class:current={on} aria-label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onkeydown={(event) => menuKey(event, (at) => openMore(at, chat))} onclick={() => pick(chat)}>
                   <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
                   {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
                   {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
@@ -1482,7 +1500,7 @@
               {@const on = groupOn(row)}
               {@const key = rowKey(row)}
               <RailTip label={`${row.title}, ${row.lead.projectName || 'no project'}`}>
-                <button type="button" class="face-tile scene-tile group-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-group" data-group={row.groupId} data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openGroupMenu(event, row)} onclick={() => pickGroup(row)}>
+                <button type="button" class="face-tile scene-tile group-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-group" data-group={row.groupId} data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openGroupMenu(event, row)} onkeydown={(event) => menuKey(event, (at) => openGroupMore(at, row))} onclick={() => pickGroup(row)}>
                   {@render groupFaces(row, key, 16)}
                   {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
                   {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>{/if}
@@ -1517,7 +1535,7 @@
   </div>
 {/if}
 {#if drag && dragTarget?.line !== null && dragTarget?.line !== undefined}
-  <div class="drop-line" data-testid="rail-drop-line" style:top="{dragTarget.line}px"></div>
+  <div class="drop-line" data-testid="rail-drop-line" style:top="{dragTarget.line}px" style:width="{shownWidth - 28}px"></div>
 {/if}
 
 {#if menu?.kind === 'chat'}
@@ -1527,6 +1545,7 @@
   {@const pinned = pinSet.has(chat.chat)}
   <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-chat-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
+      <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-add" onclick={() => addChat(chat)}><Plus size={15} /><span class="fm-name">add chat</span></button>
       {#if inView(chat)}
         <button type="button" class="fm-row" role="menuitem" aria-label="Open beside" data-testid="rail-chat-beside" onclick={() => openAtSide(chat)}><Columns2 size={15} /><span class="fm-name">open beside</span></button>
         <button type="button" class="fm-row" role="menuitem" aria-label="Float over the page" data-testid="rail-chat-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={15} /><span class="fm-name">float</span></button>
@@ -1547,7 +1566,7 @@
           <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-group-back" onclick={() => pickMenu(null)}><span class="fm-name">new group with</span></button>
           {#each candidatesFor([chat.chat]) as option (chatKey(option))}
             <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-group-option" data-chat={option.chat} onclick={() => joinMenu(option.chat, chat.chat)}>
-              <FeegoMark size={18} look={chatLook(option)} life={Life.Still} /><span class="fm-name">{option.title}</span>
+              <FeegoMark size={18} look={chatLook(option)} life={Life.Still} /><span class="fm-name">{titleOf(option)}</span>
             </button>
           {/each}
         {:else}
@@ -1576,21 +1595,22 @@
   {@const pinned = pinSet.has(row.groupId)}
   <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-group-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
+      <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-add" onclick={() => addChat(row.lead)}><Plus size={15} /><span class="fm-name">add chat</span></button>
       <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => (menu = null, pickGroup(row))}><span class="fm-name">open all {row.chats.length} chats</span></button>
       {#if menu.pick === 'add'}
-        <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-add-back" onclick={() => pickMenu(null)}><span class="fm-name">add a chat</span></button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-add-back" onclick={() => pickMenu(null)}><span class="fm-name">add existing chat</span></button>
         {#each candidatesFor(row.chats.map((chat) => chat.chat)) as option (chatKey(option))}
           <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-add-option" data-chat={option.chat} onclick={() => addToGroup(row.groupId, option.chat)}>
-            <FeegoMark size={18} look={chatLook(option)} life={Life.Still} /><span class="fm-name">{option.title}</span>
+            <FeegoMark size={18} look={chatLook(option)} life={Life.Still} /><span class="fm-name">{titleOf(option)}</span>
           </button>
         {/each}
       {:else}
-        <button type="button" class="fm-row" role="menuitem" aria-label="Add a chat" data-testid="rail-group-add" onclick={() => pickMenu('add')}><span class="fm-name">add a chat</span></button>
+        <button type="button" class="fm-row" role="menuitem" aria-label="Add an existing chat" data-testid="rail-group-add" onclick={() => pickMenu('add')}><span class="fm-name">add existing chat…</span></button>
       {/if}
       <div class="fm-sep" aria-hidden="true"></div>
       {#each row.chats as chat (chatKey(chat))}
         <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-member" data-chat={chat.chat} onclick={() => pickMember(chat)}>
-          <FeegoMark size={18} look={chatLook(chat)} life={Life.Still} /><span class="fm-name">{chat.title}</span>
+          <FeegoMark size={18} look={chatLook(chat)} life={Life.Still} /><span class="fm-name">{titleOf(chat)}</span>
         </button>
       {/each}
       <div class="fm-sep" aria-hidden="true"></div>
@@ -2714,10 +2734,7 @@
 
   .group-projects {
     display: flex;
-    flex-wrap: wrap;
     gap: 8px;
-    overflow: visible;
-    text-overflow: clip;
   }
 
   .project-tab {
@@ -2752,7 +2769,25 @@
   }
 
   .group-row .chat-item {
+    padding-right: 36px;
+  }
+
+  .scene-head:hover .group-item,
+  .scene-head:focus-within .group-item {
     padding-right: 64px;
+  }
+
+  .scene-head:hover .chat-side,
+  .scene-head:focus-within .chat-side,
+  .scene-head.expanded .chat-side {
+    display: none;
+  }
+
+  .scene-head:not(:hover, :focus-within) .chat-more,
+  .scene-head:not(:hover, :focus-within) .row-pin {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .group-tools {
@@ -2896,7 +2931,6 @@
 
   .drop-line {
     position: fixed;
-    right: 14px;
     left: 14px;
     z-index: 99;
     height: 2px;

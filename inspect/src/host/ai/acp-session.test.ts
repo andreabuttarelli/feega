@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentEventKind, ConfigCategory, TaskKind, TaskState, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
+import type { TurnUsage } from '../usage/tokens';
 import { openAcpAgent } from './acp-session';
 import { ActionClass } from '../governance/action-class';
 import { Mode, allMode } from '../governance/policy-table';
@@ -885,5 +886,21 @@ describe('an agent that says what a session cost', () => {
     await eventually(() => heard.length > 0);
 
     expect(heard).toEqual([{ session: session.id, amount: 0.4, currency: 'USD', carried: false }]);
+  });
+
+  it('hands over what an answer used, with its model and a fresh id', async () => {
+    const heard: TurnUsage[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onTokens: (turn) => heard.push(turn), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    await session.send('billed', []);
+    await session.send('billed', []);
+
+    expect(heard.map((turn) => turn.rows.map((row) => row.model))).toEqual([['claude-sonnet-5-6'], ['claude-sonnet-5-6']]);
+    expect(heard[0]!.id).not.toBe(heard[1]!.id);
   });
 });

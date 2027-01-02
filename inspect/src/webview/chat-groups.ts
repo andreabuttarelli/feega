@@ -1,5 +1,5 @@
 import { ChatState } from './project-menu';
-import { SceneRowKind, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
+import { SceneRowKind, titleOf, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
 
 export type ChatGroup = { id: string; name: string | null; chats: string[] };
 
@@ -498,7 +498,7 @@ const leadOf = <T extends SceneChat>(chats: readonly T[], currentChat?: string |
 
 const groupRow = <T extends SceneChat>(group: ChatGroup, order: number, members: readonly T[], currentChat?: string | null, currentProject?: string): RailGroupRow<T> => {
   const lead = leadOf(members, currentChat, currentProject);
-  const title = group.name ?? members.map((one) => one.title).join(', ');
+  const title = group.name ?? members.map(titleOf).join(', ');
 
   return {
     kind: SceneRowKind.Scene,

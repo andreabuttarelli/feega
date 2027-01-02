@@ -1,4 +1,6 @@
 import { coalesced } from './chunk-coalescer';
+import { randomUUID } from 'node:crypto';
+import { turnOf } from '../usage/tokens';
 import { childEnvOf } from '../child-env';
 import { tellingLine } from './telling-line';
 import { execFileSync, spawn } from 'node:child_process';
@@ -303,6 +305,12 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     }
   };
 
+  const used = (reply: unknown) => {
+    const model = shown().find((each) => each.category === ConfigCategory.Model)?.current ?? '';
+    const turn = turnOf(reply, model, randomUUID());
+    turn && deps.onTokens?.(turn);
+  };
+
   const updated = ({ sessionId: from, update }: SessionNotification) => {
     if (replaying) {
       return;
@@ -564,6 +572,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
         tainted(taintOfPrompt(prompt));
       try {
         const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
+        used(done);
         deps.emit({ kind: AgentEventKind.Done, reason: done.stopReason });
       } catch (error) {
         await reportFailure(error);

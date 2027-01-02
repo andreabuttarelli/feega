@@ -29,3 +29,7 @@ export type GroupSceneRow<T extends SceneChat> = {
 };
 
 export type SceneRow<T extends SceneChat> = SingleSceneRow<T> | GroupSceneRow<T>;
+
+const NEW_CHAT_TITLE = 'new chat';
+
+export const titleOf = (chat: { title: string }): string => chat.title || NEW_CHAT_TITLE;

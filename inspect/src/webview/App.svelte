@@ -169,7 +169,7 @@
   import { leadRedocked } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { front, type Panels } from './chat-panels';
-  import { latestOf } from './agent-open';
+  import { mainInstead } from './agent-open';
   import { openChats } from './open-chats.svelte';
   import { emptyRail, railChangeOf } from './chat-groups';
   import { localRail, sendRail } from './chat-rail.svelte';
@@ -2839,6 +2839,8 @@ import { canvasSurface } from './canvas-surface';
   let tabsApplied = $state(false);
 
   deskBridge?.onChat?.((chat) => (wantedChat = chat));
+  let wantedAdd = $state<string | null>(null);
+  deskBridge?.onAddChat?.((chat) => (wantedAdd = chat));
   deskBridge?.onShowTab?.((tab) => showDeskTab(tab));
   deskBridge?.onCloseTab?.((tab) => closeDeskTab(tab));
   deskBridge?.onProjectMenu?.((part) => applyMenuPart(part));
@@ -2852,6 +2854,10 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function applyTabAsk(ask: DeskTabAsk) {
+    if (ask.act === DeskAct.AddChat) {
+      wantedAdd = ask.tab;
+      return;
+    }
     if (ask.act === DeskAct.ProjectMenu) {
       applyMenuPart(ask.tab);
       return;
@@ -2924,6 +2930,10 @@ import { canvasSurface } from './canvas-surface';
       }
       const change = railChangeOf(key);
       change && sendRail(change);
+      return;
+    }
+    if (act === DeskAct.AddChat && chat && (!deskBridge || key === (currentKey ?? projectName))) {
+      mainColumn?.addChat(chat);
       return;
     }
     if (act === DeskAct.Switch && chat) {
@@ -5470,7 +5480,7 @@ import { canvasSurface } from './canvas-surface';
     if (!chatLayout || phone || !leadStore.chat || !beside.has(leadStore.chat)) {
       return;
     }
-    const next = latestOf(ai.chats.filter((chat) => !beside.has(chat.id)), QUICK_ASK_SLUG);
+    const next = mainInstead(ai.chats, beside, workLoaded?.chat);
     if (!next) {
       return;
     }
@@ -5589,6 +5599,15 @@ import { canvasSurface } from './canvas-surface';
     const chat = wantedChat;
     wantedChat = null;
     showChat(chat);
+  });
+
+  $effect(() => {
+    if (!wantedAdd || !chatReady || !sceneRestored || !mainColumn) {
+      return;
+    }
+    const chat = wantedAdd;
+    wantedAdd = null;
+    untrack(() => mainColumn!.addChat(chat));
   });
 
   const BACKGROUND_OPENERS: Record<Destination, (item: BackgroundItem) => void> = {

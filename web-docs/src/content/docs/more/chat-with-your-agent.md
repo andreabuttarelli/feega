@@ -300,6 +300,8 @@ Drag a chat by its header, anywhere but the icons: drop it near the left or righ
 
 **Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat. A floating chat always stays above docked ones. A chat you float and dock again on the same side goes to the right of the chats already docked there.
 
+In the sidebar, right-click an agent and choose **add chat** to open a new chat beside it. The two become a group. On a group, the new chat joins it; **rename**, **archive** and **delete** are in the menu of each chat inside. On a row that is not on screen, its chat opens first and the others close. `Shift+F10` opens the same menu from the keyboard.
+
 A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
 
 Feego can arrange the panels too. A panel you are using stays put.
