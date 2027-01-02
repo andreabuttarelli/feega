@@ -35,6 +35,7 @@ import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
 import { WRONG_COMPUTER, pairFlow, sealedPrint, type Enrolling } from './transport/pair-flow';
 import { phoneOwner } from './transport/phone-owner';
+import { phoneLink } from './transport/link-log';
 import { LinkState, Recovery, recoveryOf } from './transport/reconnect';
 import { Attaching, type AttachingPorts } from './transport/attaching';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
@@ -127,6 +128,7 @@ const isLan = (connection: Connection): connection is Extract<Connection, { kind
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 2 + NEW_ID_CHARS)}`;
 
+const LINK_LOG_KEY = 'feega.linkLog';
 const deviceName = (): string => Constants.deviceName ?? DEFAULT_DEVICE_NAME;
 
 const pendingSleep = new Map<string, () => void>();
@@ -301,7 +303,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [api]
   );
 
-  const mark = useCallback((id: string, state: LinkState, note: string) => setStatus((current) => ({ ...current, [id]: { state, note } })), []);
+  const mark = useCallback((id: string, state: LinkState, note: string) => {
+    phoneLink.note(state, note);
+    setStatus((current) => ({ ...current, [id]: { state, note } }));
+  }, []);
+
+  useEffect(() => void phoneLink.keepIn({ read: () => chunked.getItem(LINK_LOG_KEY), write: (text) => chunked.setItem(LINK_LOG_KEY, text) }), []);
 
   const hold = useCallback(
     async (connection: Connection) => {

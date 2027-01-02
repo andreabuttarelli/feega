@@ -2,12 +2,20 @@ import { Refusal, SEALED_OVERHEAD_BYTES, SEALED_PREFIX } from '../seal/seal';
 import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
 import type { HostLink } from './host';
 import { OwnerRefused, claimOwner } from './owner-claim';
+import { phoneLink } from './link-log';
 import { partsJoiner } from './parts';
 import { PairingLost, handshake } from './phone-auth';
 import type { SocketTarget } from './relay';
 
 type Wire = { kind: string; [key: string]: any };
 type Event = { data?: string };
+type Closing = { code?: number };
+
+enum Dropped {
+  Silent = 'nothing heard',
+  NoPong = 'no answer to ping',
+  Asked = 'closed by the phone'
+}
 
 export const CONNECT_TIMEOUT_MS = 4000;
 export const HEARTBEAT_MS = 5000;
@@ -85,7 +93,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
     const startBeat = () => {
       beat && clearInterval(beat);
-      beat = setInterval(() => (Date.now() - lastHeard >= silentFor() ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+      beat = setInterval(() => (Date.now() - lastHeard >= silentFor() ? drop(Dropped.Silent) : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
     };
 
     const watching = (on: boolean) => {
@@ -105,23 +113,24 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       const hear = listen(() => (answered = true));
       startBeat();
       write({ kind: 'phone-ping' });
-      setTimeout(() => (hear(), !answered && lastHeard === askedAt && !owed && !shut && drop()), CHECK_MS);
+      setTimeout(() => (hear(), !answered && lastHeard === askedAt && !owed && !shut && drop(Dropped.NoPong)), CHECK_MS);
     };
 
-    const onClose = () => {
+    const onClose = (closing?: Closing, why = '') => {
       if (shut) {
         return;
       }
 
       shut = true;
       stop();
+      phoneLink.note('closed', why || `code ${closing?.code ?? 'unknown'}`);
       const refusal = sealed?.refusal?.();
       opened ? closers.forEach((handle) => handle()) : reject(refusal ? new PairingLost(refusal) : new Error(reached ? HUNG_UP : UNREACHABLE));
     };
 
-    const drop = () => {
+    const drop = (why: Dropped = Dropped.Asked) => {
       socket.close();
-      onClose();
+      onClose(undefined, why);
     };
 
     const onMessage = (event: Event) => {
@@ -144,7 +153,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
     const link = (): HostLink & { acks?: boolean } => ({
       send: write,
       listen,
-      close: drop,
+      close: () => drop(),
       watching,
       acks: target.acks === true || target.phone !== undefined || target.owner !== undefined,
       ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
