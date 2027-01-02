@@ -60,4 +60,21 @@ describe('the usage panel', () => {
 
     expect(onbuy).toHaveBeenCalledOnce();
   });
+
+  it('keeps the graph closed until asked, then draws one provider or all of them', () => {
+    const tokens = { codex: { [new Date().toLocaleDateString('en-CA')]: { input: 1000, output: 500, cachedRead: 0, cachedWrite: 0 } } };
+    show({ report: { ...EMPTY_REPORT, tokens } });
+
+    expect(panel().querySelector('[data-testid=usage-graph]')).toBeNull();
+    panel().querySelector<HTMLButtonElement>('[data-testid=usage-over-time]')!.click();
+    flushSync();
+
+    const choices = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-testid=usage-choice]')];
+    expect(choices().map((each) => each.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['all 1.5k', 'Codex 1.5k']);
+    choices()[1]!.click();
+    flushSync();
+
+    expect(choices()[1]!.getAttribute('aria-pressed')).toBe('true');
+    expect(panel().textContent).toContain(`${(1500).toLocaleString()} tokens in the last 30 days`);
+  });
 });

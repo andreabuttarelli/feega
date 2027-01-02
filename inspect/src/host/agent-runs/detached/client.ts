@@ -243,6 +243,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         [Frame.File]: (frame) => void served(frame),
         [Frame.Quota]: (frame) => deps.onQuota?.(frame.quota),
         [Frame.Cost]: (frame) => deps.onCost?.(frame.cost),
+        [Frame.Tokens]: (frame) => deps.onTokens?.(frame.turn),
         [Frame.Failed]: (frame) => reject(new Error(frame.reason))
       };
 

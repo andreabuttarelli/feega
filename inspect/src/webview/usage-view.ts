@@ -17,6 +17,8 @@ export enum UsageTone {
 export enum RowNote {
   AfterChat = 'after-chat',
   AfterAnswer = 'after-answer',
+  TokensOnly = 'tokens-only',
+  TokensAfterAnswer = 'tokens-after-answer',
   NotShared = 'not-shared',
   NoLimits = 'no-limits',
   SignedOut = 'signed-out'
@@ -30,7 +32,7 @@ export type Share = { label: string; percent: number };
 
 export type UsageRing = { percent: number | null; tone: UsageTone; shares: Share[] };
 
-export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, use: null };
+export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, tokens: {}, use: null };
 
 export const FEEGA_ID = 'feega';
 
@@ -38,7 +40,8 @@ const FEEGA_LABEL = 'Feega';
 const WARN_AT = 80;
 const FULL = 100;
 
-const SILENT_UNTIL: Record<string, RowNote> = { claude: RowNote.AfterChat, codex: RowNote.AfterChat, opencode: RowNote.AfterAnswer };
+const SILENT_UNTIL: Record<string, RowNote> = { claude: RowNote.AfterChat, codex: RowNote.AfterChat, opencode: RowNote.AfterAnswer, gemini: RowNote.TokensAfterAnswer };
+const GIVES_NO_LIMITS = [RowNote.NotShared, RowNote.TokensAfterAnswer];
 
 const WINDOW_WORDS: [RegExp, (count: string) => string][] = [
   [/^PT(\d+)H$/, (hours) => `${hours}-hour limit`],
@@ -77,7 +80,7 @@ const meterOf = ({ window, group, percent, resetsAt }: QuotaWindow): Meter => {
 
 const current = (windows: QuotaWindow[], now: number): QuotaWindow[] => windows.filter(({ resetsAt }) => !resetsAt || Date.parse(resetsAt) > now);
 
-const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], cost: AgentCost | undefined): RowNote | undefined => {
+const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], cost: AgentCost | undefined, counted: boolean): RowNote | undefined => {
   if (reading?.signedOut) {
     return RowNote.SignedOut;
   }
@@ -88,14 +91,16 @@ const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], 
     return RowNote.NoLimits;
   }
 
-  return SILENT_UNTIL[id] ?? RowNote.NotShared;
+  const silent = SILENT_UNTIL[id] ?? RowNote.NotShared;
+
+  return counted && GIVES_NO_LIMITS.includes(silent) ? RowNote.TokensOnly : silent;
 };
 
-const rowOf = ({ id, label }: AcpAgent, { agents, costs }: UsageReport, now: number): ProviderRow => {
+const rowOf = ({ id, label }: AcpAgent, { agents, costs, tokens }: UsageReport, now: number): ProviderRow => {
   const reading = agents[id];
   const meters = current(reading?.quota?.windows ?? [], now).map(meterOf);
   const cost = costs[id];
-  const note = noteOf(id, reading, meters, cost);
+  const note = noteOf(id, reading, meters, cost, Boolean(tokens[id]));
 
   return { id, label, meters, ...(meters.length && { at: reading!.at }), ...(cost && { cost }), ...(note && { note }) };
 };

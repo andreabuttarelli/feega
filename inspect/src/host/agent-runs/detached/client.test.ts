@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AGENT_NOT_STARTED, AGENT_UNREACHABLE, AgentEventKind, type AgentDeps, type AgentEvent, type AgentSession } from '../../ai/agent-session';
 import { openAcpAgent } from '../../ai/acp-session';
 import { Policy } from '../../ai/permission-policy';
+import type { TurnUsage } from '../../usage/tokens';
 import { detachedRuns, type DetachedPorts } from './client';
 import { filesOf, type RunFiles } from './run-files';
 import { RunPhase, writeMeta } from './run-meta';
@@ -63,7 +64,7 @@ const harness = (lingerMs = 60_000, readyMs = WAIT_MS, runsAt?: (base: string) =
   return { dir, cwd, spawned, killed, dead, runs: detachedRuns(ports) };
 };
 
-const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask, flags: string[] = [], meters: Pick<AgentDeps, 'onQuota' | 'onCost'> = {}) => {
+const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask, flags: string[] = [], meters: Pick<AgentDeps, 'onQuota' | 'onCost' | 'onTokens'> = {}) => {
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
   const deps: AgentDeps = {
@@ -388,5 +389,20 @@ describe('what an agent says about its use, through a supervisor', () => {
     await eventually(() => heard.length > 0);
 
     expect(heard).toEqual([{ session: session.id, amount: 0.4, currency: 'USD', carried: false }]);
+  });
+
+  it('tells a host that comes back what the answers it missed used', async () => {
+    const { runs, cwd } = harness();
+    const { session } = await open(runs, cwd);
+    void session.send('billed 300');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    session.close();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const heard: TurnUsage[] = [];
+    await open(runs, cwd, 'c1', 0, Policy.Ask, [], { onTokens: (turn) => heard.push(turn) });
+    await eventually(() => heard.length > 0);
+
+    expect(heard[0]!.usage).toEqual({ inputTokens: 100, outputTokens: 20, cachedReadTokens: 900 });
   });
 });

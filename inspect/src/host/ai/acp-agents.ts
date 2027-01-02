@@ -1,4 +1,5 @@
 import { AgentId } from '../../messages';
+import { Billing } from './billing';
 import { AGENT_CLUES, Probe, seen, type AgentEnv, type Clue } from '../agents';
 import type { Launch } from './agent-session';
 import type { OwnCliSpec } from './own-cli';
@@ -59,6 +60,8 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.FeegaOffered, value: '' }], install: 'Sign in to Feega', gateway: true, adapterHome: AcpId.Claude, metered: true }
 };
 
+export { Billing };
+
 export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean; billing?: Billing; helpers?: boolean; failing?: boolean; compacts?: boolean; model?: string };
 
 export const offered = (env: AgentEnv, id: AcpId): boolean => !env.onlyFeega || id === AcpId.Feega;
@@ -79,12 +82,6 @@ export const adapterOf = (id: AcpId): AdapterSpec | null => ENTRIES[id].adapter;
 export const adapterHome = (id: AcpId): AcpId => ENTRIES[id].adapterHome ?? id;
 
 export const ADAPTED = (Object.keys(ENTRIES) as AcpId[]).filter((id) => ENTRIES[id].adapter !== null && adapterHome(id) === id);
-
-export enum Billing {
-  Subscription = 'subscription',
-  ByUse = 'by use',
-  Checking = 'checking'
-}
 
 export const billingOf = (id: AcpId, env: NodeJS.ProcessEnv = process.env): Billing => {
   const entry = ENTRIES[id];
