@@ -1,7 +1,7 @@
 import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
 import { tally } from '../usage/cost-ledger';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
-import { identitiesOf, lookForChat, nameOf as shownName, type FeegoLook } from '../../../../packages/faces/src';
+import { lookForChat, nameOf as shownName, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
 import { artifactNote, ArtifactPlace } from './artifact-note';
@@ -16,6 +16,7 @@ import type { CostStore } from '../usage/cost-ledger';
 import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { isPersonArchived, rememberAuthors, type ArchiveReason } from '../chats/chat-files';
+import { identifyRows, storedIdentities } from '../chats/row-identity';
 import { ownsChat } from '../share/chat-ledger';
 import { AcpId, adapterOf, acpAgents, Billing, billingOf, launchOf, offered, opensPageOnStart, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
@@ -30,7 +31,7 @@ import { refusalText, vet, type Run, type Turn } from '../../agents/team';
 import { groupRoster, groupUpdate } from '../../agents/group-roster';
 import { readAddress } from '../../../../packages/chat-address/src';
 import { groupMessages, type GroupCard, type GroupLink, type GroupNote, type GroupReply } from './group-messages';
-import { dirKey } from '../chats/all-chats';
+import { chatsProject, dirKey } from '../chats/all-chats';
 import { Reach, allows, refusalOf } from '../../agents/agent-state';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
@@ -186,7 +187,7 @@ function refusalFor(agent: AcpAgent, env: AgentEnv): string {
 
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...(record.author && { author: record.author }), ...(record.face && { face: record.face }), ...(record.name && { name: record.name }), ...(record.named && { named: true }), ...(record.role && { role: record.role }), ...(record.team && { team: record.team }), ...launchedOf(record) });
 
-const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${record.items.length}:${record.title}`;
+const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${record.items.length}:${record.title}:${record.name ?? ''}:${JSON.stringify(record.face ?? null)}`;
 
 const keyOf = (text: string): string => createHash('sha1').update(text).digest('hex');
 
@@ -211,7 +212,7 @@ export type ChatMeta = { id: string; agent: string; slug: string | null; author?
 
 export type StoredChat = ChatMeta & { archived?: boolean; archiveReason?: ArchiveReason };
 
-export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; adopt?: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; forget?: (id: string) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
+export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; note?: (metas: ChatMeta[]) => Promise<void>; adopt?: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; forget?: (id: string) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
@@ -374,6 +375,8 @@ export function aiChat(deps: AiChatDeps) {
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
+  let identifiedKey: string | null = null;
+  let identifiedStored: ReturnType<typeof storedIdentities> = new Map();
 
   const publish = (chat: Chat) => {
     if (chat.record.items === chat.published) {
@@ -461,17 +464,78 @@ export function aiChat(deps: AiChatDeps) {
 
   const live = (): Chat[] => [...chats.values()].filter((c) => c.live);
 
+  const storedFor = (dir: string | undefined, records: ChatRecord[]): ReturnType<typeof storedIdentities> => {
+    const key = `${dir ?? ''}\n${records.map((record) => record.id).sort().join('\n')}`;
+    if (key !== identifiedKey) {
+      identifiedKey = key;
+      identifiedStored = storedIdentities(dir);
+    }
+
+    return identifiedStored;
+  };
+
+  const identify = (): boolean => {
+    const chatsNow = [...chats.values()];
+    const ready = chatsNow.filter((chat) => !chat.draft).map((chat) => chat.record);
+    const drafts = chatsNow.filter((chat) => chat.draft).map((chat) => chat.record);
+    const all = [...ready, ...drafts];
+    const missing = all.some((record) => record.name === undefined || record.face === undefined);
+    if (!missing) {
+      return false;
+    }
+    const dir = chatsProject(deps.root())?.chats;
+    const stored = storedFor(dir, all);
+    for (const record of all) {
+      const known = stored.get(record.id);
+      if (known?.name) {
+        record.name ??= known.name;
+      }
+      if (known?.face) {
+        record.face ??= known.face;
+      }
+    }
+    const identities = identifyRows(all);
+    for (const record of all) {
+      const one = identities.get(record.id);
+      if (record.name === undefined) {
+        record.name = one?.name;
+      }
+      if (record.face === undefined) {
+        record.face = one?.face;
+      }
+    }
+
+    return missing;
+  };
+
+  const saveIdentities = (): void => {
+    const all = [...chats.values()]
+      .filter((chat) => !chat.draft)
+      .map((chat) => (chat.busy ? { ...chat.record, working: true as const } : chat.record))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const live = all.slice(0, LIVE_CHATS);
+    deps.store.save(live);
+    if (live.length > 0) {
+      void deps.archive?.note?.(live.map(metaFor))?.catch(() => undefined);
+    }
+  };
+
   const rowOf = (chat: Chat): ChatRow => {
     const author = authorOf(chat);
 
     return { id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), ...(author && { author }), ...(chat.record.archived && { archived: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(deps.free?.(homeOf(chat)) && { free: true as const }), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) };
   };
 
-  const rows = (): ChatRow[] =>
-    [...chats.values()]
+  const rows = (): ChatRow[] => {
+    if (identify()) {
+      saveIdentities();
+    }
+
+    return [...chats.values()]
       .filter((chat) => !chat.draft)
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
       .map(rowOf);
+  };
 
   const openDraft = (author?: string): Chat | null => {
     const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length && authorOf(chat) === author);
@@ -1089,7 +1153,7 @@ export function aiChat(deps: AiChatDeps) {
     const alert = alertOf(event, () => ({ agent: alertName(record), title: record.title, project: basename(deps.root()), chat: record.id }));
     if (alert && !silenced(chat, alert)) {
       void deps.alerts.raise(alert);
-      deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });
+      deps.phone?.({ kind: PUSH_OF[alert.kind], agent: alert.agent ?? labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });
     }
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
       logged(chat, event.kind === AgentEventKind.Failed);
@@ -2190,7 +2254,7 @@ export function aiChat(deps: AiChatDeps) {
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
-    keepName(record);
+    keepName();
     record.title ||= titleFor(typed, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
@@ -2336,8 +2400,8 @@ export function aiChat(deps: AiChatDeps) {
     if (typeof target === 'string') {
       return refused(target);
     }
-    const you: PeerFrom = { slug: sender.record.slug ?? sender.record.id, name: agents.find((each) => each.slug === sender.record.slug)?.name ?? labelOf(sender.record.agent), provider: sender.record.agent };
-    const them: PeerFrom = { slug: def.slug, name: def.name, provider: def.provider };
+    const you: PeerFrom = { slug: sender.record.slug ?? sender.record.id, name: agents.find((each) => each.slug === sender.record.slug)?.name ?? labelOf(sender.record.agent), provider: sender.record.agent, face: sender.record.face ?? lookForChat(sender.record.id) };
+    const them: PeerFrom = { slug: def.slug, name: def.name, provider: def.provider, face: target.record.face ?? lookForChat(target.record.id) };
     const outcome = converse(target, { from: you, kind: PeerKind.Message, turn: { run: turn.run, chain: [...turn.chain, ask.to], chats: [...turn.chats, target.record.id] } }, ask.text);
     const handle = deps.newId();
     if (ask.reply === ReplyTo.Poll) {
@@ -2363,8 +2427,9 @@ export function aiChat(deps: AiChatDeps) {
     const rows = Object.values((await deps.archive?.index?.().catch(() => ({}) as Record<string, StoredChat>)) ?? {});
     const loadedChats = [...chats.values()].filter((chat) => !chat.record.parent).map((chat) => chat.record);
     const seats = [...new Map([...rows, ...loadedChats].map((seat) => [seat.id, seat])).values()];
+    const identity = identifyRows(seats).get(id);
 
-    return { chat: id, project: key, projectName: basename(project), name: shownName(seats, id) || labelOf(record.agent as AcpId), face: record.face ?? lookForChat(id), provider: record.agent };
+    return { chat: id, project: key, projectName: basename(project), name: shownName(seats, id) || labelOf(record.agent as AcpId), face: identity?.face ?? record.face ?? lookForChat(id), provider: record.agent };
   }
 
   async function held(id: string): Promise<Chat | null> {
@@ -2586,7 +2651,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     const launched = launchedOf(child.record);
-    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id, launched: [launched.model, launched.effort].filter(Boolean).join(', ') || undefined };
+    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id, launched: [launched.model, launched.effort].filter(Boolean).join(', ') || undefined, face: child.record.face ?? lookForChat(child.record.id) };
     await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
   }
 
@@ -2934,7 +2999,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     chat.record.items = [...said(chat.record.items, typed, null, [], by), { kind: ItemKind.Agent, text: reply }];
-    keepName(chat.record);
+    keepName();
     chat.record.title ||= titleOf(typed);
     refreshed(chat);
   }
@@ -3189,12 +3254,8 @@ export function aiChat(deps: AiChatDeps) {
     await Promise.all(ids.flatMap((id) => (chats.get(id) ? [switchWhenIdle(chats.get(id)!)] : [])));
   }
 
-  function keepName(record: ChatRecord) {
-    if (record.title || record.parent) {
-      return;
-    }
-    const seats = [...chats.values()].filter((one) => !one.record.parent).map((one) => one.record);
-    record.name ??= identitiesOf(seats).get(record.id)?.name;
+  function keepName() {
+    identify();
   }
 
   function setFace(id: string, look: FeegoLook, author?: string) {

@@ -117,7 +117,15 @@ const planOf = (entries: Wire[]): PlanEntry[] => entries.map((entry) => ({ conte
 
 const PEER_KIND: Record<string, PeerKind> = { message: PeerKind.Message, reply: PeerKind.Reply };
 
-const fromOf = (from: Wire): PeerFrom => ({ slug: from.slug, name: from.name, provider: from.provider, chat: from.chat ?? null });
+const fromOf = (from: Wire): PeerFrom => ({
+  slug: from.slug,
+  name: from.name,
+  provider: from.provider,
+  chat: from.chat ?? null,
+  ...(from.face && { face: from.face }),
+  ...(from.launched && { launched: from.launched }),
+  ...(from.address && { address: from.address })
+});
 
 const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) => ({ id: option.id, name: option.name, allows: option.allows }));
 

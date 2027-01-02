@@ -58,7 +58,7 @@ import { ChatPlace, CloudAccess, ComputerState, FreePlace, Route, freePlaceOf, r
 import { chosenRow, CLOUD_PLACE, placesOf } from '../state/project-places';
 import { hold, releaseHeld, sentAs, settleSent } from '../state/held-first';
 import { restoreChips, restoreDeclined, restorePhotos, restoreText, takenPhotos } from '../state/taken';
-import { recallVoice } from './use-team';
+import { recallVoice, rememberVoices } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { ownChatOf, projectChatId, projectOfChat } from '../cloud/chat-id';
 import { KeptCloud, cloudRowOf, keptCloudOf } from '../cloud/cloud-row';
@@ -314,6 +314,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     let baseHistory: Item[] | null = null;
     let keptTurns: Parameters<typeof withKeptTurns>[1] | null = null;
     transport.listThreads().then((threads) => {
+      rememberVoices(threads);
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
@@ -405,7 +406,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       return;
     }
 
-    const read = () => transport.listThreads().then(setThreads, () => undefined);
+    const read = () => transport.listThreads().then((found) => (rememberVoices(found), setThreads(found)), () => undefined);
     read();
     const timer = setInterval(read, THREADS_POLL_MS);
 

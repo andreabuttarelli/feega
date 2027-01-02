@@ -15,6 +15,7 @@ export function localChatsOf(rows: readonly ChatRow[], project: string, projectN
       agent: row.agent,
       slug: row.slug,
       face: row.face ?? null,
+      ...(row.name && { name: row.name }),
       author: row.author,
       archived: row.archived === true,
       updatedAt: row.updatedAt,

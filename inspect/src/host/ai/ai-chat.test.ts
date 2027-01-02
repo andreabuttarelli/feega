@@ -331,6 +331,29 @@ describe('switching a chat to a team agent and back', () => {
   });
 });
 
+describe('names and faces on the rows the phone reads', () => {
+  const record = (id: string, title: string, createdAt: number, updatedAt: number): ChatRecord => ({ id, agent: AcpId.OpenCode, title, createdAt, updatedAt, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] });
+
+  it('gives an old titled chat the name the desktop showed and saves it without moving it', () => {
+    const t = setup({ saved: [record('older', 'First', 1, 3), record('newer', 'Second', 2, 4)] });
+    const expected = nameOf([{ id: 'older', title: 'First', createdAt: 1 }, { id: 'newer', title: 'Second', createdAt: 2 }], 'older');
+    t.chat.list();
+
+    expect(t.rows().find((row) => row.id === 'older')).toMatchObject({ name: expected, face: lookForChat('older') });
+    expect(t.saved().find((one) => one.id === 'older')).toMatchObject({ name: expected, updatedAt: 3 });
+    expect(t.saved().map((one) => one.id)).toEqual(['newer', 'older']);
+  });
+
+  it('gives the draft row a name and a face', () => {
+    const t = setup();
+    t.chat.hold(AcpId.OpenCode);
+    const message = t.sent.findLast((one): one is Extract<ViewMessage, { kind: ToView.AiChats }> => one.kind === ToView.AiChats);
+
+    expect(message?.draft).toMatchObject({ face: lookForChat('chat-1') });
+    expect(message?.draft?.name).toBeTruthy();
+  });
+});
+
 describe('chats that outlive the list', () => {
   const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
   const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });

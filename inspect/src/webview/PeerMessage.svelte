@@ -3,6 +3,7 @@
   import FeegoMark from './FeegoMark.svelte';
   import { Life } from './glance';
   import { Badge } from './agent-badge';
+  import { chatLook } from './chat-look';
   import { PeerKind, type PeerFrom } from '../host/ai/transcript';
 
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -15,6 +16,8 @@
   let { from, peer, text, open: opened = true, onopen }: Props = $props();
 
   let open = $state(true);
+  const chatId = $derived(from.chat ?? (from.address ? from.address.slice(from.address.lastIndexOf('/') + 1) : null));
+  const look = $derived(from.face ?? (chatId ? chatLook({ chat: chatId, face: null }) : null));
 
   $effect(() => {
     open = opened;
@@ -23,8 +26,8 @@
 
 <div class="peer" data-testid="ai-peer" data-peer={peer}>
   <button type="button" class="who" data-testid="ai-peer-toggle" aria-expanded={open} onclick={() => (from.chat ? onopen?.(from.chat) : (open = !open))}>
-    {#if from.face}
-      <FeegoMark size={AVATAR_PX} look={from.face} life={Life.Still} />
+    {#if look}
+      <FeegoMark size={AVATAR_PX} look={look} life={Life.Still} />
     {:else}
       <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} badge={Badge.Hidden} />
     {/if}

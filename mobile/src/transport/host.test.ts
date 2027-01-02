@@ -691,6 +691,15 @@ describe('everything the desktop thread shows', () => {
     expect(items[2]).toMatchObject({ from: { name: 'Designer', chat: 'run1' }, peer: 'reply' });
   });
 
+  it('keeps the face and launched line of a message from another agent', async () => {
+    const face = { shape: 'dome', color: '#ff5100', face: 'happy' };
+    const items = await open([
+      { kind: 'peer', from: { slug: 'helper', name: 'Helper', provider: 'claude', chat: 'run1', face, launched: 'Haiku 5.5, low' }, peer: 'reply', text: 'Done.' }
+    ]);
+
+    expect(items[0]).toMatchObject({ kind: ItemKind.Peer, from: { face, launched: 'Haiku 5.5, low', chat: 'run1' } });
+  });
+
   it('keeps the diffs, command and parent of a tool step', async () => {
     const [item] = await open([{ kind: 'tool', tool: { id: 't', title: 'Edit a.ts', kind: 'edit', status: 'done', diffs: [{ path: 'a.ts', before: 'x', after: 'y' }], command: 'ls', parent: 'p' } }]);
 

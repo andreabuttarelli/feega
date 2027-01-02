@@ -7,7 +7,7 @@ export enum AlertKind {
   Permission = 'permission'
 }
 
-export type Alert = { kind: AlertKind; chat: string; title: string; text: string; face?: string };
+export type Alert = { kind: AlertKind; chat: string; title: string; text: string; face?: string; agent?: string };
 
 export const MAX_FACE_CHARS = 200_000;
 

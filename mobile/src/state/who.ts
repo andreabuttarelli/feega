@@ -9,9 +9,10 @@ const OLD_LEAD_NAMES = ['Feego', 'Designer'];
 
 export const modeTitle = (agent: string): string => `${agent || MODE_FALLBACK} mode`;
 
-export const whoOf = (thread: Pick<Thread, 'agent' | 'slug' | 'persona'>, roster: Roster): Who => {
-  if (thread.persona) {
-    return { name: thread.persona, seed: thread.agent };
+export const whoOf = (thread: Pick<Thread, 'agent' | 'slug' | 'persona' | 'name'>, roster: Roster): Who => {
+  const given = thread.persona ?? thread.name;
+  if (given) {
+    return { name: given, seed: thread.agent };
   }
 
   const member = roster.team.find((agent) => agent.slug === thread.slug);

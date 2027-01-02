@@ -35,4 +35,20 @@ describe('who each chat is on the phone', () => {
   it('reads another project chat by its own id', () => {
     expect(peopleIn(chats)[2].persona).toBe(nameOf([{ ...chats[2], id: 'c' }], 'c'));
   });
+
+  it('keeps the name and face of a subagent row the computer sent', () => {
+    const face = { shape: 'hexagon', color: '#ff5100', face: 'wink' };
+    const [one] = peopleIn([{ ...chats[0], parent: 'p', name: 'Beatrice', face }]);
+
+    expect(one.persona).toBe('Beatrice');
+    expect(one.face).toEqual(face);
+  });
+
+  it('computes only what an older computer does not send', () => {
+    const rows = shop.map((row) => ({ ...row, face: lookForChat(row.id) }));
+    const two = peopleIn(rows)[1];
+
+    expect(two.persona).toBe(nameOf(shop, 'b'));
+    expect(two.face).toEqual(lookForChat('b'));
+  });
 });

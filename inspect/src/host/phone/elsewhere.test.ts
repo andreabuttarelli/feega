@@ -394,6 +394,17 @@ describe('chats of the other opened projects', () => {
     expect(names).toMatchObject({ One: identityOf([{ id: 'n1', title: 'One', createdAt: 1 }], 'n1')?.name, Two: 'Kept' });
   });
 
+  it('carries the name and face of a titled chat of another project without writing its index', () => {
+    const rows = listOf(lane());
+    const row = rows.find((one) => one.title === 'Fix the header') as { name?: string; face?: { shape: string; color: string; face: string } };
+
+    expect(row.name).toBe(identityOf([{ id: 'c1', title: 'Fix the header', createdAt: 0 }], 'c1')?.name);
+    expect(row.face).toBeTruthy();
+    const index = JSON.parse(readFileSync(join(there, '.feega/chats/index.json'), 'utf8')) as Record<string, { name?: string; face?: unknown }>;
+    expect(index.c1?.name).toBeUndefined();
+    expect(index.c1?.face).toBeUndefined();
+  });
+
   it('opens an away empty chat with no items', () => {
     const key = projectKey(there);
     const index = join(there, '.feega/chats/index.json');

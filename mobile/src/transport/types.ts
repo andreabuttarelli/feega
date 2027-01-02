@@ -87,7 +87,7 @@ export enum PeerKind {
   Reply = 'reply'
 }
 
-export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null };
+export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null; launched?: string; face?: FeegoLook; address?: string };
 
 export type TaskCard = { title: string; rows: { title: string; detail?: string }[]; queued: number };
 

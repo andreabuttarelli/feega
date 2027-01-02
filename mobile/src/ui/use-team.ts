@@ -39,7 +39,7 @@ const keep = (found: Roster): void => {
 };
 
 export const rememberVoices = (threads: Thread[]): void => {
-  threads.forEach(({ id, agent, slug, project, persona, face }) => voices.set(id, { agent, slug, project, persona, face }));
+  threads.forEach(({ id, agent, slug, project, persona, face, name }) => voices.set(id, { agent, slug, project, persona, face, name }));
   recent = [...threads].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.project ?? recent;
 };
 
@@ -51,6 +51,23 @@ export const rememberFace = (chat: string, face: FeegoLook): void => {
 export const recentProject = (): string => recent;
 
 export const recallVoice = (chat: string) => voices.get(chat) ?? null;
+
+export const chatVoice = (chat: string | null | undefined): Voice | null => {
+  if (!chat) {
+    return null;
+  }
+  const direct = voices.get(chat);
+  if (direct) {
+    return direct;
+  }
+  for (const [id, voice] of voices) {
+    if (id.endsWith(`|${chat}`) || id.endsWith(`:${chat}`)) {
+      return voice;
+    }
+  }
+
+  return null;
+};
 
 export function useTeam(): { roster: Roster; speak: (voice: Voice) => Speaker } {
   const transport = useTransport();

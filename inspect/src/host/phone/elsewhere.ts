@@ -6,7 +6,7 @@ import { isPersonArchived, type ChatRow } from '../chats/chat-files';
 import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import type { Sidebar, SidebarState } from '../peer/desk-lines';
-import { identitiesOf } from '../../../../packages/faces/src';
+import { identifyRows } from '../chats/row-identity';
 import { desktopSettingsText, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
@@ -196,12 +196,13 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   const chatsOf = (project: Project): ChatRow[] => rowsOf(project).filter((row) => !isPersonArchived(row));
 
-  const namesOf = (project: Project) => identitiesOf(rowsOf(project));
+  const namesOf = (project: Project) => identifyRows(rowsOf(project));
 
   const awayOf = (project: Project, row: ChatRow, state: SidebarState | undefined, shown: Pick<Sidebar['empty'][number], 'agent' | 'face'> & { title?: string; last?: string } = { agent: row.agent, face: null }) => {
     const free = row.free === true;
-    const name = namesOf(project).get(row.id)?.name;
-    const look = shown.face ?? row.face ?? null;
+    const identity = namesOf(project).get(row.id);
+    const name = identity?.name;
+    const look = shown.face ?? identity?.face ?? row.face ?? null;
 
     return { id: [AWAY, project.key, row.id].join(SEPARATOR), agent: shown.agent, slug: row.slug, parent: null, title: shown.title ?? row.title, last: shown.last ?? row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: free ? (row.cwd ?? project.dir) : project.dir, ...(free && { free: true as const }), ...(look !== null && { face: look }), ...(name && { name }), ...(row.named && { named: true as const }), away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) };
   };
@@ -211,8 +212,9 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     if (row) {
       return awayOf(project, row, state, { title: '', last: '', agent: item.agent, face: item.face });
     }
+    const identity = identifyRows([...rowsOf(project), { id: item.chat, title: '', createdAt: 0 }]).get(item.chat)!;
 
-    return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), ...(item.face !== null && { face: item.face }), away: true, ...(reach?.present() && { reachable: true }) };
+    return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), face: item.face ?? identity.face, name: identity.name, away: true, ...(reach?.present() && { reachable: true }) };
   };
 
   const unkept = (told: Set<unknown>) => {

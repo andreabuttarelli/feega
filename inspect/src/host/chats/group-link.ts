@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { identitiesOf, lookForChat } from '../../../../packages/faces/src';
 import { cleanRail } from '../../webview/chat-groups';
 import type { Delivered, GroupCard, GroupLink, GroupReply, Member, Spent } from '../ai/group-messages';
 import { DESKTOP_SETTINGS_ENV, recentsOf } from '../home/recents';
 import { editorRegistry, type EditorEntry } from '../local-bridge/editors';
 import { ownsChat } from '../share/chat-ledger';
 import { chatsProject, indexReader } from './all-chats';
+import { identifyRows } from './row-identity';
 
 export type GroupLinkDeps = { settings: () => string | null; editors: () => EditorEntry[]; keeper?: string; send?: typeof fetch };
 
@@ -38,7 +38,7 @@ export function desktopGroupLink(keeper?: string, env: NodeJS.ProcessEnv = proce
 }
 
 export function groupLink({ settings, editors, keeper, send = fetch }: GroupLinkDeps): GroupLink {
-  const rows = indexReader();
+  const rowsOf = indexReader();
 
   async function post<T>(editor: EditorEntry, path: string, body: unknown, waitMs = ASK_MS): Promise<T | null> {
     try {
@@ -65,14 +65,17 @@ export function groupLink({ settings, editors, keeper, send = fetch }: GroupLink
   const closed = (chat: string): Member | null => {
     for (const { dir } of recentsOf(settings())) {
       const project = chatsProject(dir);
-      const own = project ? rows(project).filter((row) => ownsChat(row.author, keeper, keeper)) : [];
-      const found = own.find((row) => row.id === chat);
-      if (!project || !found) {
+      if (!project) {
         continue;
       }
-      const name = found.name ?? identitiesOf(own).get(chat)!.name;
+      const all = rowsOf(project);
+      const found = all.find((row) => row.id === chat && ownsChat(row.author, keeper, keeper));
+      if (!found) {
+        continue;
+      }
+      const identity = identifyRows(all).get(chat)!;
 
-      return { chat, project: project.key, projectName: basename(project.dir), name, face: found.face ?? lookForChat(chat), provider: found.agent, open: false };
+      return { chat, project: project.key, projectName: basename(project.dir), name: identity.name, face: identity.face, provider: found.agent, open: false };
     }
 
     return null;
