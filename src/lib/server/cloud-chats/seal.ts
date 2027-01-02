@@ -15,6 +15,12 @@ export type TurnAad = {
   role: 'user' | 'assistant';
 };
 
+export type PictureAad = {
+  projectId: string;
+  authorId: string;
+  pictureId: string;
+};
+
 function keyFor(secret: string, projectId: string): Buffer {
   const derived = hkdfSync(HKDF_DIGEST, Buffer.from(secret, 'utf8'), Buffer.from(projectId, 'utf8'), Buffer.from(HKDF_INFO, 'utf8'), KEY_BYTES);
 
@@ -35,6 +41,23 @@ export function sealTurn(text: string, secret: string, aad: TurnAad): string {
 }
 
 export function openTurn(sealed: string, secret: string, aad: TurnAad): string {
+  return openBytes(sealed, secret, aad.projectId, aadFor(aad)).toString('utf8');
+}
+
+function aadForPicture(aad: PictureAad): Buffer {
+  return Buffer.from(JSON.stringify([aad.projectId, aad.authorId, aad.pictureId]), 'utf8');
+}
+
+function sealBytes(bytes: Uint8Array, secret: string, projectId: string, aad: Buffer): string {
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv(CIPHER, keyFor(secret, projectId), iv);
+  cipher.setAAD(aad);
+  const body = Buffer.concat([cipher.update(bytes), cipher.final()]);
+
+  return VERSION_PREFIX + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+}
+
+function openBytes(sealed: string, secret: string, projectId: string, aad: Buffer): Buffer {
   if (!sealed.startsWith(VERSION_PREFIX)) {
     throw new Error('cloud_chat_bad_sealed');
   }
@@ -47,9 +70,13 @@ export function openTurn(sealed: string, secret: string, aad: TurnAad): string {
   const iv = bytes.subarray(0, IV_BYTES);
   const tag = bytes.subarray(IV_BYTES, IV_BYTES + TAG_BYTES);
   const body = bytes.subarray(IV_BYTES + TAG_BYTES);
-  const decipher = createDecipheriv(CIPHER, keyFor(secret, aad.projectId), iv);
-  decipher.setAAD(aadFor(aad));
+  const decipher = createDecipheriv(CIPHER, keyFor(secret, projectId), iv);
+  decipher.setAAD(aad);
   decipher.setAuthTag(tag);
 
-  return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
+  return Buffer.concat([decipher.update(body), decipher.final()]);
 }
+
+export const sealPicture = (bytes: Uint8Array, secret: string, aad: PictureAad): string => sealBytes(bytes, secret, aad.projectId, aadForPicture(aad));
+
+export const openPicture = (sealed: string, secret: string, aad: PictureAad): Buffer => openBytes(sealed, secret, aad.projectId, aadForPicture(aad));

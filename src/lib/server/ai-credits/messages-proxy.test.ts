@@ -235,6 +235,39 @@ describe('reserve before, settle after', () => {
     expect([...ledger.settled.values()]).toEqual([expected]);
   });
 
+  it('settles from the reported tokens, not from the length of text and pictures', async () => {
+    const usage = { input_tokens: 1000, output_tokens: 500 };
+    const { deps, ledger } = setup(() => upstreamReply(usage));
+    const pictured = {
+      ...body(),
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'x'.repeat(50_000) },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(500_000) } }
+          ]
+        }
+      ]
+    };
+
+    await drained(await forwardMessages(messages(pictured), ORG, deps));
+
+    const expected = millicreditsFor(SONNET, { input: 1000, output: 500, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
+    expect([...ledger.settled.values()]).toEqual([expected]);
+    expect(ledger.holds[0].credits).toBeLessThan(20);
+  });
+
+  it('counts a data field that is not a server picture block as text', async () => {
+    const { deps, ledger } = setup();
+    const payload = body({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi', data: 'A'.repeat(49_900) }] }] });
+    const expected = millicreditsFor(SONNET, { input: 19_000, output: 64, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })! / MILLICREDITS_PER_CREDIT;
+
+    await drained(await forwardMessages(messages(payload), ORG, deps));
+
+    expect(ledger.holds[0].credits).toBeGreaterThanOrEqual(expected);
+  });
+
   it('makes a request id of its own, so a client key cannot make a request free', async () => {
     const { deps, ledger } = setup();
 

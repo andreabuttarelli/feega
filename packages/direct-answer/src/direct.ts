@@ -12,7 +12,11 @@ export enum DirectOutcome {
   Failed = 'failed'
 }
 
-export type DirectTurn = { role: 'user' | 'assistant'; content: string };
+export type DirectTextBlock = { type: 'text'; text: string };
+export type DirectPictureRef = { type: 'image'; id: string };
+export type DirectPictureBlock = { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
+export type DirectBlock = DirectTextBlock | DirectPictureRef | DirectPictureBlock;
+export type DirectTurn = { role: 'user' | 'assistant'; content: string | DirectBlock[] };
 
 export type DirectResult =
   | { outcome: DirectOutcome.Answered; text: string }

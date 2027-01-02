@@ -1,10 +1,10 @@
 import { persisted } from '../persisted';
-import type { StartTarget } from '../transport/types';
+import type { SendPicture, StartTarget } from '../transport/types';
 
 const KEY = 'feega.held-first';
 const BREAK = '\n\n';
 
-export type Held = { text: string; mid: string; at: number; target?: StartTarget; computer?: string };
+export type Held = { text: string; mid: string; at: number; target?: StartTarget; computer?: string; pictures?: SendPicture[] };
 
 type All = Record<string, Held>;
 
@@ -47,7 +47,8 @@ export async function hold(project: string, message: Held): Promise<void> {
   const earlier = held[project];
   sent.delete(project);
   const mid = sending.has(project) ? message.mid : (earlier?.mid ?? message.mid);
-  publish({ ...held, [project]: earlier ? { ...earlier, mid, text: `${earlier.text}${BREAK}${message.text}`, at: message.at } : message });
+  const pictures = [...(earlier?.pictures ?? []), ...(message.pictures ?? [])];
+  publish({ ...held, [project]: earlier ? { ...earlier, mid, text: `${earlier.text}${BREAK}${message.text}`, at: message.at, ...(pictures.length > 0 && { pictures }) } : message });
   await save();
 }
 

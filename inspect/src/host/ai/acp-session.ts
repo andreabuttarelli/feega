@@ -24,6 +24,7 @@ import { asOpened, realFolder } from './linked-folder';
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
+const SIGN_IN_REQUIRED = 'Authentication required';
 const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
 const TAINT_GATED_WORDS: Partial<Record<ActionClass, string>> = { [ActionClass.Send]: 'sending', [ActionClass.Memory]: 'writing memory' };
 const RULES_WORDS = 'changing the rules';
@@ -420,7 +421,14 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const fresh = () =>
     newSession().catch(async (error) => {
-      if ((error as { code?: number }).code !== AUTH_REQUIRED || !(await signedIn())) {
+      if ((error as { code?: number }).code !== AUTH_REQUIRED) {
+        throw error;
+      }
+      if (deps.probe) {
+        child.kill();
+        throw new Error(SIGN_IN_REQUIRED);
+      }
+      if (!(await signedIn())) {
         throw error;
       }
       return newSession();
@@ -523,6 +531,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     id: sessionId,
     resumed: resumed !== null,
     images: takesImages,
+    directories: takesDirectories,
     working: false,
     flush: emitter.flush,
     seen: () => 0,

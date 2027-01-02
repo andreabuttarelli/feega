@@ -78,7 +78,7 @@
   onMount(() => (searchable ? search?.focus() : box?.focus()));
 </script>
 
-<svelte:window onpointerdown={(event) => !(event.target as HTMLElement).closest('[data-testid=project-dropdown], [data-testid=rail-add]') && onclose()} />
+<svelte:window onpointerdown={(event) => !(event.target as HTMLElement).closest('[data-testid=project-dropdown], [data-testid=rail-add], [data-testid=rail-open-project]') && onclose()} />
 
 <div class="fmenu dropdown" role="menu" tabindex="-1" bind:this={box} {onkeydown} data-testid="project-dropdown">
   {#if page === Page.Cloud}

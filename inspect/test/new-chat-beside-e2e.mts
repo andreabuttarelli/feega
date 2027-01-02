@@ -54,8 +54,8 @@ const settle = () => page.waitForTimeout(SETTLE_MS);
 const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
 const modes = () => panels.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.mode).sort());
 const newFromList = async () => {
-  await page.getByTestId('all-chats-open').first().click();
-  await page.getByTestId('all-chats-new').click();
+  await page.getByTestId('rail-toggle').click();
+  await page.getByTestId('rail-new-chat').click();
   await settle();
 };
 const dragHead = async (head: Locator, toX: number) => {
@@ -75,11 +75,12 @@ const gapKept = async (when: string) => {
   const [left, right] = a.x < b.x ? [a, b] : [b, a];
   assert.equal(Math.round(right.x - left.x - left.width), GAP_PX, `the docked chats keep their gap ${when}`);
 };
+let leftEdge = 0;
 const pageGapKept = async (when: string) => {
   await settle();
   const side = (await panels.first().boundingBox())!;
   const room = (await page.getByTestId('view-area').boundingBox())!;
-  assert.deepEqual([Math.round(side.x), Math.round(room.x + PAGE_PAD_PX - side.x - side.width)], [GAP_PX, GAP_PX], `the left chat keeps its gap from the page ${when}`);
+  assert.deepEqual([Math.round(side.x), Math.round(room.x + PAGE_PAD_PX - side.x - side.width)], [leftEdge, GAP_PX], `the left chat keeps its gap from the page ${when}`);
 };
 const closePage = async () => {
   await page.getByTestId('tab-close').first().dispatchEvent('click');
@@ -101,12 +102,15 @@ try {
   await settle();
   await mainKept();
   await shot('0-one-chat');
+  leftEdge = Math.round((await main.boundingBox())!.x);
 
   await newFromList();
   assert.deepEqual(await modes(), ['docked']);
   await mainKept();
   await page.keyboard.type('typed after new chat');
   assert.equal(await panels.first().getByTestId('ai-input').inputValue(), 'typed after new chat', 'the new chat has the keyboard');
+  await page.getByTestId('rail-toggle').click();
+  await panels.first().getByTestId('ai-input').focus();
   await shot('1-docked-beside');
   await gapKept('when the second one opens');
 

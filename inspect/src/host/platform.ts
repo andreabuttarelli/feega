@@ -49,7 +49,6 @@ export enum Stored {
   AiPolicy = 'feegaInspect.aiPolicy',
   HelperProviders = 'feegaInspect.helperProviders',
   AutoCompact = 'feegaInspect.autoCompact',
-  HelperModels = 'feegaInspect.helperModels',
   AiChats = 'feegaInspect.aiChats',
   SignInChoice = 'feegaInspect.signInChoice',
   Session = 'feegaInspect.session',

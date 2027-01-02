@@ -158,7 +158,7 @@ export async function removePlugin(root: string, id: string): Promise<Outcome> {
     return { ok: false, reason: `${id} is not installed` };
   }
   const { [id]: _gone, ...installed } = registry.installed;
-  writeRegistry(root, { installed, disabled: registry.disabled.filter((one) => one !== id) });
+  writeRegistry(root, { ...registry, installed, disabled: registry.disabled.filter((one) => one !== id) });
   await rm(join(root, id), { recursive: true, force: true });
   return { ok: true };
 }

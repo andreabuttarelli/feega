@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ItemKind } from '../ai/transcript';
-import { chatAuthorReader, chatFilesOf } from './chat-files';
+import { ArchiveReason, chatAuthorReader, chatFilesOf, isPersonArchived } from './chat-files';
 
 const meta = { id: 'one', agent: 'opencode', slug: null, title: 'Blue button', createdAt: 1, updatedAt: 1 };
 const items = [{ kind: ItemKind.Note as const, text: 'make it blue' }];
@@ -59,4 +59,41 @@ it('knows the author of a chat when the app lives in a folder of the project', a
   await chatFilesOf(() => join(project, 'apps/web')).save({ ...meta, id: 'in-sub-app', author: 'bo' }, items);
 
   expect(chatAuthorReader(() => project)('in-sub-app')).toBe('bo');
+});
+
+it('keeps the person archive apart from the live cap and brings a chat back', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-archive-'));
+  const files = chatFilesOf(() => project);
+
+  await files.save(meta, items);
+  await files.archive(meta, true);
+  const archived = (await files.index()).one;
+  await files.archive(meta, false);
+
+  expect(archived).toMatchObject({ archived: true, archiveReason: ArchiveReason.Person });
+  expect(isPersonArchived(archived)).toBe(true);
+  expect((await files.index()).one).toMatchObject({ archived: false });
+  expect(isPersonArchived((await files.index()).one)).toBe(false);
+});
+
+it('marks chats past the live cap with their own reason so they stay live', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-cap-'));
+  const files = chatFilesOf(() => project);
+
+  await files.shelve([meta], { one: items });
+  const row = (await files.index()).one;
+
+  expect(row).toMatchObject({ archived: true, archiveReason: ArchiveReason.Cap });
+  expect(isPersonArchived(row)).toBe(false);
+});
+
+it('keeps the person archive across later saves', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-keep-archive-'));
+  const files = chatFilesOf(() => project);
+
+  await files.save(meta, items);
+  await files.archive(meta, true);
+  await files.save({ ...meta, title: 'Renamed' }, items);
+
+  expect((await files.index()).one).toMatchObject({ title: 'Renamed', archived: true, archiveReason: ArchiveReason.Person });
 });

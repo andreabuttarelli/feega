@@ -1,10 +1,11 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatPanels from './ChatPanels.svelte';
+import { aiHeard } from './ai-state.svelte';
 import { EMPTY_PANELS, PanelMode, PanelSide, openBeside } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
 import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
-import type { ChatRow } from '../messages';
+import { AiState, ToView, type ChatRow, type HostMessage } from '../messages';
 
 const fallback = { name: 'Feego', slug: QUICK_ASK_SLUG, role: 'lead' } as AgentDef;
 const chats: ChatRow[] = [{ id: 'c1', agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: 'Giulia', updatedAt: 1, running: false }];
@@ -93,5 +94,33 @@ describe('chat panels header drag', () => {
     expect(panel().style.width).toBe('440px');
     at(west, 'pointercancel', 140);
     expect(document.documentElement.style.userSelect).toBe('');
+  });
+});
+
+describe('a floating chat that is not among the live ones', () => {
+  const panels = () => chatPanels.layout.panels.length;
+
+  const float = (chat: string) => {
+    const sent: HostMessage[] = [];
+    chatPanels.restore(openBeside(EMPTY_PANELS, chat, PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared: { ...shared, tohost: (message: HostMessage) => void sent.push(message) }, defs: [fallback], fallback, chats, listed: true, main: null } });
+    flushSync();
+
+    return () => (sent.find((one) => one.kind === 'ai-open') as { request?: string } | undefined)?.request;
+  };
+
+  it('stays open while it is read from disk', () => {
+    const request = float('old');
+
+    expect(panels()).toBe(1);
+    expect(request()).toBeDefined();
+  });
+
+  it('goes once the host says there is no such chat', () => {
+    const request = float('old');
+    aiHeard({ kind: ToView.AiChat, request: request()!, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] });
+    flushSync();
+
+    expect(panels()).toBe(0);
   });
 });

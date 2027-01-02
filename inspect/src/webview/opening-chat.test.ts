@@ -54,11 +54,24 @@ function rig(replies: StreamReply[], handOverMs?: number) {
 }
 
 describe('opening chat', () => {
-  it('takes only plain text with no chosen chat', () => {
+  it('takes plain text and pictures with no chosen chat', () => {
     const plain = { pictures: 0, files: 0, chip: false, attachments: 0, chat: null };
 
     expect(isPlainOpening(plain)).toBe(true);
-    expect([{ pictures: 1 }, { files: 1 }, { chip: true }, { attachments: 1 }, { chat: 'c1' }].map((one) => isPlainOpening({ ...plain, ...one }))).toEqual(Array(5).fill(false));
+    expect(isPlainOpening({ ...plain, pictures: 1 })).toBe(true);
+    expect([{ files: 1 }, { chip: true }, { attachments: 1 }, { chat: 'c1' }].map((one) => isPlainOpening({ ...plain, ...one }))).toEqual(Array(4).fill(false));
+  });
+
+  it('sends picture ids in the turn and keeps the pictures for the open project', async () => {
+    const { chat, bodies, sent, target } = rig([streamOf(TEXT('one') + END)]);
+    const picture = { id: '50000000-0000-4000-8000-000000000001', mimeType: 'image/png', data: 'AAAA' };
+    chat.ask('look', [picture]);
+    await settle();
+    chat.connect(target);
+
+    expect(bodies[0].turns).toEqual(openingTurns([], 'look', [picture]));
+    expect(JSON.stringify(bodies[0])).toContain('"id":"50000000-0000-4000-8000-000000000001"');
+    expect(sent).toEqual([{ kind: ToHost.AiAdopt, agent: AcpId.Feega, request: 'r1', items: adoptItemsOf([{ mid: 'm1', question: 'look', answer: 'one', pictures: [picture] }]) }]);
   });
 
   it('answers one at a time with the earlier turns', async () => {

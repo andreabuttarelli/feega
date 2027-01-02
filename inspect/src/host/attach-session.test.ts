@@ -36,7 +36,7 @@ function vsCode(): Made {
   memory.sent.length = 0;
   const context = { secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined }, globalStorageUri: { fsPath: '/storage' }, extensionPath: '/extension', extension: { packageJSON: { version: '1' } }, workspaceState: { get: (k: string) => memory.state.get(k), update: async (k: string, v: unknown) => void memory.state.set(k, v) }, globalState: { get: (k: string) => memory.global.get(k), update: async (k: string, v: unknown) => void memory.global.set(k, v) } };
   const panel = { viewColumn: 1, webview: { postMessage: async (m: unknown) => (memory.sent.push(m), true), onDidReceiveMessage: () => ({ dispose: () => undefined }) } };
-  const platform = vsCodePlatform({ context, output: { append: () => undefined, show: () => undefined }, launcher: launcher() } as never, panel as never, new Map());
+  const platform = vsCodePlatform({ context, output: { append: () => undefined, show: () => undefined }, launcher: launcher() } as never, panel as never, new Map<string, string>());
   return { platform, sent: memory.sent as ViewMessage[] };
 }
 
@@ -87,11 +87,11 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
     const session = inspectSession(platform, workspaceOf());
 
     const out = await session.attachUrl(target);
-    const shown = sent.find((m) => m.kind === ToView.App);
+    const shown = sent.find((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App);
     session.stop();
 
     expect(out).not.toHaveProperty('refused');
-    expect(shown && 'url' in shown && shown.url).not.toBe(target);
+    expect(shown?.url).not.toBe(target);
     expect(sent).toContainEqual(expect.objectContaining({ kind: ToView.Server, state: ServerState.Running, info: expect.objectContaining({ attached: true, pid: null }) }));
     expect((await fetch(target)).status).toBe(200);
   });
@@ -116,8 +116,8 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
     await session.attachUrl(target);
     session.stop();
 
-    const app = sent.find((m) => m.kind === ToView.App);
-    expect(app && 'project' in app && app.project).toBe(basename(workspace));
+    const app = sent.find((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App);
+    expect(app?.project).toBe(basename(workspace));
   });
 
   it('tells the preview to load the url before it reports the server running', async () => {
@@ -129,18 +129,18 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
     session.stop();
 
     const kinds = sent.map((m) => (m.kind === ToView.Server ? m.state : m.kind));
-    const app = sent.find((m) => m.kind === ToView.App);
-    const running = sent.find((m) => m.kind === ToView.Server && m.state === ServerState.Running);
+    const app = sent.find((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App);
+    const running = sent.find((m): m is Extract<ViewMessage, { kind: ToView.Server }> => m.kind === ToView.Server && m.state === ServerState.Running);
     expect(kinds.indexOf(ToView.App)).toBeGreaterThan(kinds.indexOf(ServerState.Starting));
     expect(kinds.indexOf(ToView.App)).toBeLessThan(kinds.indexOf(ServerState.Running));
-    expect(app && 'url' in app && app.url).toBe(running && 'info' in running && running.info?.url);
-    expect(app && 'url' in app && new URL(app.url).port).toBe(String(running && 'info' in running && running.info?.port));
+    expect(app?.url).toBe(running?.info?.url);
+    expect(app && new URL(app.url).port).toBe(String(running?.info?.port));
   });
 
   it.each([['astro'], ['nuxt']])('does not attach to a %s dev server and starts its own, without asking', async (dependency) => {
     const { platform, sent } = make();
     const target = await appServer('<html><head></head><body>hi</body></html>');
-    const warn = vi.fn(async () => false);
+    const warn = vi.fn(async (_text: string, _action?: string) => false);
     const session = inspectSession({ ...platform, warn, settings: () => ({ autoInstall: false }) as never }, workspaceWith({ [dependency]: '^5.0.0' }));
 
     await session.attachUrl(target);
@@ -163,7 +163,7 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
   it('infers the app from the first stamped source on the page', async () => {
     const { platform } = make();
     const target = await appServer('<body><div data-feega-src="apps/admin/src/a.tsx:1:1"></div></body>');
-    const ask = vi.fn(async () => null);
+    const ask = vi.fn(async (_apps: string[], _workspace: string): Promise<string | null> => null);
     const session = inspectSession({ ...platform, chooseApp: ask }, workspaceOf('apps/web', 'apps/admin'));
 
     await session.attachUrl(target);
@@ -175,7 +175,7 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
   it('asks which app when the page says nothing and there are several', async () => {
     const { platform } = make();
     const target = await appServer('<body></body>');
-    const ask = vi.fn(async (apps: string[]) => apps[0]);
+    const ask = vi.fn(async (apps: string[], _workspace: string): Promise<string | null> => apps[0] ?? null);
     const session = inspectSession({ ...platform, chooseApp: ask }, workspaceOf('apps/web', 'apps/admin'));
 
     await session.attachUrl(target);

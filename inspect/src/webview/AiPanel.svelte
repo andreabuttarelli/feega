@@ -66,7 +66,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import LayoutPanelTop from '@lucide/svelte/icons/layout-panel-top';
-  import { PreviewKind, labelOf } from '../agents/preview';
+  import { PreviewKind, labelOf, type PreviewSpec } from '../agents/preview';
   import { addToChat, currentPageSpec, dropAttachment, previews, takeAttachments } from './preview-state.svelte';
   import { boards as boardList } from './boards-state.svelte';
   import Mic from '@lucide/svelte/icons/mic';
@@ -75,7 +75,7 @@
   import ImportDialog from './ImportDialog.svelte';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
-  import { composed, parsed, summaryOf } from '../pasted-text';
+  import { composed, parsed, summaryOf, type Pasted } from '../pasted-text';
   import FileText from '@lucide/svelte/icons/file-text';
   import ImportedTranscript from './ImportedTranscript.svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
@@ -101,7 +101,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiListReason, AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
@@ -110,7 +110,7 @@
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
-  import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
+  import { Kind, admit, kindOf, shortMentions, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -119,9 +119,10 @@
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import { placeNow } from './opening.svelte';
-  import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
-  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { opening as boot, placeNow } from './opening.svelte';
+  import { isPlainOpening, openingChatOf, type OpeningPicture } from './opening-chat.svelte';
+  import { PICTURE_TEXT_ONLY, shrinkPicture, uploadOpeningPicture } from './cloud-picture';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -142,16 +143,22 @@
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
+  import PlaceChip from './PlaceChip.svelte';
+  import { placeCarry } from './place-carry.svelte';
+  import { takeOnce } from './take-once';
+  import { computerOf, desktopSections, firstChoice, placesOf, PlaceRowKind, PlaceWhere, type PlaceChoice, type PlaceInput, type PlaceRow } from './chat-place';
+  import type { CarriedDraft } from './carried-draft';
+  import { desk } from './desk-state.svelte';
+  import { PLAN_URL } from './logo-menu';
   import { worktreeOf } from './chat-worktree';
   import RunBanner from './RunBanner.svelte';
-  import { BannerAction } from './run-banner';
+  import { BannerAction, loadDismissedRuns, saveDismissedRuns } from './run-banner';
   import { branch } from './branch-state.svelte';
   import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
   import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
-  import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; onnew?: () => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]> };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; onnew?: () => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]>; placeMain?: boolean; placeProject?: string; placeAtHome?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -170,7 +177,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, onnew, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, onnew, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet, placeMain = false, placeProject, placeAtHome = false }: Props = $props();
 
   const flatMenu = $derived(feegoMenu || Boolean(addSheet));
   const chatLook = $derived(((column && feegoMenu) || addSheet) && store.chat ? faceSeed(store.chat) : null);
@@ -178,6 +185,7 @@
   provideChatFace(() => chatLook ?? (phone ? slug ?? null : null));
   const side = inSideChat();
   let text = $state(store.typed);
+  let pictures = $state<Picture[]>([]);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
   const chatRow = $derived(ai.chats.find((row) => row.id === store.chat));
@@ -189,7 +197,7 @@
   );
   const mentioning = $derived(/^@([\w-]*)$/.exec(text));
   const mentionable = $derived(mentioning ? ai.agents.filter((agent) => agent.installed && agent.helpers !== false && agent.id.startsWith(mentioning[1])) : []);
-  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
+  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0 || pictures.length > 0);
 
   $effect(() => {
     store.typed = text;
@@ -218,9 +226,9 @@
   });
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
-  let pictures = $state<Picture[]>([]);
   let files = $state<Attached[]>([]);
   let refusals = $state<string[]>([]);
+  let uploadingPictures = $state<string | null>(null);
   let dragging = $state(false);
   let zoomed = $state<{ cards: ViewerCard[]; index: number } | null>(null);
   let fileInput = $state<HTMLInputElement>();
@@ -535,10 +543,17 @@
     dismissedUpgrades = new Set([...dismissedUpgrades, key]);
     saveDismissed(dismissedUpgrades);
   };
+  let dismissedRuns = $state(loadDismissedRuns());
+  const dismissRun = (id: string) => {
+    dismissedRuns = new Set([...dismissedRuns, id]);
+    saveDismissedRuns(dismissedRuns);
+  };
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
-  const imageRow = $derived(imageRowView(store.images));
+  const openingNow = $derived(placeOf() === Place.Opening || openingChat.view.active);
+  const takesImages = $derived(store.images || (openingNow && boot.pictures));
+  const imageRow = $derived(openingNow && !boot.pictures ? { disabled: true, hint: PICTURE_TEXT_ONLY } : imageRowView(takesImages));
   const WORKTREE_ID_CHARS = 4;
   const asking = $derived(ai.run && store.agent !== null);
   const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
@@ -560,7 +575,7 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
-  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path) || path.startsWith('/'));
   let artifactsHeld = false;
 
   $effect(() => {
@@ -769,9 +784,50 @@
   const STILL_ROWS = 6;
   const lastAgentAt = $derived(store.items.findLastIndex((one) => one.kind === ItemKind.Agent));
 
+  async function askOpening(question: string) {
+    const sending = [...pictures];
+    const sentText = text;
+    const sentPasted = [...pasted.items];
+    text = '';
+    pasted.clear();
+    pictures = [];
+    refusals = [];
+    const giveBack = (message: string) => {
+      uploadingPictures = null;
+      refusals = [message];
+      text = [sentText, text].filter(Boolean).join('\n');
+      sentPasted.length > 0 && pasted.prepend(sentPasted);
+      pictures = [...sending, ...pictures];
+    };
+    const prepared: OpeningPicture[] = [];
+    for (let at = 0; at < sending.length; at += 1) {
+      uploadingPictures = sending.length > 1 ? `Sending picture ${at + 1} of ${sending.length}…` : 'Sending picture…';
+      try {
+        const shrunk = await shrinkPicture(sending[at]);
+        const uploaded = await uploadOpeningPicture(shrunk);
+        if (!uploaded.ok) {
+          giveBack(uploaded.message);
+
+          return;
+        }
+        prepared.push({ ...shrunk, id: uploaded.id, mimeType: uploaded.mimeType });
+      } catch (error) {
+        giveBack(String((error as Error).message ?? error));
+
+        return;
+      }
+    }
+    uploadingPictures = null;
+    if (prepared.length > 0) {
+      ai.pictures = { ...ai.pictures, ...Object.fromEntries(prepared.map((picture) => [picture.id, { mimeType: picture.mimeType, data: picture.data }])) };
+    }
+    openingChat.ask(question, prepared);
+    attempted = false;
+  }
+
   function send() {
     const question = composed(text.trim(), pasted.items);
-    if (!question) {
+    if ((!question && pictures.length === 0) || uploadingPictures !== null) {
       return;
     }
     if (home?.send(question, { images: pictures, files })) {
@@ -788,11 +844,7 @@
     const blocked = blockNow();
     if (blocked) {
       if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
-        openingChat.ask(question);
-        text = '';
-        pasted.clear();
-        refusals = [];
-        attempted = false;
+        void askOpening(question);
         return;
       }
       waitingText = WAITS.has(blocked) ? text : null;
@@ -821,6 +873,166 @@
     attempted = false;
   }
 
+  const placeState = $derived(desk.state);
+  const placeComputer = $derived(computerOf(placeState?.platform));
+  const placeCurrent = $derived(placeState?.projects.find((one) => one.current) ?? null);
+  const placeKey = $derived(placeCurrent?.key ?? placeProject);
+  const placeInput = $derived<PlaceInput>({
+    computer: placeComputer,
+    projects: placeState?.projects?.length
+      ? placeState.projects.map((one) => ({ key: one.key, name: one.name, icon: one.icon }))
+      : placeProject
+        ? [{ key: placeProject, name: placeProject, icon: null }]
+        : [],
+    cloud: placeState?.cloud ?? [],
+    signedIn: placeState?.signedIn ?? false,
+    selected: placeState?.filter?.keys ?? []
+  });
+  const placeSections = $derived(desktopSections(placesOf(placeInput)));
+  const placeChoice = $derived<PlaceChoice>(
+    placeAtHome ? { where: PlaceWhere.Computer } : firstChoice(placeProject ? { key: placeKey ?? placeProject, name: placeProject, icon: placeCurrent?.icon ?? null } : undefined)
+  );
+  const placeIcon = $derived(placeCurrent?.icon ?? null);
+  const placeReady = $derived(!home || (!home.fresh && (placeAtHome || home.quiet === false)));
+  const placeShown = $derived(Boolean(placeMain && !inVscode && desktopShell?.place && store.items.length === 0 && placeReady));
+
+  function draftNow(): CarriedDraft {
+    return {
+      text,
+      pictures: $state.snapshot(pictures) as Picture[],
+      files: $state.snapshot(files) as Attached[],
+      pasted: $state.snapshot(pasted.items) as Pasted[],
+      stills: $state.snapshot(previews.attached.map((one) => one.spec)) as PreviewSpec[]
+    };
+  }
+
+  function applyDraft(draft: CarriedDraft) {
+    pasted.clear();
+    text = draft.text;
+    store.typed = draft.text;
+    store.pasted = draft.pasted.map((one) => ({ ...one }));
+    pictures = draft.pictures.map((one) => ({ ...one }));
+    files = draft.files.map((one) => ({ ...one }));
+    previews.attached = [];
+    draft.stills.forEach((spec) => addToChat(spec));
+    refusals = [];
+    input?.focus();
+  }
+
+  function clearDraft() {
+    text = '';
+    store.typed = '';
+    store.pasted = [];
+    pasted.clear();
+    pictures = [];
+    files = [];
+    previews.attached = [];
+    refusals = [];
+  }
+
+  function startPlaceChat() {
+    const agent = startingAgent(store.agent ?? ai.agent ?? '', ai.agents);
+    store.items = [];
+    store.chat = null;
+    if (!agent) {
+      return;
+    }
+    tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined, newChat: true });
+  }
+
+  async function moveDraft(work: (draft: CarriedDraft) => Promise<boolean>) {
+    const draft = draftNow();
+    try {
+      if (!(await work(draft))) {
+        applyDraft(draft);
+        return;
+      }
+    } catch {
+      applyDraft(draft);
+      return;
+    }
+    clearDraft();
+  }
+
+  async function placePick(row: PlaceRow) {
+    const place = desktopShell?.place;
+    if (!place) {
+      return;
+    }
+    if (row.kind === PlaceRowKind.Folder) {
+      await moveDraft((draft) => place.toFolder(draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.Free) {
+      if (row.where !== PlaceWhere.Computer || placeAtHome) {
+        return;
+      }
+      await moveDraft((draft) => place.toHome(draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.Project) {
+      if (row.where !== PlaceWhere.Computer || (!placeAtHome && row.key === placeKey)) {
+        return;
+      }
+      await moveDraft((draft) => place.toProject(row.key, draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.SignIn) {
+      if (placeAtHome) {
+        desktopShell?.home?.signIn();
+        return;
+      }
+      tohost({ kind: ToHost.SignIn });
+      return;
+    }
+    if (row.kind === PlaceRowKind.Plans) {
+      place.url(PLAN_URL);
+    }
+  }
+
+  const placeTaken = takeOnce();
+  const placeKeyNow = $derived(placeAtHome ? 'home' : `project:${placeProject ?? ''}`);
+
+  $effect(() => {
+    if (!placeMain || !desktopShell?.place || !placeTaken(placeKeyNow)) {
+      return;
+    }
+    void desktopShell.place.take().then((draft) => {
+      if (draft) {
+        placeCarry.draft = draft;
+      }
+    });
+  });
+
+  $effect(() => {
+    const draft = placeCarry.draft;
+    if (!draft || !placeMain) {
+      return;
+    }
+    if (!placeAtHome && home && home.quiet) {
+      return;
+    }
+    placeCarry.draft = null;
+    if (!placeAtHome) {
+      startPlaceChat();
+    }
+    applyDraft(draft);
+  });
+
+  onMount(() => {
+    if (!placeMain || !desktopShell?.place) {
+      return;
+    }
+    const hear = (draft: CarriedDraft) => {
+      placeCarry.draft = draft;
+    };
+    const stop = desktopShell.place.on(hear);
+
+    return () => {
+      stop?.();
+    };
+  });
+
   async function shoot() {
     shooting = true;
     const shot = await capture();
@@ -829,7 +1041,7 @@
   }
 
   async function receive(incoming: Intake[]) {
-    const { accepted, refusals: left } = admit({ images: pictures.length, total: pictures.length + files.length }, incoming, store.images);
+    const { accepted, refusals: left } = admit({ images: pictures.length, total: pictures.length + files.length }, incoming, takesImages);
     const failed: string[] = [];
 
     for (const item of accepted) {
@@ -1208,8 +1420,6 @@
       <button type="button" class="gate-button" data-testid="phone-gate-button" onclick={GATE_ACTIONS[gate.button.action]}>{gate.button.label}</button>
     </div>
   {/if}
-  {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
-
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
@@ -1281,7 +1491,7 @@
             <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
           {:else}
           {@const sent = parsed(item.text)}
-          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(shortMentions(sent.words || item.text), refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
             <span class="chip has-download" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', paste.text)} small /></span>
@@ -1377,7 +1587,7 @@
       {/if}
     {/each}
     {#if choosing}
-      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={(reason: AiListReason) => tohost({ kind: ToHost.AiList, reason })} />
     {/if}
     {@render opening?.(slug ?? null, askedName)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span class="doing" title={activity}>{activity.charAt(0).toLowerCase()}{activity.slice(1, -1)}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
@@ -1401,7 +1611,7 @@
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
-  <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <RunBanner {run} entered={ai.entered} dismissed={dismissedRuns} onaction={bannerAct} ondismiss={() => run && dismissRun(run.id)} />
   {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
@@ -1411,6 +1621,11 @@
     </span>
   {/if}
   <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+    {#if placeShown}
+      <div class="place-anchor">
+        <PlaceChip project={placeAtHome ? undefined : placeProject} computer={placeComputer} icon={placeIcon} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} />
+      </div>
+    {/if}
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
@@ -1454,7 +1669,10 @@
       </div>
     {/if}
     {/snippet}
-    {#if !column}{@render attached()}{/if}
+    {#if !phone || !column}{@render attached()}{/if}
+    {#if uploadingPictures !== null}
+      <div class="refusals" role="status" data-testid="ai-picture-progress"><p class="refusal">{uploadingPictures}</p></div>
+    {/if}
     {#if refusals.length || pasted.refusal || pasted.canUndo}
       <div class="refusals" role="status" data-testid="ai-image-notice">
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
@@ -1746,8 +1964,6 @@
   <ChatViewer card={zoomed.cards[zoomed.index]} images={zoomed.cards} index={zoomed.index} onstep={stepZoom} onclose={() => (zoomed = null)} testid="chat-viewer" backdropTestid="ai-zoom" backdropLabel="Close the image" />
 {/if}
 
-<RefCard />
-
 {#if reading}
   {#if 'sent' in reading}
     <PastedDialog text={reading.sent} editable={false} onsave={() => undefined} onput={() => undefined} onclose={() => (reading = null)} />
@@ -2020,20 +2236,6 @@
 
   :global(.agent-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
-  }
-
-  .rules-off {
-    position: absolute;
-    z-index: 2;
-    top: var(--rail-top, 40px);
-    left: 0;
-    right: 0;
-    margin: 0;
-    padding: 6px 12px;
-    font-size: 12px;
-    color: var(--ui-warning, #e8a33d);
-    background: color-mix(in srgb, var(--ui-warning, #e8a33d) 10%, transparent);
-    border-bottom: 1px solid var(--ui-divider);
   }
 
   header :global(.agent-title) {
@@ -3128,6 +3330,13 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  .place-anchor {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    z-index: 2;
   }
 
   .composer {

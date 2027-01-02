@@ -18,6 +18,18 @@ export enum Edge {
   SW = 'sw'
 }
 
+export const EDGES = Object.values(Edge);
+export const EDGE_CURSORS: Record<Edge, string> = {
+  [Edge.N]: 'ns-resize',
+  [Edge.S]: 'ns-resize',
+  [Edge.E]: 'ew-resize',
+  [Edge.W]: 'ew-resize',
+  [Edge.NE]: 'nesw-resize',
+  [Edge.SW]: 'nesw-resize',
+  [Edge.NW]: 'nwse-resize',
+  [Edge.SE]: 'nwse-resize'
+};
+
 export const DEFAULT_WINDOW: Size = { w: 400, h: 560 };
 export const MIN_WINDOW: Size = { w: 320, h: 360 };
 export const MIN_CANVAS_PX = 360;

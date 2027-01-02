@@ -37,7 +37,7 @@ describe('the chat viewer', () => {
     mounted = mount(ChatWindow, {
       target: document.body,
       props: {
-        win: { slug: 'claude', state: WindowState.Floating, back: WindowState.DockedLeft, rect, dockWidth: 360 },
+        win: { slug: 'claude', state: WindowState.Floating, back: WindowState.DockedLeft, rect, dockWidth: 360, chat: null },
         def: { name: 'Claude Code', slug: 'claude', role: 'designer' } as never,
         store,
         rect,

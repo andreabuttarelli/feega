@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KeptStatus, keptChatId, type KeptTurnInput } from './kept-chats';
 import { Result, type Outcome } from './open';
+import { loadPicturesFor, type CloudFetch } from './pictures';
 import { Phase, startInCloud, startsIn, wakeOf, type KeptPending, type KeptPort, type WakeStore, type Waiting } from './wake';
 
 const message = (mid: string, chat: string | null = null): Waiting => ({ mid, text: mid, chat, at: 1 });
@@ -804,6 +805,50 @@ describe('kept cloud chats', () => {
     expect(delivered).toEqual([]);
     expect(wake.of('p1').phase).toBe(Phase.Refused);
     expect(wake.of('p1').waiting.map((one) => one.mid)).toEqual(['m1']);
+  });
+
+  it('keeps the hand over waiting until its pictures can be loaded, then marks it moved on retry', async () => {
+    let signedIn = false;
+    const kept = fakeKept({
+      pendingData: () => ({
+        machineChat: null,
+        turns: [{ mid: 'm1', text: 'q1', reply: 'a1', mids: ['m1', 'm1:a'], pictures: [{ id: 'pic-1', mimeType: 'image/png' }] }]
+      })
+    });
+    const adopted: string[][] = [];
+    const api = { base: 'https://oh.feega.app', token: 'tok' };
+    const send: CloudFetch = async () => ({ ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => Uint8Array.from([1]).buffer });
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        const loaded: string[][] = [];
+        for (const one of messages) {
+          const pictures = await loadPicturesFor(signedIn ? api : undefined, one.pictures, send);
+          if (pictures.length > 0) {
+            loaded.push(pictures.map((picture) => picture.data));
+          }
+        }
+        adopted.push(...loaded);
+
+        return 'cloud-p1|machine-1';
+      },
+      deliver: async () => 'cloud-p1|machine-1'
+    });
+
+    await wake.send('p1', message('m2', keptChatId('p1', 'uuid-1')), Promise.resolve(null));
+
+    expect(adopted).toEqual([]);
+    expect(wake.of('p1').waiting.map((one) => one.mid)).toEqual(['m2']);
+    expect(kept.moves).toEqual([]);
+
+    signedIn = true;
+    await wake.retry('p1');
+
+    expect(adopted).toEqual([['AQ==']]);
+    expect(kept.moves).toContainEqual({ uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m1', 'm1:a'] });
   });
 
   it('hands over and marks moved when a waiting kept entry already has a reply', async () => {

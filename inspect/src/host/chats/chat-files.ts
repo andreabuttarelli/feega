@@ -12,7 +12,16 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const SNIPPET_SIDE = 60;
 const ELLIPSIS = '…';
 
-export type ChatRow = ChatMeta & { archived: boolean };
+export enum ArchiveReason {
+  Cap = 'cap',
+  Person = 'person'
+}
+
+export type ChatRow = ChatMeta & { archived: boolean; archiveReason?: ArchiveReason };
+
+export const isPersonArchived = (row: Partial<Pick<ChatRow, 'archived' | 'archiveReason'>>): boolean => row.archived === true && row.archiveReason !== ArchiveReason.Cap;
+
+type ArchiveChange = { archived: boolean; archiveReason?: ArchiveReason };
 
 type AuthorRow = { author?: unknown };
 
@@ -134,10 +143,23 @@ export function chatFiles(root: string, keeper?: string) {
     await writeAtomic(pathOf(id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
   }
 
-  const remember = async (metas: ChatMeta[], archived: boolean | null): Promise<void> => {
+  const archiveOf = (row: ChatRow | undefined, change: ArchiveChange | null): ArchiveChange => {
+    if (change) {
+      return change;
+    }
+
+    return { archived: row?.archived ?? false, ...(row?.archiveReason && { archiveReason: row.archiveReason }) };
+  };
+
+  const remember = async (metas: ChatMeta[], change: ArchiveChange | null): Promise<void> => {
     const rows = await index();
     for (const meta of metas) {
-      rows[meta.id] = { ...meta, archived: archived ?? rows[meta.id]?.archived ?? false };
+      const archive = archiveOf(rows[meta.id], change);
+      const row: ChatRow = { ...rows[meta.id], ...meta, ...archive };
+      if (!archive.archived) {
+        delete row.archiveReason;
+      }
+      rows[meta.id] = row;
     }
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
@@ -156,7 +178,7 @@ export function chatFiles(root: string, keeper?: string) {
     });
   };
 
-  const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}): Promise<void> => {
+  const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}, reason: ArchiveReason = ArchiveReason.Cap): Promise<void> => {
     rememberAuthors(metas);
 
     return serial(async () => {
@@ -166,7 +188,19 @@ export function chatFiles(root: string, keeper?: string) {
           await writeTranscript(meta.id, items[meta.id]);
         }
       }
-      await remember(metas, true);
+      await remember(metas, { archived: true, archiveReason: reason });
+    });
+  };
+
+  const archive = (meta: ChatMeta, archived: boolean, items?: Item[]): Promise<void> => {
+    rememberAuthors([meta]);
+
+    return serial(async () => {
+      safe(meta.id);
+      if (items) {
+        await writeTranscript(meta.id, items);
+      }
+      await remember([meta], archived ? { archived: true, archiveReason: ArchiveReason.Person } : { archived: false });
     });
   };
 
@@ -203,7 +237,7 @@ export function chatFiles(root: string, keeper?: string) {
     return hits;
   }
 
-  return { save, shelve, read, index, search, pathOf };
+  return { save, shelve, archive, read, index, search, pathOf };
 }
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
@@ -217,5 +251,5 @@ export function chatFilesOf(root: () => string, keeper?: string): ChatFiles {
     return found;
   };
 
-  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
+  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), archive: (meta, archived, items) => here().archive(meta, archived, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
 }

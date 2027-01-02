@@ -1,6 +1,6 @@
-import { ItemKind, NO_PROJECT, type Item, type Thread } from '../transport/types';
+import { ItemKind, NO_PROJECT, type CloudImage, type Item, type Thread } from '../transport/types';
 import { ownChatOf, projectChatId } from './chat-id';
-import { keptChatId, replyMidOf, type KeptChatRow, type KeptTurn } from './kept-chats';
+import { keptChatId, replyMidOf, type KeptChatRow, type KeptPicture, type KeptTurn } from './kept-chats';
 import { CLOUD_AGENT } from './wake';
 
 export type KeptGroup = {
@@ -14,6 +14,7 @@ export type PairedKeptTurn = {
   text: string;
   reply: string;
   mids: string[];
+  pictures?: KeptPicture[];
 };
 
 const timeOf = (iso: string): number => {
@@ -89,8 +90,11 @@ export function mergeKept(machine: Thread[], groups: KeptGroup[]): Thread[] {
   return [...result, ...added].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function keptTurnsToItems(turns: Pick<KeptTurn, 'mid' | 'role' | 'text'>[]): Item[] {
-  const replies = new Map<string, Pick<KeptTurn, 'mid' | 'role' | 'text'>>();
+const picturesOf = (pictures: KeptPicture[] | undefined): CloudImage[] =>
+  (pictures ?? []).map((picture) => ({ cloudId: picture.id, mimeType: picture.mimeType }));
+
+export function keptTurnsToItems(turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'pictures'>[]): Item[] {
+  const replies = new Map<string, Pick<KeptTurn, 'mid' | 'role' | 'text' | 'pictures'>>();
   const pairedMids = new Set<string>();
   const used = new Set<string>();
 
@@ -116,7 +120,8 @@ export function keptTurnsToItems(turns: Pick<KeptTurn, 'mid' | 'role' | 'text'>[
       continue;
     }
 
-    items.push({ kind: ItemKind.User, text: turn.text, context: null, mids: [turn.mid] });
+    const images = picturesOf(turn.pictures);
+    items.push({ kind: ItemKind.User, text: turn.text, context: null, ...(images.length > 0 && { images }), mids: [turn.mid] });
     const reply = replies.get(replyMidOf(turn.mid));
     if (reply && !used.has(reply.mid)) {
       used.add(reply.mid);
@@ -127,9 +132,9 @@ export function keptTurnsToItems(turns: Pick<KeptTurn, 'mid' | 'role' | 'text'>[
   return items;
 }
 
-export function pairKeptTurns(turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved'>[]): PairedKeptTurn[] {
+export function pairKeptTurns(turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved' | 'pictures'>[]): PairedKeptTurn[] {
   const pending = turns.filter((turn) => !turn.moved);
-  const replies = new Map<string, Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved'>>();
+  const replies = new Map<string, Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved' | 'pictures'>>();
   const pairs: PairedKeptTurn[] = [];
 
   for (const turn of pending) {
@@ -148,13 +153,13 @@ export function pairKeptTurns(turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'm
       continue;
     }
 
-    pairs.push({ mid: turn.mid, text: turn.text, reply: reply.text, mids: [turn.mid, reply.mid] });
+    pairs.push({ mid: turn.mid, text: turn.text, reply: reply.text, mids: [turn.mid, reply.mid], ...(turn.pictures?.length && { pictures: turn.pictures }) });
   }
 
   return pairs;
 }
 
-export function withKeptTurns(history: Item[], turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved'>[]): Item[] {
+export function withKeptTurns(history: Item[], turns: Pick<KeptTurn, 'mid' | 'role' | 'text' | 'moved' | 'pictures'>[]): Item[] {
   if (turns.length === 0) {
     return history;
   }

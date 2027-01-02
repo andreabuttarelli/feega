@@ -1,30 +1,67 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Archive from '@lucide/svelte/icons/archive';
   import Blocks from '@lucide/svelte/icons/blocks';
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
+  import Download from '@lucide/svelte/icons/download';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Folder from '@lucide/svelte/icons/folder';
   import LogIn from '@lucide/svelte/icons/log-in';
   import LogOut from '@lucide/svelte/icons/log-out';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
+  import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
+  import Search from '@lucide/svelte/icons/search';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import Users from '@lucide/svelte/icons/users';
   import X from '@lucide/svelte/icons/x';
   import { Tooltip } from 'bits-ui';
+  import FeegoMark from './FeegoMark.svelte';
+  import { Life } from './glance';
   import PersonFace from './PersonFace.svelte';
   import PhonePanel from './PhonePanel.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
   import ProjectDropdown from './ProjectDropdown.svelte';
+  import ImportDialog from './ImportDialog.svelte';
   import { bridge, desk } from './desk-state.svelte';
+  import { toHost } from './host';
+  import { chatDock } from './float-bar.svelte';
+  import { PanelMode, PanelSide, open as openPanel, openBeside, setMode } from './chat-panels';
+  import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
+  import { SceneListMode, SceneRowKind, sceneRows, type GroupSceneRow, type SceneRow } from './scene-rows';
+  import { ChatSide } from '../view-places';
   import { type Pairing } from './rail-phone';
-  import { AccountState } from '../messages';
-  import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
+  import { AccountState, ToHost } from '../messages';
+  import { agoOf } from './ai-view';
+  import { machineNameOf } from '../host/awake/machine-name';
+  import type { AllChat } from '../host/chats/all-chats';
+  import { chatLook } from './chat-look';
+  import { ChatState, DeskAct, ringArc, type MenuProject } from './project-menu';
+  import { FILTER_NAME_MAX, cleanName, emptyFilter, filterLabelOf, filterOn, inFilter, nameOk, waitTip, waitingOutside, type NamedSelection, type ProjectFilterState } from './project-filter';
 
   type Props = {
+    open?: boolean;
     projects: MenuProject[];
+    chats?: AllChat[];
+    currentChat?: string | null;
+    currentProject?: string;
     account: string | null;
     team: string | null;
     usage?: number | null;
-    onact: (act: DeskAct, key?: string) => void;
+    onact: (act: DeskAct, key?: string, chat?: string) => void;
+    filter?: ProjectFilterState;
+    selections?: NamedSelection[];
+    local?: boolean;
+    ontoast?: (text: string, action?: { label: string; run: () => void } | null) => void;
+    onnewchat?: () => void;
+    onusage?: () => void;
     waiting: boolean;
     onsignin: () => void;
     oncancel: () => void;
@@ -36,18 +73,125 @@
     logo: Snippet<[LogoPlace]>;
   };
 
-  const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
-    { act: DeskAct.CloseProject, label: 'close' },
-    { act: DeskAct.OpenBrowser, label: 'open in browser' },
-    { act: DeskAct.ShowFolder, label: 'show the folder' }
-  ];
+  const PAGE_ROWS = 60;
+  const FACE_ROWS = 6;
+  const FACE_PX = 28;
+  const MENU_W = 180;
+  const MENU_H = 190;
+  const CALM = '(prefers-reduced-motion: reduce)';
 
-  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
-  let menu = $state<{ key: string; x: number; y: number } | null>(null);
-  let face = $state(false);
   let adding = $state(false);
+  let face = $state(false);
+  let filterOpen = $state(false);
   let phonePanel = $state<PhonePanel>();
+  let archivedOnly = $state(false);
+  let localProject = $state('');
+  let query = $state('');
+  let limit = $state(PAGE_ROWS);
+  let searchElsewhere = $state(false);
+  let picked = $state<{ project: string; chat: string } | null>(null);
+  let shownProject = currentProject;
+  let shownChat = currentChat;
+  let calm = $state(false);
+  let hovered = $state<string | null>(null);
+  let focused = $state<string | null>(null);
+  let menu = $state<{ chat: AllChat; x: number; y: number } | null>(null);
+  let renaming = $state<string | null>(null);
+  let renameField = $state<HTMLInputElement>();
+  let draft = $state('');
+  let filterMenu = $state<HTMLElement | null>(null);
+  let savingSelection = $state(false);
+  let renamingSelection = $state<string | null>(null);
+  let selectionField = $state<HTMLInputElement>();
+  let selectionDraft = $state('');
+  let importing = $state(false);
+  let openScene = $state<string[]>([]);
+
+  const active = $derived(calm || globalThis.matchMedia?.(CALM).matches ? null : (hovered ?? focused));
+  const stateChats = $derived(desk.state?.chats ?? []);
+  const list = $derived([...(chats ?? stateChats)].sort((a, b) => b.updatedAt - a.updatedAt));
+  const currentKey = $derived(projects.find((project) => project.current)?.key ?? currentProject);
+  const chatKey = (chat: AllChat): string => `${chat.project}:${chat.chat}`;
+
+  $effect(() => {
+    const project = currentKey;
+    const chat = currentChat;
+    if (project === shownProject && chat === shownChat) {
+      return;
+    }
+    shownProject = project;
+    shownChat = chat;
+    picked = null;
+  });
+
+  $effect(() => {
+    const mark = picked;
+    if (!mark) {
+      return;
+    }
+    if (list.some((chat) => chat.project === mark.project && chat.chat === mark.chat)) {
+      return;
+    }
+    picked = null;
+  });
+  const archivedOf = (chat: AllChat): boolean => chat.archived === true;
+  const liveOf = (chat: AllChat): boolean => !archivedOf(chat) || chat.state === ChatState.Working;
+  const shownFilter = $derived(filter ?? emptyFilter());
+  const localNames = $derived([...new Set(list.filter(liveOf).map((chat) => chat.projectName).filter((name) => name !== ''))]);
+  const inSelection = (chat: AllChat): boolean => (local ? localProject === '' || chat.projectName === localProject : inFilter(shownFilter, chat.project));
+  const searchText = (chat: AllChat): string => `${chat.title} ${chat.last ?? ''} ${chat.projectName} ${chat.agent} ${metaOf(chat)}`.toLowerCase();
+  const baseOf = (chat: AllChat): boolean => (archivedOnly ? archivedOf(chat) : liveOf(chat));
+  const needleNow = $derived(query.trim().toLowerCase());
+  const matchesNow = (chat: AllChat): boolean => !needleNow || searchText(chat).includes(needleNow);
+  const inside = $derived(list.filter((chat) => baseOf(chat) && inSelection(chat) && matchesNow(chat)));
+  const elsewhere = $derived(!local && needleNow ? list.filter((chat) => baseOf(chat) && !inFilter(shownFilter, chat.project) && matchesNow(chat)) : []);
+  const showOther = $derived(needleNow !== '' && inside.length === 0 && elsewhere.length > 0);
+  const filtered = $derived(showOther && searchElsewhere ? list.filter((chat) => baseOf(chat) && matchesNow(chat)) : inside);
+  const sceneInput = $derived({
+    scene: openChats.scene(),
+    currentChat,
+    currentProject: currentKey,
+    mode: needleNow !== '' || archivedOnly ? SceneListMode.Singles : SceneListMode.Grouped
+  });
+  const grouped = $derived(sceneRows(filtered, sceneInput));
+  const rows = $derived(grouped.slice(0, limit));
+  const more = $derived(grouped.length - rows.length);
+  const recent = $derived((local ? list.filter(liveOf) : list.filter((chat) => liveOf(chat) && inFilter(shownFilter, chat.project))).slice(0, FACE_ROWS));
+  const recentRows = $derived(sceneRows(recent, sceneInput));
+  const filterLabel = $derived(local ? (archivedOnly ? 'archived' : localProject || 'all projects') : filterLabelOf(shownFilter, projects));
+  const waitingCount = $derived(local ? 0 : waitingOutside(shownFilter, list));
+  const waitMessage = $derived(waitTip(waitingCount));
+  const accountState = $derived(waiting ? AccountState.Waiting : account ? AccountState.SignedIn : AccountState.SignedOut);
+  const importAgent = $derived(list.find((chat) => current(chat))?.agent ?? null);
+
+  $effect(() => {
+    query;
+    shownFilter.keys;
+    shownFilter.folders;
+    shownFilter.name;
+    archivedOnly;
+    localProject;
+    limit = PAGE_ROWS;
+    searchElsewhere = false;
+  });
+
+  $effect(() => {
+    const media = globalThis.matchMedia?.(CALM);
+    if (!media) {
+      return;
+    }
+    calm = media.matches;
+    const heard = (event: MediaQueryListEvent) => (calm = event.matches);
+    media.addEventListener?.('change', heard);
+
+    return () => {
+      media.removeEventListener?.('change', heard);
+    };
+  });
+
+  const add = () => (bridge?.foldersOnly ? onact(DeskAct.PickFolder) : (adding = !adding));
 
   function shortcut(event: KeyboardEvent) {
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'o') {
@@ -56,60 +200,572 @@
     }
   }
 
-  const add = () => (bridge?.foldersOnly ? onact(DeskAct.PickFolder) : (adding = !adding));
+  const hoverOn = (key: string) => (hovered = key);
+  const hoverOff = (key: string) => {
+    if (hovered === key) {
+      hovered = null;
+    }
+  };
+  const focusOn = (key: string) => (focused = key);
+  const focusOff = (key: string) => {
+    if (focused === key) {
+      focused = null;
+    }
+  };
+  const inView = (chat: AllChat): boolean => chat.project === currentKey;
+  const usageTip = (): string => {
+    if (usage !== null) {
+      return `Usage ${usage}%`;
+    }
+    if (account) {
+      return 'No Feega AI credits';
+    }
 
-  const open = $derived(inRail(projects));
-  const letters = $derived(abbreviations(open.map((project) => project.name)));
-  const accountState = $derived(waiting ? AccountState.Waiting : account ? AccountState.SignedIn : AccountState.SignedOut);
+    return 'Sign in to see your usage';
+  };
 
-  function context(event: MouseEvent, key: string) {
+  function usageClick() {
+    if (usage === null && !account) {
+      onsignin();
+      return;
+    }
+    onusage?.();
+  }
+
+  function openMenu(event: MouseEvent, chat: AllChat) {
+    if (!inView(chat)) {
+      return;
+    }
     event.preventDefault();
-    phonePanel?.close();
-    menu = { key, x: event.clientX, y: event.clientY };
+    event.stopPropagation();
+    const x = Math.min(event.clientX, (globalThis.innerWidth || MENU_W) - MENU_W);
+    const y = Math.min(event.clientY, (globalThis.innerHeight || MENU_H) - MENU_H);
+    menu = { chat, x: Math.max(0, x), y: Math.max(0, y) };
   }
 
-  function pick(action: () => void) {
-    face = false;
-    action();
+  function openMore(event: MouseEvent, chat: AllChat) {
+    if (!inView(chat)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = Math.max(8, rect.right - MENU_W);
+    const y = Math.max(8, Math.min(rect.bottom + 4, (globalThis.innerHeight || MENU_H) - MENU_H));
+    menu = { chat, x, y };
   }
 
-  function choose(act: DeskAct) {
-    const key = menu?.key;
+  function beginRename(chat: AllChat) {
     menu = null;
-    onact(act, key);
+    renaming = chatKey(chat);
+    draft = chat.title;
+  }
+
+  function renameKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitRename();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      renaming = null;
+    }
+  }
+
+  function commitRename() {
+    if (!renaming) {
+      return;
+    }
+    const key = renaming;
+    const chat = list.find((one) => chatKey(one) === key);
+    renaming = null;
+    const title = draft.trim();
+    if (!chat || !title || title === chat.title) {
+      return;
+    }
+    toHost({ kind: ToHost.AiRename, chat: chat.chat, title });
+  }
+
+  function removeChat(chat: AllChat) {
+    menu = null;
+    toHost({ kind: ToHost.AiDelete, chat: chat.chat });
+  }
+
+  const rowKeys = (): HTMLElement[] => [...(filterMenu?.querySelectorAll<HTMLElement>('[data-filter-row]') ?? [])];
+
+  function filterKeys(event: KeyboardEvent) {
+    if (event.target instanceof HTMLInputElement) {
+      return;
+    }
+    const rows = rowKeys();
+    if (rows.length === 0) {
+      return;
+    }
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (at < 0 ? (step > 0 ? 0 : rows.length - 1) : (at + step + rows.length) % rows.length);
+      rows[next]?.focus();
+    }
+  }
+
+  function rowPick(event: KeyboardEvent, run: () => void) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      run();
+    }
+  }
+
+  function pickAll() {
+    onact(DeskAct.FilterAll);
+    filterOpen = false;
+  }
+
+  function pickProject(key: string) {
+    onact(DeskAct.FilterOnly, key);
+    filterOpen = false;
+  }
+
+  function toggleProject(key: string) {
+    onact(DeskAct.FilterToggle, key);
+  }
+
+  function projectClick(event: MouseEvent, key: string) {
+    if (event.metaKey || event.ctrlKey) {
+      toggleProject(key);
+      return;
+    }
+    pickProject(key);
+  }
+
+  function projectChecked(key: string): boolean {
+    return !filterOn(shownFilter) || shownFilter.keys.includes(key);
+  }
+
+  function pickNamed(name: string) {
+    onact(DeskAct.FilterNamed, name);
+    filterOpen = false;
+  }
+
+  function beginSelectionSave() {
+    renamingSelection = null;
+    savingSelection = true;
+    selectionDraft = '';
+  }
+
+  function beginSelectionRename(name: string) {
+    savingSelection = false;
+    renamingSelection = name;
+    selectionDraft = name;
+  }
+
+  function selectionKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitSelection();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      savingSelection = false;
+      renamingSelection = null;
+    }
+  }
+
+  function commitSelection() {
+    if (savingSelection) {
+      const name = cleanName(selectionDraft);
+      savingSelection = false;
+      if (!name || !nameOk(selections, name)) {
+        return;
+      }
+      onact(DeskAct.FilterSave, name);
+      return;
+    }
+    if (!renamingSelection) {
+      return;
+    }
+    const old = renamingSelection;
+    const name = cleanName(selectionDraft);
+    renamingSelection = null;
+    if (!name || name === old || !nameOk(selections, name, old)) {
+      return;
+    }
+    onact(DeskAct.FilterRename, old, name);
+  }
+
+  function removeSelection(selection: NamedSelection) {
+    onact(DeskAct.FilterDelete, selection.name);
+    ontoast?.(`Deleted ${selection.name}`, { label: 'Undo', run: () => onact(DeskAct.FilterRestore, selection.name, JSON.stringify(selection.folders)) });
+  }
+
+  function openAtSide(chat: AllChat) {
+    menu = null;
+    if (openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
+    const side = chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right;
+    chatPanels.set(openBeside(chatPanels.layout, chat.chat, side));
+  }
+
+  function openFloating(chat: AllChat) {
+    menu = null;
+    if (openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
+    const opened = openPanel(chatPanels.layout, chat.chat);
+    const key = opened.panels.find((one) => one.chat === chat.chat)!.key;
+    chatPanels.set(setMode(opened, key, PanelMode.Overlay));
+  }
+
+  const sceneKey = (project: string): string => `scene:${project}`;
+  const rowKey = (row: SceneRow<AllChat>): string => (row.kind === SceneRowKind.Chat ? chatKey(row.chat) : sceneKey(row.project));
+  const sceneOpen = (project: string): boolean => openScene.includes(project);
+  const sceneOn = (row: GroupSceneRow<AllChat>): boolean => current(row.lead);
+  const sceneLabel = (row: GroupSceneRow<AllChat>): string => `${row.title}, ${metaOf(row.lead)}`;
+
+  function toggleScene(project: string) {
+    openScene = sceneOpen(project) ? openScene.filter((key) => key !== project) : [...openScene, project];
+  }
+
+  function sceneKeydown(event: KeyboardEvent, project: string) {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      if (!sceneOpen(project)) {
+        openScene = [...openScene, project];
+      }
+      return;
+    }
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      if (sceneOpen(project)) {
+        openScene = openScene.filter((key) => key !== project);
+      }
+    }
+  }
+
+  function pickScene(row: GroupSceneRow<AllChat>) {
+    pick(row.lead);
+  }
+
+  function dropScene(chat: AllChat) {
+    if (renaming === chatKey(chat)) {
+      renaming = null;
+    }
+    openChats.drop(chat.chat);
+  }
+
+  function toggleArchive(chat: AllChat) {
+    menu = null;
+    toHost({ kind: ToHost.AiArchive, chat: chat.chat, archived: !archivedOf(chat) });
+  }
+
+  function openImport() {
+    menu = null;
+    importing = true;
+  }
+
+  function pick(chat: AllChat) {
+    if (inView(chat) && openChats.bring(chat.chat, currentChat)) {
+      return;
+    }
+    picked = { project: chat.project, chat: chat.chat };
+    onact(DeskAct.Switch, chat.project, chat.chat);
+  }
+
+  function current(chat: AllChat): boolean {
+    if (picked) {
+      return picked.chat === chat.chat && picked.project === chat.project;
+    }
+
+    return chat.chat === currentChat && (!currentKey || chat.project === currentKey);
+  }
+
+  function metaOf(chat: AllChat): string {
+    if (!chat.projectName) {
+      return 'no project';
+    }
+
+    const platform = desk.state?.platform ?? '';
+
+    return `${chat.projectName}, ${machineNameOf(platform)}`;
+  }
+
+  $effect(() => {
+    if (renaming) {
+      renameField?.focus();
+    }
+  });
+
+  $effect(() => {
+    if (savingSelection || renamingSelection) {
+      selectionField?.focus();
+    }
+  });
+
+  $effect(() => {
+    if (!filterOpen) {
+      savingSelection = false;
+      renamingSelection = null;
+      return;
+    }
+    queueMicrotask(() => rowKeys()[0]?.focus());
+  });
+
+  function closePop() {
+    face = false;
+    filterOpen = false;
+    savingSelection = false;
+    renamingSelection = null;
+    menu = null;
+  }
+
+  function outside(event: PointerEvent) {
+    const target = event.target as HTMLElement;
+    face && !target.closest('[data-testid=face-panel], [data-testid=rail-account]') && (face = false);
+    filterOpen && !target.closest('[data-testid=rail-filter], [data-testid=rail-filter-menu]') && (filterOpen = false);
+    menu && !target.closest('[data-testid=rail-chat-menu], [data-testid=rail-chat-more]') && (menu = null);
   }
 </script>
 
-<svelte:window onpointerdown={(event) => {
-  const target = event.target as HTMLElement;
-  menu && !target.closest('[data-testid=tile-menu]') && (menu = null);
-  face && !target.closest('[data-testid=face-panel], [data-testid=rail-account]') && (face = false);
-}} onkeydown={(event) => (event.key === 'Escape' && ((menu = null), (face = false)), shortcut(event))} />
+<svelte:window onpointerdown={outside} onkeydown={(event) => {
+  if (event.key === 'Escape') {
+    closePop();
+    adding = false;
+  }
+  shortcut(event);
+}} />
+
+{#snippet usageButton()}
+  <RailTip label={usageTip()}>
+    <button type="button" class="me" aria-label={usageTip()} data-testid="rail-usage" onclick={usageClick}>
+      <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
+    </button>
+  </RailTip>
+{/snippet}
+
+{#snippet filterButton()}
+  <button type="button" class="filter-btn" aria-label="Filter chats by project" aria-expanded={filterOpen} data-testid="rail-filter" title={waitingCount > 0 ? waitMessage : undefined} onclick={() => (filterOpen = !filterOpen)}>
+    <span>{filterLabel}</span>
+    {#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}
+    <ChevronDown size={12} />
+  </button>
+{/snippet}
+
+{#snippet sceneFaces(row: GroupSceneRow<AllChat>, key: string)}
+  {@const count = row.chats.length}
+  {@const layout = count === 2 ? 2 : count === 3 ? 3 : 4}
+  {@const size = layout === 2 ? 13 : layout === 3 ? 12 : 13}
+  <span class="scene-faces" data-testid="rail-scene-faces" data-count={count} data-layout={layout} style:--cell="{FACE_PX}px">
+    {#each row.faces as chat (chatKey(chat))}
+      <span class="scene-face"><FeegoMark {size} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} /></span>
+    {/each}
+    {#if row.extra > 0}
+      <span class="scene-more" data-testid="rail-scene-more">+{row.extra}</span>
+    {/if}
+  </span>
+{/snippet}
 
 <Tooltip.Provider delayDuration={400}>
-  <nav class="rail" aria-label="Projects" data-testid="side-rail">
+  <nav class="rail" class:open aria-label="Chats" data-testid="side-rail">
+    <div class="drag-top" aria-hidden="true"></div>
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
-      <div class="tiles" data-testid="rail-projects">
-        {#each open as project, at (project.key)}
-          {@const dot = dotOf(project)}
-          <RailTip label={`${project.name}, ${stateWords(project)}`}>
-            <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
-              {#if project.icon}<img class="own" src={project.icon} alt="" />{:else}{letters[at]}{/if}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
-            </button>
-          </RailTip>
-        {/each}
-        {#if bridge}<RailTip label="Open another project"><button type="button" class="add" aria-label="Open another project" aria-expanded={adding} data-testid="rail-add" onclick={add}>+</button></RailTip>{/if}
-      </div>
-      <div class="bottom">
-        {#if usage !== null}<RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>{/if}
-        {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
-        <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), (menu = null))} />
-        <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
-      </div>
+
+      {#if open}
+        <div class="rail-actions">
+          <button type="button" class="new-chat" data-testid="rail-new-chat" onclick={onnewchat}><Plus size={14} /><span>new chat</span></button>
+          <RailTip label="Import conversation"><button type="button" class="rail-icon" aria-label="Import conversation" data-testid="rail-import" onclick={openImport}><Download size={15} /></button></RailTip>
+        </div>
+        <label class="search-box"><Search size={14} /><input type="search" placeholder="search chats" aria-label="Search chats" bind:value={query} data-testid="rail-search" /></label>
+        <div class="filter-wrap">
+          {#if waitingCount > 0}<RailTip label={waitMessage}>{@render filterButton()}</RailTip>{:else}{@render filterButton()}{/if}
+          {#if filterOpen}
+            <div class="fmenu filter-menu" role="menu" data-testid="rail-filter-menu" bind:this={filterMenu} onkeydown={filterKeys}>
+              {#if local}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="all" aria-checked={!archivedOnly && localProject === ''} onclick={() => ((localProject = ''), (archivedOnly = false), (filterOpen = false))}><span class="fm-name">all projects</span></button>
+                {#each localNames as name (name)}
+                  <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="project" data-name={name} aria-checked={!archivedOnly && localProject === name} onclick={() => ((localProject = name), (archivedOnly = false), (filterOpen = false))}><span class="fm-name">{name}</span></button>
+                {/each}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="archived" aria-checked={archivedOnly} onclick={() => ((localProject = ''), (archivedOnly = true), (filterOpen = false))}><span class="fm-name">archived</span></button>
+              {:else}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="all" aria-checked={!filterOn(shownFilter)} onclick={pickAll}>
+                  <span class="fm-check">{#if !filterOn(shownFilter)}<Check size={13} />{/if}</span><span class="fm-name">all projects</span>
+                </button>
+                {#each projects as project (project.key)}
+                  {@const checked = projectChecked(project.key)}
+                  <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-option" data-kind="project" data-project={project.key} aria-checked={checked} onclick={(event) => projectClick(event, project.key)} onkeydown={(event) => rowPick(event, () => (event.metaKey || event.ctrlKey ? toggleProject(project.key) : pickProject(project.key)))}>
+                    <button type="button" class="fm-check" role="checkbox" aria-checked={checked} aria-label={`Toggle ${project.name}`} data-testid="rail-filter-check" onclick={(event) => (event.stopPropagation(), toggleProject(project.key))} onkeydown={(event) => event.stopPropagation()}><span>{#if checked}<Check size={13} />{/if}</span></button>
+                    {#if project.icon}<img class="fm-fav" src={project.icon} alt="" />{:else}<span class="fm-fav fallback">{(project.name[0] ?? '?').toUpperCase()}</span>{/if}
+                    <span class="fm-name">{project.name}</span>
+                  </div>
+                {/each}
+                {#if filterOn(shownFilter) && shownFilter.keys.length > 1}
+                  {#if savingSelection}
+                    <div class="fm-row filter-row editing"><span class="fm-check"></span><input class="rename-input" bind:this={selectionField} bind:value={selectionDraft} maxlength={FILTER_NAME_MAX} aria-label="Selection name" data-testid="rail-filter-save-input" onblur={commitSelection} onkeydown={selectionKey} /></div>
+                  {:else}
+                    <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-save" onclick={beginSelectionSave} onkeydown={(event) => rowPick(event, beginSelectionSave)}><span class="fm-check"></span><span class="fm-name">save as…</span></div>
+                  {/if}
+                {/if}
+                {#if selections.length > 0}<div class="fm-sep" aria-hidden="true"></div>{/if}
+                {#each selections as selection (selection.name)}
+                  {#if renamingSelection === selection.name}
+                    <div class="fm-row filter-row editing"><span class="fm-check"></span><input class="rename-input" bind:this={selectionField} bind:value={selectionDraft} maxlength={FILTER_NAME_MAX} aria-label="Selection name" data-testid="rail-filter-rename-input" onblur={commitSelection} onkeydown={selectionKey} /></div>
+                  {:else}
+                    <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-option" data-kind="named" data-name={selection.name} aria-checked={shownFilter.name === selection.name} onclick={() => pickNamed(selection.name)} onkeydown={(event) => rowPick(event, () => pickNamed(selection.name))}>
+                      <span class="fm-check">{#if shownFilter.name === selection.name}<Check size={13} />{/if}</span>
+                      <span class="fm-name">{selection.name}</span>
+                      <button type="button" class="filter-act" aria-label={`Rename ${selection.name}`} data-testid="rail-filter-rename" onclick={(event) => (event.stopPropagation(), beginSelectionRename(selection.name))} onkeydown={(event) => event.stopPropagation()}><Pencil size={12} /></button>
+                      <button type="button" class="filter-act" aria-label={`Delete ${selection.name}`} data-testid="rail-filter-delete" onclick={(event) => (event.stopPropagation(), removeSelection(selection))} onkeydown={(event) => event.stopPropagation()}><Trash2 size={12} /></button>
+                    </div>
+                  {/if}
+                {/each}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="archived" aria-checked={archivedOnly} onclick={() => ((archivedOnly = !archivedOnly), (filterOpen = false))}>
+                  <span class="fm-check">{#if archivedOnly}<Check size={13} />{/if}</span><span class="fm-name">archived</span>
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+        <div class="chat-list" data-testid="rail-chats">
+          {#each rows as row (rowKey(row))}
+            {#if row.kind === SceneRowKind.Chat}
+              {@const chat = row.chat}
+              {@const key = chatKey(chat)}
+              {@const here = inView(chat)}
+              {#if renaming === key}
+                <div class="chat-row editing">
+                  <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
+                </div>
+              {:else}
+                <div class="chat-row" class:has-actions={here}>
+                  <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                    <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
+                    <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
+                    <span class="chat-side">
+                      {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
+                      {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
+                      {:else}<span class="chat-time">{agoOf(Date.now(), chat.updatedAt)}</span>{/if}
+                    </span>
+                  </button>
+                  {#if here}
+                    <span class="chat-acts">
+                      <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
+                      <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
+                      <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+            {:else}
+              {@const key = sceneKey(row.project)}
+              {@const expanded = sceneOpen(row.project)}
+              <div class="chat-row scene-row" role="group" onkeydown={(event) => sceneKeydown(event, row.project)} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)}>
+                <div class="scene-head" class:expanded>
+                  <button type="button" class="chat-item scene-item" class:current={sceneOn(row)} aria-current={sceneOn(row) ? 'true' : 'false'} aria-label={sceneLabel(row)} title={row.title} data-testid="rail-scene" data-project={row.project} onkeydown={(event) => sceneKeydown(event, row.project)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                    {@render sceneFaces(row, key)}
+                    <span class="chat-text"><span class="chat-title">{row.title}</span><span class="chat-meta">{metaOf(row.lead)}</span></span>
+                    <span class="chat-side">
+                      {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
+                      {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>
+                      {:else}<span class="chat-time">{agoOf(Date.now(), row.updatedAt)}</span>{/if}
+                    </span>
+                  </button>
+                  <button type="button" class="scene-toggle" aria-label={expanded ? 'Hide chats' : 'Show chats'} aria-expanded={expanded} data-testid="rail-scene-toggle" onkeydown={(event) => sceneKeydown(event, row.project)} onclick={(event) => (event.stopPropagation(), toggleScene(row.project))}><ChevronRight size={14} /></button>
+                </div>
+                {#if expanded}
+                  <div class="scene-members" data-testid="rail-scene-chats">
+                    {#each row.chats as chat (chatKey(chat))}
+                      {@const memberKey = chatKey(chat)}
+                      {#if renaming === memberKey}
+                        <div class="scene-member editing">
+                          <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
+                        </div>
+                      {:else}
+                        <div class="scene-member" data-testid="rail-scene-chat" data-chat={chat.chat} data-project={chat.project}>
+                          <button type="button" class="scene-member-main" aria-label={`Focus ${chat.title}`} onclick={() => pick(chat)}>
+                            <FeegoMark size={16} look={chatLook(chat)} life={Life.Still} /><span class="scene-member-title">{chat.title}</span>
+                            {#if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{:else if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>{/if}
+                          </button>
+                          <button type="button" class="scene-member-act" aria-label={`Rename ${chat.title}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
+                          {#if openChats.removable(chat.chat)}<button type="button" class="scene-member-act" aria-label={`Take ${chat.title} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>{/if}
+                        </div>
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          {/each}
+          {#if more > 0}
+            <button type="button" class="show-more" data-testid="rail-more" onclick={() => (limit += PAGE_ROWS)}>show more</button>
+          {/if}
+          {#if showOther && !searchElsewhere}<button type="button" class="show-more elsewhere" data-testid="rail-search-elsewhere" onclick={() => (searchElsewhere = true)}>{elsewhere.length} in other projects</button>{:else if filtered.length === 0}<p class="list-empty">no chats match</p>{/if}
+        </div>
+        <div class="rail-bottom">
+          {#if bridge}<button type="button" class="open-project" aria-label="Open project" aria-expanded={adding} data-testid="rail-open-project" onclick={add}><Folder size={15} /><span>open project</span></button>{/if}
+          <div class="rail-icons row">
+            {@render usageButton()}
+            {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
+            <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), closePop())} />
+            <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
+          </div>
+        </div>
+      {:else}
+        <div class="face-list" data-testid="rail-chats">
+          {#each recentRows as row (rowKey(row))}
+            {#if row.kind === SceneRowKind.Chat}
+              {@const chat = row.chat}
+              {@const on = current(chat)}
+              {@const key = chatKey(chat)}
+              <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
+                <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                  <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
+                  {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
+                  {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
+                  {#if chat.icon}<span class="face-app"><img src={chat.icon} alt="" /></span>{/if}
+                </button>
+              </RailTip>
+            {:else}
+              {@const on = sceneOn(row)}
+              {@const key = sceneKey(row.project)}
+              <RailTip label={`${row.title}, ${row.lead.projectName || 'no project'}`}>
+                <button type="button" class="face-tile scene-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-scene" data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                  {@render sceneFaces(row, key)}
+                  {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
+                  {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>{/if}
+                </button>
+              </RailTip>
+            {/if}
+          {/each}
+        </div>
+        <div class="bottom">
+          {@render usageButton()}
+          {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
+          <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), closePop())} />
+          <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
+        </div>
+      {/if}
     </div>
   </nav>
 </Tooltip.Provider>
+
+{#if menu}
+  {@const chat = menu.chat}
+  {@const archived = archivedOf(chat)}
+  <div class="chat-menu fmenu" role="menu" data-testid="rail-chat-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
+    <div class="fm-group">
+      <button type="button" class="fm-row" role="menuitem" aria-label="Open beside" data-testid="rail-chat-beside" onclick={() => openAtSide(chat)}><Columns2 size={15} /><span class="fm-name">open beside</span></button>
+      <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => beginRename(chat)}><Pencil size={15} /><span class="fm-name">rename</span></button>
+      <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
+      <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => removeChat(chat)}><Trash2 size={15} /><span class="fm-name">delete</span></button>
+    </div>
+  </div>
+{/if}
+
+{#if importing}<ImportDialog agent={importAgent} tohost={toHost} onclose={() => (importing = false)} />{/if}
 
 {#if adding && bridge && desk.state}<ProjectDropdown desk={bridge} snapshot={desk.state} onclose={() => (adding = false)} />{/if}
 
@@ -123,8 +779,8 @@
         </div>
         {#if team}<div class="fm-row face-meta" data-testid="face-team"><Users size={15} /><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
         <div class="face-sep" aria-hidden="true"></div>
-        {#if oninvite}<button type="button" class="fm-row face-action" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><UserPlus size={15} /><span class="fm-name">invite people</span></button>{/if}
-        <button type="button" class="fm-row face-action" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><LogOut size={15} /><span class="fm-name">sign out</span></button>
+        {#if oninvite}<button type="button" class="fm-row face-action" role="menuitem" data-testid="face-invite" onclick={() => (face = false, oninvite())}><UserPlus size={15} /><span class="fm-name">invite people</span></button>{/if}
+        <button type="button" class="fm-row face-action" role="menuitem" data-testid="face-signout" onclick={() => (face = false, onsignout())}><LogOut size={15} /><span class="fm-name">sign out</span></button>
       {:else if waiting}
         <div class="face-intro">
           <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
@@ -146,29 +802,47 @@
   </div>
 {/if}
 
-{#if menu}
-  <div class="tile-menu fmenu" role="menu" data-testid="tile-menu" style:left="{menu.x}px" style:top="{menu.y}px" style:width="220px">
-    <div class="fm-group">
-      {#each MENU_ACTS as row (row.act)}
-        <button type="button" class="fm-row" role="menuitem" onclick={() => choose(row.act)}><span class="fm-name">{row.label}</span></button>
-      {/each}
-    </div>
-  </div>
-{/if}
-
 <style>
-  .own {
-    width: 20px;
-    height: 20px;
-    border-radius: 6px;
-    object-fit: contain;
-  }
-
   .rail {
+    position: relative;
     flex: none;
-    width: var(--rail-now, 0px);
+    width: 52px;
+    height: 100%;
     overflow: hidden;
     background: var(--ui-bg, #080808);
+    transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .rail.open {
+    width: 288px;
+  }
+
+  .drag-top {
+    display: none;
+  }
+
+  :global(.shell.desk-pc) .drag-top {
+    display: block;
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 40px;
+    -webkit-app-region: drag;
+  }
+
+  :global(.shell.desk-pc) .inner {
+    position: relative;
+    z-index: 1;
+  }
+
+  :global(.shell.desk-pc .inner button),
+  :global(.shell.desk-pc .inner input),
+  :global(.shell.desk-pc .inner label),
+  :global(.shell.desk-pc .face-list),
+  :global(.shell.desk-pc .chat-list) {
+    -webkit-app-region: no-drag;
   }
 
   .inner {
@@ -182,92 +856,810 @@
     --logo-top: 16px;
   }
 
+  .rail.open .inner {
+    align-items: stretch;
+    width: 288px;
+    padding: 16px 12px 12px;
+  }
+
   .logo {
     display: grid;
+    flex: none;
     place-items: center;
     width: var(--sh-h36, 36px);
     height: var(--sh-h36, 36px);
     margin-bottom: 6px;
   }
 
-  .tiles {
+  .rail.open .logo {
+    justify-content: start;
+    padding-left: 4px;
+    margin-bottom: 8px;
+  }
+
+  .face-list {
     display: flex;
     flex: 1;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     min-height: 0;
+    padding: 6px 0;
     overflow-y: auto;
     scrollbar-width: none;
   }
 
-  .tile,
-  .add {
+  .face-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .face-tile {
     position: relative;
     display: grid;
     flex: none;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: 0;
     border-radius: 10px;
     background: none;
-    color: #8b877f;
-    font: inherit;
-    font-size: 14.5px;
-    font-weight: 500;
-    outline: none;
     cursor: pointer;
   }
 
-  .tile:hover {
-    color: #f1efe9;
+  .face-tile:hover {
+    background: #171717;
   }
 
-  .tile.on {
+  .face-tile.current {
     background: #262626;
-    color: #f1efe9;
   }
 
-  .tile:focus-visible,
-  .add:focus-visible,
-  .me:focus-visible {
-    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  .face-tile:focus-visible {
+    outline: 1.5px solid var(--ui-accent, #1f5eff);
+    outline-offset: 1px;
   }
 
-  .add {
-    color: #6b675f;
-    font-size: 20px;
-    font-weight: 300;
-  }
-
-  .add:hover {
-    color: #f1efe9;
-  }
-
-  .dot {
+  .face-tile .ind {
     position: absolute;
-    top: -1px;
-    right: -1px;
-    width: 8px;
-    height: 8px;
-    box-sizing: content-box;
-    border: 2px solid #080808;
+    top: -2px;
+    right: -2px;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    background: #080808;
+  }
+
+  .face-app {
+    position: absolute;
+    right: 2px;
+    bottom: 1px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: #0a0a0a;
+  }
+
+  .face-app img {
+    width: 13px;
+    height: 13px;
+    object-fit: contain;
+  }
+
+  .rail-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .rail-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text-2, #a09b92);
+    cursor: pointer;
+  }
+
+  .rail-icon:hover {
+    background: var(--ui-input-hover, #222);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .new-chat {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .new-chat:hover {
+    background: var(--ui-input-hover, #222);
+  }
+
+  .new-chat :global(svg) {
+    width: 14px;
+    height: 14px;
+    color: var(--ui-text-2, #a09b92);
+  }
+
+  .search-box {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin-top: 8px;
+    padding: 0 10px;
+    border-radius: 12px;
+    background: #1a1a1a;
+    box-shadow: inset 0 0 0 1px rgb(241 239 233 / 0.08);
+    color: var(--ui-text-3, #8b877f);
+  }
+
+  .search-box:focus-within {
+    box-shadow: inset 0 0 0 1px var(--ui-accent, #1f5eff);
+  }
+
+  .search-box :global(svg) {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  .search-box input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .search-box input::placeholder {
+    color: #7c7872;
+  }
+
+  .filter-wrap {
+    position: relative;
+    flex: none;
+  }
+
+  .filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    margin-top: 10px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .filter-btn:hover {
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .filter-btn :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .filter-menu {
+    position: absolute;
+    z-index: 90;
+    top: calc(100% + 4px);
+    left: 0;
+    width: 220px;
+    margin: 0;
+  }
+
+  .filter-menu .filter-row {
+    position: relative;
+    gap: 6px;
+    min-height: 34px;
+    cursor: pointer;
+  }
+
+  .filter-menu .filter-row:hover,
+  .filter-menu .filter-row:focus-visible {
+    background: var(--sh-hover, #242424);
+  }
+
+  .filter-menu .fm-row[aria-checked='true'] .fm-name {
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .filter-menu .fm-check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    cursor: pointer;
+  }
+
+  .filter-menu .fm-check svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .filter-menu .fm-fav {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .filter-menu .fm-fav.fallback {
+    display: grid;
+    place-items: center;
+    background: var(--sh-raised, #303030);
+    color: var(--ui-text-2, #a09b92);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .filter-menu .filter-row.editing .rename-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    outline: 1px solid var(--ui-accent, #1f5eff);
+  }
+
+  .filter-menu .filter-act {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .filter-menu .filter-act:hover {
+    background: var(--sh-raised, #303030);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .filter-menu .fm-sep {
+    height: 1px;
+    margin: 4px 8px;
+    background: var(--ui-divider, rgb(255 255 255 / 0.08));
+  }
+
+  .filter-btn .filter-wait {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+
+  .chat-menu {
+    position: fixed;
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    width: 180px;
+    margin: 0;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--sh-card, #1a1a1a);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  }
+
+  .chat-menu .fm-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .chat-menu .fm-row:hover {
+    background: var(--sh-hover, #242424);
+  }
+
+  .chat-menu :global(svg) {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--ui-text-2, #a09b92);
+  }
+
+  .chat-menu .fm-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    margin: 4px -4px 0;
+    padding: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-color: #2a2a2a transparent;
+    scrollbar-width: thin;
+  }
+
+  .chat-row {
+    position: relative;
+    display: flex;
+    flex: none;
+    width: 100%;
+  }
+
+  .chat-row.scene-row {
+    flex-direction: column;
+  }
+
+  .chat-row.editing {
+    padding: 8px 10px 8px 8px;
+  }
+
+  .scene-head {
+    position: relative;
+    width: 100%;
+  }
+
+  .scene-head:hover .chat-time,
+  .scene-head:focus-within .chat-time,
+  .scene-head.expanded .chat-time {
+    visibility: hidden;
+  }
+
+  .scene-head:hover .scene-toggle,
+  .scene-head:focus-within .scene-toggle,
+  .scene-head.expanded .scene-toggle {
+    opacity: 1;
+  }
+
+  .scene-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    display: grid;
+    opacity: 0;
+    transform: translateY(-50%);
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .scene-toggle:hover {
+    background: #2a2a2a;
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .scene-toggle:focus-visible {
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+    outline: none;
+  }
+
+  .scene-toggle :global(svg) {
+    transition: transform 120ms ease;
+  }
+
+  .scene-toggle[aria-expanded='true'] :global(svg) {
+    transform: rotate(90deg);
+  }
+
+  .scene-faces {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--cell);
+    height: var(--cell);
+  }
+
+  .scene-faces[data-layout='2'] {
+    grid-template-columns: repeat(2, 13px);
+    column-gap: 2px;
+    align-content: center;
+  }
+
+  .scene-faces[data-layout='3'] {
+    grid-template-columns: repeat(2, 12px);
+    grid-template-rows: repeat(2, 12px);
+    align-content: center;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .scene-faces[data-layout='3'] .scene-face:first-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .scene-faces[data-layout='4'] {
+    grid-template-columns: repeat(2, 13px);
+    grid-template-rows: repeat(2, 13px);
+    gap: 2px;
+  }
+
+  .scene-face {
+    display: grid;
+    place-items: center;
+  }
+
+  .scene-more {
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
     border-radius: 50%;
+    background: #262626;
+    color: var(--ui-text-2, #a09b92);
+    font-size: 9px;
+    line-height: 1;
   }
 
-  .dot.working {
-    background: #1f5eff;
+  .scene-members {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 8px;
   }
 
-  .dot.decide {
-    background: #ff5100;
+  .scene-member {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 30px;
+    padding: 0 4px 0 8px;
+    border-radius: 8px;
   }
 
-  .dot.failed {
-    background: #ff3b30;
+  .scene-member:hover {
+    background: #1a1a1a;
+  }
+
+  .scene-member.editing {
+    padding: 4px 8px;
+  }
+
+  .scene-member.editing .rename-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    outline: 1px solid var(--ui-accent, #1f5eff);
+  }
+
+  .scene-member-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scene-member-main:hover {
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .scene-member-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scene-member-act {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .scene-member-act:hover {
+    background: #262626;
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .chat-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 10px 8px 8px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .chat-item:hover,
+  .chat-row.has-actions:hover .chat-item {
+    background: #1a1a1a;
+  }
+
+  .chat-acts {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .chat-row.has-actions:hover .chat-acts,
+  .chat-row.has-actions:focus-within .chat-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .chat-act,
+  .chat-more {
+    position: static;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .chat-act:hover,
+  .chat-more:hover {
+    background: #262626;
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .chat-row.has-actions:hover .chat-side,
+  .chat-row.has-actions:focus-within .chat-side {
+    opacity: 0;
+  }
+
+  .chat-row.editing .rename-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    outline: 1px solid var(--ui-accent, #1f5eff);
+  }
+
+  .chat-item.current,
+  .chat-row.has-actions:hover .chat-item.current {
+    background: #242424;
+  }
+
+  .chat-item:focus-visible {
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+    outline: none;
+  }
+
+  .chat-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .chat-title,
+  .chat-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-title {
+    color: var(--ui-text, #f1efe9);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .chat-meta {
+    color: var(--ui-text-3, #8b877f);
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  .chat-side {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 14px;
+    height: 14px;
+    margin-left: 4px;
+  }
+
+  .chat-time {
+    color: var(--ui-text-3, #8b877f);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .show-more {
+    flex: none;
+    height: 34px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .show-more:hover {
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .list-empty {
+    margin: 18px 8px;
+    color: var(--ui-text-3, #8b877f);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .rail-bottom {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid rgb(241 239 233 / 0.07);
+  }
+
+  .open-project {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .open-project:hover {
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .open-project :global(svg) {
+    width: 15px;
+    height: 15px;
+    color: var(--ui-text-3, #8b877f);
+  }
+
+  .rail-icons.row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding-top: 8px;
   }
 
   .bottom {
@@ -299,12 +1691,60 @@
     color: #f1efe9;
   }
 
+  .me:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
   .me :global(.face) {
     width: 26px;
     height: 26px;
     background: #262626;
     font-size: 12px;
     font-weight: 500;
+  }
+
+  .ind {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+  }
+
+  .ind.waiting::before {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1f5eff;
+    content: '';
+  }
+
+  .ind.working::before {
+    display: block;
+    width: 9px;
+    height: 9px;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 81 0 / 0.25);
+    border-top-color: #ff5100;
+    border-right-color: #ff5100;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+    content: '';
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rail {
+      transition: none;
+    }
+
+    .ind.working::before {
+      animation: none;
+    }
   }
 
   .face-panel {
@@ -442,12 +1882,5 @@
 
   .phone-cta.secondary:hover {
     background: var(--sh-raised);
-  }
-
-  .tile-menu {
-    position: fixed;
-    z-index: 90;
-    width: 220px;
-    margin: 0;
   }
 </style>

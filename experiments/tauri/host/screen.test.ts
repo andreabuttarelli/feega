@@ -31,7 +31,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
 
   return homeService({
     store: settingsStore(join(root, 'data')),
-    desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW },
+    desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW, placeHome: async () => false, placeProject: async () => false, placeFolder: async () => false, placeTake: () => null },
     account,
     cloudProjects: async () => null,
     documents: join(root, 'docs'),
@@ -68,6 +68,25 @@ beforeEach(async () => {
 afterEach(() => {
   web.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the chat picked in the sidebar', () => {
+  it('goes to the page that asks for chats, not to the one that only asks for notes', async () => {
+    let held: string | null = 'one';
+    const takeChat = () => {
+      const chat = held;
+      held = null;
+      return chat;
+    };
+    const home = service({ desk: { open: async () => ({ ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW, takeChat } });
+
+    await call(home, 'takeAsks');
+
+    expect(sent.filter((order) => (order as { event?: string }).event === 'open-chat')).toEqual([]);
+    sent = [];
+    await call(home, 'takeChat');
+    expect(sent).toContainEqual(expect.objectContaining({ do: 'reply', value: 'one' }));
+  });
 });
 
 describe('the recent folders on the home screen', () => {

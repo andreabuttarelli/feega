@@ -27,9 +27,9 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; alone?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; alone?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null; atHome?: boolean; phone?: boolean };
 
-  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, alone = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, alone = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, atHome = false, phone = false, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   const inChat = $derived(column.face === Kind.Chat || (sheet && column.face === Kind.Controls));
   let columnH = $state(0);
@@ -62,7 +62,7 @@
     });
   });
 
-  function newChat() {
+  export function newChat() {
     if (!panels || !store || !store.chat || store.items.length === 0) {
       store && freshIn(store, shared.tohost, def);
       return;
@@ -99,7 +99,7 @@
     {/if}
   </div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} shared={forwarded} /></div>
+  <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} shared={forwarded} placeProject={atHome ? undefined : project} placeMain={!phone} placeAtHome={atHome} /></div>
   {#if !inChat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
   {#if panels && barred}
     <Popover.Root bind:open={allOpen}>

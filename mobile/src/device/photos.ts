@@ -9,6 +9,9 @@ import type { SendPicture } from '../transport/types';
 const KEPT_EDGE = 1600;
 const KEPT_QUALITY = 0.8;
 const JPEG = 'image/jpeg';
+const CLOUD_EDGE = 1568;
+const CLOUD_QUALITIES = [0.8, 0.65, 0.5, 0.35, 0.25];
+const CLOUD_MAX_BASE64 = 4 * 1024 * 1024 * 4 / 3;
 
 let made = 0;
 
@@ -68,6 +71,20 @@ const fitted = async (photo: Photo, budget: number): Promise<SendPicture> => {
 
   throw new Error(PICTURE_TOO_BIG);
 };
+
+export async function fitCloudPicture(photo: Photo): Promise<SendPicture> {
+  if (photo.picture) {
+    return photo.picture;
+  }
+  for (const quality of CLOUD_QUALITIES) {
+    const { base64 } = await shrunk(photo.uri, CLOUD_EDGE, quality, true);
+    if (base64 && base64.length <= CLOUD_MAX_BASE64) {
+      return { mimeType: JPEG, data: base64 };
+    }
+  }
+
+  throw new Error(PICTURE_TOO_BIG);
+}
 
 export async function fitPhotos(photos: Photo[], restBytes: number): Promise<SendPicture[]> {
   const budget = photoBudget(SEALED_PLAIN_LIMIT, restBytes, photos.length);

@@ -225,7 +225,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
   async function dashboard(id: string, asked?: ControlState): Promise<DashboardResult> {
     const loaded = await dashboardStore(root()).read(id);
     if (!loaded.ok) {
-      return { id, title: id, description: '', controls: null, state: initialControls(null), options: {}, blocks: [{ kind: ResultKind.Error, title: '', problem: loaded.problem, span: 12 }], at: Date.now() };
+      return { id, title: id, description: '', controls: null, state: initialControls(null), options: {}, blocks: [{ kind: ResultKind.Error, title: '', problem: loaded.problem, span: 12, ran: { rows: null, ms: 0, error: loaded.problem } }], at: Date.now() };
     }
     const context = await deps();
     env = context.env;

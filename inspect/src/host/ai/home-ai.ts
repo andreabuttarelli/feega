@@ -175,7 +175,7 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
       chosen = message.agent;
     }
     if (message.kind === ToHost.AiList) {
-      ai.list();
+      ai.list(message.reason);
       return;
     }
     if (message.kind === ToHost.AiStart) {
