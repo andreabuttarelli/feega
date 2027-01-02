@@ -18,7 +18,8 @@ const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
 const project = (key: string, current: boolean): MenuProject => ({ key, kind: ProjectKind.Open, name: key, status: ProjectStatus.Ready, working: false, waiting: 0, current, at: 0, icon: null });
 
-const chat = (at: string, id: string, title: string, updatedAt: number, over: Partial<DeskChat> = {}): DeskChat => ({ project: at, projectName: at, icon: null, chat: id, title, agent: 'claude', slug: null, face: null, updatedAt, state: ChatState.Idle, ...over });
+const RECENT = Date.now() - 100_000;
+const chat = (at: string, id: string, title: string, updatedAt: number, over: Partial<DeskChat> = {}): DeskChat => ({ project: at, projectName: at, icon: null, chat: id, title, agent: 'claude', slug: null, face: null, updatedAt: RECENT + updatedAt * 1000, state: ChatState.Idle, ...over });
 
 let mounted: ReturnType<typeof mount> | null = null;
 
