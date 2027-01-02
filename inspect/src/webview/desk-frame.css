@@ -99,3 +99,11 @@ body:has(.shell.covered) {
 .shell.guest [data-testid='chat-panels'] {
   display: none;
 }
+
+.shell.covered :is(.chat-shell.floating > .chat-column, [data-testid='chat-panel'][data-mode='overlay']) {
+  box-shadow: none !important;
+}
+
+.shell.covered .float-actions button {
+  background: var(--ui-bg);
+}
