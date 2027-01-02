@@ -7,25 +7,31 @@ import { color, face, font, radius, space } from '../theme';
 import { barLook } from './bar-look';
 import { BarFade } from './FloatingBar';
 
+export enum BarGround {
+  Faded = 'faded',
+  Clear = 'clear'
+}
+
 const ARROW = 18;
 const KNOB = 42;
 const MAX_SCALE = 1.2;
 
 type Props = {
   lead?: ReactNode;
+  ground?: BarGround;
   above?: ReactNode;
   onAbove: (height: number) => void;
   lift: number;
   onPress: () => void;
 };
 
-export function AskBar({ lead, above, onAbove, lift, onPress }: Props) {
+export function AskBar({ lead, ground = BarGround.Faded, above, onAbove, lift, onPress }: Props) {
   const [height, setHeight] = useState(0);
   const measured = (next: number) => (setHeight(next), onAbove(next));
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: lift }]}>
-      <BarFade lift={lift} above={height} />
+      {ground === BarGround.Faded ? <BarFade lift={lift} above={height} /> : null}
       <View pointerEvents="box-none" style={styles.above} onLayout={(event) => measured(event.nativeEvent.layout.height)}>
         {above}
       </View>

@@ -19,5 +19,5 @@ export async function phoneOwner(store: SecretStore, hostId: string, enrolling: 
     return { device: { kind: 'enroll', token: enrolling.token, name, publicKey: key.publicKey }, claimed, forget };
   }
 
-  return { device: kept ? { kind: 'prove', deviceId: kept, hostId, sign: key.sign } : { kind: 'join', name, publicKey: key.publicKey }, claimed, forget };
+  return { device: kept ? { kind: 'prove', deviceId: kept, hostId, sign: key.sign, name, publicKey: key.publicKey } : { kind: 'join', name, publicKey: key.publicKey }, claimed, forget };
 }

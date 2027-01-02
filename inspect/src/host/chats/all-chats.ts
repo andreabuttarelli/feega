@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isPersonArchived, type ChatRow } from './chat-files';
 import type { FeegoLook } from '../../../../packages/faces/src';
-import { ChatState, type DeskChat } from '../../webview/project-menu';
+import { ChatState, type DeskChat, type UnsavedChat } from '../../webview/project-menu';
 import { ownsChat } from '../share/chat-ledger';
 
 export { ChatState };
@@ -26,6 +26,7 @@ export type AllChatsProject = {
   waiting?: number;
   workingChats?: readonly string[];
   waitingChats?: readonly string[];
+  unsaved?: readonly UnsavedChat[];
   indexed?: IndexedProject | null;
 };
 
@@ -226,7 +227,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       }
       seen.add(found.key);
 
-      return reader(found)
+      return [...(project.unsaved ?? []).map((row) => ({ ...row, createdAt: row.updatedAt, archived: false })), ...reader(found)]
         .filter((row) => row.title.trim() !== '' || isOpen(project, row.id))
         .filter((row) => ownsChat((row as IndexRow).author, owner, options.fallbackOwner ?? owner))
         .map((row): AllChat => ({

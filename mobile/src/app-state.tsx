@@ -16,7 +16,7 @@ import { persisted } from './persisted';
 import { AWAY_MS, Reachable, Search, reachableOf } from './cloud/away';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
-import { connectOwnComputer, leftComputers, seekComputer } from './transport/auto-connect';
+import { Computer as ComputerState, connectOwnComputer, leftComputers, seekComputer, sought, type Sought } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels, plainName } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
@@ -35,7 +35,9 @@ import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
 import { WRONG_COMPUTER, pairFlow, sealedPrint, type Enrolling } from './transport/pair-flow';
 import { phoneOwner } from './transport/phone-owner';
-import { Keeper, LinkState, Recovery, recoveryOf } from './transport/reconnect';
+import { phoneLink } from './transport/link-log';
+import { LinkState, Recovery, recoveryOf } from './transport/reconnect';
+import { Attaching, type AttachingPorts } from './transport/attaching';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
 import type { Where } from './transport/phone-auth';
@@ -75,6 +77,7 @@ type AppState = {
   openChat: string | null;
   setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; state: LinkState; note: string; recovery: Recovery; paired: boolean }[];
+  computer: Sought;
   away: boolean;
   project: string | null;
   setProject: (project: string | null) => void;
@@ -125,6 +128,7 @@ const isLan = (connection: Connection): connection is Extract<Connection, { kind
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 2 + NEW_ID_CHARS)}`;
 
+const LINK_LOG_KEY = 'feega.linkLog';
 const deviceName = (): string => Constants.deviceName ?? DEFAULT_DEVICE_NAME;
 
 const pendingSleep = new Map<string, () => void>();
@@ -155,15 +159,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Record<string, Status>>({});
   const enrolling = useRef<Enrolling | null>(null);
   const dropped = useRef(new Set<string>());
-  const keeping = useRef(new Set<string>());
   const lastCards = useRef(new Map<string, Proposal[]>());
   const mirrors = useRef(new Map<string, Mirrors>());
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
-  const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
+  const attachPorts = useRef<AttachingPorts<Connection, HostTransport, Transport> | null>(null);
+  const [attaching] = useState(() => new Attaching<Connection, HostTransport, Transport>(() => attachPorts.current!));
   const latestJoin = useRef<() => Promise<boolean>>(async () => false);
   const joining = useRef(false);
+  const refused = useRef(new Map<string, string>());
+  const [seeking, setSeeking] = useState(sought(ComputerState.Looking));
   const restoredFor = useRef<string | null>(null);
   const bootUser = useRef<string | null>(null);
   const signedOut = useRef(false);
@@ -297,7 +303,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [api]
   );
 
-  const mark = useCallback((id: string, state: LinkState, note: string) => setStatus((current) => ({ ...current, [id]: { state, note } })), []);
+  const mark = useCallback((id: string, state: LinkState, note: string) => {
+    phoneLink.note(state, note);
+    setStatus((current) => ({ ...current, [id]: { state, note } }));
+  }, []);
+
+  useEffect(() => void phoneLink.keepIn({ read: () => chunked.getItem(LINK_LOG_KEY), write: (text) => chunked.setItem(LINK_LOG_KEY, text) }), []);
 
   const hold = useCallback(
     async (connection: Connection) => {
@@ -309,46 +320,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [keptFor]
   );
 
-  const keep = useCallback(
-    (connection: Connection) => {
-      const id = idOf(connection);
-      if (keeping.current.has(id)) {
-        pendingSleep.get(id)?.();
-
-        return;
-      }
-
-      keeping.current.add(id);
-      void new Keeper({
-        attempt: () => latestUse.current(connection),
-        sleep: sleeper(id),
-        onState: (state, note) => mark(id, state, note),
-        stopped: () => dropped.current.has(id)
-      })
-        .run()
-        .finally(() => keeping.current.delete(id));
-    },
-    [mark]
-  );
+  const keep = useCallback((connection: Connection) => attaching.keep(connection), [attaching]);
 
   const lost = useCallback(
     (connection: Connection, closing: HostTransport) => {
       const id = idOf(connection);
-      if (dropped.current.has(id) || !linksNow.current.some((link) => link.id === id && link.host === closing)) {
-        return;
-      }
-
       mark(id, LinkState.Reconnecting, '');
       void (async () => {
         const { outbox, snapshots } = await keptFor(id);
         setLinks((current) => current.map((link) => (link.id === id && link.host === closing ? { ...link, host: null, source: { ...link.source, reachable: false, transport: new OfflineTransport(snapshots, outbox) } } : link)));
       })();
-      recoveryOf(connection.kind) === Recovery.Retry && keep(connection);
     },
-    [keep, keptFor, mark]
+    [keptFor, mark]
   );
 
-  const use = useCallback(
+  const open = useCallback(
     async (connection: Connection) => {
       const id = idOf(connection);
       const lan = isTemporary(connection) ? null : await keptFor(id);
@@ -356,30 +342,45 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       mirrors.current.set(id, held);
       const host = await connect(connection, ports(), lan?.outbox ?? null, held);
       const project = connection.kind === ConnectionKind.Project ? connection.name : await linkedProject(connection);
-      const transport = lan ? remembering(host, lan.snapshots) : host;
+      const transport: Transport = lan ? remembering(host, lan.snapshots) : host;
       const label = nameOf(connection);
-      const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
-      replaced.forEach((old) => (dropped.current.add(old.id), pendingSleep.get(old.id)?.(), old.host?.close()));
-      dropped.current.delete(id);
-      connection.kind === ConnectionKind.Remote && void left.remove(connection.hostId);
-      mark(id, LinkState.Connected, '');
-      setLinks((current) => {
-        const known = current.find((existing) => existing.id === id);
-        known?.host !== host && known?.host?.close();
-        const latest = known && isLan(known.connection) && isLan(connection) ? { ...connection, computer: known.connection.computer } : connection;
-        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, scoped: isProject(connection), transport } }];
-        void remember(next);
 
-        return next;
-      });
-      host.closed(() => lost(connection, host));
+      const show = (): Transport => {
+        const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
+        replaced.forEach((old) => (dropped.current.add(old.id), pendingSleep.get(old.id)?.(), old.host?.close()));
+        dropped.current.delete(id);
+        connection.kind === ConnectionKind.Remote && void left.remove(connection.hostId);
+        mark(id, LinkState.Connected, '');
+        setLinks((current) => {
+          const known = current.find((existing) => existing.id === id);
+          const latest = known && isLan(known.connection) && isLan(connection) ? { ...connection, computer: known.connection.computer } : connection;
+          const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, scoped: isProject(connection), transport } }];
+          void remember(next);
 
-      return transport;
+          return next;
+        });
+
+        return transport;
+      };
+
+      return { host, show };
     },
-    [ports, remember, linkedProject, keptFor, lost, mark]
+    [ports, remember, linkedProject, keptFor, mark]
   );
 
-  latestUse.current = use;
+  attachPorts.current = {
+    id: idOf,
+    open,
+    lost,
+    retries: (connection) => recoveryOf(connection.kind) === Recovery.Retry,
+    stopped: (id) => dropped.current.has(id),
+    sleep: sleeper,
+    wake: (id) => pendingSleep.get(id)?.(),
+    onState: mark,
+    now: Date.now
+  };
+
+  const use = useCallback((connection: Connection) => attaching.use(connection), [attaching]);
 
   const enterProject = useCallback(
     async (projectId: string, name: string): Promise<Transport> => {
@@ -394,6 +395,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const joinOwnComputer = useCallback(async (): Promise<boolean> => {
     const hasComputer = (): boolean => linksNow.current.some((link) => link.host && OWN_KINDS.has(link.connection.kind));
+    const seen = (next: Sought | null): void => void (next && setSeeking((known) => (known.state === next.state && known.name === next.name && known.why === next.why ? known : next)));
     const current = api();
     if (!current || joining.current || linksNow.current.some((link) => link.host && !isProject(link.connection))) {
       return hasComputer();
@@ -403,6 +405,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     joining.current = true;
     let joined = false;
     await connectOwnComputer({
+      refused: refused.current,
       still: () => signedIn.current === owner,
       hosts: () => listHosts(current),
       store: persisted,
@@ -411,7 +414,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         joined = true;
       },
       scanFirst: (why) => void (PHONE_QR && router.push({ pathname: '/pair', params: { why } }))
-    }).finally(() => (joining.current = false));
+    })
+      .then(seen)
+      .finally(() => (joining.current = false));
 
     return joined || hasComputer();
   }, [api, use]);
@@ -505,7 +510,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await hold(connection);
         isProject(connection) || mark(id, LinkState.Reconnecting, '');
       },
-      reach: (connection) => latestUse.current(connection),
+      reach: use,
       retry: keep
     })
       .then(async (reached) => void (reached || !live || (await latestJoin.current())))
@@ -584,6 +589,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     session || leaveRemote();
   }, [session]);
 
+  useEffect(() => {
+    refused.current.clear();
+    setSeeking(sought(ComputerState.Looking));
+  }, [session?.user.id]);
+
   const computers = links.filter((link) => !isProject(link.connection)).map((link) => ({ online: (status[link.id]?.state ?? LinkState.Connected) === LinkState.Connected }));
   const search = settled ? Search.Done : Search.Running;
   const soonAway = session !== null && reachableOf(computers, search, 0) === Reachable.Unsure;
@@ -633,7 +643,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       use,
       enterProject,
       projectOpen,
-      reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
+      computer: session ? seeking : sought(ComputerState.None),
+      reconnect: () => {
+        refused.current.clear();
+        setSeeking(sought(ComputerState.Looking));
+        linksNow.current.filter((link) => !isProject(link.connection)).forEach((link) => keep(link.connection));
+        void latestJoin.current();
+      },
       pairWith,
       pairWithCode,
       joinOwnComputer,
@@ -651,7 +667,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, settled, away, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, joinOwnComputer, drop, leaveRemote]
+    [seeking, phase, settled, away, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, joinOwnComputer, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -2,7 +2,7 @@ import { OwnerRefused } from './owner-claim';
 import { HostKind, type Host } from './relay';
 
 export const LAST_HOST_KEY = 'feega.lastHost';
-const LEFT_KEY = 'feega.left';
+const LEFT_KEY = 'feega.removed';
 const SEEK_SOON_MS = 5_000;
 const SEEK_LATER_MS = 30_000;
 const SOON_FOR_MS = 60_000;
@@ -24,11 +24,26 @@ export function leftComputers(store: Store): Left {
 
 const seenAt = (host: Host): number => Date.parse(host.lastSeenAt ?? '') || 0;
 
-export function pickComputer(hosts: Host[], lastUsed: string | null, left: string[]): Host | null {
-  const on = hosts.filter((host) => host.kind === HostKind.Own && host.online && !left.includes(host.id));
+const newestFirst = (hosts: Host[]): Host[] => [...hosts].sort((a, b) => seenAt(b) - seenAt(a));
 
-  return on.find((host) => host.id === lastUsed) ?? on.sort((a, b) => seenAt(b) - seenAt(a))[0] ?? null;
+export function computersOn(hosts: Host[], lastUsed: string | null): Host[] {
+  const on = newestFirst(hosts.filter((host) => host.kind === HostKind.Own && host.online));
+
+  return [...on.filter((host) => host.id === lastUsed), ...on.filter((host) => host.id !== lastUsed)];
 }
+
+export enum Computer {
+  Looking = 'looking',
+  Found = 'found',
+  None = 'none',
+  Off = 'off',
+  Silent = 'silent',
+  Unlisted = 'unlisted'
+}
+
+export type Sought = { state: Computer; name: string; why: string };
+
+export const sought = (state: Computer, name = '', why = ''): Sought => ({ state, name, why });
 
 export type JoinPorts = {
   hosts: () => Promise<Host[]>;
@@ -36,27 +51,59 @@ export type JoinPorts = {
   use: (host: Host) => Promise<void>;
   scanFirst: (why: string) => void;
   still: () => boolean;
+  refused: Map<string, string>;
 };
 
-export async function connectOwnComputer({ hosts, store, use, scanFirst, still }: JoinPorts): Promise<void> {
-  const left = leftComputers(store);
-  const listed = await hosts().catch(() => []);
-  const host = pickComputer(listed, await store.get(LAST_HOST_KEY), await left.all());
-  if (!host || !still()) {
-    return;
+const needsScan = (error: unknown): error is OwnerRefused => error instanceof OwnerRefused && error.needsNewScan;
+
+export async function connectOwnComputer({ hosts, store, use, scanFirst, still, refused }: JoinPorts): Promise<Sought | null> {
+  const listed = await hosts().catch(() => null);
+  if (!listed) {
+    return sought(Computer.Unlisted);
   }
 
-  try {
-    await use(host);
-    await store.set(LAST_HOST_KEY, host.id);
-  } catch (error) {
-    if (!(error instanceof OwnerRefused && error.needsNewScan)) {
-      return;
+  const removed = await leftComputers(store).all();
+  const own = newestFirst(listed.filter((host) => host.kind === HostKind.Own && !removed.includes(host.id)));
+  if (!own.length) {
+    return sought(Computer.None);
+  }
+
+  const on = computersOn(own, await store.get(LAST_HOST_KEY));
+  if (!on.length) {
+    return sought(Computer.Off, own[0].name);
+  }
+
+  let silent: Sought | null = null;
+  let toScan = '';
+  for (const host of on) {
+    if (!still()) {
+      return null;
     }
 
-    await left.add(host.id);
-    scanFirst(error.message);
+    const known = refused.get(host.id);
+    if (known !== undefined) {
+      silent ??= sought(Computer.Silent, host.name, known);
+      continue;
+    }
+
+    try {
+      await use(host);
+      await store.set(LAST_HOST_KEY, host.id);
+
+      return sought(Computer.Found, host.name);
+    } catch (error) {
+      const why = error instanceof OwnerRefused ? error.message : '';
+      silent ??= sought(Computer.Silent, host.name, why);
+      if (needsScan(error)) {
+        refused.set(host.id, why);
+        toScan ||= why;
+      }
+    }
   }
+
+  toScan && scanFirst(toScan);
+
+  return silent;
 }
 
 export type SeekPorts = { join: () => Promise<boolean>; sleep: (ms: number) => Promise<void>; stopped: () => boolean };

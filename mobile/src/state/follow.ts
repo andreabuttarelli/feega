@@ -9,3 +9,7 @@ export const nextFollowing = ({ before, scroll, dragging }: Moved): boolean => (
 export const jumpShown = ({ following, rows }: { following: boolean; rows: number }): boolean => !following && rows > 0;
 
 export const follows =({ offset, content, viewport }: Scroll): boolean => content - (offset + viewport) <= NEAR_END_PX;
+
+const AT_FIRST_SHOWN = { minIndexForVisible: 0 };
+
+export const anchorOf = ({ away }: { away: boolean }) => (away ? AT_FIRST_SHOWN : undefined);

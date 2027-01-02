@@ -3,6 +3,8 @@ import type { AllChat } from '../host/chats/all-chats';
 import { ownsChat } from '../host/share/chat-ledger';
 import { ChatState } from './project-menu';
 
+export const openRows = (row: ChatRow | null, open: readonly string[]): ChatRow[] => (row && open.includes(row.id) ? [row] : []);
+
 export function localChatsOf(rows: readonly ChatRow[], project: string, projectName: string, viewer: string | null | undefined): AllChat[] {
   return rows
     .filter((row) => ownsChat(row.author, viewer, viewer))

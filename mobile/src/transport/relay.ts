@@ -1,3 +1,4 @@
+import { plainName } from './computer-names';
 import type { OwnerDevice } from './owner-claim';
 import type { Authed, PhoneAuth } from './phone-auth';
 
@@ -43,7 +44,7 @@ export async function listHosts(api: Api): Promise<Host[]> {
   const reply = await api.send(`${api.base}/api/v1/hosts`, { method: 'GET', headers: authorized(api) });
   const { machines } = await reply.json();
 
-  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online, projectId: row.projectId ?? null, lastSeenAt: row.lastSeenAt ?? null, platform: row.platform ?? null }));
+  return machines.map((row: any) => ({ id: row.id, name: plainName(row.name), kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online, projectId: row.projectId ?? null, lastSeenAt: row.lastSeenAt ?? null, platform: row.platform ?? null }));
 }
 
 export async function attachHost(api: Api, id: string): Promise<{ url: string; ownerGrant: string | null }> {

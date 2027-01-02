@@ -245,8 +245,8 @@ const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => un
     return watch && ((listener: (list: { threads: Thread[]; rail: Rail | null }) => void) =>
       watch((list) => {
         snapshots.keepThreads(list.threads);
-        snapshots.keepRail(list.rail);
-        listener(list);
+        list.rail && snapshots.keepRail(list.rail);
+        listener({ threads: list.threads, rail: list.rail ?? snapshots.rail() });
       }));
   },
   proposals: (target, snapshots) => async () => {
@@ -273,7 +273,8 @@ const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => un
 
     return picture;
   },
-  kept: (_target, snapshots) => (id: string) => snapshots.history(id)
+  kept: (_target, snapshots) => (id: string) => snapshots.history(id),
+  keptRail: (_target, snapshots) => () => snapshots.rail()
 };
 
 export function remembering(inner: Transport, snapshots: Snapshots): Transport {
@@ -307,6 +308,10 @@ export class OfflineTransport implements Transport {
     listener({ threads: this.seen(), rail: this.snapshots.rail() });
 
     return () => undefined;
+  }
+
+  keptRail(): Rail | null {
+    return this.snapshots.rail();
   }
 
   private seen(): Thread[] {

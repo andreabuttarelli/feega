@@ -1,9 +1,11 @@
+import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import type { PushSettings } from '../../packages/share-protocol/src/push';
+import { phoneLink } from '../src/transport/link-log';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { LEGAL } from '../src/legal';
@@ -67,7 +69,8 @@ export default function Settings() {
   const consent = useAiConsent();
   const device = usePushDevice();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
-  const appVersion = Constants.expoConfig?.version ?? '';
+  const build = Constants.platform?.ios?.buildNumber;
+  const appVersion = [Constants.expoConfig?.version ?? '', build ? `(${build})` : ''].filter(Boolean).join(' ');
   const updateReady = update.phase === UpdatePhase.Ready;
   const updateNote = update.checked ? UPDATE_NOTES[update.phase] : undefined;
 
@@ -146,6 +149,10 @@ export default function Settings() {
           </Section>
         ) : null}
 
+        <Section title="Connection">
+          <Row title="Copy connection log" note={phoneLink.lines().at(-1)?.slice(LOG_TIME_CHARS) ?? 'Nothing yet'} onPress={() => void Clipboard.setStringAsync([`Feega ${appVersion}`, ...phoneLink.lines()].join('\n'))} />
+        </Section>
+
         <Section>
           <Row title={'Sign out'} onPress={() => void signOut()} />
           {known ? <Row title="Delete account" tone={Tone.Danger} onPress={() => router.push('/delete-account')} /> : null}
@@ -155,6 +162,8 @@ export default function Settings() {
     </Screen>
   );
 }
+
+const LOG_TIME_CHARS = 25;
 
 const styles = StyleSheet.create({
   column: { flex: 0, gap: space.s8 },

@@ -10,7 +10,7 @@ const wire = () => {
 };
 
 const ENROLL: OwnerDevice = { kind: 'enroll', token: 'tok', name: 'iPhone', publicKey: 'pub' };
-const PROVE: OwnerDevice = { kind: 'prove', deviceId: 'dev', hostId: 'host', sign: (text) => `signed(${text})` };
+const PROVE: OwnerDevice = { kind: 'prove', deviceId: 'dev', hostId: 'host', sign: (text) => `signed(${text})`, name: 'iPhone', publicKey: 'pub' };
 
 describe('claiming the owner seat from a phone with a device key', () => {
   it('enrolls with the code and learns its device id', async () => {
@@ -37,6 +37,7 @@ describe('claiming the owner seat from a phone with a device key', () => {
     const w = wire();
     const done = claimOwner('grant', w.io, { device: PROVE });
     w.hear({ kind: 'owner-refused', reason: 'unknown-device' });
+    w.hear({ kind: 'owner-refused', reason: 'device-required' });
 
     await expect(done).rejects.toThrow('This computer removed this phone. Scan its code again.');
   });
@@ -94,5 +95,45 @@ describe('joining a computer of the same account without a code', () => {
 
     expect(w.said.at(-1)).toEqual({ kind: 'owner-hello', grant: 'grant' });
     expect(await done).toEqual({ deviceId: null });
+  });
+});
+
+describe('a computer that no longer knows this phone', () => {
+  const proving = () => {
+    const said: any[] = [];
+    let hear: (message: any) => void = () => undefined;
+    const claiming = claimOwner('grant', { say: (message) => void said.push(message), listen: (handle) => ((hear = handle), () => undefined) }, { device: { kind: 'prove', deviceId: 'old', hostId: 'h', sign: () => 's', name: 'iPhone', publicKey: 'key' } });
+
+    return { said, claiming, hear: (message: any) => hear(message) };
+  };
+
+  it('takes it back by the account, with no scan', async () => {
+    const { said, claiming, hear } = proving();
+
+    hear({ kind: 'owner-refused', reason: 'unknown-device' });
+    expect(said.at(-1)).toEqual({ kind: 'owner-enroll', grant: 'grant', name: 'iPhone', publicKey: 'key' });
+    hear({ kind: 'owner-enrolled', deviceId: 'new' });
+    hear({ kind: 'owner-ready' });
+
+    await expect(claiming).resolves.toEqual({ deviceId: 'new' });
+  });
+
+  it('asks for a scan when it was removed on the computer', async () => {
+    const { claiming, hear } = proving();
+
+    hear({ kind: 'owner-refused', reason: 'unknown-device' });
+    hear({ kind: 'owner-refused', reason: 'device-required' });
+
+    await expect(claiming).rejects.toMatchObject({ needsNewScan: true });
+  });
+
+  it('never joins again after any other refusal', async () => {
+    for (const reason of ['bad-proof', 'not-the-owner', 'guest']) {
+      const { said, claiming, hear } = proving();
+      hear({ kind: 'owner-refused', reason });
+
+      await expect(claiming).rejects.toMatchObject({ reason });
+      expect(said).toHaveLength(1);
+    }
   });
 });
