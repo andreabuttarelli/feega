@@ -53,6 +53,7 @@
     color: var(--ui-text);
     font-size: 15px;
     line-height: 1.65;
+    overflow-wrap: anywhere;
   }
 
   .sheet :global(:is(h1, h2, h3)) {
@@ -90,7 +91,11 @@
   }
 
   .sheet :global(table) {
-    width: 100%;
+    display: block;
+    overflow-x: auto;
+    width: max-content;
+    max-width: 100%;
+    overflow-wrap: normal;
     margin: 16px 0;
     border-collapse: collapse;
     font-size: 14px;

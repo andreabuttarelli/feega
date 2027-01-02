@@ -198,7 +198,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
   }).listen(PANEL_PORT);
 
-  const engine = options.phone?.engine === 'webkit' ? webkit : chromium;
+  const engine = (options.phone?.engine ?? process.env.ENGINE) === 'webkit' ? webkit : chromium;
   const browser = await engine.launch({ headless: process.env.HEADED !== '1', args: engine === chromium ? process.env.CHROME_ARGS?.split(' ').filter(Boolean) : undefined });
   const screen = options.phone ? { viewport: { width: options.phone.width, height: options.phone.height }, hasTouch: true } : { viewport: { width: 1440, height: 900 } };
   const page = await (await browser.newContext({ ...screen, deviceScaleFactor: Number(process.env.DSF ?? (options.phone && engine === chromium ? 1 : 2)), ...(process.env.VIDEO_DIR && options.phone ? { recordVideo: { dir: process.env.VIDEO_DIR, size: { width: options.phone.width, height: options.phone.height } } } : {}) })).newPage();
