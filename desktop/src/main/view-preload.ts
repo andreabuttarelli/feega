@@ -3,7 +3,8 @@ import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { hearClicks } from './clicks-heard';
 import { hearFolderDrops } from './folder-drop';
-import { Channel, Link } from './types';
+import { SettingKey } from '../../../inspect/src/settings';
+import { Channel, Link, type Preferences } from './types';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskAct, DeskState, DeskSummary, DeskTabAsk, DeskTabs } from '../../../inspect/src/webview/project-menu';
@@ -75,7 +76,12 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   savePng: (ask: { name: string; png: string }): Promise<string | null> => ipcRenderer.invoke(Channel.SavePng, ask),
   saveFile: (ask: { name: string; data: string; mimeType?: string }): Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }> => ipcRenderer.invoke(Channel.SaveFile, ask),
   reveal: (file: string) => void ipcRenderer.invoke(Channel.RevealFile, file),
-  openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
+  onSettings: (handle: () => void) => on(Channel.ShowSettings, handle),
+  preferences: {
+    read: (): Promise<Preferences> => ipcRenderer.invoke(Channel.Preferences),
+    write: (change: Partial<Preferences>): Promise<Preferences> => ipcRenderer.invoke(Channel.SetPreferences, change).then(() => ipcRenderer.invoke(Channel.Preferences)),
+    relayout: (layout: string): Promise<void> => ipcRenderer.invoke(Channel.SetEditorSetting, SettingKey.Layout, layout)
+  },
   views: (state: DeskTabs) => void ipcRenderer.send(Channel.Views, state),
   immersive: (on: boolean) => void ipcRenderer.send(Channel.Immersive, on),
   playing: (on: boolean) => void ipcRenderer.send(Channel.Playing, on),

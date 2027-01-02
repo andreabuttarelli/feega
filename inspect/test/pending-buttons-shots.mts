@@ -54,10 +54,8 @@ await panel.reply({ kind: ToView.GitBranches, view: await branches.view() });
 await page.locator('[data-testid=feega-menu]').click();
 
 await page.waitForTimeout(600);
-await page.getByRole('menuitem', { name: 'Settings' }).hover();
-await page.waitForTimeout(500);
-await page.getByRole('menuitem', { name: 'General' }).hover();
-await page.waitForTimeout(500);
+await page.getByRole('menuitem', { name: 'Settings' }).click();
+await page.locator('[data-testid=settings-topic-editing]').click();
 const toggle = page.locator('[role=switch]').first();
 await toggle.waitFor({ state: 'attached' });
 await toggle.evaluate((node) => {

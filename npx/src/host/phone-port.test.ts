@@ -30,6 +30,7 @@ async function rig(over: Partial<PhonePortDeps> = {}) {
     kept: async () => CONFIG,
     retire: async () => undefined,
     lease: { claim: () => undefined },
+    now: () => 0,
     account: async () => 'ada',
     keys: async () => KEYS,
     gate: async () => gate,
@@ -83,6 +84,31 @@ describe('the phone button in the editor', () => {
     expect(await port.join()).toBe(true);
     expect(retired).toEqual([CONFIG.id]);
     expect(links).toBe(2);
+  });
+
+  it('starts a stuck link again when the phone panel is opened', async () => {
+    let now = 0;
+    const signals: AbortSignal[] = [];
+    const { port } = await rig({ now: () => now, link: async (opening) => (signals.push(opening.signal), new Promise<LinkEnd>(() => undefined)) });
+    await port.join();
+    now = 5 * 60_000;
+
+    await port.show();
+
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+  });
+
+  it('leaves a link that still beats alone', async () => {
+    let now = 0;
+    const openings: { signal: AbortSignal; beat: () => void }[] = [];
+    const { port } = await rig({ now: () => now, link: async (opening) => (openings.push(opening), new Promise<LinkEnd>(() => undefined)) });
+    await port.join();
+    now = 5 * 60_000;
+    openings[0].beat();
+
+    await port.show();
+
+    expect(openings).toHaveLength(1);
   });
 
   it('asks to sign in when the account is not known', async () => {

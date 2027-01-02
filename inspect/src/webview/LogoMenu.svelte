@@ -7,7 +7,6 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Bug from '@lucide/svelte/icons/bug';
-  import Check from '@lucide/svelte/icons/check';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
@@ -21,7 +20,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import type { Contributed } from '@feega/plugin-api/host';
   import { AccountState, ToHost } from '../messages';
-  import { groupedSettings, helpLinks, LINKS, type ReportFacts, type SettingKey, type SettingRow, type SettingValue, type Settings as SettingsMap } from '../settings';
+  import { helpLinks, LINKS, type ReportFacts } from '../settings';
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
   import { LogoPage, LogoPlace, PLAN_URL, HostShell, shortcutRows } from './logo-menu';
 
@@ -38,10 +37,8 @@
     account: AccountView;
     onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void;
     facts: ReportFacts | null;
-    hidden?: SettingKey[];
-    values: SettingsMap | null;
-    onsetting: (key: SettingKey, value: SettingValue) => unknown;
-    onsettings?: () => void;
+    shell: HostShell;
+    onsettings: () => void;
     commands: Contributed[];
     oncommand: (plugin: string, command: string) => void;
     onplugins: () => void;
@@ -56,19 +53,14 @@
     pages?: Partial<Record<LogoPage, Snippet>>;
   };
 
-  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {}, hidden = [] }: Props = $props();
+  let { signIn, account, onaccount, facts, shell, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {} }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
-  let groupName = $state('');
-  let choiceKey = $state('');
 
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
   const keysOf = (keys: string) => (isMac ? keys : keys.replace('⇧', 'Shift+').replace('⌘', 'Ctrl+'));
-  const groups = $derived(groupedSettings(hidden));
   const help = $derived(helpLinks(facts));
-  const group = $derived(groups.find((one) => one.group === groupName));
-  const choiceRow = $derived(groups.flatMap((one) => one.rows).find((row) => row.key === choiceKey));
   const signedIn = $derived(account.state === AccountState.SignedIn);
   const accountValue = $derived(signedIn ? (account.email ?? 'signed in') : account.state === AccountState.Waiting ? 'waiting for the browser' : isGuestAccount(account) ? 'guest' : 'sign in');
   const updatesValue = $derived(updates?.ready ? 'ready, restart' : 'check now');
@@ -96,37 +88,8 @@
     open ? close() : (open = true);
   }
 
-  function valueOf(row: SettingRow): SettingValue {
-    return values?.[row.key] ?? row.fallback;
-  }
-
-  function wordsOf(row: SettingRow): string {
-    const value = valueOf(row);
-    if (typeof row.fallback === 'boolean') {
-      return value ? 'on' : 'off';
-    }
-    return row.choices?.find((choice) => choice.value === value)?.label ?? String(value);
-  }
-
-  function pick(row: SettingRow) {
-    if (typeof row.fallback === 'boolean') {
-      onsetting(row.key, !valueOf(row));
-      return;
-    }
-    if (row.choices) {
-      choiceKey = row.key;
-      show(LogoPage.Choice);
-    }
-  }
-
   function back() {
-    page = page === LogoPage.Choice ? LogoPage.Group : page === LogoPage.Group ? LogoPage.Settings : LogoPage.Root;
-  }
-
-  function typing(event: KeyboardEvent) {
-    if (event.key !== 'Escape') {
-      event.stopPropagation();
-    }
+    page = LogoPage.Root;
   }
 
   $effect(() => {
@@ -160,7 +123,7 @@
   <div class="fmenu logomenu {place}" role="menu" data-testid="logo-menu" bind:this={menuEl} data-page={page}>
     {#if page === LogoPage.Root}
       <div class="fm-group">
-        <button type="button" class="fm-row" role="menuitem" data-testid="open-settings" onclick={() => (onsettings ? run(onsettings) : show(LogoPage.Settings))}><Settings size={20} /><span class="fm-name">settings</span>{#if !onsettings}<ChevronRight size={16} />{/if}</button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="open-settings" onclick={() => run(onsettings)}><Settings size={20} /><span class="fm-name">settings</span></button>
         {#if updates}<button type="button" class="fm-row" role="menuitem" data-testid="menu-updates" onclick={() => run(updates.act)}><RefreshCw size={20} /><span class="fm-name">updates</span><span class="fm-value">{updatesValue}</span></button>{/if}
 {#if place === LogoPlace.Header}<button type="button" class="fm-row" role="menuitem" data-testid="menu-account" onclick={() => show(LogoPage.Account)}><CircleUser size={20} /><span class="fm-name">account</span><span class="fm-value">{accountValue}</span><ChevronRight size={16} /></button>{/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="menu-plan" onclick={() => run(() => onlink(PLAN_URL))}><CreditCard size={20} /><span class="fm-name">plan</span></button>
@@ -186,34 +149,11 @@
     {:else}
       <div class="fm-head">
         <button type="button" class="fm-back" aria-label="Back" onclick={back}><ArrowLeft size={18} /></button>
-        <span>{page === LogoPage.Group ? groupName.toLowerCase() : page === LogoPage.Choice ? (choiceRow?.label ?? '').toLowerCase() : page}</span>
+        <span>{page}</span>
       </div>
       <div class="fm-scroll">
         {@render pages[page]?.()}
-        {#if page === LogoPage.Settings}
-          <div class="fm-group">
-            <div class="fm-row" data-testid="menu-version"><span class="fm-name">version</span><span class="fm-value">{facts?.version ?? ''}</span></div>
-            {#each groups as one (one.group)}
-              <button type="button" class="fm-row" role="menuitem" onclick={() => ((groupName = one.group), show(LogoPage.Group))}><span class="fm-name">{one.group.toLowerCase()}</span><ChevronRight size={16} /></button>
-            {/each}
-          </div>
-        {:else if page === LogoPage.Group}
-          <div class="fm-group">
-            {#each group?.rows ?? [] as row (row.key)}
-              {#if typeof row.fallback === 'string' && !row.choices}
-                <label class="fm-row" title={row.hint}><span class="fm-name">{row.label}</span><input class="fm-field" type="text" value={String(valueOf(row))} placeholder="auto" onkeydown={typing} onchange={(event) => onsetting(row.key, (event.currentTarget as HTMLInputElement).value)} /></label>
-              {:else}
-                <button type="button" class="fm-row" role="menuitem" title={row.hint} onclick={() => pick(row)}><span class="fm-name">{row.label}</span><span class="fm-value">{wordsOf(row)}</span>{#if row.choices}<ChevronRight size={16} />{/if}</button>
-              {/if}
-            {/each}
-          </div>
-        {:else if page === LogoPage.Choice}
-          <div class="fm-group">
-            {#each choiceRow?.choices ?? [] as choice (choice.value)}
-              <button type="button" class="fm-row" role="menuitemradio" aria-checked={valueOf(choiceRow!) === choice.value} onclick={() => (onsetting(choiceRow!.key, choice.value), back())}><span class="fm-name">{choice.label}</span>{#if valueOf(choiceRow!) === choice.value}<Check size={18} />{/if}</button>
-            {/each}
-          </div>
-        {:else if page === LogoPage.Account}
+        {#if page === LogoPage.Account}
           <div class="fm-group">
             {#if signedIn}
               <div class="fm-row" data-testid="account-email"><CircleUser size={20} /><span class="fm-name">{account.email}</span>{#if roleOfAccount(account)}<span class="fm-value" data-testid="account-role">{roleOfAccount(account)}</span>{/if}</div>
@@ -236,7 +176,7 @@
           </div>
         {:else if page === LogoPage.Shortcuts}
           <div class="fm-group">
-            {#each shortcutRows(onsettings ? HostShell.Desktop : HostShell.Browser) as row (row.name)}
+            {#each shortcutRows(shell) as row (row.name)}
               <div class="fm-row"><span class="fm-name">{row.name}</span><span class="fm-value">{keysOf(row.keys)}</span></div>
             {/each}
           </div>
@@ -292,19 +232,5 @@
     border-radius: var(--sh-r-menu);
     background: var(--sh-card);
     box-shadow: var(--sh-shadow);
-  }
-
-  .fm-field {
-    width: 50%;
-    min-width: 0;
-    height: var(--sh-h36);
-    padding: 0 12px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--sh-hover);
-    color: var(--ui-text);
-    font: inherit;
-    font-size: var(--sh-t15);
-    outline: none;
   }
 </style>

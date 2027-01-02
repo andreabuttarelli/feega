@@ -8,8 +8,6 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Focus from '@lucide/svelte/icons/component';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
-  import Maximize2 from '@lucide/svelte/icons/maximize-2';
-  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
   import { iconOfOwnTab, ownTabs } from './own-tabs.svelte';
   import { iconOfName } from './view-icons';
@@ -53,7 +51,6 @@
     update?: Snippet;
     tabs: BarTab[];
     active: string;
-    wide: boolean;
     entries: (kind: SideTab) => Entry[] | null;
     lists: (tab: Tab) => TabList | null;
     focus?: { name: string; on: boolean; show: () => void; close: () => void } | null;
@@ -73,7 +70,6 @@
     ondetach: (id: string) => void;
     onscatter: (id: string) => void;
     onbar?: (does: BarDo) => void;
-    onwide: () => void;
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
@@ -94,7 +90,7 @@
     hasGit?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
 
   const markOf = (group: TabGroup): PublishMark => (group.current && publishMark !== undefined ? publishMark : group.publishMark);
   const canPublishOf = (group: TabGroup): boolean => (group.current && canPublish !== undefined ? canPublish : group.canPublish);
@@ -763,10 +759,6 @@
   {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
   <TabActions {pieces} {share} {publish} />
   {@render update?.()}
-  {#if pieces.includes(Piece.Widen)}<button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
-    {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
-  </button>{/if}
-
   {#if menu}{@render addMenu()}{/if}
 
   {#if slugTab && (slugList || actionsOf(slugTab).length)}
@@ -883,7 +875,6 @@
   .tab,
   .fav-btn,
   .add,
-  .wide,
   .menu {
     -webkit-app-region: no-drag;
   }
@@ -1204,8 +1195,7 @@
     color: var(--ui-text);
   }
 
-  .add,
-  .wide {
+  .add {
     display: grid;
     flex: none;
     place-items: center;
@@ -1219,12 +1209,7 @@
     cursor: pointer;
   }
 
-  .wide {
-    margin-left: auto;
-  }
-
-  .add:hover,
-  .wide:hover {
+  .add:hover {
     background: var(--sh-card);
     color: var(--ui-text);
   }
@@ -1388,10 +1373,6 @@
     width: 1px;
     background: color-mix(in srgb, var(--ui-text) 16%, transparent);
     content: '';
-  }
-
-  :global(.shell-bar) .wide {
-    margin-left: 6px;
   }
 
   :global(.shell-bar) .add {

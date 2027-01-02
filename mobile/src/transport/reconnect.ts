@@ -16,7 +16,7 @@ const RECOVERY: Record<ConnectionKind, Recovery> = {
 };
 
 const FIRST_DELAY_MS = 1000;
-const LAST_DELAY_MS = 30_000;
+const LAST_DELAY_MS = 5_000;
 
 export const recoveryOf = (kind: ConnectionKind): Recovery => RECOVERY[kind];
 
