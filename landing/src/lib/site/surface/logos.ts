@@ -8,6 +8,8 @@ const OPEN = '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor
 
 const glyph = (path: string): string => `${OPEN}<path d="${path}"/></svg>`;
 
+const wordmark = (name: string): string => `<svg viewBox="0 0 56 24" width="56" height="28" fill="currentColor" aria-hidden="true"><text x="0" y="17" font-size="15" font-weight="600">${name}</text></svg>`;
+
 const evenOdd = (path: string): string => `${OPEN.replace('fill="currentColor"', 'fill="currentColor" fill-rule="evenodd"')}<path d="${path}"/></svg>`;
 
 const openAiPath = ASSISTANTS.find((assistant) => assistant.name === 'ChatGPT')?.logo ?? '';
@@ -18,7 +20,7 @@ export const LOGOS = {
   Cursor: EDITOR_ICONS['Cursor'],
   VSCode: EDITOR_ICONS['VS Code'],
   Windsurf: EDITOR_ICONS['Windsurf'],
-  Figma: glyph(LOGO_PATHS.Figma),
+  Figma: wordmark('Figma'),
   Copilot: glyph(BRAND_PATHS.Copilot),
   Zed: glyph(BRAND_PATHS.Zed),
   Warp: glyph(BRAND_PATHS.Warp),

@@ -25,14 +25,7 @@ export const COLOR_ICONS = {
     '</svg>',
   Kiro: tint(LOGOS.Kiro, '#9046FF'),
 
-  Figma:
-    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
-    '<path fill="#0ACF83" d="M8.5 22a3.5 3.5 0 0 0 3.5-3.5V15H8.5a3.5 3.5 0 1 0 0 7Z"/>' +
-    '<path fill="#A259FF" d="M5 11.5A3.5 3.5 0 0 1 8.5 8H12v7H8.5A3.5 3.5 0 0 1 5 11.5Z"/>' +
-    '<path fill="#F24E1E" d="M5 4.5A3.5 3.5 0 0 1 8.5 1H12v7H8.5A3.5 3.5 0 0 1 5 4.5Z"/>' +
-    '<path fill="#FF7262" d="M12 1h3.5a3.5 3.5 0 1 1 0 7H12V1Z"/>' +
-    '<path fill="#1ABCFE" d="M19 11.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/>' +
-    '</svg>',
+  Figma: '<svg viewBox="0 0 56 24" width="56" height="20" fill="currentColor" aria-hidden="true"><text x="0" y="17" font-size="15" font-weight="600">Figma</text></svg>',
 
   Slack:
     '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
