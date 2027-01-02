@@ -163,14 +163,36 @@ export class DeviceBook {
   }
 
   add({ name, publicKey, joined = Joined.Code }: { name: string; publicKey: string; joined?: Joined }): Device {
-    const device: Device = { id: this.ports.random(), name, publicKey, pairedAt: this.ports.now(), lastUsedAt: null, joined };
+    const device = this.fresh(name, publicKey, joined);
     this.change((saved) => {
-      saved.revoked = saved.revoked?.filter((key) => key !== publicKey);
+      saved.revoked = joined === Joined.Code ? saved.revoked?.filter((key) => key !== publicKey) : saved.revoked;
       saved.devices.push(device);
     });
     this.added(device);
 
     return device;
+  }
+
+  join({ name, publicKey }: { name: string; publicKey: string }): { device: Device; kept: boolean } | null {
+    const joined = this.change((saved) => {
+      if (saved.revoked?.includes(publicKey)) {
+        return null;
+      }
+
+      const known = saved.devices.find((each) => each.publicKey === publicKey);
+      const device = known ?? this.fresh(name, publicKey, Joined.Account);
+      device.lastUsedAt = this.ports.now();
+      known || saved.devices.push(device);
+
+      return { device, kept: known !== undefined };
+    });
+    joined && !joined.kept && this.added(joined.device);
+
+    return joined;
+  }
+
+  private fresh(name: string, publicKey: string, joined: Joined): Device {
+    return { id: this.ports.random(), name, publicKey, pairedAt: this.ports.now(), lastUsedAt: null, joined };
   }
 
   revoke(id: string): void {
@@ -207,16 +229,18 @@ export class DeviceBook {
   }
 
   firstDelivery(id: string, messageId: string): boolean {
-    if (this.saved.delivered[id]?.includes(messageId)) {
-      return false;
-    }
+    return underLock(this.storage, () => {
+      if (this.saved.delivered[id]?.includes(messageId)) {
+        return false;
+      }
 
-    this.change((saved) => {
-      const seen = (saved.delivered[id] ??= []);
-      seen.push(messageId);
-      seen.splice(0, Math.max(0, seen.length - DELIVERED_KEPT));
+      this.change((saved) => {
+        const seen = (saved.delivered[id] ??= []);
+        seen.push(messageId);
+        seen.splice(0, Math.max(0, seen.length - DELIVERED_KEPT));
+      });
+
+      return true;
     });
-
-    return true;
   }
 }

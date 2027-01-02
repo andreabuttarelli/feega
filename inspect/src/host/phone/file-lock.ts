@@ -1,4 +1,5 @@
-import { mkdirSync, rmdirSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, rmdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const STALE_MS = 5000;
@@ -22,15 +23,27 @@ const claimed = (lock: string): boolean => {
 
 const dropStale = (lock: string): void => {
   try {
-    Date.now() - statSync(lock).mtimeMs > STALE_MS && rmdirSync(lock);
+    Date.now() - statSync(lock).mtimeMs > STALE_MS && rmSync(lock, { recursive: true, force: true });
   } catch {
     return;
+  }
+};
+
+const release = (lock: string, mine: string): void => {
+  try {
+    rmdirSync(mine);
+    rmdirSync(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
   }
 };
 
 export function fileLock(path: string): <T>(run: () => T) => T {
   const lock = `${path}.lock`;
   let depth = 0;
+  let mine = '';
 
   return <T>(run: () => T): T => {
     if (depth === 0) {
@@ -39,13 +52,15 @@ export function fileLock(path: string): <T>(run: () => T) => T {
         dropStale(lock);
         nap();
       }
+      mine = `${lock}/${randomUUID()}`;
+      mkdirSync(mine);
     }
 
     depth++;
     try {
       return run();
     } finally {
-      --depth === 0 && rmdirSync(lock);
+      --depth === 0 && release(lock, mine);
     }
   };
 }

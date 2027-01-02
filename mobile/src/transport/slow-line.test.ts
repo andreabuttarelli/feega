@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forPhone } from '../../../packages/share-protocol/src/phone-diet';
-import { openSocket } from './socket-link';
+import { HEARTBEAT_MS, SILENT_DROP_MS, openSocket } from './socket-link';
 
 const BYTES_PER_SECOND = 250_000;
 const DELAY_MS = 150;
@@ -81,5 +81,19 @@ describe('a 3 MB chat on a 2 Mbit line', () => {
 
     expect(seen.drops()).toBe(0);
     expect(seen.chatAt()).toBeLessThan(1_000);
+  });
+});
+
+describe('a chat the computer refuses to open', () => {
+  it('does not keep a dead line waiting', async () => {
+    const seen = await opened((message) => (message.kind === 'ai-open' ? ['{"kind":"message-refused","of":"ai-open"}'] : []));
+
+    seen.link.watching?.(true);
+    seen.link.send({ kind: 'ai-open', chat: 'c' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    SlowSocket.last.closed = true;
+    await vi.advanceTimersByTimeAsync(SILENT_DROP_MS + HEARTBEAT_MS);
+
+    expect(seen.drops()).toBe(1);
   });
 });

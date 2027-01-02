@@ -36,3 +36,37 @@ describe('a chat that comes in parts', () => {
     expect(sent).toHaveLength(before);
   });
 });
+
+describe('older messages asked while an answer streams', () => {
+  const opened = async () => {
+    const line = linked();
+    const transport = new HostTransport(line.link);
+    const shown: string[][] = [];
+    const first = transport.history('c');
+    line.hear({ kind: 'ai-chat', chat: 'c', request: line.sent.at(-1).request, epoch: 'e', seq: 1, items: [EARLIER, said('two')] });
+    await first;
+    transport.watch('c', (event: any) => event.items && shown.push(event.items.map((item: any) => item.text)));
+    transport.older('c');
+
+    return { ...line, shown, request: line.sent.at(-1).request as string };
+  };
+  const grown = { kind: 'ai-change', chat: 'c', epoch: 'e', change: { seq: 2, at: 2, remove: 0, add: [said('three')] } };
+
+  it('keeps the new words when the older part left before them and arrives after', async () => {
+    const { hear, shown, request } = await opened();
+
+    hear(grown);
+    hear({ kind: 'ai-chat', chat: 'c', request, epoch: 'e', seq: 1, items: [said('one'), EARLIER] });
+
+    expect(shown.at(-1)).toEqual(['one', 'two', 'three']);
+  });
+
+  it('keeps them when the older part already counts them', async () => {
+    const { hear, shown, request } = await opened();
+
+    hear({ kind: 'ai-chat', chat: 'c', request, epoch: 'e', seq: 2, items: [said('one'), EARLIER, EARLIER] });
+    hear(grown);
+
+    expect(shown.at(-1)).toEqual(['one', 'two', 'three']);
+  });
+});

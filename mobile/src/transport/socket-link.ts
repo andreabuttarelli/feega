@@ -25,6 +25,7 @@ export const CHECK_MS = 3000;
 export const HEAVY_SILENT_MS = 90_000;
 const HEAVY_ASK = 'ai-open';
 const HEAVY_ANSWER = 'ai-chat';
+const HEAVY_REFUSAL = 'message-refused';
 const UNREACHABLE = 'Could not reach the computer. Open Feega on it, check that both are online, then try again.';
 const SLOW = 'Could not reach the computer in time. Check your internet, then try again.';
 const HUNG_UP = 'The computer closed the connection. Restart Feega on it, then try again.';
@@ -79,12 +80,16 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
     const sealed = target.seal ? sealedSocket(socket as unknown as SealableSocket, target.seal) : null;
     const joined = partsJoiner();
-    let owed = false;
+    const owed: (string | undefined)[] = [];
+    const settle = (chat?: string) => {
+      const at = chat === undefined ? 0 : owed.indexOf(chat);
+      at >= 0 && owed.splice(at, 1);
+    };
     const write = (message: Wire) => {
-      owed ||= message.kind === HEAVY_ASK;
+      message.kind === HEAVY_ASK && owed.push(message.chat);
       (sealed ?? socket).send(JSON.stringify(message));
     };
-    const silentFor = () => (owed ? HEAVY_SILENT_MS : SILENT_DROP_MS);
+    const silentFor = () => (owed.length ? HEAVY_SILENT_MS : SILENT_DROP_MS);
 
     const stop = () => {
       beat && clearInterval(beat);
@@ -113,7 +118,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       const hear = listen(() => (answered = true));
       startBeat();
       write({ kind: 'phone-ping' });
-      setTimeout(() => (hear(), !answered && lastHeard === askedAt && !owed && !shut && drop(Dropped.NoPong)), CHECK_MS);
+      setTimeout(() => (hear(), !answered && lastHeard === askedAt && !owed.length && !shut && drop(Dropped.NoPong)), CHECK_MS);
     };
 
     const onClose = (closing?: Closing, why = '') => {
@@ -141,7 +146,8 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
           return;
         }
 
-        owed &&= message.kind !== HEAVY_ANSWER;
+        message.kind === HEAVY_ANSWER && settle(message.chat);
+        message.kind === HEAVY_REFUSAL && message.of === HEAVY_ASK && settle(message.chat);
         handlers.forEach((handle) => handle(message));
       } catch {
         return;

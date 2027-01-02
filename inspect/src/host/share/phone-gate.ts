@@ -76,15 +76,7 @@ export class PhoneGate {
       return { refusal: PhoneRefusal.BadKey };
     }
 
-    if (this.parts.book.isRevoked(publicKey)) {
-      return { refusal: PhoneRefusal.DeviceRequired };
-    }
-
-    const known = this.parts.book.findKey(publicKey);
-    const device = known ?? this.parts.book.add({ name: labelOf(name), publicKey, joined: Joined.Account });
-    this.parts.book.touch(device.id);
-
-    return { device, kept: known !== null };
+    return this.parts.book.join({ name: labelOf(name), publicKey }) ?? { refusal: PhoneRefusal.DeviceRequired };
   }
 
   onRemoved(handle: (deviceId: string) => void): () => void {

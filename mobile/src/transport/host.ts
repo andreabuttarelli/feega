@@ -270,7 +270,8 @@ export class HostTransport implements Transport {
   private pending = new Map<(why?: string) => void, string[]>();
   private refusals = new Set<(of: string) => void>();
   private held = new Map<string, string>();
-  private asked = new Set<string>();
+  private asked = new Map<string, number>();
+  private askedFor = new Set<string>();
   private watchers = new Set<{ chat: string; onEvent: (event: ThreadEvent) => void }>();
 
   constructor(
@@ -301,13 +302,27 @@ export class HostTransport implements Transport {
   private follow(message: Wire): void {
     if (message.kind === 'ai-chat' && message.epoch) {
       const held = this.mirrors.get(message.chat);
-      const known = held && held.epoch === message.epoch ? held.items : [];
-      const next = message.changes ? held && applyChanges(held, message.epoch, message.changes) : { epoch: message.epoch, seq: message.seq, items: message.items.map((item: Wire, at: number) => (item.kind === EARLIER_KIND ? known[at] ?? item : item)) };
+      const next = message.changes ? held && applyChanges(held, message.epoch, message.changes) : this.merged(held, message);
       this.keep(message.chat, next);
     }
 
     const held = message.kind === 'ai-change' ? this.mirrors.get(message.chat) : undefined;
     held && this.keep(message.chat, applyChange(held, message.epoch, message.change));
+  }
+
+  private merged(held: Mirror<Wire> | undefined, message: Wire): Mirror<Wire> {
+    const { epoch, seq, items } = message;
+    if (!held || held.epoch !== epoch) {
+      return { epoch, seq, items };
+    }
+
+    const filled = (item: Wire, at: number) => (item.kind === EARLIER_KIND ? held.items[at] ?? item : item);
+    const from = this.asked.get(message.request);
+    if (from !== undefined) {
+      return { epoch, seq: held.seq, items: held.items.map((item, at) => (at < from && item.kind === EARLIER_KIND ? items[at] ?? item : item)) };
+    }
+
+    return seq < held.seq ? held : { epoch, seq, items: items.map(filled) };
   }
 
   private keep(chat: string, mirror: Mirror<Wire> | null | undefined): void {
@@ -329,12 +344,15 @@ export class HostTransport implements Transport {
 
   older(chat: string): void {
     const from = (this.mirrors.get(chat)?.items.map((item) => item.kind).lastIndexOf(EARLIER_KIND) ?? -1) + 1;
-    if (from === 0 || this.asked.has(`${chat}:${from}`)) {
+    const key = `${chat}:${from}`;
+    if (from === 0 || this.askedFor.has(key)) {
       return;
     }
 
-    this.asked.add(`${chat}:${from}`);
-    this.link.send({ kind: 'ai-open', chat, request: nextRequest(), light: true, earlier: from });
+    const request = nextRequest();
+    this.askedFor.add(key);
+    this.asked.set(request, from);
+    this.link.send({ kind: 'ai-open', chat, request, light: true, earlier: from });
   }
 
   private settle({ kind, cid, chat }: Wire): void {

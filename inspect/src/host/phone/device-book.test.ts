@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -168,5 +168,69 @@ describe('a known phone', () => {
     first.locked!(() => first.locked!(() => first.write('{}')));
 
     expect(fileStorage(path).locked!(() => fileStorage(path).read())).toBe('{}');
+  });
+});
+
+describe('a removal that lands while the phone is joining', () => {
+  const ids = (): BookPorts => {
+    let made = 0;
+
+    return { now: () => 1, random: () => `id-${++made}` };
+  };
+  const racing = async (meanwhile: () => void) => {
+    const held = memory();
+    let pending: (() => void) | null = null;
+    const storage: BookStorage = {
+      read: held.read,
+      write: held.write,
+      locked: (run) => {
+        const first = pending;
+        pending = null;
+        first?.();
+
+        return run();
+      }
+    };
+
+    return { held, book: await openBook(storage, ids()), arm: () => (pending = meanwhile) };
+  };
+
+  it('keeps the removed phone out', async () => {
+    let other: Awaited<ReturnType<typeof openBook>>;
+    let id = '';
+    const { held, book, arm } = await racing(() => other.revoke(id));
+    id = book.add({ name: 'iPhone', publicKey: 'key' }).id;
+    other = await openBook(held, ids());
+    arm();
+
+    expect(book.join({ name: 'iPhone', publicKey: 'key' })).toBeNull();
+    expect((await openBook(held, ids())).isRevoked('key')).toBe(true);
+    expect((await openBook(held, ids())).devices()).toEqual([]);
+  });
+
+  it('takes a message once, also when the other engine takes it at the same moment', async () => {
+    let other: Awaited<ReturnType<typeof openBook>>;
+    let taken = false;
+    const { held, book, arm } = await racing(() => (taken = other.firstDelivery('phone', 'm1')));
+    other = await openBook(held, ids());
+    arm();
+
+    const mine = book.firstDelivery('phone', 'm1');
+
+    expect([taken, mine]).toEqual([true, false]);
+  });
+});
+
+describe('a lock another writer took over', () => {
+  it('is left to that writer, with no error', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'phone-book-')), 'phone-pairing.json');
+    const lock = `${path}.lock`;
+
+    fileStorage(path).locked!(() => {
+      rmSync(lock, { recursive: true });
+      mkdirSync(join(lock, 'another'), { recursive: true });
+    });
+
+    expect(existsSync(join(lock, 'another'))).toBe(true);
   });
 });
