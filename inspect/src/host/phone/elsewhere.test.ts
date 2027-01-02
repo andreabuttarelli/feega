@@ -76,6 +76,13 @@ describe('chats of the other opened projects', () => {
     vi.unstubAllEnvs();
   });
 
+  it('opens a named chat that has no messages yet', () => {
+    rmSync(join(there, '.feega/chats/c1.jsonl'));
+    const [, row] = listOf();
+
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'ai-chat', chat: row.id, items: [] }]);
+  });
+
   it('lists them after the current ones, marked away', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });

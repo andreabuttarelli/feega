@@ -252,11 +252,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     const path = inside(found.project.chats, `${found.id}.jsonl`);
     const text = textOf(path);
     if (text === null) {
-      if (!existsSync(join(found.project.chats, `${found.id}.jsonl`)) && row.title.trim() === '') {
-        return blank(request, chat, row.agent);
-      }
-
-      return null;
+      return existsSync(join(found.project.chats, `${found.id}.jsonl`)) ? null : blank(request, chat, row.agent);
     }
 
     return { kind: 'ai-chat', request, chat, agent: row.agent, state: 'idle', items: itemsOf(text), modes: [], mode: null, configs: [] };
