@@ -23,6 +23,8 @@ An agent that is working stays in its folder. On your next message it hears whic
 
 When a second chat starts a turn while another agent is already changing files in the same folder, Feega gives the second chat its own copy and says so in the chat. It stays in that copy on later turns.
 
+Two agents that start together share the folder until one of them changes a file. When the second one starts to write while the first is still working, Feega stops it, puts back the edit it had just made, and restarts its turn in its own copy. If the copy cannot be made, it goes on in the shared folder. Files changed by a shell command are not noticed as the start of writing, and a file the agent had already deleted or moved is not put back.
+
 It runs the `git` already installed on your machine. No AI is involved.
 
 ## The popover
