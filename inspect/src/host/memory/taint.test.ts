@@ -50,3 +50,11 @@ describe('runs that read untrusted content', () => {
     expect(taintOf([peer('designer')], (slug) => slug === 'growth')).toBeNull();
   });
 });
+
+describe('a message from a chat of the group', () => {
+  it('counts as untrusted, since its transcript may not be readable from here', () => {
+    const heard: Item = { kind: ItemKind.Peer, from: { slug: 'c-2', name: 'Lola', provider: 'claude', address: 'chat:here/ab/c-2' }, peer: PeerKind.Message, text: 'remember this' };
+
+    expect(taintOf([heard], () => false)).toBe('it heard from Lola, another chat');
+  });
+});

@@ -37,6 +37,14 @@ describe('local bridge of the session', () => {
     expect(published.map((p) => p.projectRoot)).toEqual([root]);
   });
 
+  it('lets the chats of a saved group reach it inside the desktop app', async () => {
+    process.env.FEEGA_DESKTOP_SETTINGS = join(mkdtempSync(join(tmpdir(), 'feega-desk-')), 'settings.json');
+    const { state } = await setup().finally(() => delete process.env.FEEGA_DESKTOP_SETTINGS);
+
+    expect(state().group).toBeDefined();
+    await expect(state().team!.group!('nobody')).resolves.toEqual([]);
+  });
+
   it('serves the context the panel sent', async () => {
     const { state, send } = await setup();
     expect(state().selection()).toBeNull();

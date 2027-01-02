@@ -1,5 +1,7 @@
 export type Run = { messages: number; stopped: boolean };
 
+export type Turn = { run: Run; chain: string[]; chats: string[] };
+
 export enum Refusal {
   Self = 'self',
   Cycle = 'cycle',

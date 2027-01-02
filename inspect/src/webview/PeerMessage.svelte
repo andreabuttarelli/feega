@@ -1,5 +1,7 @@
 <script lang="ts">
   import AgentAvatar from './AgentAvatar.svelte';
+  import FeegoMark from './FeegoMark.svelte';
+  import { Life } from './glance';
   import { Badge } from './agent-badge';
   import { PeerKind, type PeerFrom } from '../host/ai/transcript';
 
@@ -21,7 +23,11 @@
 
 <div class="peer" data-testid="ai-peer" data-peer={peer}>
   <button type="button" class="who" data-testid="ai-peer-toggle" aria-expanded={open} onclick={() => (from.chat ? onopen?.(from.chat) : (open = !open))}>
-    <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} badge={Badge.Hidden} />
+    {#if from.face}
+      <FeegoMark size={AVATAR_PX} look={from.face} life={Life.Still} />
+    {:else}
+      <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} badge={Badge.Hidden} />
+    {/if}
     <span class="label">{from.name}</span>
     {#if from.launched}<span class="launched" data-testid="ai-peer-launched">{from.launched}</span>{/if}
     <span class="verb">{VERBS[peer]}</span>

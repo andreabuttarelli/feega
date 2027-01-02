@@ -32,3 +32,12 @@ describe('a helper reply row', () => {
     expect(onopen).toHaveBeenCalledWith('c1');
   });
 });
+
+describe('a message from a chat of the group', () => {
+  it('wears the face of that chat, and no agent badge', () => {
+    show({ face: { shape: 'circle', color: '#ff5a1f', face: 'classic' } });
+
+    expect(document.querySelector('.mark')?.getAttribute('data-color')).toBe('#ff5a1f');
+    expect(document.querySelector('[data-testid=agent-avatar]')).toBeNull();
+  });
+});
