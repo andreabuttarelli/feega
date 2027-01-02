@@ -7,21 +7,12 @@ import { TABLET_HOME } from '../../src/state/tablet-home';
 import { color, space } from '../../src/theme';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { useWideSurface } from '../../src/editor/use-wide-surface';
-import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
 import { useDecisionNotice } from '../../src/ui/use-decision-notice';
 import { useSendHeld } from '../../src/ui/use-send-held';
 
 export default function TabsLayout() {
-  return (
-    <DeckProvider>
-      <TabsWithBadge />
-    </DeckProvider>
-  );
-}
-
-function TabsWithBadge() {
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const path = usePathname();
@@ -42,7 +33,7 @@ function TabsWithBadge() {
         >
           <Tabs.Screen name="index" options={{ title: 'Chats' }} />
           <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
-          <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
+          <Tabs.Screen name="inbox" options={{ title: 'Inbox' }} />
         </Tabs>
         {start ? null : <ConnectionBanner style={{ paddingBottom: Math.max(sidebar ? 0 : insets.bottom, space.s2) }} />}
       </View>

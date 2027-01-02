@@ -1,11 +1,12 @@
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Deck, Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../../packages/swipe-model/src';
+import { Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../../packages/swipe-model/src';
 import { useApp } from '../app-state';
 import { chunkedStorage } from '../auth/secure-chunks';
-import { persisted } from '../persisted';
 import { matchesFocus } from '../notify/push-link';
+import { persisted } from '../persisted';
 import { cardOf, waiting } from '../swipes/cards';
+import { Inbox } from '../swipes/inbox';
 import { Pending } from '../swipes/pending';
 import { heldPort, type HeldPort } from '../swipes/port';
 import { Verdict, type Proposal } from '../transport/types';
@@ -20,52 +21,42 @@ let pendingOpened: Promise<Pending> | null = null;
 const openPending = (): Promise<Pending> => (pendingOpened ??= Pending.open({ load: () => chunked.getItem(PENDING_KEY), save: (text) => chunked.setItem(PENDING_KEY, text) }));
 
 type Shown = {
-  top: DeckCard | null;
-  behind: DeckCard[];
-  progress: { done: number; total: number };
+  items: DeckCard[];
   waiting: number;
   undecided: number;
   ready: boolean;
-  confirming: boolean;
+  confirmingId: string | null;
   undoBy: number | null;
-  lastChat: string | null;
   trouble: string | null;
-  changing: DeckCard | null;
+  findCard: (id: string) => DeckCard | undefined;
   proposalOf: (id: string) => Proposal | undefined;
-  decide: (decision: Decision) => void;
-  neverAgain: () => void;
-  confirm: () => void;
+  chatOf: (card: DeckCard) => string | null;
+  decide: (id: string, decision: Decision) => Step;
+  confirm: (id: string) => Step;
   cancel: () => void;
   undo: () => void;
-  say: (text: string) => void;
-  closeChange: () => void;
-  show: (id: string) => void;
-  visit: () => void;
+  neverAgain: (id: string) => void;
+  say: (id: string, text: string) => void;
   dismissTrouble: () => void;
 };
 
 const NOTHING: Shown = {
-  top: null,
-  behind: [],
-  progress: { done: 0, total: 0 },
+  items: [],
   waiting: 0,
   undecided: 0,
   ready: false,
-  confirming: false,
+  confirmingId: null,
   undoBy: null,
-  lastChat: null,
   trouble: null,
-  changing: null,
+  findCard: () => undefined,
   proposalOf: () => undefined,
-  decide: () => undefined,
-  neverAgain: () => undefined,
-  confirm: () => undefined,
+  chatOf: () => null,
+  decide: () => Step.Nothing,
+  confirm: () => Step.Nothing,
   cancel: () => undefined,
   undo: () => undefined,
+  neverAgain: () => undefined,
   say: () => undefined,
-  closeChange: () => undefined,
-  show: () => undefined,
-  visit: () => undefined,
   dismissTrouble: () => undefined
 };
 
@@ -73,55 +64,40 @@ const DeckContext = createContext<Shown>(NOTHING);
 
 export const useDeck = (): Shown => useContext(DeckContext);
 
-const chatOf = (rows: Proposal[], card: DeckCard): string | null => rows.find((row) => card.members.includes(row.id) && row.chat)?.chat ?? null;
-
-const idsOf = (cards: DeckCard[]): string => cards.flatMap((card) => card.members).sort().join();
+const signatureOf = (cards: DeckCard[]): string => cards.map((card) => `${card.id}:${card.title}:${card.members.join('+')}`).join('|');
 
 export function DeckProvider({ children }: { children: ReactNode }) {
   const { transport, project, connected } = useApp();
-  const hasSource = connected;
   const [version, render] = useState(0);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [changing, setChanging] = useState<DeckCard | null>(null);
   const rows = useRef<Proposal[]>([]);
   const decided = useRef(new Set<string>());
-  const later = useRef(new Set<string>());
-  const front = useRef<string | null>(null);
-  const last = useRef<string | null>(null);
   const windows = useRef<number[]>([]);
-  const deck = useRef<Deck | null>(null);
+  const inbox = useRef<Inbox | null>(null);
   const port = useRef<HeldPort | null>(null);
 
-  const remaining = (): DeckCard[] => {
-    const held = deck.current;
+  const open = useCallback((): DeckCard[] => orderDeck(waiting(rows.current, project).filter((row) => !decided.current.has(row.id)).map(cardOf)), [project]);
 
-    return held ? [...(held.current() ? [held.current() as DeckCard] : []), ...held.upNext()] : [];
-  };
+  const sync = useCallback(() => {
+    const fresh = open();
+    const held = inbox.current;
+    if (!held) {
+      if (!port.current) {
+        return;
+      }
 
-  const open = useCallback((): DeckCard[] => orderDeck(waiting(rows.current, project).filter((row) => !decided.current.has(row.id) && !later.current.has(row.id)).map(cardOf)), [project]);
+      inbox.current = new Inbox(fresh, port.current);
+      render((n) => n + 1);
 
-  const rebuild = useCallback(() => {
-    const cards = open();
-    const first = cards.findIndex((card) => matchesFocus(card.members, front.current));
-    const ordered = first > 0 ? [cards[first], ...cards.filter((_, at) => at !== first)] : cards;
-    deck.current = new Deck(ordered, port.current as HeldPort);
-    render((n) => n + 1);
+      return;
+    }
+
+    const before = signatureOf(held.items());
+    held.sync(fresh);
+    if (signatureOf(held.items()) !== before) {
+      render((n) => n + 1);
+    }
   }, [open]);
-
-  const show = useCallback(
-    (id: string) => {
-      front.current = id;
-      for (const deferred of [...later.current]) {
-        if (matchesFocus([deferred], id)) {
-          later.current.delete(deferred);
-        }
-      }
-      if (deck.current) {
-        rebuild();
-      }
-    },
-    [rebuild]
-  );
 
   const refresh = useCallback(async () => {
     const fetched = await transport.proposals().catch(() => null);
@@ -131,15 +107,19 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
     rows.current = fetched;
     void port.current?.redeliver(new Set(fetched.map((row) => row.id)));
-    if (!deck.current || idsOf(open()) !== idsOf(remaining())) {
-      rebuild();
+    sync();
+  }, [transport, sync]);
+
+  useEffect(() => {
+    if (inbox.current) {
+      sync();
     }
-  }, [transport, open, rebuild]);
+  }, [project, sync]);
 
   useEffect(() => {
     port.current?.flushAll();
-    deck.current = null;
-    if (!hasSource) {
+    inbox.current = null;
+    if (!connected) {
       port.current = null;
       render((n) => n + 1);
 
@@ -161,9 +141,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         onTrouble: (id, reason) => {
           decided.current.delete(id);
           setTrouble(reason);
-          rebuild();
+          sync();
         },
-        onChange: (card) => setChanging(card)
+        onChange: () => undefined
       });
       void refresh();
       poll = setInterval(() => void refresh(), POLL_MS);
@@ -173,118 +153,123 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       alive = false;
       clearInterval(poll);
     };
-  }, [hasSource, transport, refresh]);
+  }, [connected, transport, refresh, sync]);
 
   useEffect(() => {
     const leaving = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
         port.current?.flushAll();
-
-        return;
       }
-
-      later.current.size > 0 && (later.current.clear(), rebuild());
     });
 
     return () => leaving.remove();
-  }, [rebuild]);
+  }, []);
 
   const shown = useMemo<Shown>(() => {
-    const held = deck.current;
+    const held = inbox.current;
     if (!held) {
-      return { ...NOTHING, show };
+      return NOTHING;
     }
 
-    const top = held.current();
-    const mark = (card: DeckCard) => {
-      card.members.forEach((id) => decided.current.add(id));
-      if (matchesFocus(card.members, front.current)) {
-        front.current = null;
-      }
-    };
+    const items = held.items();
     const after = () => render((n) => n + 1);
     const arm = () => {
       windows.current.push(Date.now() + UNDO_WINDOW_MS);
       setTimeout(after, UNDO_WINDOW_MS);
     };
     const undoBy = windows.current.at(-1) ?? 0;
-    const waitingNow = top ? 1 + held.upNext().length : 0;
-    const remember = (card: DeckCard | null) => card && (last.current = chatOf(rows.current, card));
 
     return {
-      top,
-      behind: held.upNext(),
-      progress: held.progress(),
-      waiting: waitingNow,
-      undecided: waitingNow + orderDeck(waiting(rows.current, project).filter((row) => later.current.has(row.id)).map(cardOf)).length,
+      items,
+      waiting: items.length,
+      undecided: items.length,
       ready: true,
-      confirming: held.confirming(),
+      confirmingId: held.confirmingId(),
       undoBy: held.canUndo() && undoBy > Date.now() ? undoBy : null,
-      lastChat: last.current,
       trouble,
-      changing,
-      proposalOf: (id) => rows.current.find((row) => row.id === id),
-      decide: (decision) => {
-        const card = held.current();
-        const step = held.decide(decision);
-        step === Step.Moved && arm();
-        card && decision !== Decision.Change && decision !== Decision.Later && step === Step.Moved && (mark(card), remember(card));
-        card && decision === Decision.Later && !held.current() && card.members.forEach((id) => later.current.add(id));
-        after();
-      },
-      neverAgain: () => {
-        const card = held.current();
-        if (!card) {
-          return;
+      findCard: (id) => held.find(id),
+      proposalOf: (id) => rows.current.find((row) => row.id === id || matchesFocus([row.id], id)),
+      chatOf: (card) => rows.current.find((row) => card.members.includes(row.id) && row.chat)?.chat ?? null,
+      decide: (id, decision) => {
+        const card = held.find(id);
+        const step = held.decide(id, decision);
+        if (step === Step.Moved) {
+          arm();
+          if (card && decision !== Decision.Change && decision !== Decision.Later) {
+            card.members.forEach((memberId) => decided.current.add(memberId));
+          }
         }
-
-        mark(card);
-        remember(card);
-        card.members.forEach((id, index) =>
-          transport
-            .decide(id, index === 0 ? Verdict.Never : Verdict.Discard, card.title)
-            .then(() => void refresh(), (error: Error) => setTrouble(error.message))
-        );
-        rebuild();
-      },
-      confirm: () => {
-        const card = held.current();
-        held.confirm();
-        arm();
-        card && (mark(card), remember(card));
         after();
+
+        return step;
+      },
+      confirm: (id) => {
+        const card = held.find(id);
+        const step = held.confirm(id);
+        if (step === Step.Moved) {
+          arm();
+          card?.members.forEach((memberId) => decided.current.add(memberId));
+        }
+        after();
+
+        return step;
       },
       cancel: () => (held.cancel(), after()),
       undo: () => {
         void held.undo().then((step) => {
           if (step === UndoStep.Undone) {
-            last.current = null;
             windows.current.pop();
-            remaining().forEach((card) => card.members.forEach((id) => (decided.current.delete(id), later.current.delete(id))));
+            held.items().forEach((card) => card.members.forEach((memberId) => decided.current.delete(memberId)));
           }
           after();
         });
       },
-      say: (text) => {
-        const card = changing;
-        setChanging(null);
+      neverAgain: (id) => {
+        const card = held.remove(id);
         if (!card) {
           return;
         }
 
-        mark(card);
-        remember(card);
-        card.members.forEach((id) => transport.decide(id, Verdict.Tweak, text).then(() => void refresh(), (error: Error) => setTrouble(error.message)));
-        rebuild();
+        card.members.forEach((memberId) => decided.current.add(memberId));
+        after();
+        card.members.forEach((memberId, index) =>
+          transport.decide(memberId, index === 0 ? Verdict.Never : Verdict.Discard, card.title).then(
+            () => void refresh(),
+            (error: Error) => {
+              decided.current.delete(memberId);
+              setTrouble(error.message);
+              sync();
+            }
+          )
+        );
       },
-      closeChange: () => setChanging(null),
-      show,
-      visit: () => {
-        later.current.size > 0 && (later.current.clear(), rebuild());
+      say: (id, text) => {
+        const trimmed = text.trim();
+        if (!trimmed) {
+          return;
+        }
+
+        const card = held.remove(id);
+        if (!card) {
+          return;
+        }
+
+        card.members.forEach((memberId) => decided.current.add(memberId));
+        after();
+        card.members.forEach((memberId) =>
+          transport.decide(memberId, Verdict.Tweak, trimmed).then(
+            () => void refresh(),
+            (error: Error) => {
+              decided.current.delete(memberId);
+              setTrouble(error.message);
+              sync();
+            }
+          )
+        );
       },
       dismissTrouble: () => setTrouble(null)
     };
-  }, [project, trouble, changing, transport, refresh, rebuild, show, version]);
+  }, [trouble, transport, refresh, sync, version]);
 
   return <DeckContext.Provider value={shown}>{children}</DeckContext.Provider>;
 }
