@@ -85,4 +85,29 @@ describe('falling back between engines', () => {
     expect(await transcribeIn([Engine.Blood, Engine.Whisper], failRun.all, AUDIO)).toEqual(said);
     expect(failRun.tried).toEqual([Engine.Blood, Engine.Whisper]);
   });
+
+  it('passes a detected language from blood-stt to Apple and Whisper', async () => {
+    const seen: (string | undefined)[] = [];
+    const custom: Runners = {
+      [Engine.Blood]: async (_audio, context) => {
+        context.language = 'ja';
+
+        return null;
+      },
+      [Engine.Apple]: async (_audio, context) => {
+        seen.push(context.language);
+
+        return null;
+      },
+      [Engine.Cloud]: async () => null,
+      [Engine.Whisper]: async (_audio, context) => {
+        seen.push(context.language);
+
+        return said;
+      }
+    };
+
+    expect(await transcribeIn([Engine.Blood, Engine.Apple, Engine.Whisper], custom, AUDIO)).toEqual(said);
+    expect(seen).toEqual(['ja', 'ja']);
+  });
 });

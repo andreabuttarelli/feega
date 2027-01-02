@@ -1,10 +1,20 @@
 import { spawn as spawnChild, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { Binding } from './engine';
-import { EngineFailure, FailureKind } from './engine-order';
+import { EngineFailure, FailureKind, type TakeContext } from './engine-order';
+import {
+  MODEL_BASE,
+  SPEECH_PACKS,
+  normalizeLanguage,
+  packFor,
+  packTitle,
+  packUrl,
+  packsFor,
+  type SpeechPack
+} from './speech-packs';
 import type { Transcript, WhisperPort } from './whisper';
 
 export enum ArchiveKind {
@@ -24,11 +34,6 @@ export enum BloodEventKind {
   Language = 'language',
   End = 'end',
   Wrong = 'wrong'
-}
-
-enum Attempt {
-  First,
-  Retry
 }
 
 export type BloodBuild = {
@@ -58,13 +63,14 @@ export type BloodHost = {
 };
 
 export type BloodFiles = {
+  dir: string;
   binDir: string;
   modelsDir: string;
   binary: string;
   licenses: string[];
-  model: string;
   vad: string;
   lid: string;
+  lastLanguage: string;
 };
 
 export type BloodEvent =
@@ -74,7 +80,11 @@ export type BloodEvent =
   | { kind: BloodEventKind.End; voice: number }
   | { kind: BloodEventKind.Wrong; voice: number; wrong: string };
 
-export type BloodBinding = Binding & { close: () => void };
+export type BloodBinding = Omit<Binding, 'transcribe'> & {
+  transcribe: (pcm: Int16Array, context?: TakeContext) => Promise<Transcript | null>;
+  partial: (pcm: Int16Array) => Promise<Transcript | null>;
+  close: () => void;
+};
 
 export type BloodPort = {
   files: BloodFiles;
@@ -83,16 +93,16 @@ export type BloodPort = {
   spawn?: (binary: string, args: string[]) => ChildProcessWithoutNullStreams;
   startTimeoutMs?: number;
   voiceTimeoutMs?: number;
+  onMissingPack?: (pack: SpeechPack, language: string) => void;
 };
 
 const RELEASE_BASE = 'https://github.com/forktheseguys/blood-stt/releases/download/v0.1.2';
-const MODEL_REVISION = '92e3cd22052e233b2eec70f91f5fafb6ceda338b';
-const MODEL_BASE = `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${MODEL_REVISION}/models`;
 
 const BLOOD_DIR_ENV = 'FEEGA_BLOOD_STT_HOME';
 const BLOOD_DIR = ['.feega', 'blood-stt'];
 const BIN_SUBDIR = 'bin';
 const MODELS_SUBDIR = 'models';
+const LAST_LANGUAGE_FILE = 'last-language';
 
 const MIN_DARWIN_MAJOR = 24;
 const AVX2_FLAG = 'avx2';
@@ -118,14 +128,13 @@ const FRAME_HEADER_BYTES = 5;
 const VOICE_ID_BYTES = 4;
 const SOUND_CHUNK_BYTES = 32_000;
 const MIN_LANGUAGE_SURE = 0.8;
+const MAX_ATTEMPTS = 3;
 const DEFAULT_START_TIMEOUT_MS = 15_000;
 const DEFAULT_VOICE_TIMEOUT_MS = 45_000;
 const DEFAULT_LANGUAGE = 'en';
 const ENGINE_WHAT = 'blood-stt speech engine';
 
 export const BLOOD_LICENSES = ['LICENSE', 'NOTICE', 'THIRD-PARTY.md'] as const;
-
-export const BLOOD_LANGUAGES: ReadonlySet<string> = new Set(['en', 'es', 'it', 'pt']);
 
 const MAC_ARM64_BUILD: BloodBuild = {
   what: ENGINE_WHAT,
@@ -171,14 +180,7 @@ const WINDOWS_X64_BUILD: BloodBuild = {
   sha256: '10381a2e4514b0a10e6ba9c7d87ed58811ec5c837dfc8a0d6c2e3d211216d1ad'
 };
 
-export const BLOOD_MODELS: readonly BloodModel[] = [
-  {
-    what: 'TinyASR speech model',
-    url: `${MODEL_BASE}/en-es-it-pt.tzf.gz`,
-    file: 'en-es-it-pt.tzf.gz',
-    bytes: 32201841,
-    sha256: '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20'
-  },
+export const BLOOD_SUPPORT_MODELS: readonly BloodModel[] = [
   {
     what: 'Voice activity detector',
     url: `${MODEL_BASE}/silero_vad.onnx.gz`,
@@ -194,6 +196,22 @@ export const BLOOD_MODELS: readonly BloodModel[] = [
     sha256: '40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876'
   }
 ];
+
+export function packModelOf(pack: SpeechPack): BloodModel {
+  return {
+    what: packTitle(pack),
+    url: packUrl(pack),
+    file: pack.file,
+    bytes: pack.bytes,
+    sha256: pack.sha256
+  };
+}
+
+export function bloodModelsFor(locale: string): BloodModel[] {
+  const initial = packFor(locale) ?? packFor(DEFAULT_LANGUAGE)!;
+
+  return [packModelOf(initial), ...BLOOD_SUPPORT_MODELS];
+}
 
 export function cpuFlagsOf(cpuinfo: string): Set<string> {
   const flags = new Set<string>();
@@ -261,20 +279,15 @@ export function bloodFilesOf(dir: string, build: BloodBuild): BloodFiles {
   const modelsDir = join(dir, MODELS_SUBDIR);
 
   return {
+    dir,
     binDir,
     modelsDir,
     binary: join(binDir, build.binary),
     licenses: BLOOD_LICENSES.map((name) => join(binDir, name)),
-    model: join(modelsDir, BLOOD_MODELS[0].file),
-    vad: join(modelsDir, BLOOD_MODELS[1].file),
-    lid: join(modelsDir, BLOOD_MODELS[2].file)
+    vad: join(modelsDir, BLOOD_SUPPORT_MODELS[0].file),
+    lid: join(modelsDir, BLOOD_SUPPORT_MODELS[1].file),
+    lastLanguage: join(dir, LAST_LANGUAGE_FILE)
   };
-}
-
-export function startLanguageOf(locale: string): string {
-  const code = locale.split(/[-_]/)[0].toLowerCase();
-
-  return BLOOD_LANGUAGES.has(code) ? code : DEFAULT_LANGUAGE;
 }
 
 export function encodeFrame(kind: FrameKind, voice: number, body?: Uint8Array): Buffer {
@@ -332,14 +345,19 @@ type LiveProcess = {
   close: () => void;
 };
 
+type ActiveProcess = {
+  process: LiveProcess;
+  packFile: string;
+};
+
 const defaultExists = (path: string) => access(path).then(() => true, () => false);
 
 const defaultSpawn = (binary: string, args: string[]) => spawnChild(binary, args, { stdio: ['pipe', 'pipe', 'pipe'] });
 
-function startProcess(port: BloodPort): LiveProcess {
+function startProcess(port: BloodPort, modelPath: string): LiveProcess {
   const spawn = port.spawn ?? defaultSpawn;
   const startTimeoutMs = port.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
-  const child = spawn(port.files.binary, [port.files.model, port.files.vad, port.files.lid]);
+  const child = spawn(port.files.binary, [modelPath, port.files.vad, port.files.lid]);
   const decoder = new StringDecoder('utf8');
   let buffer = '';
   let eventSink: ((event: BloodEvent) => void) | null = null;
@@ -431,17 +449,76 @@ function startProcess(port: BloodPort): LiveProcess {
 export function bloodBindingOf(port: BloodPort): BloodBinding {
   const exists = port.exists ?? defaultExists;
   const voiceTimeoutMs = port.voiceTimeoutMs ?? DEFAULT_VOICE_TIMEOUT_MS;
-  const startLanguage = startLanguageOf(port.locale);
-  let live: LiveProcess | null = null;
+  const systemLanguage = normalizeLanguage(port.locale);
+  let live: ActiveProcess | null = null;
   let isReady = false;
   let nextVoice = 1;
+  let partialLanguage: string | null = null;
   let queue: Promise<unknown> = Promise.resolve();
 
-  async function ready(): Promise<boolean> {
-    const required = [port.files.binary, ...port.files.licenses, port.files.model, port.files.vad, port.files.lid];
-    const checks = await Promise.all(required.map(exists));
+  const packPath = (pack: SpeechPack) => join(port.files.modelsDir, pack.file);
 
-    return checks.every(Boolean);
+  async function installedPackFor(language: string): Promise<SpeechPack | null> {
+    const matching = packsFor(language);
+    for (const pack of matching) {
+      if (await exists(packPath(pack))) {
+        return pack;
+      }
+    }
+
+    return null;
+  }
+
+  async function firstInstalledPack(): Promise<SpeechPack | null> {
+    const preferred = packFor(systemLanguage) ?? packFor(DEFAULT_LANGUAGE);
+    if (preferred && (await exists(packPath(preferred)))) {
+      return preferred;
+    }
+    const checks = await Promise.all(SPEECH_PACKS.map(async (pack) => ((await exists(packPath(pack))) ? pack : null)));
+
+    return checks.find((pack) => pack !== null) ?? null;
+  }
+
+  async function ready(): Promise<boolean> {
+    const base = [port.files.binary, ...port.files.licenses, port.files.vad, port.files.lid];
+    const [baseOk, pack] = await Promise.all([Promise.all(base.map(exists)), firstInstalledPack()]);
+
+    return baseOk.every(Boolean) && pack !== null;
+  }
+
+  async function readLastLang(): Promise<string> {
+    const raw = await readFile(port.files.lastLanguage, 'utf8').catch(() => '');
+
+    return normalizeLanguage(raw);
+  }
+
+  async function writeLastLang(language: string): Promise<void> {
+    const code = normalizeLanguage(language);
+    if (!code) {
+      return;
+    }
+    await mkdir(dirname(port.files.lastLanguage), { recursive: true }).catch(() => undefined);
+    await writeFile(port.files.lastLanguage, code, 'utf8').catch(() => undefined);
+  }
+
+  async function candidatesOf(hint: string | null): Promise<string[]> {
+    const last = await readLastLang();
+    const raw = [hint ?? '', last, systemLanguage, DEFAULT_LANGUAGE];
+    const list: string[] = [];
+    for (const code of raw) {
+      if (!code || list.includes(code)) {
+        continue;
+      }
+      if (await installedPackFor(code)) {
+        list.push(code);
+      }
+    }
+    if (list.length > 0) {
+      return list;
+    }
+    const fallback = await firstInstalledPack();
+
+    return fallback ? [fallback.languages[0]] : [];
   }
 
   function dropLive() {
@@ -449,16 +526,21 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
     isReady = false;
   }
 
-  async function ensureLive(): Promise<LiveProcess> {
-    if (live) {
-      await live.ready;
+  async function ensureLive(pack: SpeechPack): Promise<LiveProcess> {
+    if (live && live.packFile === pack.file) {
+      await live.process.ready;
 
-      return live;
+      return live.process;
     }
-    const started = startProcess(port);
-    live = started;
+    if (live) {
+      const previous = live.process;
+      dropLive();
+      previous.close();
+    }
+    const started = startProcess(port, packPath(pack));
+    live = { process: started, packFile: pack.file };
     started.onExit(() => {
-      if (live === started) {
+      if (live?.process === started) {
         dropLive();
       }
     });
@@ -468,7 +550,7 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
 
       return started;
     } catch (error) {
-      if (live === started) {
+      if (live?.process === started) {
         dropLive();
       }
       throw error;
@@ -501,7 +583,7 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
       timer.unref();
 
       proc.onExit((reason) => {
-        if (live === proc) {
+        if (live?.process === proc) {
           dropLive();
         }
         finish(() => reject(new EngineFailure(FailureKind.Service, reason)));
@@ -520,7 +602,10 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
           return;
         }
         if (event.kind === BloodEventKind.Language && event.sure >= MIN_LANGUAGE_SURE) {
-          detected = { language: event.language, sure: event.sure };
+          const code = normalizeLanguage(event.language);
+          if (code) {
+            detected = { language: code, sure: event.sure };
+          }
           return;
         }
         if (event.kind === BloodEventKind.End) {
@@ -537,26 +622,102 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
     });
   }
 
-  async function recognize(pcm: Int16Array, language: string, attempt: Attempt): Promise<Transcript | null> {
+  async function runPartial(pcm: Int16Array): Promise<Transcript | null> {
     if (pcm.length === 0) {
       return { text: '', segments: [] };
     }
     if (!(await ready())) {
       return null;
     }
-    const proc = await ensureLive();
-    const result = await runVoice(proc, pcm, language);
-    if (!result.detected) {
-      return { text: result.text, segments: [] };
-    }
-    if (!BLOOD_LANGUAGES.has(result.detected.language)) {
+    const candidates = await candidatesOf(partialLanguage);
+    const language = candidates[0];
+    if (!language) {
       return null;
     }
-    if (attempt === Attempt.First && result.detected.language !== language) {
-      return recognize(pcm, result.detected.language, Attempt.Retry);
+    const pack = await installedPackFor(language);
+    if (!pack) {
+      return null;
+    }
+    const proc = await ensureLive(pack);
+    const result = await runVoice(proc, pcm, language);
+    if (result.detected && result.detected.language !== language) {
+      const nextPack = await installedPackFor(result.detected.language);
+      if (nextPack) {
+        partialLanguage = result.detected.language;
+      }
     }
 
     return { text: result.text, segments: [] };
+  }
+
+  async function runFinal(pcm: Int16Array, context?: TakeContext): Promise<Transcript | null> {
+    if (pcm.length === 0) {
+      return { text: '', segments: [] };
+    }
+    if (!(await ready())) {
+      return null;
+    }
+    const hint = partialLanguage;
+    partialLanguage = null;
+    const queueLangs = await candidatesOf(hint);
+    if (queueLangs.length === 0) {
+      return null;
+    }
+    const tried = new Set<string>();
+    let attempts = 0;
+
+    while (queueLangs.length > 0 && attempts < MAX_ATTEMPTS) {
+      const language = queueLangs.shift()!;
+      if (tried.has(language)) {
+        continue;
+      }
+      const pack = await installedPackFor(language);
+      if (!pack) {
+        continue;
+      }
+      tried.add(language);
+      attempts += 1;
+      const proc = await ensureLive(pack);
+      const result = await runVoice(proc, pcm, language);
+      if (result.detected) {
+        const detected = result.detected.language;
+        if (detected === language) {
+          if (result.text) {
+            await writeLastLang(detected);
+          }
+
+          return { text: result.text, segments: [] };
+        }
+        const detectedPack = await installedPackFor(detected);
+        if (!detectedPack) {
+          if (context) {
+            context.language = detected;
+          }
+          const missing = packFor(detected);
+          if (missing) {
+            port.onMissingPack?.(missing, detected);
+          }
+
+          return null;
+        }
+        if (!tried.has(detected) && attempts < MAX_ATTEMPTS) {
+          queueLangs.unshift(detected);
+          continue;
+        }
+        if (result.text) {
+          await writeLastLang(language);
+        }
+
+        return { text: result.text, segments: [] };
+      }
+      if (result.text) {
+        await writeLastLang(language);
+
+        return { text: result.text, segments: [] };
+      }
+    }
+
+    return { text: '', segments: [] };
   }
 
   function enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -576,16 +737,23 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
         return;
       }
       await enqueue(async () => {
-        await ensureLive().catch(() => undefined);
+        const candidates = await candidatesOf(null);
+        const pack = candidates[0] ? await installedPackFor(candidates[0]) : null;
+        if (!pack) {
+          return;
+        }
+        await ensureLive(pack).catch(() => undefined);
       });
     },
 
-    transcribe: (pcm) => enqueue(() => recognize(pcm, startLanguage, Attempt.First)),
+    partial: (pcm) => enqueue(() => runPartial(pcm)),
+
+    transcribe: (pcm, context) => enqueue(() => runFinal(pcm, context)),
 
     close() {
       const active = live;
       dropLive();
-      active?.close();
+      active?.process.close();
     }
   };
 }

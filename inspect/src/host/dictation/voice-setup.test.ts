@@ -349,6 +349,7 @@ describe('blood-stt setup through the offer', () => {
     unpackSucceeds?: boolean;
     micReady?: boolean;
     micInstalls?: boolean;
+    extraModels?: typeof BLOOD_MODEL_LIST;
   };
 
   function bloodRig(options: BloodRigOptions = {}) {
@@ -361,7 +362,8 @@ describe('blood-stt setup through the offer', () => {
       badSizeFor,
       unpackSucceeds = true,
       micReady = true,
-      micInstalls = true
+      micInstalls = true,
+      extraModels = []
     } = options;
     let hasBin = binaryReady;
     let hasMic = micReady;
@@ -370,7 +372,7 @@ describe('blood-stt setup through the offer', () => {
     const offers: VoiceDownload[][] = [];
     const posted: ViewMessage[] = [];
     const unpacked: string[] = [];
-    const expected = new Map([BLOOD_BUILD, ...BLOOD_MODEL_LIST].map((item) => [item.url, item]));
+    const expected = new Map([BLOOD_BUILD, ...BLOOD_MODEL_LIST, ...extraModels].map((item) => [item.url, item]));
 
     const port: SetupPort = {
       platform,
@@ -499,5 +501,28 @@ describe('blood-stt setup through the offer', () => {
     await t.setup.accept();
 
     expect(await t.setup.readiness()).toBe(DictationState.Ready);
+  });
+
+  it('offers a missing language pack and downloads only that pack after accept', async () => {
+    const FR_DE = {
+      what: 'French and German speech',
+      url: 'https://huggingface.co/m/fr-de.tzf.gz',
+      file: 'fr-de.tzf.gz',
+      bytes: 32_274_593,
+      sha256: 'fr-sha'
+    };
+    const t = bloodRig({
+      binaryReady: true,
+      presentModels: BLOOD_MODEL_LIST.map((m) => m.file),
+      extraModels: [FR_DE]
+    });
+
+    await t.setup.offerPack(FR_DE);
+    expect(t.downloads).toEqual([]);
+    expect(t.offers).toEqual([[{ what: 'French and German speech', source: 'huggingface.co', bytes: 32_274_593 }]]);
+
+    await t.setup.accept();
+    expect(t.downloads).toEqual([FR_DE.url]);
+    expect(t.present.has(`${HOME}/.feega/blood-stt/models/fr-de.tzf.gz`)).toBe(true);
   });
 });

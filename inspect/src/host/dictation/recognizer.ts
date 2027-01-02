@@ -7,19 +7,19 @@ export type RecognizerPort = {
   binding: Binding;
   readPcm: (audio: string) => Promise<Int16Array>;
   cli: {
-    transcribe: (audio: string) => Promise<Transcript | null>;
+    transcribe: (audio: string, language?: string) => Promise<Transcript | null>;
     partial: (audio: string, offsetMs: number) => Promise<string | null>;
   };
 };
 
 export function recognizerOf(port: RecognizerPort) {
-  const withEngine = async (audio: string, offsetMs: number): Promise<Transcript | null> => {
+  const withEngine = async (audio: string, offsetMs: number, language?: string): Promise<Transcript | null> => {
     if (!(await port.binding.ready())) {
       return null;
     }
     const pcm = await port.readPcm(audio);
 
-    return port.binding.transcribe(pcm.subarray(Math.min(pcm.length, offsetMs * SAMPLES_PER_MS)));
+    return port.binding.transcribe(pcm.subarray(Math.min(pcm.length, offsetMs * SAMPLES_PER_MS)), language);
   };
 
   const engineLoaded = async () => {
@@ -32,10 +32,10 @@ export function recognizerOf(port: RecognizerPort) {
   };
 
   return {
-    async transcribe(audio: string): Promise<Transcript | null> {
-      const quick = (await engineLoaded()) ? await withEngine(audio, 0) : null;
+    async transcribe(audio: string, language?: string): Promise<Transcript | null> {
+      const quick = (await engineLoaded()) ? await withEngine(audio, 0, language) : null;
 
-      return quick ?? (await port.cli.transcribe(audio)) ?? withEngine(audio, 0);
+      return quick ?? (await port.cli.transcribe(audio, language)) ?? withEngine(audio, 0, language);
     },
 
     async partial(audio: string, offsetMs: number): Promise<Transcript | null> {

@@ -1,23 +1,24 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ArchiveKind,
   BLOOD_LICENSES,
-  BLOOD_MODELS,
+  BLOOD_SUPPORT_MODELS,
   BloodEventKind,
   FrameKind,
   bloodBindingOf,
   bloodBuildOf,
   bloodFilesOf,
+  bloodModelsFor,
   cpuFlagsOf,
   encodeFrame,
-  parseBloodEvent,
-  startLanguageOf
+  parseBloodEvent
 } from './blood-stt';
 import { Engine, EngineFailure, FailureKind, transcribeIn, type Runners } from './engine-order';
+import { appleLocaleOf, packFor, packTitle, type SpeechPack } from './speech-packs';
 import { unpackBlood } from './voice-fetch';
 
 const AVX512_FLAGS = [
@@ -40,8 +41,9 @@ const AVX512_FLAGS = [
 ];
 
 const FAKE_SCRIPT = `
-const { spawn } = require('node:child_process');
+const path = require('node:path');
 const mode = process.env.FAKE_BLOOD_MODE || 'ok';
+const modelFile = path.basename(process.argv[2] || '');
 let buf = Buffer.alloc(0);
 let voices = [];
 
@@ -50,7 +52,7 @@ function send(obj) {
     const raw = Buffer.from(JSON.stringify(obj) + '\\n', 'utf8');
     const mid = Math.floor(raw.length / 2);
     process.stdout.write(raw.subarray(0, mid));
-    setTimeout(() => process.stdout.write(raw.subarray(mid)), 10);
+    setImmediate(() => process.stdout.write(raw.subarray(mid)));
     return;
   }
   process.stdout.write(JSON.stringify(obj) + '\\n');
@@ -89,7 +91,7 @@ process.stdin.on('data', (chunk) => {
       }
       if (mode === 'retry-it') {
         if (lang === 'en') {
-          send({ voice, words: 'garbage', maybe: ' noise' });
+          send({ voice, words: '', maybe: '' });
           send({ voice, language: 'it', sure: 0.98 });
           send({ voice, end: true });
         } else {
@@ -99,18 +101,44 @@ process.stdin.on('data', (chunk) => {
         }
         continue;
       }
+      if (mode === 'retry-fr') {
+        if (lang !== 'fr' || modelFile !== 'fr-de.tzf.gz') {
+          send({ voice, words: '' });
+          send({ voice, language: 'fr', sure: 0.97 });
+          send({ voice, end: true });
+        } else {
+          send({ voice, words: 'bonjour le monde' });
+          send({ voice, language: 'fr', sure: 0.97 });
+          send({ voice, end: true });
+        }
+        continue;
+      }
+      if (mode === 'short-it') {
+        if (lang === 'it') {
+          send({ voice, words: 'ciao' });
+        } else {
+          send({ voice, words: '' });
+        }
+        send({ voice, end: true });
+        continue;
+      }
+      if (mode === 'short-empty') {
+        send({ voice, words: '' });
+        send({ voice, end: true });
+        continue;
+      }
       if (mode === 'outside-lang') {
-        send({ voice, words: 'garbage' });
+        send({ voice, words: '' });
         send({ voice, language: 'fr', sure: 0.98 });
         send({ voice, end: true });
         continue;
       }
       if (mode === 'split-utf8') {
         send({ voice, words: 'più grande' });
-        setTimeout(() => send({ voice, end: true }), 25);
+        setImmediate(() => send({ voice, end: true }));
         continue;
       }
-      send({ voice, words: lang + ':' + bytes, maybe: '' });
+      send({ voice, words: modelFile + ':' + lang + ':' + bytes, maybe: '' });
       send({ voice, language: lang, sure: 0.97 });
       send({ voice, end: true });
     }
@@ -120,27 +148,32 @@ process.stdin.on('data', (chunk) => {
 
 const createdDirs: string[] = [];
 
-function makeFakeDir(options: { omitLicense?: string } = {}) {
+function makeFakeDir(options: { omitLicense?: string; packs?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'blood-test-'));
   createdDirs.push(dir);
   const script = join(dir, 'fake-blood.cjs');
   writeFileSync(script, FAKE_SCRIPT);
+  const packs = options.packs ?? ['en-es-it-pt.tzf.gz'];
   const files = {
+    dir,
     binDir: dir,
     modelsDir: dir,
     binary: script,
     licenses: BLOOD_LICENSES.map((name) => join(dir, name)),
-    model: join(dir, BLOOD_MODELS[0].file),
-    vad: join(dir, BLOOD_MODELS[1].file),
-    lid: join(dir, BLOOD_MODELS[2].file)
+    vad: join(dir, BLOOD_SUPPORT_MODELS[0].file),
+    lid: join(dir, BLOOD_SUPPORT_MODELS[1].file),
+    lastLanguage: join(dir, 'last-language')
   };
   for (const name of BLOOD_LICENSES) {
     if (name !== options.omitLicense) {
       writeFileSync(join(dir, name), name);
     }
   }
-  for (const model of BLOOD_MODELS) {
+  for (const model of BLOOD_SUPPORT_MODELS) {
     writeFileSync(join(dir, model.file), 'm');
+  }
+  for (const pack of packs) {
+    writeFileSync(join(dir, pack), 'p');
   }
 
   return { dir, files };
@@ -183,12 +216,22 @@ describe('frame protocol', () => {
     expect(parseBloodEvent('not json')).toBeNull();
   });
 
-  it('maps locales to supported starting languages with en fallback', () => {
-    expect(startLanguageOf('it-IT')).toBe('it');
-    expect(startLanguageOf('es_MX')).toBe('es');
-    expect(startLanguageOf('pt-BR')).toBe('pt');
-    expect(startLanguageOf('en-US')).toBe('en');
-    expect(startLanguageOf('fr-FR')).toBe('en');
+  it('picks the system language pack and support models on first setup, with en fallback', () => {
+    expect(bloodModelsFor('fr-FR').map((m) => m.file)).toEqual([
+      'fr-de.tzf.gz',
+      'silero_vad.onnx.gz',
+      'tinylid.bin.gz'
+    ]);
+    expect(bloodModelsFor('nb-NO').map((m) => m.file)).toEqual([
+      'nl-sv-no-da-is-af.tzf.gz',
+      'silero_vad.onnx.gz',
+      'tinylid.bin.gz'
+    ]);
+    expect(bloodModelsFor('ca-ES').map((m) => m.file)).toEqual([
+      'en-es-it-pt.tzf.gz',
+      'silero_vad.onnx.gz',
+      'tinylid.bin.gz'
+    ]);
   });
 });
 
@@ -238,7 +281,9 @@ describe('platform choice', () => {
       '/home/u/.feega/blood-stt/bin/NOTICE',
       '/home/u/.feega/blood-stt/bin/THIRD-PARTY.md'
     ]);
-    expect(files.model).toBe('/home/u/.feega/blood-stt/models/en-es-it-pt.tzf.gz');
+    expect(files.vad).toBe('/home/u/.feega/blood-stt/models/silero_vad.onnx.gz');
+    expect(files.lid).toBe('/home/u/.feega/blood-stt/models/tinylid.bin.gz');
+    expect(files.lastLanguage).toBe('/home/u/.feega/blood-stt/last-language');
   });
 });
 
@@ -280,8 +325,8 @@ describe('live binding with a fake process', () => {
       const second = await binding.transcribe(new Int16Array(3200));
 
       expect(spawns).toBe(1);
-      expect(first?.text).toBe('en:3200');
-      expect(second?.text).toBe('en:6400');
+      expect(first?.text).toBe('en-es-it-pt.tzf.gz:en:3200');
+      expect(second?.text).toBe('en-es-it-pt.tzf.gz:en:6400');
     } finally {
       binding.close();
     }
@@ -299,21 +344,132 @@ describe('live binding with a fake process', () => {
     }
   });
 
-  it('returns null for a language outside the four so transcribeIn falls back to the next engine', async () => {
-    const { files } = makeFakeDir();
-    const binding = bloodBindingOf({ files, locale: 'en-US', spawn: spawnFake('outside-lang') });
+  it('retries into another installed pack, reopens the process and remembers the language', async () => {
+    const { files } = makeFakeDir({ packs: ['en-es-it-pt.tzf.gz', 'fr-de.tzf.gz'] });
+    const opened: string[] = [];
+    const binding = bloodBindingOf({
+      files,
+      locale: 'en-US',
+      spawn: (binary, args) => {
+        opened.push(basename(args[0]));
+
+        return spawnFake('retry-fr')(binary, args);
+      }
+    });
+
+    try {
+      const heard = await binding.transcribe(new Int16Array(2000));
+      expect(heard).toEqual({ text: 'bonjour le monde', segments: [] });
+      expect(opened).toEqual(['en-es-it-pt.tzf.gz', 'fr-de.tzf.gz']);
+      expect(readFileSync(files.lastLanguage, 'utf8').trim()).toBe('fr');
+    } finally {
+      binding.close();
+    }
+
+    const openedNext: string[] = [];
+    const second = bloodBindingOf({
+      files,
+      locale: 'en-US',
+      spawn: (binary, args) => {
+        openedNext.push(basename(args[0]));
+
+        return spawnFake('ok')(binary, args);
+      }
+    });
+
+    try {
+      const heard = await second.transcribe(new Int16Array(1600));
+      expect(openedNext).toEqual(['fr-de.tzf.gz']);
+      expect(heard?.text).toBe('fr-de.tzf.gz:fr:3200');
+    } finally {
+      second.close();
+    }
+  });
+
+  it('falls through remembered, locale and English on a short empty take, at most three attempts', async () => {
+    const { files } = makeFakeDir({ packs: ['en-es-it-pt.tzf.gz', 'fr-de.tzf.gz'] });
+    writeFileSync(files.lastLanguage, 'fr');
+    const binding = bloodBindingOf({ files, locale: 'it-IT', spawn: spawnFake('short-it') });
+
+    try {
+      const heard = await binding.transcribe(new Int16Array(1600));
+      expect(heard).toEqual({ text: 'ciao', segments: [] });
+      expect(readFileSync(files.lastLanguage, 'utf8').trim()).toBe('it');
+    } finally {
+      binding.close();
+    }
+
+    writeFileSync(files.lastLanguage, 'fr');
+    const opened: string[] = [];
+    const silent = bloodBindingOf({
+      files,
+      locale: 'it-IT',
+      spawn: (binary, args) => {
+        opened.push(basename(args[0]));
+
+        return spawnFake('short-empty')(binary, args);
+      }
+    });
+
+    try {
+      const heard = await silent.transcribe(new Int16Array(1600));
+      expect(heard).toEqual({ text: '', segments: [] });
+      expect(opened).toEqual(['fr-de.tzf.gz', 'en-es-it-pt.tzf.gz']);
+      expect(readFileSync(files.lastLanguage, 'utf8').trim()).toBe('fr');
+    } finally {
+      silent.close();
+    }
+  });
+
+  it('runs partials in one attempt and switches language for the next partial', async () => {
+    const { files } = makeFakeDir({ packs: ['en-es-it-pt.tzf.gz', 'fr-de.tzf.gz'] });
+    const opened: string[] = [];
+    const binding = bloodBindingOf({
+      files,
+      locale: 'en-US',
+      spawn: (binary, args) => {
+        opened.push(basename(args[0]));
+
+        return spawnFake('retry-fr')(binary, args);
+      }
+    });
+
+    try {
+      const first = await binding.partial(new Int16Array(1600));
+      expect(first).toEqual({ text: '', segments: [] });
+      expect(opened).toEqual(['en-es-it-pt.tzf.gz']);
+
+      const second = await binding.partial(new Int16Array(3200));
+      expect(second).toEqual({ text: 'bonjour le monde', segments: [] });
+      expect(opened).toEqual(['en-es-it-pt.tzf.gz', 'fr-de.tzf.gz']);
+    } finally {
+      binding.close();
+    }
+  });
+
+  it('offers a missing pack and passes the detected language to the next engine', async () => {
+    const { files } = makeFakeDir({ packs: ['en-es-it-pt.tzf.gz'] });
+    const offered: SpeechPack[] = [];
+    const binding = bloodBindingOf({
+      files,
+      locale: 'en-US',
+      spawn: spawnFake('retry-fr'),
+      onMissingPack: (pack) => void offered.push(pack)
+    });
     const fallback = { text: 'bonjour le monde', segments: [] };
     const tried: Engine[] = [];
+    const appleLocales: string[] = [];
 
     try {
       const runners: Runners = {
-        [Engine.Blood]: async () => {
+        [Engine.Blood]: async (_audio, context) => {
           tried.push(Engine.Blood);
 
-          return binding.transcribe(new Int16Array(2000));
+          return binding.transcribe(new Int16Array(2000), context);
         },
-        [Engine.Apple]: async () => {
+        [Engine.Apple]: async (_audio, context) => {
           tried.push(Engine.Apple);
+          appleLocales.push(appleLocaleOf(context.language ?? '', 'en-US'));
 
           return fallback;
         },
@@ -324,6 +480,13 @@ describe('live binding with a fake process', () => {
       const heard = await transcribeIn([Engine.Blood, Engine.Apple, Engine.Whisper], runners, '/tmp/a.wav');
       expect(heard).toEqual(fallback);
       expect(tried).toEqual([Engine.Blood, Engine.Apple]);
+      expect(appleLocales).toEqual(['fr-FR']);
+      expect(offered.map((pack) => pack.file)).toEqual(['fr-de.tzf.gz']);
+      expect(packTitle(offered[0])).toBe('French and German speech');
+
+      writeFileSync(join(files.modelsDir, 'fr-de.tzf.gz'), 'p');
+      const next = await binding.transcribe(new Int16Array(2000));
+      expect(next).toEqual({ text: 'bonjour le monde', segments: [] });
     } finally {
       binding.close();
     }
@@ -366,7 +529,7 @@ describe('live binding with a fake process', () => {
       expect(binding.loaded()).toBe(false);
 
       const recovered = await binding.transcribe(new Int16Array(1600));
-      expect(recovered?.text).toBe('en:3200');
+      expect(recovered?.text).toBe('en-es-it-pt.tzf.gz:en:3200');
       expect(attempt).toBe(2);
     } finally {
       binding.close();

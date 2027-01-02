@@ -18,6 +18,7 @@ const WAV_CHUNK_HEADER_BYTES = 8;
 const DATA_CHUNK = 'data';
 const SAMPLE_BYTES = 2;
 const PREFIX_DIR = 'npm';
+const AUTO_LANGUAGE = 'auto';
 
 export type Context = {
   transcribeData: (data: ArrayBuffer, options: object) => { promise: Promise<{ result: string; segments: { text: string; t0: number; t1: number }[] }> };
@@ -29,7 +30,7 @@ export type Binding = {
   ready: () => Promise<boolean>;
   loaded: () => boolean;
   warm: () => Promise<void>;
-  transcribe: (pcm: Int16Array) => Promise<Transcript | null>;
+  transcribe: (pcm: Int16Array, language?: string) => Promise<Transcript | null>;
 };
 
 export const platformPackageOf = (platform: string, arch: string): string | null => (PREBUILT[platform]?.includes(arch) ? `${PREBUILT_PREFIX}${platform}-${arch}` : null);
@@ -135,13 +136,13 @@ export function bindingOf(load: () => Promise<Native | null>, modelPath: () => P
       await loadedContext();
     },
 
-    async transcribe(pcm) {
+    async transcribe(pcm, language) {
       const ready = await loadedContext();
       if (!ready) {
         return null;
       }
       const copy = pcm.slice();
-      const { result, segments } = await ready.transcribeData(copy.buffer, {}).promise;
+      const { result, segments } = await ready.transcribeData(copy.buffer, { language: language ?? AUTO_LANGUAGE }).promise;
 
       return {
         text: result.trim(),

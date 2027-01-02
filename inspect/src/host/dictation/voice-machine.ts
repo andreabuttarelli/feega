@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ViewMessage } from '../../messages';
 import { DictationState, ToView } from '../../messages';
-import { BLOOD_MODELS, bloodBindingOf, bloodBuildOf, bloodDirOf, bloodFilesOf, hostCpuFlags, type BloodBinding, type BloodBuild } from './blood-stt';
+import { bloodBindingOf, bloodBuildOf, bloodDirOf, bloodFilesOf, bloodModelsFor, hostCpuFlags, type BloodBinding, type BloodBuild } from './blood-stt';
+import type { SpeechPack } from './speech-packs';
 import { macSupported, type MacPort } from './dictation-macos';
 import { MIC_PACKAGE, micInstallArgsOf, micSourceOf } from './engine';
 import { captureSpawn, type LiveTakes } from './capture';
@@ -130,14 +131,14 @@ export function machineBinding(whisper: WhisperPort) {
 
 export type MachineBlood = { build: BloodBuild; binding: BloodBinding; setup: BloodSetup };
 
-export function machineBlood(whisper: WhisperPort, locale: string): MachineBlood | null {
+export function machineBlood(whisper: WhisperPort, locale: string, onMissingPack?: (pack: SpeechPack, language: string) => void): MachineBlood | null {
   const build = bloodBuildOf({ platform: process.platform, arch: process.arch, release: release(), cpuFlags: hostCpuFlags(process.platform) });
   if (!build) {
     return null;
   }
   const dir = bloodDirOf(whisper);
   const files = bloodFilesOf(dir, build);
-  const binding = bloodBindingOf({ files, locale, exists: whisper.exists });
+  const binding = bloodBindingOf({ files, locale, exists: whisper.exists, onMissingPack });
   const prefix = prefixOf(modelDirOf(whisper));
   const micArgs = micInstallArgsOf(prefix, process.platform);
   const micSource = micSourceOf(process.platform);
@@ -156,7 +157,7 @@ export function machineBlood(whisper: WhisperPort, locale: string): MachineBlood
 
   const setup: BloodSetup = {
     build: { what: build.what, url: build.url, file: build.archive, bytes: build.bytes, sha256: build.sha256 },
-    models: BLOOD_MODELS,
+    models: bloodModelsFor(locale),
     binaryReady: async () => (await Promise.all([files.binary, ...files.licenses].map(whisper.exists))).every(Boolean),
     modelReady: (file) => whisper.exists(join(files.modelsDir, file)),
     archivePath: () => join(dir, build.archive),
@@ -215,6 +216,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
 
       return false;
     },
+
+    offerPack: setup.offerPack,
 
     accept: setup.accept
   };

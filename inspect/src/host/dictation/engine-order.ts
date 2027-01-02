@@ -28,7 +28,9 @@ export class EngineFailure extends Error {
   }
 }
 
-export type Runners = Record<Engine, (audio: string) => Promise<Transcript | null>>;
+export type TakeContext = { language?: string };
+
+export type Runners = Record<Engine, (audio: string, context: TakeContext) => Promise<Transcript | null>>;
 
 type Setup = { platform: NodeJS.Platform; cloud: boolean; blood: boolean };
 
@@ -44,10 +46,11 @@ const PREFERENCE = [Engine.Blood, Engine.Apple, Engine.Cloud, Engine.Whisper];
 export const enginesFor = (setup: Setup): Engine[] => PREFERENCE.filter((engine) => AVAILABLE[engine](setup));
 
 export async function transcribeIn(order: Engine[], runners: Runners, audio: string): Promise<Transcript | null> {
+  const context: TakeContext = {};
   let last: unknown = null;
   for (const engine of order) {
     try {
-      const heard = await runners[engine](audio);
+      const heard = await runners[engine](audio, context);
       if (heard) {
         return heard;
       }

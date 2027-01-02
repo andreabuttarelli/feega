@@ -62,6 +62,7 @@ const NOTICES = {
 export function voiceSetup(port: SetupPort) {
   let running: Promise<void> | null = null;
   let mode = SetupMode.Quiet;
+  let pendingPack: BloodArtifact | null = null;
 
   const say = (state: DictationState, rest: { notice?: string; percent?: number } = {}) => {
     const { notice, ...kept } = rest;
@@ -241,7 +242,37 @@ export function voiceSetup(port: SetupPort) {
     ];
   }
 
+  async function installPack(blood: BloodSetup, pack: BloodArtifact): Promise<boolean> {
+    const target = blood.modelPath(pack.file);
+    const partial = `${target}${PARTIAL}`;
+    let shown = -1;
+    const progress = (received: number) => {
+      const percent = Math.min(PERCENT, Math.floor((received / pack.bytes) * PERCENT));
+      if (percent === shown) {
+        return;
+      }
+      shown = percent;
+      say(DictationState.SettingUp, { notice: NOTICES.downloading, percent });
+    };
+    progress(0);
+    if (!(await fetchVerified(pack, partial, progress))) {
+      return false;
+    }
+    await port.place(partial, target);
+
+    return true;
+  }
+
   async function run() {
+    if (port.blood && pendingPack) {
+      const pack = pendingPack;
+      pendingPack = null;
+      if (!(await installPack(port.blood, pack))) {
+        return;
+      }
+      say(await stateNow());
+      return;
+    }
     if (port.blood) {
       if (!(await installBlood(port.blood))) {
         return;
@@ -297,9 +328,21 @@ export function voiceSetup(port: SetupPort) {
         await launch(SetupMode.Loud);
         return false;
       }
+      pendingPack = null;
       port.offer(await missing());
 
       return false;
+    },
+
+    async offerPack(pack: BloodArtifact): Promise<void> {
+      if (!port.blood || running) {
+        return;
+      }
+      if (await port.blood.modelReady(pack.file)) {
+        return;
+      }
+      pendingPack = pack;
+      port.offer([{ what: pack.what, source: new URL(pack.url).host, bytes: pack.bytes }]);
     },
 
     accept: () => launch(SetupMode.Loud)
