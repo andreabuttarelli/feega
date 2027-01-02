@@ -423,6 +423,11 @@ app.whenReady().then(() => {
       chatTabs.delete(id);
       askingTabs.delete(id);
       tabAsks.park(id);
+      const summary = summaries.get(id);
+      if (summary?.inbox) {
+        summaries.set(id, { ...summary, inbox: undefined });
+        publish();
+      }
     },
     evicted: (id) => {
       chatTabs.delete(id);

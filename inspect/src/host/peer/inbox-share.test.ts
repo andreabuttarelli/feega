@@ -161,6 +161,13 @@ describe('one Inbox on every computer', () => {
     expect(sent.projects[0].inbox.length).toBeGreaterThan(10);
   });
 
+  it('leaves out a request too long for the line, and keeps the others', () => {
+    const inbox = [item('note:1'), item('note:2', { at: 2, body: 'x'.repeat(130_000) })];
+    const own = ownInbox({ projects: () => [{ key: SITE, name: 'Site', inbox }], act: () => undefined, save: () => undefined, saved: [] });
+
+    expect(own.rows().projects[0].inbox.map((one) => one.id)).toEqual(['note:1']);
+  });
+
   it('refuses an act it does not know', () => {
     expect(awayAskOf(JSON.stringify({ project: SITE, ask: { act: 'format', id: 'note:1' } }))).toBeNull();
     expect(awayAskOf('nope')).toBeNull();

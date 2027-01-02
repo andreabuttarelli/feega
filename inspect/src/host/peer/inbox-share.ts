@@ -85,12 +85,21 @@ const isAsk = (value: unknown): value is InboxAsk => {
 
 const fitting = (projects: SharedProject[]): SharedProject[] => {
   let left = ROWS_MAX_CHARS;
+  const fits = (item: InboxItem): boolean => {
+    const size = JSON.stringify(item).length;
+    if (size > left) {
+      return false;
+    }
+    left -= size;
+
+    return true;
+  };
   const kept = new Set(
     projects
       .flatMap((project) => project.inbox)
       .sort((a, b) => b.at - a.at)
       .slice(0, ITEMS_MAX)
-      .filter((item) => (left -= JSON.stringify(item).length) >= 0)
+      .filter(fits)
   );
 
   return projects.slice(0, PROJECTS_MAX).map((project) => ({ ...project, inbox: project.inbox.filter((item) => kept.has(item)) }));

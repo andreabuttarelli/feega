@@ -253,7 +253,7 @@ export const start = () => {
     done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
   });
   $effect.root(() => {
-    $effect(() => report({ inbox: $state.snapshot(items), waiting: items.filter((item) => !item.later).length }));
+    $effect(() => report({ inbox: swipe.loaded ? $state.snapshot(items) : undefined, waiting: items.filter((item) => !item.later).length }));
     $effect(() => {
       const listed = new Set(swipe.cards.map((card) => card.id));
       untrack(() => (held.gone = held.gone.filter((id) => listed.has(id))));

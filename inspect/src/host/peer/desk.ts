@@ -40,8 +40,8 @@ export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS
   };
 
   const listen = (input: NodeJS.ReadableStream) =>
-    void input.on('data', (chunk: Buffer | string) => {
-      const lines = `${buffer}${String(chunk)}`.split('\n');
+    void input.setEncoding('utf8').on('data', (chunk: string) => {
+      const lines = `${buffer}${chunk}`.split('\n');
       buffer = lines.pop() ?? '';
       lines.forEach(take);
     });

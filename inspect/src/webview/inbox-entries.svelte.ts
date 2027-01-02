@@ -11,6 +11,8 @@ export type InboxEntry = InboxItem & { key: string | null; project: string; away
 const ANSWER_MS = 6000;
 const QUIET = new Set([InboxAct.Seen, InboxAct.Later, InboxAct.Talk]);
 
+const openedAway = new Set<string>();
+
 const asked = $state<Record<string, { tries: number; late: boolean }>>({});
 
 const fromHere = $derived(inboxItems().map((item): InboxEntry => ({ ...item, key: null, project: facts.project })));
@@ -67,13 +69,27 @@ function awaitAnswer(entry: InboxEntry) {
   setTimeout(() => (sent.late = true), ANSWER_MS);
 }
 
+function askAway(entry: InboxEntry, computer: string, act: InboxAct, text: string) {
+  const id = entryId(entry);
+  if (act === InboxAct.Seen && openedAway.has(id)) {
+    return;
+  }
+  if (act === InboxAct.Seen) {
+    openedAway.add(id);
+  }
+  if (!QUIET.has(act)) {
+    awaitAnswer(entry);
+  }
+  bridge?.act(DeskAct.AwayInbox, computer, JSON.stringify({ project: entry.key, ask: { act, id: entry.id, text } }));
+}
+
 export function askInbox(entry: InboxEntry, act: InboxAct, text = '') {
   if (!entry.key) {
     inboxAct({ act, id: entry.id, text });
     return;
   }
   if (entry.away) {
-    bridge?.act(DeskAct.AwayInbox, entry.away.id, JSON.stringify({ project: entry.key, ask: { act, id: entry.id, text } }));
+    askAway(entry, entry.away.id, act, text);
     return;
   }
   if (act === InboxAct.Talk) {

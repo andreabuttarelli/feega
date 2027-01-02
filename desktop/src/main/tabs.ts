@@ -724,6 +724,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
     },
     inbox: (rows: InboxRows) => {
+      if (quitting) {
+        return;
+      }
       lastInbox = rows;
       for (const tab of tabs.values()) {
         tab.line?.inbox(rows);

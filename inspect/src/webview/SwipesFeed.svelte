@@ -26,6 +26,7 @@
       if (alive && message.kind === ToView.Swipes) {
         swipe.cards = message.cards;
         swipe.marks = message.marks ?? swipe.marks;
+        swipe.loaded = true;
       }
     });
     refresh();

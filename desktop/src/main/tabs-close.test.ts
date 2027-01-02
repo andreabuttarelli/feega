@@ -9,11 +9,11 @@ const cli = vi.hoisted(() => ({ started: [] as any[] }));
 
 vi.mock('./cli-process', () => ({
   startCli: async (root: string, _pids: unknown, _options: unknown, events: any) => {
-    const one = { root, events, stopped: false };
+    const one = { root, events, stopped: false, inboxes: 0 };
     cli.started.push(one);
     queueMicrotask(() => events.onUrl(`http://127.0.0.1:${4000 + cli.started.length}/`));
 
-    return { pid: 1, secret: `secret-${cli.started.length}`, give: () => undefined, reached: () => undefined, stop: async () => void (one.stopped = true) };
+    return { pid: 1, secret: `secret-${cli.started.length}`, give: () => undefined, reached: () => undefined, inbox: () => void (one.inboxes += 1), stop: async () => void (one.stopped = true) };
   }
 }));
 vi.mock('./cli-electron', () => ({ electronShell: () => ({}) }));
@@ -70,6 +70,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   rmSync(data, { recursive: true, force: true });
+});
+
+describe('quitting', () => {
+  it('sends no shorter Inbox to the projects that are still closing', async () => {
+    const tabs = await openHost(() => null);
+    void tabs.open(shop);
+    void tabs.open(blog);
+    await settle();
+    const before = cli.started.map((one) => one.inboxes);
+    void tabs.closeAll();
+    tabs.inbox({ kind: 'inbox-rows', projects: [], taken: [] } as never);
+
+    expect(cli.started).toHaveLength(2);
+    expect(cli.started.map((one) => one.inboxes)).toEqual(before);
+  });
 });
 
 describe('closing the active tab', () => {

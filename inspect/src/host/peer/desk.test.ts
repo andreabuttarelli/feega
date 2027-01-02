@@ -32,6 +32,20 @@ describe('the lines between a project and the desktop app', () => {
     expect(desk.secret()).toBe('s');
   });
 
+  it('reads a letter cut in two by the pipe', async () => {
+    const input = new PassThrough();
+    const desk = deskLink(() => undefined);
+    desk.listen(input);
+    const line = Buffer.from(`${secretLine('perché')}\n`);
+    const cut = line.indexOf(Buffer.from('é')) + 1;
+    input.write(line.subarray(0, cut));
+    await new Promise((resolve) => setImmediate(resolve));
+    input.write(line.subarray(cut));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(desk.secret()).toBe('perché');
+  });
+
   it('gives up when the desktop app cannot open it, or never answers', async () => {
     const input = new PassThrough();
     const desk = deskLink(() => undefined, 20);

@@ -94,8 +94,8 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
   let lastSidebar = '';
   let lastInbox = '';
 
-  const take = (chunk: Buffer) => {
-    buffer += chunk.toString('utf8');
+  const take = (chunk: string) => {
+    buffer += chunk;
     const parts = buffer.split('\n');
     buffer = parts.pop() ?? '';
     for (const line of parts.map((l) => l.trim()).filter(Boolean)) {
@@ -145,8 +145,8 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
     }
   };
 
-  child.stdout.on('data', take);
-  child.stderr.on('data', take);
+  child.stdout.setEncoding('utf8').on('data', take);
+  child.stderr.setEncoding('utf8').on('data', take);
   child.on('exit', (code, signal) => {
     exited = true;
     awake.end();

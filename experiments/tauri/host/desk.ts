@@ -883,10 +883,12 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const reload = async () => {
     await Promise.all(projects.map(saveWork));
-    projects.forEach(({ label }) => {
-      tabAsks.park(label);
-      readyLabels.delete(label);
+    projects.forEach((project) => {
+      tabAsks.park(project.label);
+      readyLabels.delete(project.label);
+      project.summary = { ...project.summary, inbox: undefined };
     });
+    tell();
     projects.filter((project) => project.url).forEach(({ label, url }) => send({ do: Order.Navigate, label, url }));
   };
 
