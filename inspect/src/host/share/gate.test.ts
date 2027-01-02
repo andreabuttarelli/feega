@@ -35,7 +35,7 @@ describe('editGate', () => {
     const gate = editGate();
     const client = { userId: 'c', name: 'Cleo', role: 'client' as const };
     const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
-    const kinds = [ToHost.SwipesList, ToHost.SwipesRun, ToHost.SwipesRevert, ToHost.SwipesChange, ToHost.SwipesHush];
+    const kinds = [ToHost.SwipesList, ToHost.SwipesRun, ToHost.SwipesRevert, ToHost.SwipesReply, ToHost.InboxMark, ToHost.SwipesChange, ToHost.SwipesHush];
 
     for (const kind of kinds) {
       [viewer, ada, guest, client].forEach((visitor) => expect(gate.check(visitor, { kind }).ok, `${kind} by ${visitor.role}`).toBe(false));

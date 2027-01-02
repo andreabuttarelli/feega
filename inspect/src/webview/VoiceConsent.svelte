@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { VoiceDownload } from '../messages';
+  import { centred } from './centred';
 
   type Props = { downloads: VoiceDownload[]; onaccept: () => void; ondecline: () => void };
 
@@ -11,8 +12,8 @@
 </script>
 
 {#if downloads.length > 0}
-  <section class="card" role="dialog" aria-label="Download for Talk" data-testid="voice-consent">
-    <h2>Talk needs a one-time download</h2>
+  <section class="card" use:centred role="dialog" aria-label="Download for Voice" data-testid="voice-consent">
+    <h2>Voice needs a one-time download</h2>
     <ul>
       {#each downloads as download (download.what)}
         <li>
@@ -33,7 +34,6 @@
     position: absolute;
     left: 50%;
     bottom: calc(100% + 8px);
-    transform: translateX(-50%);
     z-index: 40;
     box-sizing: border-box;
     width: 320px;

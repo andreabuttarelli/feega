@@ -8,7 +8,7 @@ const proposal = (id: string, route: string): Proposal => ({ id, agent: 'Designe
 
 const FRESH = { dismissed: [], hush: { agents: [], kinds: [] } };
 
-const nothing: Waiting = { proposals: [], shapes: {}, runs: [], offers: [], flowFindings: [], designFindings: [], routines: [], outgoing: [] };
+const nothing: Waiting = { proposals: [], shapes: {}, runs: [], offers: [], flowFindings: [], designFindings: [], routines: [], outgoing: [], notes: [] };
 
 describe('the deck from everything that waits', () => {
   it('is empty when nothing waits: no card is invented', () => {

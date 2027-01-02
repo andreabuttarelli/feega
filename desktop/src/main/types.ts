@@ -135,6 +135,7 @@ export enum Channel {
   TakeTab = 'take-tab',
   DeskShowTab = 'desk-show-tab',
   DeskAddChat = 'desk-add-chat',
+  DeskInbox = 'desk-inbox',
   DeskCloseTab = 'desk-close-tab',
   DeskProjectMenu = 'desk-project-menu',
   TakeAsks = 'take-asks',

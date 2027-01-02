@@ -5,6 +5,8 @@
   import { dictation } from './dictation.svelte';
   import { withDictated } from './dictation-text';
   import { clearLive, live } from './live-text.svelte';
+  import VoiceConsent from './VoiceConsent.svelte';
+  import { claimVoiceOffer, closeVoiceOffer, voiceOffer } from './voice-offer.svelte';
 
   type Props = { text: string; tohost: (message: HostMessage) => void };
 
@@ -20,13 +22,33 @@
     [DictationState.Failed]: 'Dictation could not start.'
   };
 
+  const owner = Symbol();
   let before = '';
   let waiting = false;
 
   const active = $derived(dictation.state === DictationState.Preparing || dictation.state === DictationState.Listening || dictation.state === DictationState.Transcribing);
   const listening = $derived(dictation.state === DictationState.Listening);
+  const settingUp = $derived(dictation.state === DictationState.SettingUp);
+  const downloads = $derived(voiceOffer.owner === owner ? voiceOffer.downloads : []);
+  const notice = $derived(settingUp ? `Setting up${dictation.percent === null ? '' : ` ${dictation.percent}%`}` : dictation.notice || NOTICES[dictation.state] || '');
 
   onMount(() => tohost({ kind: ToHost.DictateProbe }));
+
+  $effect(() => {
+    if (settingUp) {
+      closeVoiceOffer();
+    }
+  });
+
+  function accept() {
+    closeVoiceOffer();
+    tohost({ kind: ToHost.VoiceAccept });
+  }
+
+  function decline() {
+    closeVoiceOffer();
+    tohost({ kind: ToHost.VoiceDecline });
+  }
 
   $effect(() => {
     const { text: spoken, final } = live;
@@ -43,7 +65,7 @@
   });
 
   function toggle() {
-    if (dictation.state === DictationState.Transcribing) {
+    if (dictation.state === DictationState.Transcribing || settingUp) {
       return;
     }
     if (active) {
@@ -54,6 +76,7 @@
     dictation.text = '';
     clearLive();
     waiting = true;
+    claimVoiceOffer(owner);
     tohost({ kind: ToHost.DictateStart });
   }
 
@@ -71,8 +94,9 @@
 
 {#if dictation.state !== DictationState.Unavailable}
   <span class="mic">
-    {#if NOTICES[dictation.state]}
-      <span class="notice" class:problem={!active} role="status" data-testid="ai-mic-notice">{NOTICES[dictation.state]}</span>
+    <VoiceConsent {downloads} onaccept={accept} ondecline={decline} />
+    {#if notice}
+      <span class="notice" class:problem={!active && !settingUp} role="status" data-testid="ai-mic-notice">{notice}</span>
     {/if}
     <button type="button" class="round" class:on={active} style:--level={dictation.level} aria-label={active ? 'Stop dictation' : 'Dictate'} aria-pressed={active} title={TIP} data-testid="ai-mic" onclick={toggle}>
       <Mic size={14} />

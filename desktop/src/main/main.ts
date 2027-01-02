@@ -969,6 +969,7 @@ app.whenReady().then(() => {
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
     [DeskAct.AddChat]: (key, chat) => routeAddChat(key, chat),
+    [DeskAct.Inbox]: (key, ask) => tabs.list().some((one) => one.id === key) && tabs.send(key, Channel.DeskInbox, ask),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {

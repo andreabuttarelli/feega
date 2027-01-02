@@ -1119,6 +1119,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   };
   const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => void> = {
     [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
+    [DeskAct.Inbox]: (key, ask) => void (byLabel(key) && send({ do: Order.Push, label: key, event: 'inbox', payload: ask })),
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
@@ -1275,12 +1276,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
-    summary: ({ label, working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats }) => {
+    summary: ({ label, working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, inbox }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
+      project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, inbox };
       refreshChats();
       tell();
     }

@@ -8,6 +8,7 @@ import { pipeLines } from './pipe-lines';
 import type { Helper } from './dictation';
 import type { Transcript } from './whisper';
 import { EngineFailure, FailureKind } from './engine-order';
+import { appleLocaleOf } from './speech-packs';
 import { HelperError, HelperEventKind, ModelState, helperEventOf, type HelperEvent } from './dictation-events';
 
 const run = promisify(execFile);
@@ -182,9 +183,10 @@ export async function macWorks(port: MacPort, locale: string): Promise<boolean> 
 }
 
 export function macTranscribe(port: MacPort, locale: string) {
-  return (audio: string): Promise<Transcript | null> =>
+  return (audio: string, language?: string): Promise<Transcript | null> =>
     new Promise((resolve, reject) => {
       let heard: Transcript | null = null;
+      const target = language ? appleLocaleOf(language, locale) : locale;
       const on = (event: HelperEvent) => {
         if (event.kind === HelperEventKind.Text && event.final) {
           heard = { text: event.text, segments: event.segments };
@@ -194,7 +196,7 @@ export function macTranscribe(port: MacPort, locale: string) {
           resolve(heard);
         }
       };
-      launch(port, [locale, audio], on).then((helper) => {
+      launch(port, [target, audio], on).then((helper) => {
         const giveUp = setTimeout(() => {
           helper.stop();
           reject(new EngineFailure(FailureKind.Service, 'Apple speech: no answer, check the permission prompt'));

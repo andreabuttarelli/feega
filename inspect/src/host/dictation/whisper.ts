@@ -75,7 +75,7 @@ export async function findWhisper(port: WhisperPort): Promise<Whisper | null> {
   return cli && model ? { cli, model } : null;
 }
 
-async function readAudio(port: WhisperPort, audio: string, offsetMs: number): Promise<Transcript | null> {
+async function readAudio(port: WhisperPort, audio: string, offsetMs: number, language?: string): Promise<Transcript | null> {
   const found = await findWhisper(port);
   if (!found) {
     return null;
@@ -86,7 +86,7 @@ async function readAudio(port: WhisperPort, audio: string, offsetMs: number): Pr
   const from = offsetMs > 0 ? ['-ot', String(offsetMs)] : [];
   try {
     await port.exec('afconvert', ['-f', 'WAVE', '-d', `LEI16@${SAMPLE_RATE}`, '-c', '1', audio, wav]);
-    await port.exec(found.cli, ['-m', found.model, '-f', wav, '-l', AUTO, ...from, '-oj', '-of', base]);
+    await port.exec(found.cli, ['-m', found.model, '-f', wav, '-l', language || AUTO, ...from, '-oj', '-of', base]);
 
     return transcriptOf(await port.read(json));
   } finally {
@@ -95,6 +95,6 @@ async function readAudio(port: WhisperPort, audio: string, offsetMs: number): Pr
   }
 }
 
-export const transcriberOf = (port: WhisperPort) => (audio: string): Promise<Transcript | null> => readAudio(port, audio, 0);
+export const transcriberOf = (port: WhisperPort) => (audio: string, language?: string): Promise<Transcript | null> => readAudio(port, audio, 0, language);
 
 export const partialOf = (port: WhisperPort) => async (audio: string, offsetMs: number): Promise<string | null> => (await readAudio(port, audio, offsetMs))?.text ?? null;

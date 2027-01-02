@@ -449,6 +449,14 @@ export enum AiListReason {
   Again = 'again'
 }
 
+export enum InboxMark {
+  Seen = 'seen',
+  Later = 'later',
+  Now = 'now'
+}
+
+export type InboxMarks = { seen: string[]; later: string[] };
+
 export enum ToHost {
   Active = 'active',
   Stay = 'stay',
@@ -704,6 +712,8 @@ export enum ToHost {
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
+  SwipesReply = 'swipes-reply',
+  InboxMark = 'inbox-mark',
   SwipesChange = 'swipes-change',
   SwipesHush = 'swipes-hush',
   PhoneFile = 'phone-file',
@@ -761,6 +771,7 @@ export enum ToHost {
   AiUpgradeSwitch = 'ai-upgrade-switch',
   DictateProbe = 'dictate-probe',
   VoiceAccept = 'voice-accept',
+  VoiceDecline = 'voice-decline',
   DictateStart = 'dictate-start',
   DictateStop = 'dictate-stop',
   TalkStart = 'talk-start',
@@ -1651,6 +1662,8 @@ export type HostMessage =
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.InboxMark; ids: string[]; mark: InboxMark }
+  | { kind: ToHost.SwipesReply; card: DeckCard; text: string; rid: string }
   | { kind: ToHost.SwipesChange; card: DeckCard }
   | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind; chat?: string }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
@@ -1712,6 +1725,7 @@ export type HostMessage =
   | { kind: ToHost.AiUpgradeSwitch; chat?: string }
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.VoiceAccept }
+  | { kind: ToHost.VoiceDecline }
   | { kind: ToHost.DictateStart }
   | { kind: ToHost.DictateStop }
   | { kind: ToHost.TalkStart }
@@ -1926,7 +1940,7 @@ export type ViewMessage =
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
   | { kind: ToView.ProposalParts; id: string; parts?: ProposalParts; reason?: string }
-  | { kind: ToView.Swipes; cards: DeckCard[] }
+  | { kind: ToView.Swipes; cards: DeckCard[]; marks?: InboxMarks }
   | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
   | { kind: ToView.SwipesChange; card: DeckCard }
   | { kind: ToView.FeegoFace; look: FeegoLook }

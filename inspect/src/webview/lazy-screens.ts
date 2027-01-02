@@ -31,7 +31,7 @@ export const SettingsDialog = lazyScreen(Frame.Dialog, () => import('./SettingsD
 export const TranslationsPanel = lazyScreen(Frame.Dialog, () => import('./TranslationsPanel.svelte'));
 export const BeforeAfterView = lazyScreen(Frame.Dialog, () => import('./before-after/BeforeAfterView.svelte'));
 export const CompareView = lazyScreen(Frame.Dialog, () => import('./CompareView.svelte'));
-export const ReviewDeck = lazyScreen(Frame.Panel, () => import('./ReviewDeck.svelte'));
+export const InboxDialog = lazyScreen(Frame.Dialog, () => import('./InboxDialog.svelte'));
 export const RoutinesPanel = lazyScreen(Frame.Panel, () => import('./RoutinesPanel.svelte'));
 export const SwarmTests = lazyScreen(Frame.Panel, () => import('./SwarmTests.svelte'));
 export const OnboardingDialog = lazyScreen(Frame.Dialog, () => import('./Onboarding.svelte'));

@@ -2,7 +2,7 @@ import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import { isBrief, newAskOf } from './move-chat';
 import { isTrail, type Leg, type Trails } from './trails';
-import { EventKind, ItemKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Rail, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
+import { EventKind, type InboxMark, ItemKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Rail, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
 
 const withoutRecord = <T extends { text: string }>(said: T): T[] => {
   if (!isBrief(said.text)) {
@@ -247,6 +247,14 @@ export class TrailTransport implements Transport {
     }
 
     await this.trails.forget(threadId);
+  }
+
+  watchProposals(moved: () => void): Unsubscribe {
+    return this.inner.watchProposals?.(moved) ?? (() => undefined);
+  }
+
+  async mark(ids: string[], mark: InboxMark): Promise<void> {
+    await this.inner.mark?.(ids, mark);
   }
 
   async proposals(): Promise<Proposal[]> {

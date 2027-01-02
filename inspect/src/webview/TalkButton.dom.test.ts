@@ -43,6 +43,7 @@ describe('the voice download offer', () => {
     voiceOfferHeard(OFFER);
     flushSync();
 
+    expect(id('voice-consent')?.textContent).toContain('Voice needs a one-time download');
     expect(id('voice-consent')?.textContent).toContain('huggingface.co');
   });
 
@@ -57,7 +58,7 @@ describe('the voice download offer', () => {
     expect(id('voice-consent')).toBeNull();
   });
 
-  it('closes the card and tells the host nothing on Cancel', () => {
+  it('closes the card and tells the host VoiceDecline on Cancel', () => {
     voiceOfferHeard(OFFER);
     flushSync();
 
@@ -65,6 +66,7 @@ describe('the voice download offer', () => {
     flushSync();
 
     expect(sent).not.toContainEqual({ kind: ToHost.VoiceAccept });
+    expect(sent).toContainEqual({ kind: ToHost.VoiceDecline });
     expect(id('voice-consent')).toBeNull();
   });
 

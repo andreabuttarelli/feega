@@ -30,7 +30,14 @@ export enum ToolState {
 
 export class Unreachable extends Error {}
 
+export enum InboxMark {
+  Seen = 'seen',
+  Later = 'later',
+  Now = 'now'
+}
+
 export enum Verdict {
+  Reply = 'reply',
   Accept = 'accept',
   Discard = 'discard',
   Never = 'never',
@@ -40,7 +47,8 @@ export enum Verdict {
 
 export enum CardKind {
   Proposal = 'proposal',
-  Run = 'run'
+  Run = 'run',
+  Note = 'note'
 }
 
 export enum ProposalState {
@@ -115,8 +123,11 @@ export type Proposal = {
   beforeUrl: string;
   afterUrl: string;
   project: string;
+  at?: number;
   away?: string;
   brief?: Brief;
+  answers?: string[];
+  later?: boolean;
 };
 
 export type Direction = Proposal & { name: string };
@@ -274,6 +285,8 @@ export interface Transport {
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
   adopt?(agent: string, items: AdoptItem[], chat?: string): Promise<string>;
   proposals(): Promise<Proposal[]>;
+  watchProposals?(moved: () => void): Unsubscribe;
+  mark?(ids: string[], mark: InboxMark): Promise<void>;
   reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe;
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;
   undo(proposalId: string): Promise<void>;

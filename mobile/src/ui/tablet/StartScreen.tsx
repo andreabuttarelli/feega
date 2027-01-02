@@ -1,12 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Folder, GitBranch, Layers } from 'lucide-react-native';
+import { Folder, GitBranch, Inbox } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SHELL_TOKENS } from '../../../../packages/desktop-ui/src/shell';
 import { useApp } from '../../app-state';
 import { chatOf, surfaceHost } from '../../editor/wide';
-import { Column } from '../../layout';
 import { Home } from '../../projects';
 import { hostOfProject, repositoriesOf, type Repository } from '../../state/tablet-home';
 import { countOf } from '../../swipes/count';
@@ -23,7 +22,6 @@ import { useProjects } from '../use-projects';
 import { Dots } from './Dots';
 import { wholeRows } from './fit';
 import { ProjectChat } from './ProjectChat';
-import { SwipesOverlay } from './SwipesOverlay';
 
 const LIST_MIN = 340;
 const FEEGO_SIZE = 150;
@@ -53,12 +51,11 @@ export function StartScreen() {
   const { linked } = useApp();
   const { chatWidth } = useLayout();
   const { top, bottom } = useSafeAreaInsets();
-  const { waiting, visit } = useDeck();
+  const { waiting } = useDeck();
   const projects = useProjects();
   const threads = useThreads();
   const cloud = useOpenProject();
   const asked = useLocalSearchParams<{ project?: string }>().project;
-  const [swiping, setSwiping] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
   const [listRoom, setListRoom] = useState(0);
   const listHeight = listRoom > 0 ? wholeRows(listRoom, TIGHT_ROW) : undefined;
@@ -70,7 +67,7 @@ export function StartScreen() {
     }
   }, [asked]);
 
-  const swipe = () => (visit(), setSwiping(true));
+  const openInbox = () => router.navigate('/inbox');
 
   const openChat = (id: string) => {
     const path = `/thread/${id}`;
@@ -106,7 +103,7 @@ export function StartScreen() {
       <View style={[styles.side, { width: Math.max(chatWidth, LIST_MIN) }]}>
         <SideBrand />
         <View style={styles.nav}>
-          <SideRow label="swipes" Icon={Layers} count={waiting} onPress={swipe} />
+          <SideRow label="inbox" Icon={Inbox} count={waiting} onPress={openInbox} />
           <SideRow label="projects" Icon={Folder} onPress={() => router.navigate('/projects')} />
         </View>
         <Text style={styles.label} accessibilityRole="header">Chats</Text>
@@ -128,14 +125,13 @@ export function StartScreen() {
           <Text style={styles.headline} accessibilityRole="header">design in any project</Text>
           <Text style={styles.line}>open a chat, or pick a repository.</Text>
           {waiting > 0 ? (
-            <Pressable style={styles.go} onPress={swipe} accessibilityRole="button">
+            <Pressable style={styles.go} onPress={openInbox} accessibilityRole="button">
               <Text style={styles.goText}>{countOf(waiting)}</Text>
             </Pressable>
           ) : null}
         </View>
       )}
       {cloud.sheet}
-      {swiping ? <SwipesOverlay column={Column.Form} onClose={() => setSwiping(false)} /> : null}
     </View>
   );
 }

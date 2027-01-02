@@ -11,6 +11,7 @@ import type { ProposalShape } from '../proposals/overview';
 import { Outcome } from '../routines/outcome';
 import { GoalOp, TERM_LABELS, type GoalChange } from '../../goals/goals';
 import { plainTitle } from './plain-title';
+import type { Note } from './notes';
 import { App, MessageState, type OutgoingMessage } from './outbox';
 import type { RoutineRow } from '../routines/rows';
 
@@ -22,7 +23,8 @@ export enum Source {
   Flow = 'flow',
   Finding = 'finding',
   Routine = 'routine',
-  Outbox = 'outbox'
+  Outbox = 'outbox',
+  Note = 'note'
 }
 
 export const idOf = (source: Source, key: string): string => `${source}:${key}`;
@@ -152,4 +154,10 @@ export function fromOutgoing(message: OutgoingMessage): SwipeCard | null {
   const why = message.reason ? `It did not go out: ${message.reason}` : `${message.agent} wrote it, nothing is sent until you say yes`;
 
   return { ...base(idOf(Source.Outbox, message.id), CardKind.Outside, message.agent, message.title, why, message.at, message.id), yesLabel: `Send with ${app}`, preview: { kind: CardKind.Outside, app, to: message.to, subject: message.subject, body: message.body } };
+}
+
+export function fromNote(note: Note): SwipeCard {
+  const id = idOf(Source.Note, note.id);
+
+  return { ...base(id, CardKind.Offer, note.agent, note.title, '', note.at, id), chat: note.chat, yesLabel: note.answers[0], preview: { kind: CardKind.Offer, summary: note.title, findings: [], body: note.body, answers: note.answers } };
 }

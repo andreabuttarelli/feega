@@ -9,12 +9,14 @@ type Facts = { inApp: boolean; signedIn: boolean };
 type Parent = string | null | ((facts: Facts) => string | null);
 
 const HOME = '/';
+const INBOX = '/inbox';
 const SETTINGS = '/settings';
 const LOGIN = '/login';
 const CONNECT = '/connect';
 
 const PARENTS: Record<string, Parent> = {
   '': null,
+  inbox: HOME,
   swipes: HOME,
   projects: HOME,
   apps: HOME,
@@ -32,10 +34,15 @@ const PARENTS: Record<string, Parent> = {
   connect: ({ inApp, signedIn }) => (inApp ? SETTINGS : signedIn ? null : LOGIN)
 };
 
-const segmentOf = (path: string) => path.split('/').filter(Boolean)[0] ?? '';
+const partsOf = (path: string) => path.split('/').filter(Boolean);
 
 export const parentOf = (path: string, facts: Facts): string | null => {
-  const parent = PARENTS[segmentOf(path)] ?? null;
+  const parts = partsOf(path);
+  if (parts[0] === 'inbox' && parts.length > 1) {
+    return INBOX;
+  }
+
+  const parent = PARENTS[parts[0] ?? ''] ?? null;
 
   return typeof parent === 'function' ? parent(facts) : parent;
 };

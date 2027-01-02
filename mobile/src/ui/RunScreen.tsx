@@ -1,12 +1,11 @@
 import { router } from 'expo-router';
-import { ChevronDown, ChevronRight, Monitor, Layers } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Inbox, Monitor } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DiffLine } from '../state/diff';
 import { RunStatus, canDecide, totalsOf, whereOf, whyNot, worktreeName, type Run, type RunFile } from '../state/runs';
 import { useTransport } from '../transport/context';
 import { MONO, color, face, font, leading, radius, space } from '../theme';
-import { useDeck } from './DeckProvider';
 import { EmptyState } from './kit/States';
 import { Sheet, SheetSize } from './Sheet';
 import { useRuns } from './use-work';
@@ -95,7 +94,6 @@ function Confirm({ run, asking, onClose }: { run: Run; asking: Exclude<Asking, A
 
 export function RunScreen({ id }: { id: string }) {
   const runs = useRuns();
-  const deck = useDeck();
   const run = runs.find((one) => one.id === id);
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(Asking.None);
@@ -135,9 +133,9 @@ export function RunScreen({ id }: { id: string }) {
         </View>
 
         <View style={styles.links}>
-          <Pressable style={styles.link} onPress={() => (deck.show(run.id), router.navigate('/(tabs)/swipes'))} disabled={!decidable} accessibilityRole="button" accessibilityLabel="Review in Swipes">
-            <Layers size={18} color={color.text2} />
-            <Text style={styles.linkText}>Review in Swipes</Text>
+          <Pressable style={styles.link} onPress={() => router.navigate({ pathname: '/inbox/[id]', params: { id: run.id } })} disabled={!decidable} accessibilityRole="button" accessibilityLabel="Review in Inbox">
+            <Inbox size={18} color={color.text2} />
+            <Text style={styles.linkText}>Review in Inbox</Text>
             <ChevronRight size={16} color={color.text3} />
           </Pressable>
           <View style={[styles.link, styles.divider]} accessible accessibilityLabel="Show on computer. Open the Feega editor on your computer to follow this run live.">

@@ -1,20 +1,37 @@
-const MARGIN_PX = 8;
+type Span = { left: number; right: number };
 
-export const shiftOf = (box: { left: number; right: number }, viewport: number): number => {
-  if (box.left < MARGIN_PX) {
-    return MARGIN_PX - box.left;
+const MARGIN_PX = 8;
+const UNCLIPPED = 'visible';
+
+export const shiftOf = (box: Span, room: Span): number => {
+  if (box.left < room.left + MARGIN_PX) {
+    return room.left + MARGIN_PX - box.left;
   }
-  if (box.right > viewport - MARGIN_PX) {
-    return viewport - MARGIN_PX - box.right;
+  if (box.right > room.right - MARGIN_PX) {
+    return room.right - MARGIN_PX - box.right;
   }
 
   return 0;
 };
 
+function roomOf(node: HTMLElement): Span {
+  const room = { left: 0, right: window.innerWidth };
+  for (let around = node.parentElement; around; around = around.parentElement) {
+    if (getComputedStyle(around).overflowX === UNCLIPPED) {
+      continue;
+    }
+    const { left, right } = around.getBoundingClientRect();
+    room.left = Math.max(room.left, left);
+    room.right = Math.min(room.right, right);
+  }
+
+  return room;
+}
+
 export function centred(node: HTMLElement) {
   const fit = () => {
     node.style.translate = '-50% 0';
-    node.style.translate = `calc(-50% + ${shiftOf(node.getBoundingClientRect(), window.innerWidth)}px) 0`;
+    node.style.translate = `calc(-50% + ${shiftOf(node.getBoundingClientRect(), roomOf(node))}px) 0`;
   };
   fit();
   const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
