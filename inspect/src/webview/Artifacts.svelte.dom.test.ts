@@ -23,12 +23,19 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-it('gives one picture the column, at its own proportions and never past its own size', () => {
+it('keeps one picture at its own proportions, within the largest size in a chat', () => {
   const grid = show([picture('wide', 1600, 1000)]);
 
   expect(grid.classList.contains('solo')).toBe(true);
-  expect(grid.querySelector<HTMLElement>('.thumb')!.style.getPropertyValue('--wide')).toBe('576px');
+  expect(grid.querySelector<HTMLElement>('.thumb')!.style.getPropertyValue('--wide')).toBe('240px');
   expect(grid.querySelector<HTMLElement>('.thumb')!.style.getPropertyValue('--ratio')).toBe('1600 / 1000');
+});
+
+it('limits the height of a tall picture', () => {
+  const grid = show([picture('tall', 400, 2000)]);
+
+  expect(grid.querySelector<HTMLElement>('.thumb')!.style.getPropertyValue('--wide')).toBe('40px');
+  expect(grid.style.getPropertyValue('--max-h')).toBe('200px');
 });
 
 it('keeps a small picture at its own width', () => {

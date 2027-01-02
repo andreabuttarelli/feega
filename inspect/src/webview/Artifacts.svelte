@@ -11,7 +11,7 @@
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
   import { markdown } from './ai-markdown';
-  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, SOLO_MAX_HEIGHT_PX, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, sizeOfPicture, soloWidth, stepped, textOf, titleOf, type ArtifactCard, type ViewerCard } from './artifact-view';
+  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, SOLO_MAX_HEIGHT_PX, SOLO_MAX_WIDTH_PX, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, sizeOfPicture, soloWidth, stepped, textOf, titleOf, type ArtifactCard, type ViewerCard } from './artifact-view';
   import ChatViewer from './ChatViewer.svelte';
   import DownloadButton from './DownloadButton.svelte';
   import { artifactBytes } from './file-refs.svelte';
@@ -206,7 +206,7 @@
 {/if}
 
 {#if thumbs.length}
-  <div class="grid" class:column class:solo data-testid="chat-thumbs" style:--max-h="{SOLO_MAX_HEIGHT_PX}px">
+  <div class="grid" class:column class:solo data-testid="chat-thumbs" style:--max-h="{SOLO_MAX_HEIGHT_PX}px" style:--max-w="{SOLO_MAX_WIDTH_PX}px">
     {#each thumbs as card (card.key)}
       {@const size = solo ? sizeOf(card) : null}
       <div class="thumb has-download" class:sized={size} style:--wide={size ? `${soloWidth(size)}px` : null} style:--ratio={size ? `${size.w} / ${size.h}` : null}>
@@ -239,7 +239,7 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
     gap: 6px;
     margin-top: 6px;
   }
@@ -750,7 +750,7 @@
     display: block;
     width: auto;
     height: auto;
-    max-width: 100%;
+    max-width: min(100%, var(--max-w));
     max-height: var(--max-h);
   }
 
