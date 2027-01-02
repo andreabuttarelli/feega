@@ -8,7 +8,7 @@ describe('a desktop shell that offers no alerts', () => {
     vi.stubGlobal('window', { feegaDesktop: { desk: {} } });
 
     expect(desktopBridge()).toBeUndefined();
-    expect(() => browserAlerts(() => undefined, desktopBridge())).not.toThrow();
+    expect(() => browserAlerts(() => undefined, async () => null, desktopBridge())).not.toThrow();
   });
 
   it('hands alerts to a shell that offers them', () => {

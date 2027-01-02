@@ -484,8 +484,8 @@ app.whenReady().then(() => {
     active: () => tabs.active(),
     reveal: (tab) => (focusWindow(), tabs.activate(tab)),
     openChat: (tab, chat) => tabs.send(tab, Channel.OpenChat, chat),
-    notify: (text, click) => {
-      const note = new Notification({ title: APP_NAME, body: text });
+    notify: ({ title, text, face }, click) => {
+      const note = new Notification({ title: title || APP_NAME, body: text, ...(face && { icon: nativeImage.createFromDataURL(face) }) });
       note.on('click', click);
       note.show();
       return note;
