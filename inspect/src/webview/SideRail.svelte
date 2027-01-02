@@ -86,6 +86,8 @@
   const PAGE_ROWS = 60;
   const FACE_ROWS = 6;
   const FACE_PX = 28;
+  const GROUP_FACE_PX = 17;
+  const TILE_FACE_PX = 15;
   const MENU_W = 180;
   const MENU_H = 230;
   const CALM = '(prefers-reduced-motion: reduce)';
@@ -1190,12 +1192,12 @@
 {/snippet}
 
 {#snippet groupFaces(row: RailGroupRow<AllChat>, liveKey: string, size: number)}
-  <span class="stack" data-testid="rail-group-faces" data-count={row.chats.length}>
+  <span class="faces" class:pair={row.chats.length === 2} class:trio={row.chats.length === 3} style:--cell="{size}px" data-testid="rail-group-faces" data-count={row.chats.length}>
     {#each row.faces as chat (chatKey(chat))}
-      <span class="stack-face"><FeegoMark {size} look={chatLook(chat)} life={liveKey === `chat:${chat.chat}` || liveKey === `group:${row.groupId}` ? Life.Alive : Life.Still} /></span>
+      <span class="group-face"><FeegoMark {size} look={chatLook(chat)} life={liveKey === `chat:${chat.chat}` || liveKey === `group:${row.groupId}` ? Life.Alive : Life.Still} /></span>
     {/each}
     {#if row.extra > 0}
-      <span class="stack-more" data-testid="rail-group-more-count">+{row.extra}</span>
+      <span class="faces-more" data-testid="rail-group-more-count">+{row.extra}</span>
     {/if}
   </span>
 {/snippet}
@@ -1318,7 +1320,7 @@
     {:else}
       <div class="scene-head" class:expanded>
         <button type="button" class="chat-item group-item" class:current={groupOn(row)} aria-current={groupOn(row) ? 'true' : 'false'} aria-label={groupLabel(row)} title={row.title} data-testid="rail-group" data-group={row.groupId} data-project={row.project} onkeydown={(event) => groupKeydown(event, row.groupId)} onclick={() => pickGroup(row)}>
-          {@render groupFaces(row, key, FACE_PX)}
+          {@render groupFaces(row, key, GROUP_FACE_PX)}
           <span class="chat-text">
             <span class="chat-title">{row.title}</span>
             <span class="chat-meta group-projects">
@@ -1501,7 +1503,7 @@
               {@const key = rowKey(row)}
               <RailTip label={`${row.title}, ${row.lead.projectName || 'no project'}`}>
                 <button type="button" class="face-tile scene-tile group-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-group" data-group={row.groupId} data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openGroupMenu(event, row)} onkeydown={(event) => menuKey(event, (at) => openGroupMore(at, row))} onclick={() => pickGroup(row)}>
-                  {@render groupFaces(row, key, 16)}
+                  {@render groupFaces(row, key, TILE_FACE_PX)}
                   {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
                   {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>{/if}
                 </button>
@@ -1528,7 +1530,7 @@
       {#if ghost.chat}
         <FeegoMark size={FACE_PX} look={chatLook(ghost.chat)} life={Life.Still} />
       {:else if ghost.row.kind === SceneRowKind.Scene}
-        {@render groupFaces(ghost.row, '', FACE_PX)}
+        {@render groupFaces(ghost.row, '', GROUP_FACE_PX)}
       {/if}
       <span class="chat-text"><span class="chat-title">{ghost.title}</span>{#if dragTarget?.label}<span class="chat-meta">{dragTarget.label}</span>{/if}</span>
     </div>
@@ -2702,29 +2704,37 @@
     background: var(--sh-raised);
   }
 
-  .stack {
-    position: relative;
-    display: flex;
-    flex: none;
-    align-items: center;
-  }
-
-  .stack-face {
-    display: block;
-    flex: none;
-  }
-
-  .stack-face + .stack-face {
-    margin-left: -12px;
-  }
-
-  .stack-more {
+  .faces {
     display: grid;
     flex: none;
+    grid-template: repeat(2, var(--cell)) / repeat(4, calc(var(--cell) / 2));
+  }
+
+  .group-face,
+  .faces-more {
+    display: grid;
+    grid-column: span 2;
     place-items: center;
-    width: 18px;
-    height: 18px;
-    margin-left: -8px;
+    min-width: 0;
+  }
+
+  .pair .group-face:first-child {
+    grid-column: 3 / span 2;
+  }
+
+  .pair .group-face:last-child {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+
+  .trio .group-face:first-child {
+    grid-column: 2 / span 2;
+  }
+
+  .trio .group-face:nth-child(2) {
+    grid-column: 1 / span 2;
+  }
+
+  .faces-more {
     border-radius: 50%;
     background: var(--sh-raised, #303030);
     color: var(--ui-text-2, #a09b92);
@@ -2958,14 +2968,6 @@
     width: 13px;
     height: 13px;
     color: var(--ui-text-2, #a09b92);
-  }
-
-  .group-tile .stack-face + .stack-face {
-    margin-left: -8px;
-  }
-
-  .group-tile .stack-more {
-    display: none;
   }
 
   .chat-row.scene-row > .chat-row.editing {
