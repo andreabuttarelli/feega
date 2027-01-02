@@ -58,9 +58,9 @@ describe('cloud api client Feega credits', () => {
   });
 
   it('carries the month and the plan page when the account has monthly plans', async () => {
-    const { api } = recorder(200, { balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+    const { api } = recorder(200, { balance: 900, monthly: 500, monthlyTotal: 800, renewsAt: '2027-01-23T12:00:00.000Z', plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
 
-    expect(await api.credits()).toEqual({ balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+    expect(await api.credits()).toEqual({ balance: 900, monthly: 500, monthlyTotal: 800, renewsAt: '2027-01-23T12:00:00.000Z', plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
   });
 
   it('carries the models that stand out', async () => {

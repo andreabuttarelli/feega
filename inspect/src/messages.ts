@@ -1036,7 +1036,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number>; popular?: string[]; fresh?: string[] };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; monthlyTotal?: number; renewsAt?: string; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number>; popular?: string[]; fresh?: string[] };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
