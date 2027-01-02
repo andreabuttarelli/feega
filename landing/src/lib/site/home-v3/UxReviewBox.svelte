@@ -4,8 +4,8 @@
 
 <article class="review-box">
   <header class="head">
-    <h3>choices as easy as a swipe</h3>
-    <p>ready diff cards. swipe right to apply, left to skip.</p>
+    <h3>every request in one inbox</h3>
+    <p>read it, approve it or reply. your answer goes back to the agent.</p>
   </header>
 
   <div class="stage">

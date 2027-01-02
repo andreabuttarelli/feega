@@ -9,6 +9,7 @@
   import Download from '@lucide/svelte/icons/download';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Folder from '@lucide/svelte/icons/folder';
+  import InboxIcon from '@lucide/svelte/icons/inbox';
   import LogIn from '@lucide/svelte/icons/log-in';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -66,6 +67,8 @@
     team: string | null;
     ring?: UsageRing | null;
     usageOpen?: boolean;
+    inbox?: number;
+    oninbox?: () => void;
     onact: (act: DeskAct, key?: string, chat?: string) => void;
     filter?: ProjectFilterState;
     selections?: NamedSelection[];
@@ -106,7 +109,7 @@
 
   type DragTarget = { key: string | null; change: ChatRailChange | null; label: string | null; line: number | null };
 
-  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, onsettings, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, inbox = 0, oninbox, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, onsettings, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
@@ -1425,6 +1428,9 @@
               {/if}
             </div>
         {/if}
+        {#if oninbox}
+          <button type="button" class="open-project inbox" aria-label={inbox > 0 ? `Inbox, ${inbox} waiting` : 'Inbox'} data-testid="rail-inbox" onclick={oninbox}><InboxIcon size={16} /><span>Inbox</span>{#if inbox > 0}<b class="inbox-count">{inbox}</b>{/if}</button>
+        {/if}
         <div class="chat-list" class:drag-on={drag !== null} data-testid="rail-chats" bind:this={listEl}>
           {#if archivedOnly}
             <button type="button" class="show-more back-to-chats" data-testid="rail-back-to-chats" onclick={() => (archivedOnly = false)}>back to chats</button>
@@ -1489,6 +1495,9 @@
         </div>
       {:else}
         <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
+        {#if oninbox}
+          <RailTip label={inbox > 0 ? `Inbox, ${inbox} waiting` : 'Inbox'}><button type="button" class="me inbox-tile" aria-label={inbox > 0 ? `Inbox, ${inbox} waiting` : 'Inbox'} data-testid="rail-inbox" onclick={oninbox}><InboxIcon size={18} />{#if inbox > 0}<b class="inbox-count">{inbox}</b>{/if}</button></RailTip>
+        {/if}
         <div class="face-list" data-testid="rail-chats">
           {#each [...closedRows.pinned, ...closedRest] as row (rowKey(row))}
             {#if row.kind === SceneRowKind.Chat}
@@ -2464,6 +2473,41 @@
     width: 15px;
     height: 15px;
     color: var(--ui-text-3, #8b877f);
+  }
+
+  .open-project.inbox {
+    flex: none;
+    height: 36px;
+    margin-bottom: 8px;
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .inbox-count {
+    min-width: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #1f5eff;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  .inbox-tile {
+    position: relative;
+    flex: none;
+  }
+
+  .inbox-tile .inbox-count {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
   }
 
   .rail-icons.row {

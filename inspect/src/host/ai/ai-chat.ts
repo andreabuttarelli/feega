@@ -3421,6 +3421,7 @@ export function aiChat(deps: AiChatDeps) {
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string, author?: string): boolean => (load(), owned(chats.get(id), author)),
+    exists: async (id: string): Promise<boolean> => (load(), chats.has(id)) || Boolean(await diskRow(id)),
     present: async (id: string, author?: string): Promise<boolean> => {
       load();
       const found = chats.get(id);

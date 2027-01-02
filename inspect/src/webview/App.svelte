@@ -138,8 +138,8 @@
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
-  import SwipeOverlay from './SwipeOverlay.svelte';
-  import { openSwipe, swipe } from './swipe-state.svelte';
+  import { inboxCount } from './inbox-entries.svelte';
+  import { closeInbox, openInbox, swipe } from './swipe-state.svelte';
   import { withdrawMessage, type PendingProposalEdit } from './review-deck';
   import { RunStatus } from '../host/agent-runs/run-view';
   import { ContextClearReason } from './ai-chip';
@@ -328,7 +328,7 @@
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
   import { routinesPort } from './routines-port';
   import { authoredClasses } from './authored-classes';
-  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, SettingsDialog, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
+  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, InboxDialog, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, SettingsDialog, ProductStage, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
@@ -6284,27 +6284,19 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function swipeChat(card: DeckCard, note: string) {
+    if (card.chat && !note) {
+      railAct(DeskAct.Switch, currentKey ?? undefined, card.chat);
+      return;
+    }
     const def = roster.defs.find((each) => each.name === card.agent || each.slug === card.agent) ?? roster.defs[0];
     if (!def) {
       return;
     }
-    swipe.open = false;
-    proposalContext = `Swipe card: ${card.title}\nagent: ${card.agent}\nwhy: ${card.why}${note ? `\nchange: ${note}` : ''}`;
+    closeInbox();
+    proposalContext = `Inbox message: ${card.title}\nagent: ${card.agent}\nwhy: ${card.why}${note ? `\nchange: ${note}` : ''}`;
     toChat(() => undefined, def);
     chatFocus += 1;
   }
-
-  const swipePageUrl = (card: DeckCard): string | null => {
-    const proposal = proposals.find((one) => card.members.includes(`proposal:${one.id}`));
-
-    return proposal ? (pageVariantView?.rows.find((one) => one.id === proposal.variant)?.url ?? null) : null;
-  };
-
-  const swipeDoing = $derived.by(() => {
-    const working = ai.runs.filter((run) => run.status === RunStatus.Working).length;
-
-    return working > 0 ? `${working} ${working === 1 ? 'agent is' : 'agents are'} working. Nothing needs you yet.` : 'No agent is working. Nothing needs you.';
-  });
 
   function allChats() {
     const def = chatDef();
@@ -8747,7 +8739,7 @@ import { canvasSurface } from './canvas-surface';
     }
     if (e.altKey && e.code === SWIPE_CODE && !typing(e)) {
       e.preventDefault();
-      swipe.open = !swipe.open;
+      swipe.open ? closeInbox() : openInbox();
       return;
     }
     const cmd = e.metaKey || e.ctrlKey;
@@ -8938,7 +8930,7 @@ import { canvasSurface } from './canvas-surface';
     {:else if active === SwitchMode.Flows || active === SwitchMode.Boards}
       {#if boardUp}<p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>{/if}
     {:else if previewState === Preview.Ready}
-      <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => openSwipe()}>{swipe.cards.length > 0 ? `${swipe.cards.length} to review in Swipe` : 'Open Swipe'}</button>
+      <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => openInbox()}>{inboxCount() > 0 ? `${inboxCount()} waiting in the Inbox` : 'Open the Inbox'}</button>
       <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
     {:else}
       <p class="empty">{emptyText(previewState)}</p>
@@ -9479,7 +9471,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} onsettings={() => openSettings()} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} inbox={inboxCount()} oninbox={() => openInbox()} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} onsettings={() => openSettings()} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
@@ -9610,7 +9602,7 @@ import { canvasSurface } from './canvas-surface';
 {:else}
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open ? (swipe.open = false) : openSwipe())} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={inboxCount()} swipeOpen={swipe.open} onswipe={() => (swipe.open ? closeInbox() : openInbox())} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account">{@render feegaBlock()}</RailTip>
@@ -9780,13 +9772,7 @@ import { canvasSurface } from './canvas-surface';
 
 <SwipesFeed />
 
-{#if swipe.open}
-  <SwipeOverlay onclose={() => (swipe.open = false)}>
-    {#snippet children()}
-      <ReviewDeck base={url ?? ''} project={projectName} pageUrl={swipePageUrl} doing={swipeDoing} onchange={swipeChat} onask={() => ((swipe.open = false), allChats())} onclose={() => (swipe.open = false)} />
-    {/snippet}
-  </SwipeOverlay>
-{/if}
+{#if swipe.open}<InboxDialog />{/if}
 
 {#if sessionEnded && (cutOff.cut === Cut.None || cutOff.cut === Cut.Over)}<SessionEnded />{/if}
 <CutOff />

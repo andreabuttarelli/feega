@@ -176,7 +176,7 @@ describe('a new chat beside the open one', () => {
 
 describe('the chat column with controls in a sheet', () => {
   it('gives another face the column, not a click-through layer over the chat', () => {
-    showFace(Face.Swipes);
+    showFace(Face.Comments);
     const shared = { context: null, focusTick: 0, tohost: () => undefined, onsee: () => undefined, capture: async () => null };
     mounted = mount(ChatColumn, { target: document.body, props: { def: { name: 'Feego', slug: 'feego', role: 'lead' } as never, store: null, project: 'site', folders: [], sheet: true, ...shared } });
     flushSync();

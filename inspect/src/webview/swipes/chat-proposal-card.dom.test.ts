@@ -6,7 +6,7 @@ import type { Proposal } from '../../host/proposals/proposal';
 
 const wire = vi.hoisted(() => ({ heard: (_: unknown) => undefined as void, sent: [] as unknown[] }));
 
-vi.mock('../host', () => ({ toHost: (message: unknown) => wire.sent.push(message), fromHost: (heard: typeof wire.heard) => (wire.heard = heard) }));
+vi.mock('../host', () => ({ desktopShell: undefined, toHost: (message: unknown) => wire.sent.push(message), fromHost: (heard: typeof wire.heard) => (wire.heard = heard) }));
 
 import ChatProposalCard from './ChatProposalCard.svelte';
 import { facts, start } from './swipe-deck.svelte';

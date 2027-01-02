@@ -1,19 +1,21 @@
 import { router, usePathname } from 'expo-router';
-import { Folder, Layers, MessageSquare, type LucideIcon } from 'lucide-react-native';
+import { Folder, Inbox, MessageSquare, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { Reach } from '../account';
 import { dash } from '../dashboard';
-import { face, font } from '../theme';
+import { color, face, font, radius, space } from '../theme';
 import { ChatList } from './ChatList';
+import { useDeck } from './DeckProvider';
 import { Mark } from './Mark';
 import { ProjectSwitch, SwitchLook } from './ProjectSwitch';
 
 export const SIDEBAR_WIDTH = 320;
+const BADGE_SIZE = 20;
 
 const NAV: { label: string; path: string; Icon: LucideIcon }[] = [
+  { label: 'inbox', path: '/inbox', Icon: Inbox },
   { label: 'chats', path: '/', Icon: MessageSquare },
-  { label: 'swipes', path: '/swipes', Icon: Layers },
   { label: 'projects', path: '/projects', Icon: Folder }
 ];
 
@@ -31,7 +33,11 @@ export function SideRow({ label, Icon, on = false, count = 0, onPress }: { label
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.hover, on && styles.on]}>
       <Icon size={dash.iconSize} color={on ? dash.ink : dash.ink2} />
       <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>{label}</Text>
-      {count > 0 ? <Text style={styles.count}>{count}</Text> : null}
+      {count > 0 ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{count}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -53,6 +59,7 @@ export function AccountRow() {
 export function Sidebar() {
   const path = usePathname();
   const { openChat, setOpenChat } = useApp();
+  const { waiting } = useDeck();
 
   return (
     <View style={styles.side}>
@@ -62,7 +69,14 @@ export function Sidebar() {
       </View>
       <View style={styles.nav}>
         {NAV.map(({ label, path: href, Icon }) => (
-          <SideRow key={label} label={label} Icon={Icon} on={path === href} onPress={() => router.navigate(href as never)} />
+          <SideRow
+            key={label}
+            label={label}
+            Icon={Icon}
+            count={href === '/inbox' ? waiting : 0}
+            on={path === href || (href === '/inbox' && path.startsWith('/inbox/'))}
+            onPress={() => router.navigate(href as never)}
+          />
         ))}
       </View>
       {path === '/' ? (
@@ -87,7 +101,8 @@ const styles = StyleSheet.create({
   on: { backgroundColor: dash.pill },
   label: { color: dash.ink2, fontFamily: face.body, fontSize: dash.fontSize, letterSpacing: dash.tracking, flexShrink: 1 },
   labelOn: { color: dash.ink },
-  count: { marginLeft: 'auto', color: dash.ink3, fontFamily: face.body, fontSize: dash.fontSize },
+  badge: { marginLeft: 'auto', minWidth: BADGE_SIZE, height: BADGE_SIZE, paddingHorizontal: space.s1, borderRadius: radius.full, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: color.accentInk, fontFamily: face.strong, fontSize: font.small },
   chats: { flex: 1, marginTop: dash.brandMargin, borderTopWidth: 1, borderTopColor: dash.line },
   spacer: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center', gap: dash.gap, height: dash.rowHeight, marginVertical: dash.brandMargin, marginHorizontal: dash.navPadX, paddingLeft: dash.facePadLeft, paddingRight: dash.rowPadX, borderRadius: dash.rowRadius },

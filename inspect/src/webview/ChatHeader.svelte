@@ -21,7 +21,7 @@
 
 <header class="head" class:floating={floatBar.on} class:draggable={chatDock.onside !== null} data-testid="chat-header">
   <ProjectLead {project} {logo} {branch} {apps} />
-  <MainChatExtras {folders} {update}>
+  <MainChatExtras {folders} inbox {update}>
     {#snippet between()}<span class="grow"></span>{/snippet}
   </MainChatExtras>
   {#if onchats}<ChatsButton {onchats} {activity} />{/if}

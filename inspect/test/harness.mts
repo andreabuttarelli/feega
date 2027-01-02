@@ -6,6 +6,8 @@ import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
 import { outbox as outboxOf } from '../src/host/swipes/outbox.ts';
+import { noteStore } from '../src/host/swipes/notes';
+import { inboxMarks } from '../src/host/swipes/inbox-marks.ts';
 import { swipesSession } from '../src/host/swipes/session.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
@@ -312,6 +314,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const swipeRuns: never[] = [];
   const swipeOffers: never[] = [];
   const swipeOutbox = outboxOf({ root: () => appRoot, deliver: async () => ({ ok: true }), now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) });
+  const swipeNotes = noteStore({ root: () => appRoot, now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) });
   const swipesNow = swipesSession({
     root: () => appRoot,
     now: Date.now,
@@ -322,9 +325,15 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
     outgoing: swipeOutbox,
     task: async (agent, text) => void swipeTasks.push(`${agent}: ${text}`),
-    openChat: () => undefined
+    openChat: () => undefined,
+    notes: swipeNotes,
+    say: async (chat, text) => {
+      swipeTasks.push(`${chat}: ${text}`);
+      return { ok: true };
+    }
   });
-  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const marksNow = inboxMarks(() => root);
+  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck(), marks: await marksNow.load() });
   const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
     const out = await work();
     await proposalsShown();
@@ -589,11 +598,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.SwipesList) {
       await swipesShown();
     }
+    if (m.kind === ToHost.InboxMark) {
+      await marksNow.set(m.ids as string[], m.mark as never);
+      await swipesShown();
+    }
     if (m.kind === ToHost.SwipesRun) {
       await swipesDecided(m.rid as string, () => swipesNow.run(m.card as never, m.decision as never));
     }
     if (m.kind === ToHost.SwipesRevert) {
       await swipesDecided(m.rid as string, () => swipesNow.revert(m.card as never, m.decision as never));
+    }
+    if (m.kind === ToHost.SwipesReply) {
+      await swipesDecided(m.rid as string, () => swipesNow.reply(m.card as never, m.text as string));
     }
     if (m.kind === ToHost.SwipesHush) {
       await swipesNow.hush({ agent: m.agent as string | undefined, kind: m.cardKind as never });
@@ -1158,7 +1174,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, swipeNotes, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

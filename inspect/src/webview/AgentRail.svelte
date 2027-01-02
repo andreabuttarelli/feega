@@ -42,8 +42,8 @@
 <div class="agents" data-testid="rail-agents">
   <BackgroundIndicator placement={Placement.Rail} />
   {#if onswipe}
-    <RailTip label="Swipes" detail={swipe > 0 ? `${swipe} to review` : 'Nothing to review'}>
-      <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Swipes" data-testid="rail-swipe" onclick={onswipe}>
+    <RailTip label="Inbox" detail={swipe > 0 ? `${swipe} waiting` : 'Nothing waiting'}>
+      <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Inbox" data-testid="rail-inbox" onclick={onswipe}>
         <LayoutDashboard size={16} />
         {#if swipe > 0}<span class="count" data-testid="swipe-badge">{swipe}</span>{/if}
       </button>

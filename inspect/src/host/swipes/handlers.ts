@@ -3,6 +3,7 @@ import { RunStatus, type RunView } from '../agent-runs/run-view';
 import { HeardKind, type Heard } from '../ask-first/ask-first';
 import type { Pending } from '../ask-first/book';
 import { idOf, type Source } from './cards';
+import { NoteState, type NoteStore } from './notes';
 import type { SourceHandler } from './port';
 
 const CANNOT_BE_BROUGHT_BACK = 'That cannot be brought back';
@@ -98,4 +99,44 @@ export const problemHandler = ({ cardOf, task, dismiss, restore }: ProblemsPort,
 
     return ok;
   }
+});
+
+export type Say = (chat: string, text: string) => Promise<Outcome>;
+
+const NOTE_GONE = 'That message is gone';
+
+export const noteAnswered = (notes: Pick<NoteStore, 'load' | 'close' | 'reopen'>, say: Say) => {
+  const going = new Set<string>();
+
+  const deliver = async (key: string, text: string): Promise<Outcome> => {
+    const note = await notes.load(key);
+    if (note?.state !== NoteState.Waiting) {
+      return refused(NOTE_GONE);
+    }
+    await notes.close(key);
+    const out = await say(note.chat, `${note.title}\n\n${text}`);
+    if (!out.ok) {
+      await notes.reopen(key);
+    }
+
+    return out;
+  };
+
+  return async (key: string, text: string): Promise<Outcome> => {
+    if (going.has(key)) {
+      return refused(NOTE_GONE);
+    }
+    going.add(key);
+    try {
+      return await deliver(key, text);
+    } finally {
+      going.delete(key);
+    }
+  };
+};
+
+export const noteHandler = (notes: Pick<NoteStore, 'load' | 'close' | 'reopen'>, answered: ReturnType<typeof noteAnswered>): SourceHandler => ({
+  yes: async (key) => answered(key, (await notes.load(key))?.answers[0] ?? ANSWER_YES),
+  no: async (key) => ((await notes.close(key)) ? ok : refused(NOTE_GONE)),
+  undo: async (key) => ((await notes.reopen(key)) ? ok : refused(NOTE_GONE))
 });

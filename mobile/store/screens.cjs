@@ -29,8 +29,8 @@ const SCREENS = {
   chats: async (page) => {
     await settle(page);
   },
-  swipes: async (page, base) => {
-    await page.goto(`${base}/swipes`);
+  inbox: async (page, base) => {
+    await page.goto(`${base}/inbox`);
     await settle(page);
     await page.waitForTimeout(SETTLE_MS);
   },
@@ -39,7 +39,7 @@ const SCREENS = {
     await settle(page);
   },
   compare: async (page, base) => {
-    await page.goto(`${base}/swipes?view=compare`);
+    await page.goto(`${base}/inbox?view=compare`);
     await page.addStyleTag({ content: STACK_PANELS });
     await settle(page);
     await page.waitForTimeout(SETTLE_MS);
