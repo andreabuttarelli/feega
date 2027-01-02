@@ -1,6 +1,7 @@
 import type { AiCredits } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import type { AgentCost } from '../host/usage/cost-ledger';
+import type { Pause } from '../host/ai/transcript';
 import type { QuotaReading } from '../host/usage/quota-book';
 import type { QuotaWindow } from '../host/usage/quota';
 import { UsageScope, type UsageReport } from '../host/usage/usage-desk';
@@ -140,11 +141,22 @@ export const periodText = (start: string, by: UseGroup): string => (by === UseGr
 
 export const clockText = (at: number): string => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-export const resetText = (iso: string, now: number): string => {
-  const at = new Date(iso);
+export const momentText = (ms: number, now: number): string => {
+  const at = new Date(ms);
   if (at.toDateString() === new Date(now).toDateString()) {
-    return `resets ${clockText(at.getTime())}`;
+    return clockText(ms);
   }
 
-  return `resets ${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clockText(at.getTime())}`;
+  return `${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clockText(ms)}`;
 };
+
+export const resetText = (iso: string, now: number): string => `resets ${momentText(Date.parse(iso), now)}`;
+
+export function pauseText({ until, known }: Pause, now: number): string {
+  if (until === null) {
+    return 'Still at the limit. Feega will not try again by itself.';
+  }
+  const when = momentText(until, now);
+
+  return known ? `Paused until ${when}. It continues by itself.` : `Paused. No reset time given, next try at ${when}.`;
+}
