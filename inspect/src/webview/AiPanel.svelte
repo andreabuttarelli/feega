@@ -27,6 +27,7 @@
   import Check from '@lucide/svelte/icons/check';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
+  import ChatGlow from './ChatGlow.svelte';
   import BackgroundIndicator from './BackgroundIndicator.svelte';
   import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
@@ -49,7 +50,7 @@
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
-  import { nameOf } from './chat-face';
+  import { faceOfChat, nameOf } from './chat-face';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
@@ -1441,6 +1442,7 @@
 <svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && !side && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
+  {#if busy}<ChatGlow color={(store.chat ? faceOfChat(ai.chats, store.chat) : shownFace).color} />{/if}
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
   <header>
@@ -2090,6 +2092,7 @@
 
   .ai {
     position: relative;
+    isolation: isolate;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -2646,7 +2649,7 @@
     font-size: var(--ui-text-xs);
   }
 
-  .ai > :global(:not(.thread, header, aside)) {
+  .ai > :global(:not(.thread, .chat-glow, header, aside)) {
     margin-inline: var(--chat-pad);
   }
 
