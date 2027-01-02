@@ -67,6 +67,21 @@ const projectAt = (dir: string): Project | null => {
   return found ? { ...found, listed: dir } : null;
 };
 
+const chatIn = (away: string): string => away.split(SEPARATOR).at(-1)!;
+
+const newestOfEach = <T extends { id: string; updatedAt: number }>(rows: T[]): T[] => {
+  const newest = new Map<string, T>();
+  for (const row of rows) {
+    const chat = chatIn(row.id);
+    const known = newest.get(chat);
+    if (!known || row.updatedAt > known.updatedAt) {
+      newest.set(chat, row);
+    }
+  }
+
+  return [...newest.values()];
+};
+
 const itemsOf = (text: string): object[] =>
   text.split('\n').flatMap((line) => {
     try {
@@ -149,8 +164,10 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   const listed = () =>
-    others().flatMap((project) =>
-      chatsOf(project).map((row) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }))
+    newestOfEach(
+      others().flatMap((project) =>
+        chatsOf(project).map((row) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }))
+      )
     );
 
   const resolve = (chat: string): { project: Project; id: string } | null => {
@@ -239,9 +256,14 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       }
 
       return attempt(() => {
-        const message = JSON.parse(text) as { kind?: string; chats?: object[] };
+        const message = JSON.parse(text) as { kind?: string; chats?: { id?: string }[] };
+        if (message.kind !== 'ai-chats') {
+          return text;
+        }
+        const here = message.chats ?? [];
+        const ids = new Set(here.map((chat) => chat.id));
 
-        return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
+        return JSON.stringify({ ...message, chats: [...here, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
       }, text);
     },
     says: (message, phone) => {
