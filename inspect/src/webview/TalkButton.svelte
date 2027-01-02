@@ -10,7 +10,7 @@
   import { clearLive, live } from './live-text.svelte';
   import { dismissTalk, endTalk, talk } from './talk.svelte';
   import VoiceConsent from './VoiceConsent.svelte';
-  import { closeVoiceOffer, voiceOffer } from './voice-offer.svelte';
+  import { claimVoiceOffer, closeVoiceOffer, voiceOffer } from './voice-offer.svelte';
 
   type Props = { tohost: (message: HostMessage) => void; ask?: Ask };
 
@@ -21,6 +21,7 @@
 
   const noticeOf = (state: TalkState) => (TALK_NOTICES[state] ? `${TALK_NOTICES[state]}${talk.detail ? `: ${talk.detail}` : ''}` : null);
 
+  const owner = Symbol();
   let seconds = $state(0);
   let sending = $state(false);
   let hovered = $state(false);
@@ -28,6 +29,7 @@
   const recording = $derived(talk.state === TalkState.Recording);
   const preparing = $derived(talk.state === TalkState.Preparing);
   const settingUp = $derived(dictation.state === DictationState.SettingUp);
+  const downloads = $derived(voiceOffer.owner === owner || voiceOffer.owner === null ? voiceOffer.downloads : []);
   const label = $derived(sending ? 'Sending' : settingUp ? `Setting up${dictation.percent === null ? '' : ` ${dictation.percent}%`}` : 'Talk');
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 
@@ -42,6 +44,11 @@
   function accept() {
     closeVoiceOffer();
     tohost({ kind: ToHost.VoiceAccept });
+  }
+
+  function decline() {
+    closeVoiceOffer();
+    tohost({ kind: ToHost.VoiceDecline });
   }
 
   $effect(() => {
@@ -80,7 +87,8 @@
     }
     clearLive();
     dismissTalk();
-    return ask({ kind: ToHost.TalkStart }, [ToView.Talk], { done: (reply) => reply.kind === ToView.Talk && reply.state !== TalkState.Preparing });
+    claimVoiceOffer(owner);
+    return ask({ kind: ToHost.TalkStart }, [ToView.Talk, ToView.VoiceOffer], { done: (reply) => reply.kind === ToView.VoiceOffer || (reply.kind === ToView.Talk && reply.state !== TalkState.Preparing) });
   }
 
   function onkey(e: KeyboardEvent) {
@@ -99,7 +107,7 @@
 {#if dictation.state !== DictationState.Unavailable}
   <span class="talk">
     {#if recording && live.text}<span class="live" use:centred class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
-    <VoiceConsent downloads={voiceOffer.downloads} onaccept={accept} ondecline={closeVoiceOffer} />
+    <VoiceConsent {downloads} onaccept={accept} ondecline={decline} />
     {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if noticeOf(talk.state)}<span class="notice" use:centred role="status" data-testid="talk-notice" onclick={dismissTalk} onmouseenter={() => (hovered = true)} onmouseleave={() => (hovered = false)}>{noticeOf(talk.state)}</span>{/if}
     <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" use:pending={toggle}>
       {#if recording}

@@ -21,6 +21,8 @@ export type BloodSetup = {
   mic?: { ready: () => Promise<boolean>; install: () => Promise<boolean>; source: EngineSource };
 };
 
+export type VoiceDeclined = { initial: boolean; packs: Set<string> };
+
 export type SetupPort = {
   platform: NodeJS.Platform;
   whisper: WhisperPort;
@@ -36,6 +38,7 @@ export type SetupPort = {
   offer: (downloads: VoiceDownload[]) => void;
   lock: { take: () => Promise<boolean>; release: () => Promise<void> };
   blood?: BloodSetup;
+  declined?: VoiceDeclined;
 };
 
 enum SetupMode {
@@ -63,6 +66,7 @@ export function voiceSetup(port: SetupPort) {
   let running: Promise<void> | null = null;
   let mode = SetupMode.Quiet;
   let pendingPack: BloodArtifact | null = null;
+  const declined: VoiceDeclined = port.declined ?? { initial: false, packs: new Set() };
 
   const say = (state: DictationState, rest: { notice?: string; percent?: number } = {}) => {
     const { notice, ...kept } = rest;
@@ -88,11 +92,14 @@ export function voiceSetup(port: SetupPort) {
   }
 
   async function stateNow(): Promise<DictationState> {
-    if (port.blood) {
-      return (await bloodReady(port.blood)) ? DictationState.Ready : DictationState.NeedsSetup;
+    if (port.blood && (await bloodReady(port.blood))) {
+      return DictationState.Ready;
     }
     if (await port.apple()) {
       return DictationState.Ready;
+    }
+    if (port.blood) {
+      return DictationState.NeedsSetup;
     }
     const [engine, model] = await Promise.all([engineReady(), findModel(port.whisper)]);
 
@@ -317,6 +324,22 @@ export function voiceSetup(port: SetupPort) {
     readiness: async () => (running ? DictationState.SettingUp : stateNow()),
 
     async ready(): Promise<boolean> {
+      if (port.blood) {
+        if (await bloodReady(port.blood)) {
+          return true;
+        }
+        if (declined.initial && (await port.apple())) {
+          return true;
+        }
+        if (running) {
+          await launch(SetupMode.Loud);
+          return false;
+        }
+        pendingPack = null;
+        port.offer(await missing());
+
+        return false;
+      }
       const state = await stateNow();
       if (state === DictationState.Ready) {
         return true;
@@ -335,7 +358,7 @@ export function voiceSetup(port: SetupPort) {
     },
 
     async offerPack(pack: BloodArtifact): Promise<void> {
-      if (!port.blood || running) {
+      if (!port.blood || running || declined.packs.has(pack.file)) {
         return;
       }
       if (await port.blood.modelReady(pack.file)) {
@@ -345,6 +368,15 @@ export function voiceSetup(port: SetupPort) {
       port.offer([{ what: pack.what, source: new URL(pack.url).host, bytes: pack.bytes }]);
     },
 
-    accept: () => launch(SetupMode.Loud)
+    accept: () => launch(SetupMode.Loud),
+
+    decline() {
+      if (pendingPack) {
+        declined.packs.add(pendingPack.file);
+        pendingPack = null;
+        return;
+      }
+      declined.initial = true;
+    }
   };
 }

@@ -3863,6 +3863,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat, author?.userId),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
+    [ToHost.VoiceDecline]: () => void voiceSetupNow.decline(),
     [ToHost.DictateStart]: () => (ai.wake(), void voiceSetupNow.ready().then((ready) => (ready ? voice.start() : undefined))),
     [ToHost.DictateStop]: voice.stop,
     [ToHost.TalkStart]: () => (ai.wake(), void voiceSetupNow.ready().then((ready) => (ready ? talk.start() : undefined))),

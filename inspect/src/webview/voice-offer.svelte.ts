@@ -1,6 +1,10 @@
 import { ToView, type ViewMessage, type VoiceDownload } from '../messages';
 
-export const voiceOffer = $state<{ downloads: VoiceDownload[] }>({ downloads: [] });
+export const voiceOffer = $state<{ downloads: VoiceDownload[]; owner: symbol | null }>({ downloads: [], owner: null });
+
+export function claimVoiceOffer(owner: symbol) {
+  voiceOffer.owner = owner;
+}
 
 export function voiceOfferHeard(message: ViewMessage) {
   if (message.kind === ToView.VoiceOffer) {
@@ -8,4 +12,7 @@ export function voiceOfferHeard(message: ViewMessage) {
   }
 }
 
-export const closeVoiceOffer = () => (voiceOffer.downloads = []);
+export function closeVoiceOffer() {
+  voiceOffer.downloads = [];
+  voiceOffer.owner = null;
+}

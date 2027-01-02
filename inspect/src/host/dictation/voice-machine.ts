@@ -16,7 +16,7 @@ import { macSpawn, macWarm } from './dictation-macos';
 import { micLoader, nodeMic } from './mic-source';
 import { childEnvOf } from '../child-env';
 import { fetchTo, place, unpackBlood, VOICE_MODEL } from './voice-fetch';
-import { voiceSetup, type BloodSetup } from './voice-setup';
+import { voiceSetup, type BloodSetup, type VoiceDeclined } from './voice-setup';
 import { findModel, modelDirOf, type WhisperPort } from './whisper';
 
 const run = promisify(execFile);
@@ -107,6 +107,7 @@ export const machineWarm = (mac: MacPort, locale: string, bloodReady: () => Prom
     : undefined;
 
 const TOOLS_NOTICE = 'Voice needs Apple command line tools. Run in Terminal: xcode-select --install';
+const sessionDeclined: VoiceDeclined = { initial: false, packs: new Set() };
 
 export function machineBinding(whisper: WhisperPort) {
   const prefix = prefixOf(modelDirOf(whisper));
@@ -184,7 +185,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
     engineSource: engineSourceOf(mac.platform, process.arch),
     offer: (downloads) => post({ kind: ToView.VoiceOffer, downloads }),
     lock: lockOf(whisper),
-    blood
+    blood,
+    declined: sessionDeclined
   });
 
   const supported = blood !== undefined || platformPackageOf(mac.platform, process.arch) !== null;
@@ -219,6 +221,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
 
     offerPack: setup.offerPack,
 
-    accept: setup.accept
+    accept: setup.accept,
+
+    decline: setup.decline
   };
 };

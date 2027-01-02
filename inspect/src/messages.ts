@@ -761,6 +761,7 @@ export enum ToHost {
   AiUpgradeSwitch = 'ai-upgrade-switch',
   DictateProbe = 'dictate-probe',
   VoiceAccept = 'voice-accept',
+  VoiceDecline = 'voice-decline',
   DictateStart = 'dictate-start',
   DictateStop = 'dictate-stop',
   TalkStart = 'talk-start',
@@ -1712,6 +1713,7 @@ export type HostMessage =
   | { kind: ToHost.AiUpgradeSwitch; chat?: string }
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.VoiceAccept }
+  | { kind: ToHost.VoiceDecline }
   | { kind: ToHost.DictateStart }
   | { kind: ToHost.DictateStop }
   | { kind: ToHost.TalkStart }

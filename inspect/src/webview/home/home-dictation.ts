@@ -1,7 +1,7 @@
 import { ToHost, type HostMessage } from '../../messages';
 import type { HomeBridge, VoiceAsk } from './home-bridge';
 
-const ASKS = new Set<ToHost>([ToHost.DictateProbe, ToHost.DictateStart, ToHost.DictateStop, ToHost.VoiceAccept]);
+const ASKS = new Set<ToHost>([ToHost.DictateProbe, ToHost.DictateStart, ToHost.DictateStop, ToHost.VoiceAccept, ToHost.VoiceDecline]);
 
 const isVoice = (message: HostMessage): message is HostMessage & { kind: VoiceAsk } => ASKS.has(message.kind);
 

@@ -446,10 +446,10 @@ describe('blood-stt setup through the offer', () => {
     return { setup, downloads, offers, posted, unpacked, present, last };
   }
 
-  it('offers blood-stt binary and models before downloading, even on a Mac with Apple speech', async () => {
+  it('stays ready on a Mac with Apple speech, offers once on first press, and uses Apple after decline', async () => {
     const t = bloodRig({ apple: true });
 
-    expect(await t.setup.readiness()).toBe(DictationState.NeedsSetup);
+    expect(await t.setup.readiness()).toBe(DictationState.Ready);
     expect(await t.setup.ready()).toBe(false);
     expect(t.downloads).toEqual([]);
     expect(t.offers).toEqual([[
@@ -458,10 +458,28 @@ describe('blood-stt setup through the offer', () => {
       { what: 'Voice activity detector', source: 'huggingface.co', bytes: 1900 },
       { what: 'Language detector', source: 'huggingface.co', bytes: 3800 }
     ]]);
+
+    t.setup.decline();
+
+    expect(await t.setup.readiness()).toBe(DictationState.Ready);
+    expect(await t.setup.ready()).toBe(true);
+    expect(t.downloads).toEqual([]);
+    expect(t.offers).toHaveLength(1);
+  });
+
+  it('needs setup when Apple speech does not work, even after decline', async () => {
+    const t = bloodRig({ apple: false });
+
+    expect(await t.setup.readiness()).toBe(DictationState.NeedsSetup);
+    expect(await t.setup.ready()).toBe(false);
+    t.setup.decline();
+    expect(await t.setup.readiness()).toBe(DictationState.NeedsSetup);
+    expect(await t.setup.ready()).toBe(false);
+    expect(t.offers).toHaveLength(2);
   });
 
   it('downloads and verifies binary and models only after the user accepts', async () => {
-    const t = bloodRig();
+    const t = bloodRig({ apple: false });
     await t.setup.ready();
     expect(t.downloads).toEqual([]);
 
@@ -474,7 +492,7 @@ describe('blood-stt setup through the offer', () => {
   });
 
   it('refuses a binary with the wrong sha256 and unpacks nothing', async () => {
-    const t = bloodRig({ badHashFor: BLOOD_BUILD.file });
+    const t = bloodRig({ apple: false, badHashFor: BLOOD_BUILD.file });
     await t.setup.ready();
     await t.setup.accept();
 
@@ -484,7 +502,7 @@ describe('blood-stt setup through the offer', () => {
   });
 
   it('refuses a model with the wrong byte size and keeps no partial file', async () => {
-    const t = bloodRig({ binaryReady: true, badSizeFor: 'tinylid.bin.gz' });
+    const t = bloodRig({ apple: false, binaryReady: true, badSizeFor: 'tinylid.bin.gz' });
     await t.setup.ready();
     await t.setup.accept();
 
@@ -524,5 +542,27 @@ describe('blood-stt setup through the offer', () => {
     await t.setup.accept();
     expect(t.downloads).toEqual([FR_DE.url]);
     expect(t.present.has(`${HOME}/.feega/blood-stt/models/fr-de.tzf.gz`)).toBe(true);
+  });
+
+  it('remembers a declined extra pack for the session and stops re-offering it', async () => {
+    const FR_DE = {
+      what: 'French and German speech',
+      url: 'https://huggingface.co/m/fr-de.tzf.gz',
+      file: 'fr-de.tzf.gz',
+      bytes: 32_274_593,
+      sha256: 'fr-sha'
+    };
+    const t = bloodRig({
+      binaryReady: true,
+      presentModels: BLOOD_MODEL_LIST.map((m) => m.file),
+      extraModels: [FR_DE]
+    });
+
+    await t.setup.offerPack(FR_DE);
+    expect(t.offers).toHaveLength(1);
+    t.setup.decline();
+    await t.setup.offerPack(FR_DE);
+    expect(t.offers).toHaveLength(1);
+    expect(t.downloads).toEqual([]);
   });
 });
