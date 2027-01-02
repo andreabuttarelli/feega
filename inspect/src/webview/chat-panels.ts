@@ -15,7 +15,7 @@ export enum PanelSide {
 export type Point = { x: number; y: number };
 export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number; height?: number };
 export type Panels = { panels: Panel[] };
-export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide }; noStage?: boolean };
+export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide }; left?: number; noStage?: boolean };
 export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
 export type Insets = { left: number; right: number };
 export type Arrangement = { chat: string; close?: boolean; mode?: PanelMode; side?: PanelSide; x?: number; y?: number };
@@ -134,11 +134,13 @@ const heightOf = (panel: Panel): number => panel.height ?? OVERLAY_HEIGHT;
 const minWidth = (mode: PanelMode): number => (mode === PanelMode.Docked ? PANEL_MIN : FLOAT_MIN.w);
 const clampHeight = (height: number, view: Viewport): number => clamp(height, FLOAT_MIN.h, view.h - EDGE * 2);
 
-const spanOf = ({ w, main }: Viewport) => ({ left: main.side === PanelSide.Left ? main.x + main.w : RAIL_PX, right: main.side === PanelSide.Right ? main.x : w });
+const leftOf = (view: Viewport): number => view.left ?? RAIL_PX;
+
+const spanOf = (view: Viewport) => ({ left: view.main.side === PanelSide.Left ? view.main.x + view.main.w : leftOf(view), right: view.main.side === PanelSide.Right ? view.main.x : view.w });
 
 const maxDocked = (view: Viewport): number => {
   if (view.noStage) {
-    return view.w - RAIL_PX - EDGE * 2 - STAGE_MIN;
+    return view.w - leftOf(view) - EDGE * 2 - STAGE_MIN;
   }
   const span = spanOf(view);
 
@@ -181,27 +183,35 @@ function dockedX(side: PanelSide, width: number, view: Viewport): number {
     return span.right - width - EDGE;
   }
 
-  return view.main.side === side ? span.left + EDGE : RAIL_PX;
+  return view.main.side === side ? span.left + EDGE : leftOf(view);
 }
 
 export function placeChats(layout: Panels, view: Viewport): { rects: Map<number, PanelRect>; insets: Insets; stage: { x: number; w: number } } {
   const span = spanOf(view);
   const rects = new Map<number, PanelRect>();
   const insets = { left: 0, right: 0 };
+  const widths = layout.panels.map((panel) => Math.min(Math.max(widthOf(panel), minWidth(panel.mode)), view.w - EDGE * 2));
+  const docked = layout.panels.map((panel, at) => panel.mode === PanelMode.Docked && fitsDocked(view, widths[at]));
 
   layout.panels.forEach((panel, at) => {
-    const w = Math.min(Math.max(widthOf(panel), minWidth(panel.mode)), view.w - EDGE * 2);
-    if (panel.mode === PanelMode.Docked && fitsDocked(view, w)) {
-      const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
-      rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
-      const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
-      insets[side] += w + EDGE;
+    if (!docked[at]) {
       return;
     }
+    const w = widths[at];
+    const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : leftOf(view)) : dockedX(panel.side, w, view);
+    rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
+    const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
+    insets[side] += w + EDGE;
+  });
 
+  layout.panels.forEach((panel, at) => {
+    if (docked[at]) {
+      return;
+    }
+    const w = widths[at];
     const h = Math.min(Math.max(heightOf(panel), FLOAT_MIN.h), view.h - EDGE * 2);
     const step = (panel.key - 1) * CASCADE;
-    const home = { x: panel.side === PanelSide.Left ? span.left + EDGE * 2 + step : span.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
+    const home = { x: panel.side === PanelSide.Left ? span.left + insets.left + EDGE * 2 + step : span.right - insets.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
     const wanted = panel.at ?? home;
     rects.set(panel.key, { x: clamp(wanted.x, EDGE, view.w - w - EDGE), y: clamp(wanted.y, EDGE, view.h - h - EDGE), w, h, docked: false });
   });
