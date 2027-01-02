@@ -161,6 +161,7 @@ export function chatWindows({ tohost, chats, listed, area, avoid, changed, first
     },
     store: (slug: string) => (chatStores.slugs.includes(slug) ? chatStores.store(slug) : null),
     frame: (one: model.ChatWindow) => model.frameOf(one, area()),
+    stack: (slug: string) => model.stackOf(windows, slug),
     sync,
     open: (def: AgentDef) => apply(model.open(windows, def.slug, clear())),
     deliver: (def: AgentDef, deliver: Delivery) => {

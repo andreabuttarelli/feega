@@ -166,6 +166,7 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import { openIn } from './chat-actions';
+  import { leadRedocked } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { front, type Panels } from './chat-panels';
   import { latestOf } from './agent-open';
@@ -3055,6 +3056,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     wide = !wide;
+    !wide && chatPanels.set(leadRedocked(chatPanels.layout));
     const shell = document.querySelector('[data-testid=chat-shell]');
     if (!wide && shell) {
       chatWidth = dockedWidth(shell.clientWidth);
