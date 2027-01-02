@@ -8,6 +8,11 @@ address and opens it. `run.sh` makes a dev build: no signing, no updates.
 
 From the repository root, with Rust, Node and Bun installed. They are only needed to build:
 
+    npm run tauri
+
+It installs the dependencies, builds the editor and the app, closes the copy that is open and opens
+the new one with your usual projects and sign-in. To run with separate data instead:
+
     npm ci
     (cd inspect && node build.mjs)
     (cd npx && node build.mjs)
