@@ -15,7 +15,7 @@ import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
 import { accountStore } from './account';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
@@ -44,6 +44,12 @@ import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
+import { railOf } from '../../../inspect/src/webview/rail-sync';
+import { openComputerLine } from '../../../inspect/src/host/peer/computer-link';
+import { feegaHome } from '../../../inspect/src/host/feega-home';
+import { hostFiles } from '../../../npx/src/host/files';
+import { httpAccountComputers } from './account-computers';
+import { sharedSidebar } from './shared-sidebar';
 import { railDesk, seedRail } from './desk-rail';
 import { sidebarNews } from './sidebar-news';
 import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
@@ -183,10 +189,13 @@ app.whenReady().then(() => {
   let lastDesk = '';
   let restoring = false;
   let chatRows: AllChat[] = [];
+  let localChatRows: AllChat[] = [];
+  let shared: ReturnType<typeof sharedSidebar> | null = null;
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
+  const fetchComputers = httpAccountComputers({ base: CLOUD_BASE, token: account.token, ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
 
@@ -242,9 +251,11 @@ app.whenReady().then(() => {
   window.webContents.on('render-process-gone', () => window.webContents.reload());
 
   const updateChats = (now: ReturnType<typeof state>): boolean => {
-    const next = deskChats(now, summaries, account.userId(), summaries.get(tabs.homeId() ?? ''));
+    const local = deskChats(now, summaries, account.userId(), summaries.get(tabs.homeId() ?? ''));
+    const next = shared ? shared.chats(local) : local;
     const sig = JSON.stringify(next);
     if (sig === chatSig) {
+      localChatRows = local;
       return false;
     }
     const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
@@ -256,6 +267,7 @@ app.whenReady().then(() => {
       return false;
     }
     chatRows = next;
+    localChatRows = local;
     chatSig = sig;
     chatAt = Date.now();
     return true;
@@ -275,6 +287,7 @@ app.whenReady().then(() => {
       return;
     }
     chatRows = next;
+    localChatRows = localChatRows.filter((row) => row.project !== project || row.chat !== chat);
     chatSig = JSON.stringify(next);
     chatAt = Date.now();
     rail.forget([chat]);
@@ -287,9 +300,18 @@ app.whenReady().then(() => {
     watcher.sync([...tabs.list().map((tab) => tab.dir).filter(Boolean), freeFolder(homedir())]);
   }
 
+  const currentRail = () => {
+    const synced = settings.get().syncedRail;
+    if (synced) {
+      return railOf(synced);
+    }
+
+    return settings.get().chatRail ?? emptyRail();
+  };
+
   const pushDesk = (now: ReturnType<typeof state>) => {
-    const chatRail = settings.get().chatRail ?? emptyRail();
-    tabs.sidebar(sidebarNews(chatRows, chatRail));
+    const chatRail = currentRail();
+    tabs.sidebar(sidebarNews(localChatRows, chatRail, settings.get().syncedRail ?? undefined));
     const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
     if (!stateChanged(lastDesk, desk)) {
       return;
@@ -312,7 +334,30 @@ app.whenReady().then(() => {
     }
   };
   seedRail(settings, cliEnv(process.env, { editorPort: 0, cloud: false }, userData));
-  const rail = railDesk(settings, () => publish());
+  const rail = railDesk(settings, (synced) => {
+    shared?.sendRail(synced);
+    publish();
+  });
+  shared = sharedSidebar({
+    computers: async () => {
+      if (!account.email()) {
+        return [];
+      }
+      const found = await fetchComputers();
+      if (!found) {
+        return null;
+      }
+
+      return found.filter((one) => one.online).map(({ id, name }) => ({ id, name }));
+    },
+    open: (computer) => openComputerLine(computer, null, { base: CLOUD_BASE, token: account.token, name: hostname(), keys: join(feegaHome(), 'computer-links.json') }),
+    rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
+    account: { email: () => account.email(), follow: (listener) => account.follow(listener) },
+    changed: () => {
+      refreshChats();
+      publish();
+    }
+  });
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
@@ -383,7 +428,8 @@ app.whenReady().then(() => {
       const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
 
       return asked.response === RELOAD_CHOICE;
-    }
+    },
+    rail: (synced) => shared?.receive(synced)
   });
   function currentFilter(): ProjectFilterState {
     return settings.get().projectFilter;
@@ -787,7 +833,7 @@ app.whenReady().then(() => {
     watchOpen();
     const id = tabs.tabOf(event.sender);
 
-    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, settings.get().chatRail ?? emptyRail());
+    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, currentRail());
   });
   ipcMain.handle(Channel.TakeTab, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -1194,6 +1240,7 @@ app.whenReady().then(() => {
     return plan.dirs.length;
   };
 
+  void shared?.refresh();
   tabs.ready();
   watchOpen();
   const reopenedEarly = chatNow() ? reopenLast() : null;

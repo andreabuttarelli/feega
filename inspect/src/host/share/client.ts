@@ -29,6 +29,8 @@ import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 import type { Elsewhere } from '../phone/elsewhere';
 import type { AwayPhone, Reach } from '../peer/away-lines';
 import { GROUP_ANSWER, GROUP_CALL, GROUP_REFUSED, vettedCall, type GroupCalls } from '../peer/group-calls';
+import { RAIL_MERGE, syncedOf, type SyncedRail } from '../../webview/rail-sync';
+
 import { dirKey } from '../chats/all-chats';
 import { PEER_HEADER, PEER_PATH } from '../peer/door';
 import { DEVICE_PARAM, PROJECT_PARAM } from './project-ask';
@@ -99,6 +101,7 @@ export type ShareClientOptions = {
   elsewhere?: Elsewhere;
   reach?: Reach;
   groupCalls?: GroupCalls;
+  rail?: (synced: SyncedRail) => void;
   ownerRecheckMs?: number;
   place?: Place;
   machineOwner?: string;
@@ -175,7 +178,7 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, reach, groupCalls: groupCallPort, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor, keepAliveMs = KEEP_ALIVE_MS } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, reach, groupCalls: groupCallPort, rail: railPort, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor, keepAliveMs = KEEP_ALIVE_MS } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -629,6 +632,13 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     if (message.kind === PHONE_PING) {
       return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
     }
+    if (message.kind === RAIL_MERGE) {
+      const synced = syncedOf(message.synced);
+      if (synced) {
+        railPort?.(synced);
+      }
+      return;
+    }
     if (message.kind === GROUP_CALL) {
       void answerGroupCall(lane, streamId, seat, message);
       return;
@@ -687,6 +697,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     if (message.kind === GROUP_CALL && !seat.owner) {
       refuseGroupCall(lane, streamId, seat, (message as { cid?: unknown }).cid);
+      return;
+    }
+    if (message.kind === RAIL_MERGE && !seat.owner) {
       return;
     }
     if (seat.owner) {

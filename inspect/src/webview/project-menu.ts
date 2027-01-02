@@ -47,6 +47,7 @@ export type DeskChat = {
   free?: true;
   updatedAt: number;
   state: ChatState;
+  computer?: { id: string; name: string; online: boolean };
 };
 
 export type DeskState = {

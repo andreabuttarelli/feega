@@ -125,10 +125,12 @@ export function homeService({ store, hear, desk, account, cloudProjects, compute
     const turn = ++computersTurn;
     const found = account.email() ? await listComputers().catch(() => null) : null;
     if (turn !== computersTurn) {
-      return;
+      return computers;
     }
     computers = account.email() ? (found ?? computers) : [];
     publish();
+
+    return computers;
   };
 
   const refresh = async () => {
@@ -382,6 +384,7 @@ export function homeService({ store, hear, desk, account, cloudProjects, compute
     signedIn: () => account.email() !== null,
     userId: () => account.userId(),
     cloud: (): CloudProject[] => rows().filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
+    loadComputers,
     refresh
   };
 }

@@ -1,4 +1,5 @@
 import { LinkFailure, type ComputerLine } from './computer-link';
+import type { SyncedRail } from '../../webview/rail-sync';
 
 export type ComputerWire = { kind?: string; [field: string]: unknown };
 
@@ -6,7 +7,7 @@ export type ComputerRef = { id: string; name: string };
 
 export type ComputerChat = { id?: unknown; [field: string]: unknown };
 
-export type ComputerRail = { groups: { id: string; name: string | null; chats: string[] }[]; pins: string[] };
+export type ComputerRail = { groups: { id: string; name: string | null; chats: string[] }[]; pins: string[]; synced?: SyncedRail };
 
 export type ComputerList = { computer: string; name: string; chats: ComputerChat[]; rail: ComputerRail | undefined; at: number; online: boolean };
 
@@ -100,7 +101,9 @@ export function computerLines({ computers, open, now, later, changed }: Computer
   };
 
   const takeList = (entry: Entry, message: ComputerWire, at: number) => {
-    const chats = Array.isArray(message.chats) ? (message.chats as ComputerChat[]) : [];
+    const listed = Array.isArray(message.chats) ? (message.chats as ComputerChat[]) : [];
+    const draft = message.draft && typeof message.draft === 'object' && !Array.isArray(message.draft) ? [{ ...(message.draft as ComputerChat), open: true }] : [];
+    const chats = [...listed, ...draft];
     const rail = message.rail as ComputerRail | undefined;
     const known = entry.known;
     if (known?.online && known.computer === entry.computer && known.name === entry.name && same(known.chats, chats) && same(known.rail, rail)) {

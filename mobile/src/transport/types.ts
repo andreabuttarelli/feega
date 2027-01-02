@@ -194,7 +194,7 @@ export type Thread = { id: string; agent: string; title: string; last: string; u
 
 export type RailGroup = { id: string; name: string | null; chats: string[] };
 
-export type Rail = { groups: RailGroup[]; pins: string[] };
+export type Rail = { groups: RailGroup[]; pins: string[]; synced?: unknown };
 
 export enum ConfigCategory {
   Model = 'model',

@@ -97,7 +97,7 @@ import { awayGroup } from '../../inspect/src/host/peer/away-group';
 import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
 import { computerChats, computerProjects, hostChats } from './host/phone-chats';
 import { deskLink } from '../../inspect/src/host/peer/desk';
-import { peersLine } from '../../inspect/src/host/peer/desk-lines';
+import { peersLine, railLine } from '../../inspect/src/host/peer/desk-lines';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
 import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
@@ -375,7 +375,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         now: Date.now,
         sleep: pause,
         projects: () => computerProjects(root),
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk, deskSidebar), reach: desk, groupCalls: localGroupCalls(editor.env), attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk, deskSidebar), reach: desk, groupCalls: localGroupCalls(editor.env), rail: (synced) => say(railLine(synced).trimEnd()), attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
       })
   });
   const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
@@ -452,7 +452,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         sleep: pause,
         beat: lease.claim,
         projects: () => computerProjects(root, config.roots),
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, reach: desk, groupCalls: localGroupCalls(env), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, reach: desk, groupCalls: localGroupCalls(env), rail: (synced) => say(railLine(synced).trimEnd()), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();

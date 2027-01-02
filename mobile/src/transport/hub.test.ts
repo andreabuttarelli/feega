@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hub, inProject, projectNames, type Source } from './hub';
-import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
+import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Rail, type Thread, type ThreadEvent, type Transport } from './types';
 
 const thread = (id: string, project: string, updatedAt: number): Thread => ({ id, agent: 'claude', title: id, last: '', updatedAt, running: false, project });
 
@@ -230,6 +230,33 @@ describe('Hub', () => {
 
   it('refuses an id from a host it does not know', async () => {
     await expect(new Hub(sources).send('ghost|c1', 'hi')).rejects.toThrow(/ghost/);
+  });
+
+  it('shows one group when two computers send the same synced rail', () => {
+    const watches = new Map<string, (list: { threads: Thread[]; rail: Rail | null }) => void>();
+    const withWatch = (id: string, threads: Thread[]): Transport => ({
+      ...fake([], []).transport,
+      listThreads: async () => threads,
+      watchThreads: (listener) => {
+        watches.set(id, listener);
+
+        return () => undefined;
+      }
+    });
+    const hub = new Hub([
+      { id: 'mac', label: 'Mac', transport: withWatch('mac', [thread('a', 'site', 1)]) },
+      { id: 'pc', label: 'PC', transport: withWatch('pc', [thread('b', 'blog', 2)]) }
+    ]);
+    const lists: { threads: Thread[]; rail: Rail | null }[] = [];
+    const stop = hub.watchThreads((list) => lists.push(list));
+    const synced = true;
+    watches.get('mac')!({ threads: [thread('a', 'site', 1)], rail: { groups: [{ id: 'g1', name: 'Work', chats: ['a', 'b'] }], pins: ['g1'], synced } });
+    watches.get('pc')!({ threads: [thread('b', 'blog', 2)], rail: { groups: [{ id: 'g1', name: 'Work', chats: ['a', 'b'] }], pins: ['g1'], synced } });
+    const seen = lists.at(-1)!;
+
+    expect(seen.rail!.groups).toEqual([{ id: 'g1', name: 'Work', chats: ['mac|a', 'pc|b'] }]);
+    expect(seen.rail!.pins).toEqual(['g1']);
+    stop();
   });
 });
 

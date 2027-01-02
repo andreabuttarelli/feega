@@ -219,6 +219,7 @@ const railOf = (message: Wire): Rail | null => {
   }
 
   return {
+    ...(message.rail.synced !== undefined && { synced: message.rail.synced }),
     groups: (message.rail.groups ?? []).map((group: Wire): RailGroup => ({ id: group.id, name: group.name ?? null, chats: [...(group.chats ?? [])] })),
     pins: [...(message.rail.pins ?? [])]
   };

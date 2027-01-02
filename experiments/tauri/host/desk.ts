@@ -28,6 +28,9 @@ import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
+import { railOf } from '../../../inspect/src/webview/rail-sync';
+import type { ComputerLine } from '../../../inspect/src/host/peer/computer-link';
+import { sharedSidebar, type SharedComputer, type SharedSidebar } from '../../../desktop/src/main/shared-sidebar';
 import { railDesk, seedRail } from '../../../desktop/src/main/desk-rail';
 import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter } from '../../../desktop/src/main/desk-filter';
@@ -162,6 +165,9 @@ export type HomePorts = {
   cancelSignIn: () => void;
   signOut: () => void;
   flush: (label: string, limitMs?: number) => Promise<void>;
+  computers?: () => Promise<SharedComputer[] | null>;
+  openComputer?: (id: string) => Promise<ComputerLine>;
+  account?: { email: () => string | null; follow: (listener: () => void) => void };
 };
 
 type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void };
@@ -215,6 +221,8 @@ export function deskService({ store, platform, send, closed, start, home, access
   const lastStates = new Map<string, string>();
   let lastHome: string | null = null;
   let chatRows: AllChat[] = [];
+  let localChatRows: AllChat[] = [];
+  let shared: SharedSidebar | null = null;
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
@@ -331,9 +339,11 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const updateChats = (): boolean => {
     const built = shape(current);
-    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null, spare?.summary);
+    const localChats = deskChats(built, built.summaries, home?.userId?.() ?? null, spare?.summary);
+    const nextChats = shared ? shared.chats(localChats) : localChats;
     const sig = JSON.stringify(nextChats);
     if (sig === chatSig) {
+      localChatRows = localChats;
       return false;
     }
     const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
@@ -345,6 +355,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       return false;
     }
     chatRows = nextChats;
+    localChatRows = localChats;
     chatSig = sig;
     chatAt = Date.now();
     return true;
@@ -352,12 +363,14 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const tell = () => {
     const built = shape(current);
-    const news = sidebarNews(chatRows, store.get().chatRail ?? emptyRail());
+    const synced = store.get().syncedRail ?? undefined;
+    const chatRail = synced ? railOf(synced) : (store.get().chatRail ?? emptyRail());
+    const news = sidebarNews(localChatRows, chatRail, synced);
     lastSidebar = news;
     seated().forEach((project) => project.line?.sidebar?.(news));
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
-      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, store.get().chatRail ?? emptyRail());
+      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, chatRail);
       const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn };
       const sig = stateText(full);
       if (!stateChanged(lastStates.get(project.label) ?? '', full)) {
@@ -379,7 +392,23 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   }
 
-  const rail = railDesk(store, () => tell());
+  const rail = railDesk(store, (synced) => {
+    shared?.sendRail(synced);
+    tell();
+  });
+  shared =
+    home?.computers && home.openComputer
+      ? sharedSidebar({
+          computers: home.computers,
+          open: home.openComputer,
+          ...(home.account && { account: home.account }),
+          rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
+          changed: () => {
+            refreshChats();
+            tell();
+          }
+        })
+      : null;
 
   const forgetChat = (project: string, chat: string) => {
     const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
@@ -389,6 +418,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       return;
     }
     chatRows = next;
+    localChatRows = localChatRows.filter((row) => row.project !== project || row.chat !== chat);
     chatSig = JSON.stringify(next);
     chatAt = Date.now();
     rail.forget([chat]);
@@ -544,6 +574,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       onPreview: () => undefined,
       onFocus: () => void (project.windowed && send({ do: Order.Focus })),
       onReach: (key) => void reach(project, key),
+      onRail: (synced) => void shared?.receive(synced),
       onPeers: (count) => {
         project.peers = count;
         project.used = Date.now();
@@ -1250,8 +1281,10 @@ export function deskService({ store, platform, send, closed, start, home, access
       (HEARD[heard.say] as (one: Heard) => void)(heard);
     },
     refresh: () => refreshChats(),
+    refreshShared: () => void shared?.refresh(),
     close: async () => {
       quitting = true;
+      shared?.stop();
       watcher.stop();
       await Promise.all([...projects, ...behinds].map((project) => project.stop()));
       await Promise.all(starting);
@@ -1348,6 +1381,7 @@ export async function serve(data: string) {
     pick: () => screen.pickFolder(),
     start: (dir, port, events) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell))
   });
+  void desk.refreshShared();
   void screen.refresh();
 
   const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), reload: () => void desk.reload(), projects: desk.projects, current: desk.current, shown: () => desk.current() ?? desk.spare(), now: Date.now });

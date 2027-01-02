@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cleanRail, type ChatRail } from '../../../inspect/src/webview/chat-groups';
+import { stamped, syncedOf, type SyncedRail } from '../../../inspect/src/webview/rail-sync';
 import type { NamedSelection, ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { RAIL_DEFAULT_PX, railWidthFrom } from '../../../inspect/src/webview/rail-width';
@@ -11,7 +12,7 @@ const MAX_RECENTS = 12;
 
 export type Recent = { dir: string; at: number };
 
-export type Settings = LastSession & { agent: string | null; sessionSaved: boolean; recents: Recent[]; skipped: boolean; railOpen: boolean; railWidth: number; projectTabs: Record<string, DeskTabs>; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; projectFilter: ProjectFilterState; projectSelections: NamedSelection[]; chatRail: ChatRail | null };
+export type Settings = LastSession & { agent: string | null; sessionSaved: boolean; recents: Recent[]; skipped: boolean; railOpen: boolean; railWidth: number; projectTabs: Record<string, DeskTabs>; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean; projectFilter: ProjectFilterState; projectSelections: NamedSelection[]; chatRail: ChatRail | null; syncedRail: SyncedRail | null };
 
 export const AUTO_PORT = 0;
 
@@ -19,7 +20,7 @@ const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch
 
 const EMPTY_FILTER: ProjectFilterState = { keys: [], folders: [], name: null };
 
-const EMPTY: Settings = { agent: null, sessionSaved: false, recents: [], skipped: false, railOpen: false, railWidth: RAIL_DEFAULT_PX, projectTabs: {}, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, projectFilter: EMPTY_FILTER, projectSelections: [], chatRail: null };
+const EMPTY: Settings = { agent: null, sessionSaved: false, recents: [], skipped: false, railOpen: false, railWidth: RAIL_DEFAULT_PX, projectTabs: {}, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false, projectFilter: EMPTY_FILTER, projectSelections: [], chatRail: null, syncedRail: null };
 
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((one): one is string => typeof one === 'string'))] : []);
 
@@ -66,7 +67,9 @@ export function settingsStore(userData: string) {
     const recents = (stored.recents ?? []).map(asRecent);
     telemetryOff = stored.preferences?.telemetry === false;
     const chatRail = stored.chatRail === undefined || stored.chatRail === null ? null : cleanRail(stored.chatRail);
-    current = { ...EMPTY, ...stored, recents, projectTabs: stored.projectTabs && typeof stored.projectTabs === 'object' ? stored.projectTabs : {}, preferences: { ...DEFAULT_PREFERENCES, ...stored.preferences }, projectFilter: filterOf(stored.projectFilter), projectSelections: selectionsOf(stored.projectSelections), chatRail };
+    const savedSynced = stored.syncedRail === undefined || stored.syncedRail === null ? null : syncedOf(stored.syncedRail);
+    const syncedRail = savedSynced ?? (chatRail ? stamped(null, chatRail, 0) : null);
+    current = { ...EMPTY, ...stored, recents, projectTabs: stored.projectTabs && typeof stored.projectTabs === 'object' ? stored.projectTabs : {}, preferences: { ...DEFAULT_PREFERENCES, ...stored.preferences }, projectFilter: filterOf(stored.projectFilter), projectSelections: selectionsOf(stored.projectSelections), chatRail, syncedRail };
     current.railOpen = stored.railOpen === true;
     current.railWidth = railWidthFrom(stored.railWidth);
   } catch {
@@ -108,6 +111,8 @@ export function settingsStore(userData: string) {
     setProjectFilter: (projectFilter: ProjectFilterState) => save({ ...current, projectFilter: filterOf(projectFilter) }),
     setProjectSelections: (projectSelections: NamedSelection[]) => save({ ...current, projectSelections: selectionsOf(projectSelections) }),
     setChatRail: (chatRail: ChatRail) => save({ ...current, chatRail: cleanRail(chatRail) }),
+    setSyncedRail: (syncedRail: SyncedRail) => save({ ...current, syncedRail }),
+    setRail: (chatRail: ChatRail, syncedRail: SyncedRail) => save({ ...current, chatRail: cleanRail(chatRail), syncedRail }),
     prefer: (change: Partial<Preferences>) => save({ ...current, preferences: { ...current.preferences, ...change } })
   };
 }

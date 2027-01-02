@@ -30,6 +30,7 @@ const joinRail = (source: Source, threads: Thread[], rail: Rail | null): Rail | 
     return null;
   }
 
+  const synced = rail.synced !== undefined;
   const ids = new Map<string, string>();
   threads.forEach((thread) => {
     const raw = rawIdOf(thread.id);
@@ -38,13 +39,84 @@ const joinRail = (source: Source, threads: Thread[], rail: Rail | null): Rail | 
     }
   });
   const groupIds = new Set(rail.groups.map((group) => group.id));
-  const chatId = (raw: string): string => ids.get(raw) ?? join(source.id, raw);
-  const pinId = (id: string): string => (groupIds.has(id) ? join(source.id, id) : chatId(id));
+  const chatId = (raw: string): string => {
+    const found = ids.get(raw);
+    if (found !== undefined) {
+      return found;
+    }
+
+    return synced ? raw : join(source.id, raw);
+  };
+  const groupId = (id: string): string => (synced ? id : join(source.id, id));
+  const pinId = (id: string): string => (groupIds.has(id) ? groupId(id) : chatId(id));
 
   return {
-    groups: rail.groups.map((group) => ({ id: join(source.id, group.id), name: group.name, chats: group.chats.map(chatId) })),
+    ...(synced && { synced: rail.synced }),
+    groups: rail.groups.map((group) => ({ id: groupId(group.id), name: group.name, chats: group.chats.map(chatId) })),
     pins: rail.pins.map(pinId)
   };
+};
+
+const mergeRails = (sources: Source[], latest: Map<string, { threads: Thread[]; rail: Rail | null }>, rails: Rail[]): Rail | null => {
+  if (rails.length === 0) {
+    return null;
+  }
+  const allIds = new Map<string, string>();
+  for (const source of sources) {
+    const threads = latest.get(source.id)?.threads ?? [];
+    for (const thread of threads) {
+      const prefix = `${source.id}${SEPARATOR}`;
+      const local = thread.id.startsWith(prefix) ? thread.id.slice(prefix.length) : thread.id;
+      const raw = rawIdOf(local);
+      if (!allIds.has(raw)) {
+        allIds.set(raw, thread.id);
+      }
+    }
+  }
+  const resolve = (id: string): string => allIds.get(id) ?? id;
+  const groupIds = new Set<string>();
+  for (const rail of rails) {
+    for (const group of rail.groups) {
+      groupIds.add(group.id);
+    }
+  }
+  const groups: Rail['groups'] = [];
+  const byId = new Map<string, Rail['groups'][number]>();
+  const pins: string[] = [];
+  let synced: unknown;
+  let hasSynced = false;
+  for (const rail of rails) {
+    if (rail.synced !== undefined) {
+      hasSynced = true;
+      synced = rail.synced;
+    }
+    for (const group of rail.groups) {
+      const chats = group.chats.map(resolve);
+      const known = byId.get(group.id);
+      if (known) {
+        for (const chat of chats) {
+          if (!known.chats.includes(chat)) {
+            known.chats.push(chat);
+          }
+        }
+        if (known.name === null && group.name !== null) {
+          known.name = group.name;
+        }
+        continue;
+      }
+      const made = { id: group.id, name: group.name, chats };
+      byId.set(group.id, made);
+      groups.push(made);
+    }
+    for (const pin of rail.pins) {
+      const kept = groupIds.has(pin) ? pin : resolve(pin);
+      if (!pins.includes(kept)) {
+        pins.push(kept);
+      }
+    }
+  }
+
+  return { groups, pins, ...(hasSynced && { synced }) };
 };
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
@@ -109,7 +181,7 @@ export class Hub implements Transport {
 
         return rail ? [rail] : [];
       });
-      const rail: Rail | null = rails.length > 0 ? { groups: rails.flatMap((one) => one.groups), pins: rails.flatMap((one) => one.pins) } : null;
+      const rail = mergeRails(this.sources, latest, rails);
       listener({ threads: withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt), rail });
     };
     const take = (source: Source, threads: Thread[], rail: Rail | null): void => {

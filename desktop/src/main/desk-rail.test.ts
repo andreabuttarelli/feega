@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -76,5 +76,19 @@ describe('the desk chat rail', () => {
 
     expect(rail.forget(['a'])).toBe(true);
     expect(store.get().chatRail).toEqual({ groups: [], pins: ['b'] });
+  });
+
+  it('loads an old settings file without a synced rail and stamps later changes', () => {
+    const data = fresh();
+    writeFileSync(join(data, 'settings.json'), JSON.stringify({ chatRail: { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: ['g1'] } }));
+    const store = settingsStore(data);
+
+    expect(store.get().chatRail).toEqual({ groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: ['g1'] });
+    expect(store.get().syncedRail?.groups[0]?.id).toBe('g1');
+
+    const rail = railDesk(store, () => undefined);
+    expect(rail.act(JSON.stringify({ op: 'pin', id: 'c' }))).toBe(true);
+    expect(store.get().chatRail?.pins).toEqual(['g1', 'c']);
+    expect(JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')).syncedRail.pins.map((pin: { id: string }) => pin.id)).toEqual(['g1', 'c']);
   });
 });
