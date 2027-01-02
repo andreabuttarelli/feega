@@ -19,7 +19,7 @@ const page = (label = 'home-1', kept = new Map<string, string>()) => {
     top: null as unknown,
     addEventListener: () => undefined,
     __TAURI_INTERNALS__: {
-      metadata: { currentWindow: { label } },
+      metadata: { currentWindow: { label }, currentWebview: { label } },
       transformCallback: (handle: (heard: { payload: unknown }) => void) => handlers.push(handle) - 1,
       invoke: async (command: string, args: { event: string; handler: number; method: string; eventId?: number }) => {
         sent.push([command, args]);

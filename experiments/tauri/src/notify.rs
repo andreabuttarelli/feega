@@ -15,7 +15,6 @@ use crate::quiet::command;
 const SCRIPT: &str = include_str!("alerts.js");
 const TITLE: &str = "Feega";
 const OPEN_CHAT: &str = "alerts:open";
-const PROJECT_WINDOW: &str = "project-";
 const ALERT_LINK: &str = "feega://alert?id=";
 #[cfg(target_os = "windows")]
 const TOAST_ENV: &str = "FEEGA_TOAST";
@@ -158,7 +157,7 @@ fn report<R: Runtime>(webview: Webview<R>, app: AppHandle<R>, summary: Value) {
 
 fn badge(app: &AppHandle, count: i64) {
     let shown = (count > 0).then_some(count);
-    app.webview_windows().values().for_each(|window| drop(window.set_badge_count(shown)));
+    app.windows().values().for_each(|window| drop(window.set_badge_count(shown)));
 }
 
 pub fn obey(app: &AppHandle, order: &Value) -> bool {
@@ -168,7 +167,7 @@ pub fn obey(app: &AppHandle, order: &Value) -> bool {
         "unnotify" => notify_close(order),
         "badge" => badge(app, order["count"].as_i64().unwrap_or(0)),
         "reveal" => lifecycle::reveal(app),
-        "open-chat" => drop(app.emit_to(EventTarget::webview_window(label), OPEN_CHAT, &order["chat"])),
+        "open-chat" => drop(app.emit_to(EventTarget::webview(label), OPEN_CHAT, &order["chat"])),
         _ => return false,
     }
 
@@ -188,8 +187,8 @@ pub fn plugin() -> TauriPlugin<Wry> {
             let RunEvent::WindowEvent { label, event: WindowEvent::Focused(focused), .. } = event else {
                 return;
             };
-            if label.starts_with(PROJECT_WINDOW) {
-                app.state::<Desk>().tell(json!({ "say": "focus", "focused": focused }));
+            if label == crate::WINDOW {
+                crate::desk::report_focus(app, *focused);
             }
         })
         .build()

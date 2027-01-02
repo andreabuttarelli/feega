@@ -57,7 +57,7 @@ fn open_pane(app: &AppHandle, pane: Pane) -> tauri::Result<()> {
         .initialization_script(SCRIPT)
         .build()?;
 
-    draw_when_covered(&window)
+    draw_when_covered(window.as_ref())
 }
 
 fn open_later(app: &AppHandle, pane: Pane) {
@@ -84,8 +84,17 @@ fn send_delete(_app: &AppHandle) {
 
 #[cfg(not(target_os = "macos"))]
 fn send_delete(app: &AppHandle) {
-    if let Some(window) = app.webview_windows().values().find(|window| window.is_focused().unwrap_or(false)) {
-        let _ = window.eval("document.execCommand('delete')");
+    let windows = app.windows();
+    let Some(window) = windows.values().find(|window| window.is_focused().unwrap_or(false)) else {
+        return;
+    };
+    let label = if window.label() == crate::WINDOW {
+        crate::desk::shown_label(app)
+    } else {
+        Some(window.label().to_string())
+    };
+    if let Some(webview) = label.and_then(|label| app.get_webview(&label)) {
+        let _ = webview.eval("document.execCommand('delete')");
     }
 }
 
