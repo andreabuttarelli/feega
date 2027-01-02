@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChatState, ProjectKind, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { deskChats, deskState } from './desk';
 
@@ -61,5 +61,17 @@ describe('desk chats', () => {
     const desk = deskState(state, new Map(), 'darwin', [], true, undefined, undefined, [], chatRail);
 
     expect(desk.chatRail).toEqual(chatRail);
+  });
+
+  it('lists the chats started by the home process in the free folder', () => {
+    const home = mkdtempSync(join(tmpdir(), 'feega-desk-home-'));
+    const free = join(home, 'Feega');
+    mkdirSync(join(free, '.feega', 'chats'), { recursive: true });
+    writeFileSync(join(free, '.feega', 'chats', 'index.json'), JSON.stringify({ h1: { id: 'h1', agent: 'claude', slug: null, title: 'Home', createdAt: 1, updatedAt: 2, free: true, cwd: free } }));
+    vi.stubEnv('HOME', home);
+    const rows = deskChats({ tabs: [], recents: [] } as never, new Map());
+    vi.unstubAllEnvs();
+
+    expect(rows).toMatchObject([{ chat: 'h1', title: 'Home', free: true, projectName: '' }]);
   });
 });

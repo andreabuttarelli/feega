@@ -321,6 +321,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
 }
 
 const desk = deskLink((line) => say(line));
+const deskSidebar = { now: () => desk.sidebar(), changed: (listener: () => void) => desk.onSidebar(listener) };
 
 type EditorPhone = { port: PhonePort; connect: () => void; close: () => void };
 
@@ -368,7 +369,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         now: Date.now,
         sleep: pause,
         projects: () => computerProjects(root === freeFolder(homedir()) ? '' : root),
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appNow: () => editor.appUrl() ?? null, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), reach: desk, attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appNow: () => editor.appUrl() ?? null, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk, deskSidebar), reach: desk, attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
       })
   });
   const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
@@ -579,7 +580,7 @@ async function main(): Promise<number> {
   let reshare: () => Promise<{ live: true } | { live: false; reason: string }> = async () => ({ live: false, reason: 'the host is not ready' });
   const rejoin = rejoinWiring(process.env, rejoinSwap({ attach: (share) => attachedShare.swap(share), reshare: () => reshare() }));
   const peerCount = peerCounter((count) => say(peersLine(count)));
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: peerCount.direct, kept: (chat, mid) => keptMid(found, chat, mid) }, rejoin);
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk, deskSidebar), { secret: desk.secret, peers: peerCount.direct, kept: (chat, mid) => keptMid(found, chat, mid) }, rejoin);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
@@ -594,7 +595,7 @@ async function main(): Promise<number> {
 
   async function chatsFromHome(): Promise<() => Promise<void>> {
     const root = makeFreeFolder(homedir());
-    const own = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, computerChats(root, undefined, desk));
+    const own = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, computerChats(root, undefined, desk, deskSidebar));
     const chats = wiring.transport(own.transport);
     const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: chats, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
     const phone = editorPhone(root, { editorUrl: own.url, appUrl: () => undefined, post: (message: ViewMessage) => void chats.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv });

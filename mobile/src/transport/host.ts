@@ -7,7 +7,7 @@ import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
 import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
-import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Rail, type RailGroup, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 const UNTITLED = 'New chat';
@@ -210,6 +210,20 @@ const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
 
 const viewOf = (items: Wire[]): Item[] => items.flatMap((item) => ITEM[item.kind]?.(item) ?? []);
 
+const threadsOf = (message: Wire): Thread[] =>
+  peopleIn<Thread & NamedChat>([...(message.draft ? [message.draft] : []), ...message.chats].map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title || UNTITLED, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: chat.free === true ? '' : projectOf(chat.cwd), ...(chat.free === true && { free: true as const }), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })));
+
+const railOf = (message: Wire): Rail | null => {
+  if (!message.rail) {
+    return null;
+  }
+
+  return {
+    groups: (message.rail.groups ?? []).map((group: Wire): RailGroup => ({ id: group.id, name: group.name ?? null, chats: [...(group.chats ?? [])] })),
+    pins: [...(message.rail.pins ?? [])]
+  };
+};
+
 export type Mirrors = Map<string, Mirror<Wire>>;
 
 const STATUS_EVENTS = new Set(['done']);
@@ -367,11 +381,17 @@ export class HostTransport implements Transport {
   }
 
   listThreads(): Promise<Thread[]> {
-    return this.ask({ kind: 'ai-list' }, (message) =>
-      message.kind !== 'ai-chats'
-        ? undefined
-        : peopleIn<Thread & NamedChat>([...(message.draft ? [message.draft] : []), ...message.chats].map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title || UNTITLED, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: chat.free === true ? '' : projectOf(chat.cwd), ...(chat.free === true && { free: true as const }), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })))
-    );
+    return this.ask({ kind: 'ai-list' }, (message) => (message.kind === 'ai-chats' ? threadsOf(message) : undefined));
+  }
+
+  watchThreads(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): Unsubscribe {
+    return this.link.listen((message) => {
+      if (message.kind !== 'ai-chats') {
+        return;
+      }
+
+      listener({ threads: threadsOf(message), rail: railOf(message) });
+    });
   }
 
   history(threadId: string): Promise<Item[]> {

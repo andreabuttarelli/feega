@@ -194,7 +194,7 @@ const onePerChat = (rows: readonly AllChat[]): AllChat[] => {
   return rows.filter((row) => !seen.has(row.chat) && seen.add(row.chat));
 };
 
-const sharesScreen = (project: AllChatsProject, chat: string): boolean => (project.scene?.length ?? 0) > 1 && project.scene!.includes(chat);
+const isOpen = (project: AllChatsProject, chat: string): boolean => project.scene?.includes(chat) === true;
 
 const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
   if (Array.isArray(input)) {
@@ -227,20 +227,23 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       seen.add(found.key);
 
       return reader(found)
-        .filter((row) => row.title.trim() !== '' || sharesScreen(project, row.id))
+        .filter((row) => row.title.trim() !== '' || isOpen(project, row.id))
         .filter((row) => ownsChat((row as IndexRow).author, owner, options.fallbackOwner ?? owner))
         .map((row): AllChat => ({
           project: key,
-          projectName: project.name ?? basename(project.dir),
+          projectKey: found.key,
+          projectName: row.free === true ? '' : (project.name ?? basename(project.dir)),
           icon: project.icon ?? null,
           chat: row.id,
           title: row.title,
           agent: row.agent,
           slug: row.slug ?? null,
           face: (row as IndexRow).face ?? null,
+          ...(row.name && { name: row.name }),
           author: row.author,
           archived: isPersonArchived(row),
-          ...(project.scene?.includes(row.id) && { open: true }),
+          ...(isOpen(project, row.id) && { open: true }),
+          ...(row.free === true && { free: true as const }),
           updatedAt: row.updatedAt,
           state: chatState(project, row.id)
         }));
