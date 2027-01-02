@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Home, type ProjectRow } from '../projects';
-import { placesOf, shownOf } from './project-places';
+import { chosenRow, placesOf, shownOf } from './project-places';
 
 const project = (name: string, usedAt: number, where = Home.Computer): ProjectRow => ({ id: name, name, framework: null, activity: '1m', usedAt, by: null, where, live: false });
 const chat = (id: string, project: string, updatedAt: number) => ({ id, project, updatedAt });
@@ -32,6 +32,7 @@ describe('where a new chat can run', () => {
 
     expect(places).toEqual([
       { label: 'Studio Mac', rows: [{ place: 'Studio Mac', computer: 'studio' }, { project: 'shop', place: 'Studio Mac', computer: 'studio' }, { project: 'site', place: 'Studio Mac', computer: 'studio' }] },
+      { label: 'Old Mac, off', rows: [{ place: 'Old Mac', computer: 'old' }] },
       { label: 'On a computer', rows: [{ project: 'docs', place: null }] }
     ]);
   });
@@ -76,5 +77,29 @@ describe('a long list of projects', () => {
 
   it('never hides a single project', () => {
     expect(shownOf(rows.slice(0, 5), undefined)).toHaveLength(5);
+  });
+});
+
+describe('the computer picked for a new chat', () => {
+  const places = placesOf({ chats: [chat('mac|1', 'shop', 9), chat('pc|1', 'site', 8)], projects: [project('shop', 4), project('site', 2)], linked: [on('mac'), on('pc')], cloud: true });
+  const both = placesOf({ chats: [], projects: [], linked: [on('mac'), on('pc')], cloud: false });
+
+  it('can be either of two linked computers, also with no project', () => {
+    expect(places.flatMap((section) => section.rows).filter((row) => row.project === undefined).map((row) => row.place)).toEqual(['mac', 'pc', 'Cloud']);
+    expect(both.flatMap((section) => section.rows).map((row) => row.computer)).toEqual(['mac', 'pc']);
+  });
+
+  it('stays the one picked, not the first with that name', () => {
+    expect(chosenRow(both, { computer: 'pc', inCloud: false })?.computer).toBe('pc');
+  });
+
+  it('is the first when none was picked', () => {
+    expect(chosenRow(both, { inCloud: false })?.computer).toBe('mac');
+    expect(chosenRow(places, { project: 'site', inCloud: false })?.computer).toBe('pc');
+    expect(chosenRow(places, { inCloud: true })?.place).toBe('Cloud');
+  });
+
+  it('never keeps a project the picked computer does not have', () => {
+    expect(chosenRow(places, { project: 'site', computer: 'mac', inCloud: false })).toBeUndefined();
   });
 });

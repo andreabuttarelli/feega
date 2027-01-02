@@ -6,7 +6,7 @@ use std::time::Duration;
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_foundation::{NSPoint, NSRect, NSString};
-use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, Webview, WebviewBuilder, Wry};
 
 use crate::say;
 
@@ -30,11 +30,11 @@ extern "C" {
     fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
 }
 
-fn native(window: &WebviewWindow, step: &str) {
+fn native(webview: &Webview, step: &str) {
     let words: Vec<String> = step.split_whitespace().map(String::from).collect();
     let number = |at: usize| words.get(at).and_then(|word| word.parse::<f64>().ok()).unwrap_or(0.0);
     let (act, x, y, delta, phase) = (words[0].clone(), number(1), number(2), number(3), number(4));
-    let _ = window.with_webview(move |view| unsafe {
+    let _ = webview.with_webview(move |view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
         let host: *mut AnyObject = msg_send![web, window];
         let nothing: *mut AnyObject = std::ptr::null_mut();
@@ -101,24 +101,25 @@ pub fn follow_scenes(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(SCENE_POLL);
         let scene = std::fs::read_to_string(&file).unwrap_or_default();
-        let Some(window) = app.webview_windows().into_values().find(|one| one.is_visible().unwrap_or(false)) else {
+        let visible = app.get_window(crate::WINDOW).is_some_and(|window| window.is_visible().unwrap_or(false));
+        let Some(webview) = visible.then(|| crate::desk::shown(&app)).flatten() else {
             continue;
         };
         if scene != seen {
             if let Some(steps) = scene.strip_prefix(INPUT) {
                 for step in steps.lines().filter(|line| !line.is_empty()) {
-                    native(&window, step);
+                    native(&webview, step);
                     thread::sleep(STEP_GAP);
                 }
             } else {
-                let _ = window.eval(&scene);
+                let _ = webview.eval(&scene);
             }
             seen = scene;
         }
     });
 }
 
-pub fn probed<'a>(builder: WebviewWindowBuilder<'a, Wry, AppHandle>) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+pub fn probed(builder: WebviewBuilder<Wry>) -> WebviewBuilder<Wry> {
     let probe = env::var("PROTO_PROBE").ok().map(|path| std::fs::read_to_string(path).unwrap()).unwrap_or_default();
 
     builder.initialization_script_for_all_frames(probe).on_document_title_changed(|_, title| {

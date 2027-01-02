@@ -1,3 +1,4 @@
+import type { AwayBridge } from './away-chat.svelte';
 import type { CarriedDraft } from './carried-draft';
 import type { HomeBridge } from './home/home-bridge';
 import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../messages';
@@ -74,7 +75,7 @@ export type PageSnapAsk = { url: string; width: number; height: number; scale: n
 export type PageSnapReply = { png: string; height: number; capped: boolean };
 export type PageShot = { url: string; width: number; height: number; scale: number };
 
-export type PlaceBridge = { toHome: (draft: CarriedDraft) => Promise<boolean>; toProject: (key: string, draft: CarriedDraft) => Promise<boolean>; toFolder: (draft: CarriedDraft) => Promise<boolean>; take: () => Promise<CarriedDraft | null>; on: (handle: (draft: CarriedDraft) => void) => () => void; url: (url: string) => void };
+export type PlaceBridge = { toHome: (draft: CarriedDraft) => Promise<boolean>; toProject: (key: string, draft: CarriedDraft) => Promise<boolean>; toFolder: (draft: CarriedDraft) => Promise<boolean>; take: () => Promise<CarriedDraft | null>; on: (handle: (draft: CarriedDraft) => void) => () => void; url: (url: string) => void } & AwayBridge;
 
 export type DesktopPreferences = { editorPort: number; reopenOnLaunch: boolean; automaticUpdates: boolean; cloud: boolean };
 

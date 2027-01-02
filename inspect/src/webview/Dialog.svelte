@@ -15,34 +15,23 @@
     box?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   });
 
-  function trap(e: KeyboardEvent) {
-    if (!box) {
-      return;
-    }
-
-    const all = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  function step(e: KeyboardEvent) {
+    const all = [...(box?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((one) => one.getClientRects().length > 0);
     if (!all.length) {
       return;
     }
 
-    const first = all[0];
-    const last = all[all.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-      return;
-    }
-    if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    e.preventDefault();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const next = e.shiftKey ? Math.max(at, 0) - 1 : at + 1;
+    all.at(next % all.length)?.focus();
   }
 
   const goOn = clickThrough();
 
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Tab') {
-      trap(e);
+      step(e);
       return;
     }
     if (e.key !== 'Escape') {

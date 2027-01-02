@@ -2,10 +2,11 @@
   import Cloud from '@lucide/svelte/icons/cloud';
   import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
+  import Monitor from '@lucide/svelte/icons/monitor';
   import Plus from '@lucide/svelte/icons/plus';
   import BringInRow from '../BringInRow.svelte';
   import type { HomeTalk } from './home.svelte';
-  import type { HomeRecent, HomeView } from './home-bridge';
+  import type { HomeComputer, HomeRecent, HomeView } from './home-bridge';
   import { agoOf } from './ago';
 
   const FIRST_SHOWN = 6;
@@ -16,10 +17,13 @@
 
   let { view, talk, talked }: { view: HomeView | null; talk: HomeTalk; talked: boolean } = $props();
   let all = $state(false);
+  let expanded = $state<Record<string, boolean>>({});
   let menu = $state<{ dir: string; x: number; y: number } | null>(null);
 
   const recents = $derived(view?.recents ?? []);
   const shown = $derived(all ? recents : recents.slice(0, FIRST_SHOWN));
+  const projectsOf = (computer: HomeComputer) => computer.projects ?? [];
+  const shownProjects = (computer: HomeComputer) => (expanded[computer.id] ? projectsOf(computer) : projectsOf(computer).slice(0, FIRST_SHOWN));
 
   function leave(node: HTMLElement) {
     if (matchMedia(CALM).matches) {
@@ -75,6 +79,21 @@
       {/each}
       {#if recents.length > shown.length}<button type="button" class="more" data-testid="home-all" onclick={() => (all = true)}>all projects</button>{/if}
     </div>
+  {/if}
+  {#if view?.computers?.length}
+    {#each view.computers as computer (computer.id)}
+      <div class="head" data-testid="home-computer" data-online={computer.online}><span class="label">{computer.name}</span><span class="label">{computer.online ? 'online' : 'offline'}</span></div>
+      <div class="rows">
+        {#if computer.online && projectsOf(computer).length === 0}
+          <button type="button" class="row" data-testid="home-computer-open" onclick={() => talk.ports.openComputer(computer.id)}><Monitor size={18} /><span class="name">open what is running there</span></button>
+        {:else}
+          {#each shownProjects(computer) as project (project.key)}
+            <button type="button" class="row" class:gone={!computer.online} class:off={!computer.online} data-testid="home-computer-project" data-open={project.open} disabled={!computer.online} onclick={() => talk.ports.openComputer(computer.id, project.key)}><Folder size={18} /><span class="name">{project.name}</span>{#if project.open}<span class="hint">open</span>{/if}</button>
+          {/each}
+          {#if projectsOf(computer).length > shownProjects(computer).length}<button type="button" class="more" data-testid="home-computer-all" onclick={() => (expanded = { ...expanded, [computer.id]: true })}>all projects</button>{/if}
+        {/if}
+      </div>
+    {/each}
   {/if}
   {#if view && !view.email}<p class="quiet">signing in is optional. it adds cloud projects and sync.</p>{/if}
 </div>
@@ -140,6 +159,14 @@
     padding-left: 16px;
   }
 
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 16px;
+    padding: 0 16px;
+  }
+
   .rows {
     display: flex;
     flex-direction: column;
@@ -157,6 +184,10 @@
   .row.gone {
     color: var(--ui-text-3);
     cursor: default;
+  }
+
+  .row.off {
+    opacity: 0.55;
   }
 
   .name {

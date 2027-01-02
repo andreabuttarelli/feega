@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -33,6 +34,7 @@ const QUIT: &str = "menu:quit";
 const QUIT_ANYWAY: Duration = Duration::from_secs(2);
 
 static CLOUD_ITEM: OnceLock<CheckMenuItem<Wry>> = OnceLock::new();
+static QUIT_TURN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
 struct Pane {
@@ -57,7 +59,7 @@ fn open_pane(app: &AppHandle, pane: Pane) -> tauri::Result<()> {
         .initialization_script(SCRIPT)
         .build()?;
 
-    draw_when_covered(&window)
+    draw_when_covered(window.as_ref())
 }
 
 fn open_later(app: &AppHandle, pane: Pane) {
@@ -84,8 +86,17 @@ fn send_delete(_app: &AppHandle) {
 
 #[cfg(not(target_os = "macos"))]
 fn send_delete(app: &AppHandle) {
-    if let Some(window) = app.webview_windows().values().find(|window| window.is_focused().unwrap_or(false)) {
-        let _ = window.eval("document.execCommand('delete')");
+    let windows = app.windows();
+    let Some(window) = windows.values().find(|window| window.is_focused().unwrap_or(false)) else {
+        return;
+    };
+    let label = if window.label() == crate::WINDOW {
+        crate::desk::shown_label(app)
+    } else {
+        Some(window.label().to_string())
+    };
+    if let Some(webview) = label.and_then(|label| app.get_webview(&label)) {
+        let _ = webview.eval("document.execCommand('delete')");
     }
 }
 
@@ -108,10 +119,14 @@ fn choose(app: &AppHandle, id: &str) {
 }
 
 pub fn quit(app: &AppHandle) {
+    let turn = QUIT_TURN.fetch_add(1, Ordering::SeqCst) + 1;
     app.state::<Desk>().tell(json!({ "say": "quit" }));
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(QUIT_ANYWAY);
+        if QUIT_TURN.load(Ordering::SeqCst) != turn || lifecycle::quit_held() {
+            return;
+        }
         lifecycle::leave(&app);
     });
 }

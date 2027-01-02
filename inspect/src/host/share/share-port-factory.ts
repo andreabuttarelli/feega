@@ -21,10 +21,11 @@ export type CloudShareDeps = {
   editorUrl: () => Promise<string | null>;
   peers?: () => Promise<PeerRuntime | null>;
   place?: Place;
+  onPresence?: (visitors: Present[]) => void;
   machineOwner?: string;
 };
 
-export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, place, machineOwner }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
+export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, place, machineOwner, onPresence }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
   let active: string | null = null;
   let live: ShareInfo | null = null;
   let inner: ShareControl | null = null;
@@ -50,7 +51,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
       place,
       machineOwner,
       onTransport: (_id, used) => ((transport = used), listeners.onTransport?.(used)),
-      onPresence: (_id, visitors) => ((present = visitors), listeners.onPresence(visitors)),
+      onPresence: (_id, visitors) => ((present = visitors), onPresence?.(visitors), listeners.onPresence(visitors)),
       onAgents: (_id, list) => ((agents = list), listeners.onAgents(list)),
       onEnded: (id, why) => {
         if (id !== active) {
@@ -61,6 +62,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
         present = [];
         agents = [];
         transport = null;
+        onPresence?.([]);
         listeners.onEnded(why);
       }
     });
@@ -104,6 +106,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
         present = [];
         agents = [];
         transport = null;
+        onPresence?.([]);
         await host.stop(id);
       },
       kick: host.kick,

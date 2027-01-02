@@ -36,11 +36,12 @@ use objc2_foundation::NSString;
 use feega_tauri_experiment::update;
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, PhysicalPosition, Runtime, Url, Webview, WebviewBuilder, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 #[cfg(target_os = "macos")]
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 const BLANK: &str = "about:blank";
+pub const WINDOW: &str = "editor";
 #[cfg(target_os = "macos")]
 const EDITOR_SCRIPT: &str = include_str!("pages.js");
 #[cfg(target_os = "macos")]
@@ -51,6 +52,12 @@ const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 #[cfg(target_os = "macos")]
 extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
+    fn feega_pages_visible(editor: *const c_void, visible: u8);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn feega_remote_attach(editor: *const c_void, editor_origin: *const c_char, site_origin: *const c_char);
 }
 
 fn say(event: &str, detail: &str) {
@@ -80,17 +87,28 @@ unsafe fn follow_screen_rate(web: *mut AnyObject) {
 }
 
 #[cfg(target_os = "macos")]
-fn draw_when_covered(window: &WebviewWindow) -> tauri::Result<()> {
-    window.with_webview(|view| unsafe {
+pub fn draw_when_covered(webview: &Webview) -> tauri::Result<()> {
+    webview.with_webview(|view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
         let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
     })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn draw_when_covered(_window: &WebviewWindow) -> tauri::Result<()> {
+pub fn draw_when_covered(_webview: &Webview) -> tauri::Result<()> {
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+pub fn show_native(webview: &Webview, visible: bool) {
+    let _ = webview.with_webview(move |view| unsafe {
+        let web: *mut AnyObject = view.inner().cast();
+        feega_pages_visible(web.cast(), u8::from(visible));
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn show_native(_webview: &Webview, _visible: bool) {}
 
 #[cfg(any(target_os = "macos", test))]
 fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
@@ -99,6 +117,17 @@ fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
     };
     let mut hasher = DefaultHasher::new();
     dir.hash(&mut hasher);
+    let mut id = EXPERIMENT_STORE;
+    id[8..].copy_from_slice(&hasher.finish().to_le_bytes());
+
+    id
+}
+
+#[cfg(target_os = "macos")]
+fn store_for(dir: &Path, label: &str) -> [u8; 16] {
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    label.hash(&mut hasher);
     let mut id = EXPERIMENT_STORE;
     id[8..].copy_from_slice(&hasher.finish().to_le_bytes());
 
@@ -115,22 +144,20 @@ fn native_pages() -> bool {
     true
 }
 
-fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<WebviewWindow> {
+pub fn build_webview(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webview> {
     let loaded = app.clone();
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
-        .title(&app.package_info().name)
-        .inner_size(1440.0, 900.0)
+    let window = desk::editor_window(app)?;
+    let builder = WebviewBuilder::new(label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
         .data_directory(data.join("webview"))
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .initialization_script(desk::SCRIPT)
         .disable_drag_drop_handler()
-        .on_page_load(move |window, page| {
+        .on_page_load(move |webview, page| {
             if page.event() == PageLoadEvent::Finished && page.url().as_str() != BLANK {
-                say("shown", window.label());
-                desk::loaded(&loaded, window.label());
+                say("shown", webview.label());
+                desk::loaded(&loaded, webview.label());
             }
         })
-        .visible(false)
         .focused(false);
     #[cfg(target_os = "macos")]
     let builder = builder.data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()));
@@ -138,20 +165,53 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
     let builder = bench::probed(builder);
     #[cfg(not(target_os = "macos"))]
     let builder = web::guarded(builder, app, label);
-    let window = builder.build()?;
+    let size = window.inner_size()?;
+    let webview = window.add_child(builder.auto_resize(), PhysicalPosition::new(0, 0), size)?;
+    let _ = webview.hide();
     #[cfg(not(target_os = "macos"))]
-    web::watch(&window)?;
-    draw_when_covered(&window)?;
+    web::watch(&webview)?;
+    draw_when_covered(&webview)?;
 
     #[cfg(target_os = "macos")]
-    window.with_webview(|view| unsafe {
+    webview.with_webview(|view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
         follow_screen_rate(web);
         if native_pages() {
             let scripts = [EDITOR_SCRIPT, PAGE_SCRIPT].map(|script| CString::new(script).unwrap());
             feega_pages_attach(web.cast(), scripts[0].as_ptr(), scripts[1].as_ptr());
+            feega_pages_visible(web.cast(), 0);
         }
     })?;
+
+    Ok(webview)
+}
+
+pub fn build_remote(app: &AppHandle, label: &str, url: &Url, editor: &Url, site: &Url, data: &Path) -> tauri::Result<WebviewWindow> {
+    let (editor_origin, site_origin) = (editor.origin().ascii_serialization(), site.origin().ascii_serialization());
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
+        .title(&app.package_info().name)
+        .inner_size(1440.0, 900.0)
+        .data_directory(data.join(format!("remote-{label}")))
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(store_for(data, label));
+    #[cfg(not(target_os = "macos"))]
+    let window = web::guarded_remote(builder, &editor_origin, &site_origin).build()?;
+    #[cfg(target_os = "macos")]
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    {
+        let (editor_origin, site_origin) = (editor_origin.clone(), site_origin.clone());
+        window.with_webview(move |view| unsafe {
+            let web: *mut AnyObject = view.inner().cast();
+            let editor = CString::new(editor_origin).unwrap();
+            let site = CString::new(site_origin).unwrap();
+            feega_remote_attach(web.cast(), editor.as_ptr(), site.as_ptr());
+        })?;
+    }
+    window.navigate(url.clone())?;
+    draw_when_covered(window.as_ref())?;
 
     Ok(window)
 }

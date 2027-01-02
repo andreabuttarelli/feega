@@ -594,15 +594,27 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return { ok: true };
   };
 
+  const coverWith = (last: string | null, id: string) => {
+    const view = last === null ? null : (tabs.get(last)?.view ?? null);
+    if (!view) {
+      return;
+    }
+    cover = last;
+    window.contentView.addChildView(view);
+    void painted(id).then(() => uncover(id));
+  };
+
   const activate = (id: string | null) => {
     const wanted = id === null ? undefined : tabs.get(id);
     if (wanted && !wanted.view) {
       void wake(id!);
       return;
     }
+    const last = cover ?? active;
     active = wanted ? id : null;
     wanted && (wanted.behind = false);
     cover = null;
+    wanted && last !== id && coverWith(last, id!);
     active === null && ensureSpare();
     config.shown?.(active);
     remember();

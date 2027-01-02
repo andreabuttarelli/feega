@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
+import { httpAccountComputers, openComputerSession } from '../../../desktop/src/main/account-computers';
 import { httpAccountProjects } from '../../../desktop/src/main/account-projects';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { arrivalOf } from '../../../desktop/src/main/arrival';
@@ -16,7 +17,9 @@ import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
 import type { settingsStore } from '../../../desktop/src/main/store';
 import { Channel } from '../../../desktop/src/main/types';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
+import { startChatOn } from '../../../inspect/src/host/peer/computer-link';
 import { feegaHome } from '../../../inspect/src/host/feega-home';
+import { hostFiles } from '../../../npx/src/host/files';
 import { Order, type deskService } from './desk';
 import { homeService, type Call, type Channels, type HomeOrder } from './screen';
 
@@ -36,6 +39,7 @@ const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
   [Channel.DesignConnect]: 'designConnect'
 };
 
+const LINK_KEYS_FILE = 'computer-links.json';
 const REPORTING = new Set(['make', 'change', 'build']);
 
 export type ScreenDeps = { data: string; host: string; store: ReturnType<typeof settingsStore>; desk: () => ReturnType<typeof deskService>; hear: HomeDeps['hear']; send: (order: HomeOrder) => void };
@@ -69,6 +73,9 @@ export function screenHost({ data, host, store, desk, hear, send }: ScreenDeps) 
     },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
+    computers: httpAccountComputers({ base: webUrl, token: account.token, ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null }),
+    openComputer: (id, project) => openComputerSession({ base: webUrl, token: account.token, hostId: id, ...(project && { project }) }),
+    startChat: (ask) => startChatOn(ask, { base: webUrl, token: account.token, name: hostname(), keys: join(feegaHome(), LINK_KEYS_FILE) }),
     documents,
     web: webUrl,
     agent: agentHere,
