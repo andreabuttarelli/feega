@@ -131,7 +131,7 @@ import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
-import { DEFAULT_FEEGO, parseFeego } from '../../../packages/faces/src';
+import { parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -853,13 +853,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recentWords: string[] = [];
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
-  let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const ai = aiChat({
     ...(platform.keeper && { keeper: platform.keeper }),
     confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
-    face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
       const token = await accountToken(platform.account);
@@ -1453,8 +1451,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const faceNow = faceStore(() => root);
   const faceShown = async () => {
-    projectFace = await faceNow.load();
-    post({ kind: ToView.FeegoFace, look: projectFace });
+    post({ kind: ToView.FeegoFace, look: await faceNow.load() });
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();

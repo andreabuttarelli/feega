@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ItemKind } from '../ai/transcript';
+import { lookForChat } from '../../../../packages/faces/src';
 import { ArchiveReason, chatAuthorReader, chatFilesOf, isPersonArchived } from './chat-files';
 
 const meta = { id: 'one', agent: 'opencode', slug: null, title: 'Blue button', createdAt: 1, updatedAt: 1 };
@@ -122,4 +123,19 @@ it('keeps the person archive across later saves', async () => {
   await files.save({ ...meta, title: 'Renamed' }, items);
 
   expect((await files.index()).one).toMatchObject({ title: 'Renamed', archived: true, archiveReason: ArchiveReason.Person });
+});
+
+it('stores a face for every chat of the index at the first save, and keeps the stored ones', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-faces-'));
+  const path = join(project, '.feega/chats/index.json');
+  const own = { shape: 'drop', color: '#0f9d58', face: 'grin' };
+  mkdirSync(join(project, '.feega/chats'), { recursive: true });
+  writeFileSync(path, JSON.stringify({ asleep: { ...meta, id: 'asleep', archived: false }, chosen: { ...meta, id: 'chosen', archived: false, face: own } }));
+
+  await chatFilesOf(() => project).save(meta, items);
+  const index = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { face?: unknown }>;
+
+  expect(index.asleep.face).toEqual(lookForChat('asleep'));
+  expect(index.one.face).toEqual(lookForChat('one'));
+  expect(index.chosen.face).toEqual(own);
 });

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { lookForChat } from '../../../../packages/faces/src';
 import type { ChatMeta } from '../ai/ai-chat';
 import { ItemKind, type Item } from '../ai/transcript';
 import { writeAtomic } from '../settings-safe/atomic-write';
@@ -177,6 +178,9 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
         delete row.archiveReason;
       }
       rows[meta.id] = row;
+    }
+    for (const row of Object.values(rows)) {
+      row.face ??= lookForChat(row.id);
     }
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };

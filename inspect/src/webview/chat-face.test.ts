@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FEEGO } from '../../../packages/faces/src';
+import { DEFAULT_FEEGO, lookForChat } from '../../../packages/faces/src';
 import { faceOfChat, nameOf } from './chat-face';
 import type { ChatRow } from '../messages';
 
@@ -10,8 +10,15 @@ describe('the chat on screen', () => {
   it('has a face and a name no other blank chat has', () => {
     const rows = [chat('a', '', 1), chat('b', '', 2)];
 
-    expect(faceOfChat(rows, 'a', project)).not.toEqual(faceOfChat(rows, 'b', project));
+    expect(faceOfChat(rows, 'a')).not.toEqual(faceOfChat(rows, 'b'));
     expect(nameOf(rows, 'a')).not.toBe(nameOf(rows, 'b'));
+  });
+
+  it('gives a chat missing from the open list the look of its own id', () => {
+    const rows = [chat('a', 'Hero', 1)];
+
+    expect(faceOfChat(rows, 'elsewhere')).toEqual(lookForChat('elsewhere'));
+    expect(faceOfChat(rows, 'elsewhere')).not.toEqual(project);
   });
 
   it('keeps its name over a topic, unless the person renamed it', () => {
