@@ -789,6 +789,26 @@ describe('a project opened for the phone', () => {
     expect(hosts.map((host) => host.site)).toEqual([Site.Now, Site.Later]);
   });
 
+  it('leaves the site alone for an open tab that is not on screen, until it is shown', async () => {
+    const { desk, dirs } = await started(['other']);
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+    hostOf(dirs[0])[0].events.onExit('broke', {} as never);
+    desk.hear({ say: 'open', dir: hosts[0].dir });
+    await settled();
+    orders = [];
+
+    await reach(dirs[0]);
+
+    expect(hostOf(dirs[0]).at(-1)!.site).toBe(Site.Later);
+    expect(orders.filter((order) => order.do === Order.Navigate && 'url' in order && order.url.includes(':5002'))).toEqual([]);
+
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+
+    expect(last(Order.Navigate)).toMatchObject({ url: 'http://127.0.0.1:5002/' });
+  });
+
   it('opens the folder of the chats with no project too', async () => {
     const { desk } = await started([]);
     const free = freeFolder(realpathSync(data));

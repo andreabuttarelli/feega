@@ -508,6 +508,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     tell();
   };
 
+  const onScreen = (project: Project) => !project.dir || project.label === wanted || project.label === current;
+
   const run = (project: Project, port: number) => {
     const turn = ++project.turn;
     const events: CliEvents = {
@@ -552,7 +554,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       },
       onHealth: ({ event, data }) => log(event, data)
     };
-    const site = behinds.includes(project) ? Site.Later : Site.Now;
+    const site = onScreen(project) ? Site.Now : Site.Later;
     const begun: Promise<void> = start(project.root || project.dir || null, port, events, site)
       .then(async (host) => {
         if (gone(project, turn)) {
