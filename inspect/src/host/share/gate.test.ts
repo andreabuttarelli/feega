@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToHost, ToView } from '../../messages';
 import { EDIT_LOCK_MS, editGate } from './gate';
+import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
 import { Standing } from './standing';
 import { viewForVisitor } from './view-filter';
 
@@ -268,5 +269,20 @@ describe('the routines panel of a Cloud project', () => {
     const text = JSON.stringify({ kind: ToView.Routines, routines: [] });
 
     expect(viewForVisitor(text, 'https://oh.test', ada, 'https://oh.test', undefined, Standing.Owner)).toEqual({ text });
+  });
+});
+
+describe('the usage of the person who shares', () => {
+  const VISITORS: VisitorInfo[] = [viewer, ada, { userId: 'guest:abc', name: 'Guest', role: 'editor' as const }, { userId: 'c', name: 'Cleo', role: 'client' as const }];
+
+  it.each(VISITORS)('is never asked for by a visitor ($role)', (visitor) => {
+    expect(editGate(() => 0).check(visitor, { kind: ToHost.UsageOpen }, Standing.Owner).ok).toBe(false);
+    expect(editGate(() => 0).check(visitor, { kind: ToHost.UsageOpen }).ok).toBe(false);
+  });
+
+  it.each(VISITORS)('is never sent to a visitor ($role)', (visitor) => {
+    const message = JSON.stringify({ kind: ToView.Usage, report: { costs: {} } });
+
+    expect(viewForVisitor(message, 'http://127.0.0.1:1', visitor, undefined as never).text).toBeNull();
   });
 });

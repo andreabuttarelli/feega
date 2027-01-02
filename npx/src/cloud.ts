@@ -23,5 +23,6 @@ export const homeAccountOf = (store: AccountStore, api: ReturnType<typeof cloudA
 
     return token ? { url: api.gatewayUrl, token } : null;
   },
-  credits: api.credits
+  credits: api.credits,
+  creditUse: api.creditUse
 });

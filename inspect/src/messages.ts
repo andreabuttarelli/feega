@@ -1,4 +1,6 @@
 import type { Change, Have } from '../../packages/chat-mirror/src';
+import type { UsageReport } from './host/usage/usage-desk';
+import type { UseGroup } from './host/usage/credit-use';
 import type { Panels } from './webview/chat-panels';
 import type { FeegoLook } from '../../packages/faces/src';
 import type { DiffView } from './host/ai/agent-session';
@@ -725,6 +727,7 @@ export enum ToHost {
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
+  UsageOpen = 'usage-open',
   AiWake = 'ai-wake',
   ImportList = 'import-list',
   ImportSession = 'import-session',
@@ -1215,6 +1218,7 @@ export enum ToView {
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
   AiCredits = 'ai-credits',
+  Usage = 'usage',
   AgentDefs = 'agent-defs',
   AgentsFound = 'agents-found',
   AgentPoint = 'agent-point',
@@ -1673,6 +1677,7 @@ export type HostMessage =
   | { kind: ToHost.Tags; guessed: boolean }
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
+  | { kind: ToHost.UsageOpen; period: UseGroup }
   | { kind: ToHost.AiList; reason?: AiListReason }
   | { kind: ToHost.AiWake; chat?: string }
   | { kind: ToHost.ImportList }
@@ -1938,6 +1943,7 @@ export type ViewMessage =
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[]; compact?: CompactSettings }
   | { kind: ToView.AiCredits; credits: AiCredits | null }
+  | { kind: ToView.Usage; report: Partial<UsageReport> }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }

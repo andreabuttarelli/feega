@@ -14,6 +14,7 @@ import type { TeamApi, TeamDraft } from './content/team-mode';
 import { teamPageUrl, type MobileDevice, type Team } from './teams';
 import type { AnswerInput, InviteResult, ProfileView } from './onboarding-profile';
 import type { AiCredits } from '../messages';
+import type { CreditUse, UseGroup, UsePeriod } from './usage/credit-use';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
 
@@ -217,6 +218,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
 
       return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(monthlyTotal !== undefined && { monthlyTotal }), ...(renewsAt && { renewsAt }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }), ...(popular && { popular }), ...(fresh && { fresh }) };
     },
+    creditUse: async (by: UseGroup) => (await call<CreditUse>(Verb.Get, `/me/credits/use?by=${by}`)).periods,
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
     onboarding: () => call<ProfileView>(Verb.Get, '/me/onboarding'),

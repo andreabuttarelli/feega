@@ -2842,3 +2842,9 @@ Signal: a new `AgentDeps` callback or `AgentSession` method works with `openAcpA
 shows up in the app. `keepRunning` is `always` by default, so sessions are the proxy in
 `agent-runs/detached/client.ts`. Move: carry it over `wire.ts`, `supervisor.ts` and `client.ts`,
 and test it in `client.test.ts`.
+
+## A webview component looks right in its test and broken in the app: global class names
+
+Signal: rows centred, a bar with no width, only in the running app. `ChatFooter.svelte` declares
+`:global(.meter)`, which hit a new `.meter` elsewhere. Move: search `:global(.name)` before using a
+short class name, and look at the component in the built app.
