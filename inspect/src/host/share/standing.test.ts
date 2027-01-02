@@ -142,6 +142,13 @@ describe('private chats of the owners of a Cloud machine', () => {
     expect(unknown.hears('bo', chat('old'))).not.toBeNull();
   });
 
+  it('never shows a far chat with no known author to anyone', () => {
+    const ledger = ledgerFor({}, 'ada');
+
+    expect(ledger.hears('ada', chat('far:h1:c1'))).toBeNull();
+    expect(ledger.hears('bo', chat('far:h1:c1'))).toBeNull();
+  });
+
   it('shows proposals, their pictures and their parts to every owner, leaving chat words to the author', () => {
     const ledger = ledgerFor({ c1: 'ada' });
     const proposal = { id: 'p1', chat: 'c1', line: 'Changed hero', ask: 'make it pop', sees: 'The title fits.', brief: { asks: 'Keep?' } };

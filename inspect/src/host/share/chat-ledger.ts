@@ -13,6 +13,8 @@ type Filter = (message: Wire, visible: Visible) => Wire | null;
 
 const isObject = (value: unknown): value is Wire => typeof value === 'object' && value !== null;
 
+const isFarChat = (chat: string): boolean => chat.startsWith('far:');
+
 export const ownerVisible = (owner: string | undefined, userId: string | null | undefined): boolean => owner === undefined || owner === userId;
 
 export const ownsChat = (author: string | null | undefined, reader: string | null | undefined, keeper?: string | null): boolean => (author ?? keeper) === (reader ?? keeper);
@@ -84,7 +86,11 @@ export function chatLedger(options: ChatLedgerOptions = {}) {
       } catch {
         author = undefined;
       }
-      const owner = author ?? seenAuthors.get(chat) ?? fallbackOwner;
+      const known = author ?? seenAuthors.get(chat);
+      if (isFarChat(chat) && known === undefined) {
+        return false;
+      }
+      const owner = known ?? fallbackOwner;
 
       return ownerVisible(owner, userId);
     };

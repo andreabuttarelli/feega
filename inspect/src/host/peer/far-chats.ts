@@ -6,6 +6,7 @@ import { AiState, ToView, type HostMessage, type ViewMessage } from '../../messa
 import { AgentEventKind } from '../ai/agent-session';
 import type { Item } from '../ai/transcript';
 import { feegaHome } from '../feega-home';
+import { VIA_PHONE } from '../phone/phone-standing';
 import type { Transport } from '../platform';
 import { openComputerLine, type ComputerLine } from './computer-link';
 
@@ -22,8 +23,21 @@ const ACK = 'phone-ack';
 const REFUSED = 'message-refused';
 const OUTGOING = new Set<string>([OPEN, SEND, 'ai-cancel', 'ai-answer', 'ai-image-get', 'ai-queue-edit', 'ai-queue-remove', 'ai-mode', 'ai-config', 'ai-retry', 'ai-rename', 'ai-delete', RELEASE]);
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+const SEND_TTL_MS = 120_000;
+const NOT_OWNER = 'Only the owner can use another computer.';
+const UNSUPPORTED = 'This message is not supported on another computer.';
+const NO_ANSWER = 'That computer did not answer.';
 
 type Wire = { kind?: string; chat?: unknown; request?: unknown; cid?: unknown; hash?: unknown; [field: string]: unknown };
+
+type Pending = {
+  chat: Chat;
+  wire: Wire;
+  cid: string;
+  at: number;
+  resent: boolean;
+  stop: () => void;
+};
 
 type Chat = {
   id: string;
@@ -50,6 +64,7 @@ type Box = {
   retry: (() => void) | null;
   chats: Map<string, Chat>;
   acks: Map<string, Chat>;
+  pending: Map<string, Pending>;
   images: Map<string, Chat>;
 };
 
@@ -119,7 +134,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     if (known) {
       return known;
     }
-    const box: Box = { computer, line: null, opening: false, online: false, opened: false, down: false, retryIndex: 0, retry: null, chats: new Map(), acks: new Map(), images: new Map() };
+    const box: Box = { computer, line: null, opening: false, online: false, opened: false, down: false, retryIndex: 0, retry: null, chats: new Map(), acks: new Map(), pending: new Map(), images: new Map() };
     boxes.set(computer, box);
 
     return box;
@@ -139,6 +154,19 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
   const anyShown = (box: Box) => [...box.chats.values()].some((chat) => chat.shown);
 
   const send = (message: ViewMessage) => transport.send(message);
+
+  const isFarChat = (chat: unknown): chat is string => typeof chat === 'string' && chat.startsWith(PREFIX);
+
+  const fromOwner = (wire: Wire): boolean => {
+    if (wire.by !== undefined) {
+      return false;
+    }
+    if (wire.via !== undefined && wire.via !== VIA_PHONE) {
+      return false;
+    }
+
+    return true;
+  };
 
   const sendLine = (box: Box, message: Wire): boolean => {
     const line = box.line;
@@ -274,6 +302,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
           });
           void line.ended.then(() => ended(box, line), () => ended(box, line));
           resumeAll(box, line);
+          resendPending(box, line);
         },
         () => {
           box.opening = false;
@@ -381,6 +410,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
 
   const takeAck = (chat: Chat, message: Wire) => {
     if (typeof message.cid === 'string') {
+      dropPending(chat.box, message.cid);
       chat.box.acks.delete(message.cid);
     }
     send({ ...message, chat: chat.id } as unknown as ViewMessage);
@@ -400,7 +430,13 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     },
     'ai-image-data': takeImage,
     [ACK]: takeAck,
-    [REFUSED]: (chat, message) => send({ ...message, chat: chat.id } as unknown as ViewMessage)
+    [REFUSED]: (chat, message) => {
+      if (typeof message.cid === 'string') {
+        dropPending(chat.box, message.cid);
+        chat.box.acks.delete(message.cid);
+      }
+      send({ ...message, chat: chat.id } as unknown as ViewMessage);
+    }
   };
 
   function heard(box: Box, message: Wire) {
@@ -421,9 +457,63 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     BEHIND[String(message.kind)]?.(chat, message);
   }
 
-  const refuse = (chat: Chat, message: HostMessage, reason: string) => {
-    const wire = message as unknown as Wire;
-    send({ kind: ToView.MessageRefused, of: String(wire.kind), reason, chat: chat.id, ...(typeof wire.cid === 'string' && { cid: wire.cid }) } as unknown as ViewMessage);
+  const refuseWire = (chat: string, message: HostMessage | Wire, reason: string) => {
+    const wire = message as Wire;
+    send({ kind: ToView.MessageRefused, of: String(wire.kind ?? ''), reason, chat, ...(typeof wire.cid === 'string' && { cid: wire.cid }) } as unknown as ViewMessage);
+  };
+
+  const refuse = (chat: Chat, message: HostMessage, reason: string) => refuseWire(chat.id, message, reason);
+
+  const dropPending = (box: Box, cid: string) => {
+    const pending = box.pending.get(cid);
+    if (!pending) {
+      return;
+    }
+    pending.stop();
+    box.pending.delete(cid);
+  };
+
+  const expirePending = (box: Box, cid: string) => {
+    const pending = box.pending.get(cid);
+    if (!pending) {
+      return;
+    }
+    dropPending(box, cid);
+    box.acks.delete(cid);
+    refuseWire(pending.chat.id, pending.wire, NO_ANSWER);
+  };
+
+  const keepPending = (chat: Chat, wire: Wire, cid: string) => {
+    const box = chat.box;
+    const pending: Pending = { chat, wire, cid, at: Date.now(), resent: false, stop: () => undefined };
+    box.pending.set(cid, pending);
+    pending.stop = later(SEND_TTL_MS, () => expirePending(box, cid));
+  };
+
+  const refusePending = (chat: Chat) => {
+    const box = chat.box;
+    [...box.pending.values()].filter((pending) => pending.chat === chat).forEach((pending) => {
+      dropPending(box, pending.cid);
+      box.acks.delete(pending.cid);
+      refuseWire(chat.id, pending.wire, NO_ANSWER);
+    });
+  };
+
+  const resendPending = (box: Box, line: ComputerLine) => {
+    [...box.pending.values()].forEach((pending) => {
+      if (box.line !== line) {
+        return;
+      }
+      if (!pending.chat.shown || Date.now() - pending.at > SEND_TTL_MS) {
+        expirePending(box, pending.cid);
+        return;
+      }
+      if (pending.resent) {
+        return;
+      }
+      pending.resent = true;
+      sendLine(box, pending.wire);
+    });
   };
 
   const sendWire = (chat: Chat, message: HostMessage, wire: Wire): boolean => {
@@ -458,9 +548,22 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     const wire = message as unknown as Wire;
     const cid = cidOf(wire);
     const mid = typeof wire.mid === 'string' ? wire.mid : cid;
-    chat.box.acks.set(cid, chat);
+    const outgoing = { ...wire, chat: chat.raw, cid, mid };
+    if (chat.box.line === null) {
+      refuse(chat, message, OFF_TEXT);
+      tellOff(chat);
 
-    return sendWire(chat, message, { ...wire, chat: chat.raw, cid, mid });
+      return true;
+    }
+    if (!sendLine(chat.box, outgoing)) {
+      refuse(chat, message, OFF_TEXT);
+
+      return true;
+    }
+    chat.box.acks.set(cid, chat);
+    keepPending(chat, outgoing, cid);
+
+    return true;
   };
 
   const startOpen = (chat: Chat, message: HostMessage): boolean => {
@@ -488,7 +591,12 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
   };
 
   const startRelease = (chat: Chat): boolean => {
+    const wasShown = chat.shown;
     chat.shown = false;
+    refusePending(chat);
+    if (wasShown && chat.box.line !== null) {
+      sendLine(chat.box, { kind: RELEASE, chat: chat.raw });
+    }
     if (!anyShown(chat.box)) {
       closeBox(chat.box);
     }
@@ -498,6 +606,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
 
   const startDelete = (chat: Chat, message: HostMessage): boolean => {
     const wire = message as unknown as Wire;
+    refusePending(chat);
     const sent = chat.box.line !== null ? sendLine(chat.box, { ...wire, chat: chat.raw }) : false;
     if (!sent) {
       refuse(chat, message, OFF_TEXT);
@@ -528,10 +637,20 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
 
   const handlePanel = (message: HostMessage): boolean => {
     const wire = message as unknown as Wire;
+    if (!isFarChat(wire.chat)) {
+      return false;
+    }
     const kind = String(wire.kind ?? '');
+    if (!fromOwner(wire)) {
+      refuseWire(wire.chat, message, NOT_OWNER);
+
+      return true;
+    }
     const parsed = parseFar(wire.chat);
     if (!parsed || !OUTGOING.has(kind)) {
-      return false;
+      refuseWire(wire.chat, message, UNSUPPORTED);
+
+      return true;
     }
     const box = boxOf(parsed.computer);
     const chat = chatOf(box, parsed.chat);
@@ -543,10 +662,11 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
   };
 
   const says = (message: HostMessage): boolean => {
+    const wire = message as unknown as Wire;
     try {
       return handlePanel(message);
     } catch {
-      return false;
+      return isFarChat(wire.chat);
     }
   };
 
@@ -555,6 +675,8 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     boxes.forEach((box) => {
       box.retry?.();
       box.retry = null;
+      box.pending.forEach((pending) => pending.stop());
+      box.pending.clear();
       const line = box.line;
       box.line = null;
       box.online = false;

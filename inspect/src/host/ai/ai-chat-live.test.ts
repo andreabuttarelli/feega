@@ -242,6 +242,20 @@ describe('one chat on a computer and a phone', () => {
     one.chat.close();
   });
 
+  it('takes a repeat from another computer with the same mid once', async () => {
+    const one = host();
+    const id = (await one.chat.start(AcpId.OpenCode))!;
+    const line = one.link();
+    const repeat = () => line.send({ kind: 'ai-send', chat: id, text: 'again', context: null, images: [], mid: 'same' });
+    repeat();
+    await until(() => count(one.chat.transcripts.of(id)!.items, 'again') === 1);
+    repeat();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(count(one.chat.transcripts.of(id)!.items, 'again')).toBe(1);
+    one.chat.close();
+  });
+
   it('asks for the chat again, once, when the computer misses a number', async () => {
     const at = host();
     const id = (await at.chat.start(AcpId.OpenCode))!;
