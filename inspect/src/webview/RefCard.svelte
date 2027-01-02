@@ -1,22 +1,17 @@
 <script lang="ts">
-  import { CardState, canSee, closeCard, needsConfirm, openCard, peekedRef, seeRef } from './git-refs.svelte';
+  import { placeCard, type CardSpot } from './float-card';
+  import { CardState, canSee, closeCard, needsConfirm, openCard, peekedRef, seeRef, type OpenCard } from './git-refs.svelte';
   import { trees } from './worktree-panel.svelte';
 
   const CARD_WIDTH_PX = 300;
-  const EDGE_PX = 8;
-  const GAP_PX = 6;
   const FILES_SHOWN = 6;
   const HTTPS = 'https://';
 
   let confirming = $state(false);
+  let spot = $state<CardSpot | null>(null);
 
   const open = $derived(openCard());
   const card = $derived(open?.card ?? null);
-  let scrim: HTMLElement | undefined = $state();
-
-  const field = $derived(scrim?.getBoundingClientRect() ?? { left: 0, top: 0, width: window.innerWidth });
-  const left = $derived(open ? Math.max(EDGE_PX, Math.min(open.anchor.left - field.left, field.width - CARD_WIDTH_PX - EDGE_PX)) : 0);
-  const below = $derived(open ? open.anchor.bottom - field.top + GAP_PX : 0);
   const files = $derived(card?.files.slice(0, FILES_SHOWN) ?? []);
   const more = $derived(card ? card.files.length - files.length : 0);
   const link = $derived(card?.url?.startsWith(HTTPS) ? card.url : null);
@@ -47,13 +42,41 @@
       closeCard();
     }
   }
+
+  function placeAt(node: HTMLElement, initial: OpenCard) {
+    let current = initial;
+
+    const place = () => {
+      spot = placeCard({
+        anchor: { x: current.anchor.left, y: current.anchor.top, width: CARD_WIDTH_PX, height: current.anchor.bottom - current.anchor.top },
+        card: { width: CARD_WIDTH_PX, height: node.scrollHeight },
+        view: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
+      });
+    };
+
+    const observer = new ResizeObserver(place);
+    observer.observe(node);
+    window.addEventListener('resize', place);
+    place();
+
+    return {
+      update(next: OpenCard) {
+        current = next;
+        place();
+      },
+      destroy() {
+        observer.disconnect();
+        window.removeEventListener('resize', place);
+      }
+    };
+  }
 </script>
 
 <svelte:window onkeydown={onkey} />
 
 {#if open}
-  <div class="scrim" role="presentation" bind:this={scrim} data-testid="ref-scrim" onclick={closeCard}></div>
-  <div class="card" role="dialog" aria-label="Reference {open.token}" data-testid="ref-card" style="left:{left}px;top:{below}px">
+  <div class="scrim" role="presentation" data-testid="ref-scrim" onclick={closeCard}></div>
+  <div class="card" role="dialog" aria-label="Reference {open.token}" data-testid="ref-card" use:placeAt={open} style="left:{spot?.left ?? 0}px;top:{spot?.top ?? 0}px;max-width:{spot ? `${spot.maxWidth}px` : 'none'};max-height:{spot ? `${spot.maxHeight}px` : 'none'};visibility:{spot ? 'visible' : 'hidden'}">
     <div class="head"><span class="token">{open.token}</span>{#if card?.state}<span class="state" data-testid="ref-state">{card.state.toLowerCase()}</span>{/if}</div>
     {#if open.state === CardState.Loading}
       <p class="quiet">Loading</p>
@@ -100,6 +123,7 @@
     width: 300px;
     max-width: calc(100% - 16px);
     padding: 12px;
+    overflow-y: auto;
     border: 1px solid var(--ui-border, rgb(255 255 255 / 0.12));
     border-radius: var(--ui-radius-lg, 12px);
     background: var(--ui-panel);
