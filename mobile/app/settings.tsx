@@ -67,7 +67,8 @@ export default function Settings() {
   const consent = useAiConsent();
   const device = usePushDevice();
   const accountNote = account && !known ? NOTES[account.reach as Exclude<Reach, Reach.Ok>] : undefined;
-  const appVersion = Constants.expoConfig?.version ?? '';
+  const build = Constants.platform?.ios?.buildNumber;
+  const appVersion = [Constants.expoConfig?.version ?? '', build ? `(${build})` : ''].filter(Boolean).join(' ');
   const updateReady = update.phase === UpdatePhase.Ready;
   const updateNote = update.checked ? UPDATE_NOTES[update.phase] : undefined;
 
