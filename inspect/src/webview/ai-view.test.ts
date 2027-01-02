@@ -309,17 +309,23 @@ describe('sending with no way to send', () => {
 
 describe('the usage ring', () => {
   const buyUrl = 'https://oh.test/app/settings/billing';
+  const month = (monthly: number, balance = monthly) => ({ balance, buyUrl, enabled: true, monthly, monthlyTotal: 400 });
 
-  it('has no number without credits or without a monthly allowance', () => {
+  it('has no number without credits or without a month to compare with', () => {
     expect(creditsUsedPercent(null)).toBeNull();
     expect(creditsUsedPercent({ balance: 100, buyUrl, enabled: true })).toBeNull();
-    expect(creditsUsedPercent({ balance: 100, buyUrl, enabled: false, monthly: 400 })).toBeNull();
+    expect(creditsUsedPercent({ ...month(100), enabled: false })).toBeNull();
+    expect(creditsUsedPercent({ balance: 500, buyUrl, enabled: true, monthly: 300 })).toBeNull();
   });
 
-  it('is the share of the monthly allowance already spent, kept between 0 and 100', () => {
-    expect(creditsUsedPercent({ balance: 300, buyUrl, enabled: true, monthly: 400 })).toBe(25);
-    expect(creditsUsedPercent({ balance: 900, buyUrl, enabled: true, monthly: 400 })).toBe(0);
-    expect(creditsUsedPercent({ balance: -20, buyUrl, enabled: true, monthly: 400 })).toBe(100);
+  it('is the share of the month already spent, kept between 0 and 100', () => {
+    expect(creditsUsedPercent(month(300))).toBe(25);
+    expect(creditsUsedPercent(month(900))).toBe(0);
+    expect(creditsUsedPercent(month(-20))).toBe(100);
+  });
+
+  it('is not moved by top-up credits', () => {
+    expect(creditsUsedPercent(month(100, 5000))).toBe(75);
   });
 });
 

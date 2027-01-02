@@ -50,6 +50,17 @@ On a cloud machine a new chat starts on DeepSeek V4.1 Flash once it is in your m
 
 Under 100 credits, the AI panel shows a low-balance notice with a button to change your plan (or to see the monthly plans if you have none), which opens the billing page. At zero, sending is blocked with a message that says so, with the same button. The text you typed stays in the box. Your chats stay where they are. Pick a plan, change it, or switch to another provider, and carry on.
 
+## See what you have used
+
+The ring at the bottom of the sidebar shows your fullest provider: blue, amber from 80%, red at the limit, grey when nothing is known. Hover it to read each provider's number, and click it to open **usage**.
+
+- **Feega**: the credits left, how much of the month is spent, when it renews, and the credits used by day, week or month.
+- **Claude Code and Codex**: their own limits and reset times, once a chat with them is open. Feega asks at most once a minute, and the question uses no model tokens.
+- **Agents that report a cost**, such as OpenCode: the estimated cost of the chats run in Feega on this computer, since the date shown. It is what the agent reports, not a bill.
+- Other providers do not share their usage.
+
+In Feega Cloud only Feega credits are shown. People who open a shared link never see your usage.
+
 ## Cloud machines
 
 A cloud machine uses the same balance as the AI panel. The plan sets its size, and the size sets what it uses while it runs, charged by the minute:

@@ -31,7 +31,7 @@ beforeEach(() => {
   soldEdits.mockResolvedValue(null);
 });
 
-const buckets = (monthly: number, extra: number, endsAt: string | null = null) => ({ data: [{ monthly, extra, monthly_ends_at: endsAt }], error: null });
+const buckets = (monthly: number, extra: number, endsAt: string | null = null, total = 0) => ({ data: [{ monthly, extra, monthly_ends_at: endsAt, monthly_total: total }], error: null });
 
 describe('GET /api/v1/me/credits, when machines wait for the credits', () => {
   const withMachines = (rows: unknown[]) => {
@@ -82,6 +82,20 @@ describe('GET /api/v1/me/credits', () => {
     ofOrg.mockResolvedValue({ id: 'sub_credits', status: 'active', customer_id: 'cus_1', price_lookup_key: 'feega_credits_20_eur' });
 
     expect(await (await call()).json()).toMatchObject({ balance: 1240, monthly: 800, plan: true });
+  });
+
+  it('says what the month started with and when it renews', async () => {
+    rpc.mockResolvedValue(buckets(800, 440, '2027-01-23T12:00:00.000Z', 1000));
+
+    expect(await (await call()).json()).toMatchObject({ monthly: 800, monthlyTotal: 1000, renewsAt: '2027-01-23T12:00:00.000Z' });
+  });
+
+  it('says nothing of a month when there is none', async () => {
+    rpc.mockResolvedValue(buckets(0, 440));
+
+    const body = await (await call()).json();
+
+    expect('monthlyTotal' in body || 'renewsAt' in body).toBe(false);
   });
 
   it('reads the currency of a team with a dollar plan', async () => {

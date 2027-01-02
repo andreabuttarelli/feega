@@ -96,6 +96,10 @@
   import ShareMenu from './ShareMenu.svelte';
   import { ShareItem, ShareLook } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import UsagePanel from './UsagePanel.svelte';
+  import { EMPTY_REPORT, ringOf } from './usage-view';
+  import { UseGroup } from '../host/usage/credit-use';
+  import type { UsageReport } from '../host/usage/usage-desk';
   import { creditsOfferOf, creditsUsedPercent, sendBlock, startingAgent } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
@@ -2703,13 +2707,24 @@ import { canvasSurface } from './canvas-surface';
   const CHATS_LABEL = 'chats';
   let chatListAnchor = $state<HTMLElement | null>(null);
   const headerLogo = $derived(railOn ? undefined : logoBlock);
-  const usedPercent = $derived(creditsUsedPercent(ai.credits));
+  let usageReport = $state<UsageReport>(EMPTY_REPORT);
+  let usageOpen = $state(false);
+  let usageBy = $state(UseGroup.Day);
+  const usageRing = $derived(ringOf(ai.credits, ai.agents, usageReport, Date.now()));
   function openUsage() {
+    usageOpen = true;
+    toHost({ kind: ToHost.UsageOpen, period: usageBy });
+  }
+  function usagePeriod(by: UseGroup) {
+    usageBy = by;
+    openUsage();
+  }
+  function buyCredits() {
     const credits = ai.credits;
-    const url = usedPercent !== null ? (credits?.buyUrl ?? PLAN_URL) : (creditsOfferOf(credits)?.url ?? PLAN_URL);
+    const url = creditsUsedPercent(credits) !== null ? (credits?.buyUrl ?? PLAN_URL) : (creditsOfferOf(credits)?.url ?? PLAN_URL);
     buyVia(inApp, url, (link) => external.link(link));
   }
-  $effect(() => desktopShell?.usage?.(usedPercent));
+  $effect(() => desktopShell?.usage?.(usageRing.percent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
   let phoneSummon = $state(0);
@@ -5760,6 +5775,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
     [ToView.AiCredits]: aiHeard,
+    [ToView.Usage]: (m) => (usageReport = { ...usageReport, ...m.report }),
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,
     [ToView.VoiceTalk]: voiceTalk.heard,
@@ -9293,7 +9309,8 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
 
