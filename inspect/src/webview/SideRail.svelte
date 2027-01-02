@@ -4,6 +4,7 @@
   import Blocks from '@lucide/svelte/icons/blocks';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Download from '@lucide/svelte/icons/download';
@@ -34,7 +35,7 @@
   import { PanelMode, PanelSide, open as openPanel, openBeside, setMode } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
-  import OpenMark from './OpenMark.svelte';
+  import { SceneListMode, SceneRowKind, sceneRows, type GroupSceneRow, type SceneRow } from './scene-rows';
   import { ChatSide } from '../view-places';
   import { type Pairing } from './rail-phone';
   import { AccountState, ToHost } from '../messages';
@@ -106,6 +107,7 @@
   let selectionField = $state<HTMLInputElement>();
   let selectionDraft = $state('');
   let importing = $state(false);
+  let openScene = $state<string[]>([]);
 
   const active = $derived(calm || globalThis.matchMedia?.(CALM).matches ? null : (hovered ?? focused));
   const stateChats = $derived(desk.state?.chats ?? []);
@@ -147,9 +149,18 @@
   const elsewhere = $derived(!local && needleNow ? list.filter((chat) => baseOf(chat) && !inFilter(shownFilter, chat.project) && matchesNow(chat)) : []);
   const showOther = $derived(needleNow !== '' && inside.length === 0 && elsewhere.length > 0);
   const filtered = $derived(showOther && searchElsewhere ? list.filter((chat) => baseOf(chat) && matchesNow(chat)) : inside);
-  const rows = $derived(filtered.slice(0, limit));
-  const more = $derived(filtered.length - rows.length);
+  const sceneInput = $derived({
+    scene: openChats.scene(),
+    currentChat,
+    currentProject: currentKey,
+    mode: needleNow !== '' || archivedOnly ? SceneListMode.Singles : SceneListMode.Grouped,
+    off: openChats.hidden()
+  });
+  const grouped = $derived(sceneRows(filtered, sceneInput));
+  const rows = $derived(grouped.slice(0, limit));
+  const more = $derived(grouped.length - rows.length);
   const recent = $derived((local ? list.filter(liveOf) : list.filter((chat) => liveOf(chat) && inFilter(shownFilter, chat.project))).slice(0, FACE_ROWS));
+  const recentRows = $derived(sceneRows(recent, sceneInput));
   const filterLabel = $derived(local ? (archivedOnly ? 'archived' : localProject || 'all projects') : filterLabelOf(shownFilter, projects));
   const waitingCount = $derived(local ? 0 : waitingOutside(shownFilter, list));
   const waitMessage = $derived(waitTip(waitingCount));
@@ -410,7 +421,43 @@
     chatPanels.set(setMode(opened, key, PanelMode.Overlay));
   }
 
-  const onScene = (chat: AllChat): boolean => inView(chat) && openChats.taken(chat.chat, currentChat);
+  const sceneKey = (project: string): string => `scene:${project}`;
+  const rowKey = (row: SceneRow<AllChat>): string => (row.kind === SceneRowKind.Chat ? chatKey(row.chat) : sceneKey(row.project));
+  const sceneOpen = (project: string): boolean => openScene.includes(project);
+  const sceneOn = (row: GroupSceneRow<AllChat>): boolean => current(row.lead);
+  const sceneIcon = (row: GroupSceneRow<AllChat>): string | null => row.lead.icon ?? row.chats.find((chat) => chat.icon)?.icon ?? null;
+  const sceneLabel = (row: GroupSceneRow<AllChat>): string => `${row.title}, ${metaOf(row.lead)}`;
+
+  function toggleScene(project: string) {
+    openScene = sceneOpen(project) ? openScene.filter((key) => key !== project) : [...openScene, project];
+  }
+
+  function sceneKeydown(event: KeyboardEvent, project: string) {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      if (!sceneOpen(project)) {
+        openScene = [...openScene, project];
+      }
+      return;
+    }
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      if (sceneOpen(project)) {
+        openScene = openScene.filter((key) => key !== project);
+      }
+    }
+  }
+
+  function pickScene(row: GroupSceneRow<AllChat>) {
+    pick(row.lead);
+  }
+
+  function dropScene(chat: AllChat) {
+    if (renaming === chatKey(chat)) {
+      renaming = null;
+    }
+    openChats.drop(chat.chat);
+  }
 
   function toggleArchive(chat: AllChat) {
     menu = null;
@@ -509,6 +556,21 @@
   </button>
 {/snippet}
 
+{#snippet sceneFaces(row: GroupSceneRow<AllChat>, key: string)}
+  {@const count = row.chats.length}
+  {@const layout = count === 2 ? 2 : count === 3 ? 3 : 4}
+  {@const size = layout === 2 ? 13 : layout === 3 ? 12 : 13}
+  <span class="scene-faces" data-testid="rail-scene-faces" data-count={count} data-layout={layout} style:--cell="{FACE_PX}px">
+    {#each row.faces as chat (chatKey(chat))}
+      <span class="scene-face"><FeegoMark {size} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} /></span>
+    {/each}
+    {#if row.extra > 0}
+      <span class="scene-more" data-testid="rail-scene-more">+{row.extra}</span>
+    {/if}
+    {#if sceneIcon(row)}<span class="face-app"><img src={sceneIcon(row)} alt="" /></span>{/if}
+  </span>
+{/snippet}
+
 <Tooltip.Provider delayDuration={400}>
   <nav class="rail" class:open aria-label="Chats" data-testid="side-rail">
     <div class="drag-top" aria-hidden="true"></div>
@@ -571,32 +633,71 @@
           {/if}
         </div>
         <div class="chat-list" data-testid="rail-chats">
-          {#each rows as chat (chat.project + ':' + chat.chat)}
-            {@const key = chatKey(chat)}
-            {@const here = inView(chat)}
-            {@const off = onScene(chat)}
-            {#if renaming === key}
-              <div class="chat-row editing">
-                <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
-              </div>
+          {#each rows as row (rowKey(row))}
+            {#if row.kind === SceneRowKind.Chat}
+              {@const chat = row.chat}
+              {@const key = chatKey(chat)}
+              {@const here = inView(chat)}
+              {#if renaming === key}
+                <div class="chat-row editing">
+                  <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
+                </div>
+              {:else}
+                <div class="chat-row" class:has-actions={here}>
+                  <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                    <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
+                    <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
+                    <span class="chat-side">
+                      {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
+                      {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
+                      {:else}<span class="chat-time">{agoOf(Date.now(), chat.updatedAt)}</span>{/if}
+                    </span>
+                  </button>
+                  {#if here}
+                    <span class="chat-acts">
+                      <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
+                      <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
+                      <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
+                    </span>
+                  {/if}
+                </div>
+              {/if}
             {:else}
-              <div class="chat-row" class:has-actions={here}>
-                <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-disabled={off} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
-                  <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
-                  <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
-                  <span class="chat-side">
-                    {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
-                    {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
-                    {:else}<span class="chat-time">{agoOf(Date.now(), chat.updatedAt)}</span>{/if}
-                  </span>
-                  {#if off}<OpenMark />{/if}
-                </button>
-                {#if here}
-                  <span class="chat-acts">
-                    <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
-                    <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
-                    <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
-                  </span>
+              {@const key = sceneKey(row.project)}
+              {@const expanded = sceneOpen(row.project)}
+              <div class="chat-row scene-row" role="group" onkeydown={(event) => sceneKeydown(event, row.project)} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)}>
+                <div class="scene-head">
+                  <button type="button" class="chat-item scene-item" class:current={sceneOn(row)} aria-current={sceneOn(row) ? 'true' : 'false'} aria-label={sceneLabel(row)} title={row.title} data-testid="rail-scene" data-project={row.project} onkeydown={(event) => sceneKeydown(event, row.project)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                    {@render sceneFaces(row, key)}
+                    <span class="chat-text"><span class="chat-title">{row.title}</span><span class="chat-meta">{metaOf(row.lead)}</span></span>
+                    <span class="chat-side">
+                      {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
+                      {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>
+                      {:else}<span class="chat-time">{agoOf(Date.now(), row.updatedAt)}</span>{/if}
+                    </span>
+                  </button>
+                  <button type="button" class="scene-toggle" aria-label={expanded ? 'Hide chats' : 'Show chats'} aria-expanded={expanded} data-testid="rail-scene-toggle" onkeydown={(event) => sceneKeydown(event, row.project)} onclick={(event) => (event.stopPropagation(), toggleScene(row.project))}><ChevronRight size={14} /></button>
+                </div>
+                {#if expanded}
+                  <div class="scene-members" data-testid="rail-scene-chats">
+                    {#each row.chats as chat (chatKey(chat))}
+                      {@const memberKey = chatKey(chat)}
+                      {#if renaming === memberKey}
+                        <div class="scene-member editing">
+                          <input class="rename-input" bind:this={renameField} bind:value={draft} aria-label="Chat name" data-testid="rail-chat-rename-input" onblur={commitRename} onkeydown={renameKey} />
+                        </div>
+                      {:else}
+                        <div class="scene-member" data-testid="rail-scene-chat" data-chat={chat.chat} data-project={chat.project}>
+                          <button type="button" class="scene-member-main" aria-label={`Focus ${chat.title}`} onclick={() => pick(chat)}>
+                            <span class="scene-member-title">{chat.title}</span>
+                            {#if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{:else if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>{/if}
+                          </button>
+                          <button type="button" class="scene-member-act" aria-label={`Rename ${chat.title}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
+                          <button type="button" class="scene-member-act" aria-label={`Take ${chat.title} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>
+                        </div>
+                      {/if}
+                    {/each}
+                  </div>
                 {/if}
               </div>
             {/if}
@@ -617,19 +718,30 @@
         </div>
       {:else}
         <div class="face-list" data-testid="rail-chats">
-          {#each recent as chat (chat.project + ':' + chat.chat)}
-            {@const on = current(chat)}
-            {@const off = onScene(chat)}
-            {@const key = chatKey(chat)}
-            <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
-              <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} aria-disabled={off} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
-                <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
-                {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
-                {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
-                {#if chat.icon}<span class="face-app"><img src={chat.icon} alt="" /></span>{/if}
-                {#if off}<OpenMark />{/if}
-              </button>
-            </RailTip>
+          {#each recentRows as row (rowKey(row))}
+            {#if row.kind === SceneRowKind.Chat}
+              {@const chat = row.chat}
+              {@const on = current(chat)}
+              {@const key = chatKey(chat)}
+              <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
+                <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                  <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
+                  {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
+                  {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
+                  {#if chat.icon}<span class="face-app"><img src={chat.icon} alt="" /></span>{/if}
+                </button>
+              </RailTip>
+            {:else}
+              {@const on = sceneOn(row)}
+              {@const key = sceneKey(row.project)}
+              <RailTip label={`${row.title}, ${row.lead.projectName || 'no project'}`}>
+                <button type="button" class="face-tile scene-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-scene" data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                  {@render sceneFaces(row, key)}
+                  {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
+                  {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>{/if}
+                </button>
+              </RailTip>
+            {/if}
           {/each}
         </div>
         <div class="bottom">
@@ -1144,8 +1256,206 @@
     width: 100%;
   }
 
+  .chat-row.scene-row {
+    flex-direction: column;
+  }
+
   .chat-row.editing {
     padding: 8px 10px 8px 8px;
+  }
+
+  .scene-head {
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+
+  .scene-item {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding-right: 2px;
+  }
+
+  .scene-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .scene-toggle:hover {
+    background: #1a1a1a;
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .scene-toggle:focus-visible {
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+    outline: none;
+  }
+
+  .scene-toggle :global(svg) {
+    transition: transform 120ms ease;
+  }
+
+  .scene-toggle[aria-expanded='true'] :global(svg) {
+    transform: rotate(90deg);
+  }
+
+  .scene-faces {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--cell);
+    height: var(--cell);
+  }
+
+  .scene-faces[data-layout='2'] {
+    grid-template-columns: repeat(2, 13px);
+    column-gap: 2px;
+    align-content: center;
+  }
+
+  .scene-faces[data-layout='3'] {
+    grid-template-columns: repeat(2, 12px);
+    grid-template-rows: repeat(2, 12px);
+    align-content: center;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .scene-faces[data-layout='3'] .scene-face:first-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .scene-faces[data-layout='4'] {
+    grid-template-columns: repeat(2, 13px);
+    grid-template-rows: repeat(2, 13px);
+    gap: 2px;
+  }
+
+  .scene-face {
+    display: grid;
+    place-items: center;
+  }
+
+  .scene-more {
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #262626;
+    color: var(--ui-text-2, #a09b92);
+    font-size: 9px;
+    line-height: 1;
+  }
+
+  .scene-faces .face-app {
+    right: -2px;
+    bottom: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+  }
+
+  .scene-faces .face-app img {
+    width: 10px;
+    height: 10px;
+  }
+
+  .scene-members {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 4px 18px;
+  }
+
+  .scene-member {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 30px;
+    padding: 0 4px 0 8px;
+    border-radius: 8px;
+  }
+
+  .scene-member:hover {
+    background: #1a1a1a;
+  }
+
+  .scene-member.editing {
+    padding: 4px 8px;
+  }
+
+  .scene-member.editing .rename-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    outline: 1px solid var(--ui-accent, #1f5eff);
+  }
+
+  .scene-member-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scene-member-main:hover {
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .scene-member-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scene-member-act {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .scene-member-act:hover {
+    background: #262626;
+    color: var(--ui-text, #f1efe9);
   }
 
   .chat-item {
@@ -1246,28 +1556,6 @@
   .chat-item:focus-visible {
     box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
     outline: none;
-  }
-
-  .chat-item[aria-disabled='true'],
-  .face-tile[aria-disabled='true'] {
-    cursor: default;
-  }
-
-  .chat-item[aria-disabled='true'] > :global(:not(.open-mark)),
-  .face-tile[aria-disabled='true'] > :global(:not(.open-mark)) {
-    opacity: 0.35;
-  }
-
-  .face-tile :global(.open-mark) {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    margin: 0;
-    padding: 0 3px;
-    border-radius: 4px;
-    background: #080808;
-    font-size: 9px;
-    line-height: 12px;
   }
 
   .chat-text {

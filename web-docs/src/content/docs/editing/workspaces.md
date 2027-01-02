@@ -27,6 +27,12 @@ In the chat layout, open the plus at the end of a project's tab group and pick a
 
 - Each project remembers the page you had open. Changes lists the edits of the project you are on, and its branch.
 
+## Chats open together
+
+When two or more chats of a project are open on the scene, the sidebar shows them as one row where the most recent one would sit. The faces share one avatar, up to three, with a count like `+1` for the others; the project favicon sits on the corner. The title joins their names and the tip lists them all, with the project below and the time of the most recent chat. A waiting chat shows its dot ahead of a running one.
+
+Click the row to bring the scene back and focus the leading chat, or use the chevron to list the chats below: each can be focused, renamed or taken off the scene. The right arrow opens the list, the left arrow closes it. While searching, each matching chat shows as its own row, and the closed sidebar draws the same cell in its tile.
+
 ## Filter chats and tabs by project
 
 The filter above the chat list narrows the whole window: chats and faces in the sidebar, and the project tab groups in the bar. Projects outside the selection keep running, only out of sight. The button says **all projects**, the project's name, **3 projects**, or the name of a saved selection.
