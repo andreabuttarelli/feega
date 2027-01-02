@@ -156,16 +156,24 @@ const socketUrl = (ticket: URL, project: string | null): string => {
   return `${ticket.protocol === 'https:' ? 'wss:' : 'ws:'}//${ticket.host}${SOCKET_PATH}?${query}`;
 };
 
-async function claim(line: ComputerLine, host: string, grant: string, keys: LinkKeys, name: string): Promise<void> {
+enum Claimed {
+  Yes = 'yes',
+  Forgotten = 'forgotten'
+}
+
+async function claim(line: ComputerLine, host: string, grant: string, keys: LinkKeys, name: string): Promise<Claimed> {
   const known = keys.device(host);
   line.say(known ? { kind: OwnerKind.Hello, grant, device: known } : { kind: OwnerKind.Enroll, grant, name, publicKey: keys.publicKey });
   for (;;) {
     const message = await line.next((one) => String(one.kind).startsWith('owner-'));
     if (message.kind === OwnerKind.Ready) {
-      return;
+      return Claimed.Yes;
     }
     if (message.kind === OwnerKind.Refused) {
       await keys.keep(host, null);
+      if (known) {
+        return Claimed.Forgotten;
+      }
       throw new LinkError(LinkFailure.Refused);
     }
     if (message.kind === OwnerKind.Enrolled) {
@@ -183,16 +191,20 @@ export async function openComputerLine(host: string, project: string | null, dep
   if (!hostKey) {
     throw new LinkError(LinkFailure.Refused);
   }
+  const keys = await linkKeys(deps.keys);
   const line = lineOn((deps.open ?? openSealed)(socketUrl(ticket.url, project), ticket.cookie, hostKey), deps.waitMs ?? WAIT_MS);
   try {
     await line.opened;
-    await claim(line, host, ticket.grant, await linkKeys(deps.keys), deps.name);
+    if ((await claim(line, host, ticket.grant, keys, deps.name)) === Claimed.Yes) {
+      return line;
+    }
   } catch (error) {
     line.close();
     throw error;
   }
+  line.close();
 
-  return line;
+  return openComputerLine(host, project, deps);
 }
 
 const agentThere = async (line: ComputerLine, preferred: string): Promise<string> => {

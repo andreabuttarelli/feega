@@ -108,6 +108,18 @@ describe('starting a chat on another computer', () => {
     expect(JSON.parse(readFileSync(same.keys, 'utf8')).devices).toEqual({ h1: 'dev-1' });
   });
 
+  it('introduces itself again when that computer no longer knows it', async () => {
+    const before = otherComputer();
+    const same = deps(before);
+    await startChatOn(ask(), same);
+    const wiped = otherComputer({ 'owner-hello': () => ({ kind: 'owner-refused', reason: 'device-required' }) });
+
+    const started = await startChatOn(ask(), { ...same, open: wiped.open });
+
+    expect(started).toMatchObject({ ok: true });
+    expect(wiped.heard.map((message) => message.kind).slice(0, 2)).toEqual(['owner-hello', 'owner-enroll']);
+  });
+
   it('refuses an account that does not own that computer', async () => {
     const there = otherComputer();
 

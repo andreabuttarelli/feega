@@ -4,8 +4,7 @@ import { lastSeenOf } from './last-seen';
 export const NO_PROJECT = 'No project';
 export const CLOUD_SECTION = 'Feega Cloud';
 export const OTHER_PROJECTS = 'other projects';
-export const OWN_NOTE = 'Your own agent, on this computer';
-export const OWN_NOTE_THERE = 'Your own agent, on that computer';
+export const OWN_NOTE = 'Your own agent';
 export const CLOUD_NOTE = "Feega's AI, answers at once";
 export const FIRST_PROJECTS = 5;
 
@@ -88,7 +87,7 @@ const seenAt = (computer: PlaceComputer): number => Date.parse(computer.lastSeen
 const onFirst = (a: PlaceComputer, b: PlaceComputer): number => Number(b.online) - Number(a.online) || seenAt(b) - seenAt(a);
 
 const otherRows = (computer: PlaceComputer): PlaceRow[] => [
-  { ...freeRow(PlaceWhere.Other, OWN_NOTE_THERE), computer: computer.id },
+  { ...freeRow(PlaceWhere.Other, OWN_NOTE), computer: computer.id },
   ...(computer.projects ?? []).map((project): PlaceRow => ({ kind: PlaceRowKind.Project, where: PlaceWhere.Other, computer: computer.id, key: project.key, name: project.name, icon: null }))
 ];
 
