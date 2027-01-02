@@ -21,10 +21,10 @@ const parsed = (text: string): Wire | null => {
 
 const isWhole = (message: Wire): boolean => message.kind === CHAT && Array.isArray(message.items) && typeof message.chat === 'string';
 
-export function deskRelay(port: OwnerPort, inject: (script: string) => void, kept: KeptChats) {
+export function deskRelay(port: OwnerPort | null, inject: (script: string) => void, kept: KeptChats) {
   const pass = (message: Wire) => inject(deskHearScript(JSON.stringify(message)));
   const keep = (message: Wire) => isWhole(message) && kept.write(String(message.chat), JSON.stringify({ ...message, state: RESTING }));
-  const close = port.tap((message) => {
+  const close = port?.tap((message) => {
     if (!deskHears(message.kind)) {
       return;
     }
@@ -35,7 +35,7 @@ export function deskRelay(port: OwnerPort, inject: (script: string) => void, kep
     const last = typeof chat === 'string' ? parsed(kept.read(chat) ?? '') : null;
     last && pass({ ...last, request });
   };
-  pass(LINKED);
+  port && pass(LINKED);
 
   return {
     said: (text: string): void => {
@@ -44,8 +44,8 @@ export function deskRelay(port: OwnerPort, inject: (script: string) => void, kep
         return;
       }
       message.kind === OPEN && recall(message);
-      port.say(message);
+      port?.say(message);
     },
-    close
+    close: () => close?.()
   };
 }

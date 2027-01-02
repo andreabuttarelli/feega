@@ -9,7 +9,7 @@ export function useDeskRelay(port: OwnerPort | null, computer: string, web: RefO
 
   const start = () => {
     relay.current?.close();
-    relay.current = port && listening.current ? deskRelay(port, (script) => web.current?.injectJavaScript(script), keptChats(computer)) : null;
+    relay.current = listening.current ? deskRelay(port, (script) => web.current?.injectJavaScript(script), keptChats(computer)) : null;
   };
 
   useEffect(() => {

@@ -55,3 +55,16 @@ describe('the owner link lent to the panel', () => {
     expect(later.said).toEqual([{ kind: 'ai-open', chat: 'c', request: 'request-9' }]);
   });
 });
+
+describe('the panel with the computer off', () => {
+  it('still shows a chat it saw before', () => {
+    const injected: string[] = [];
+    const last = JSON.stringify({ kind: 'ai-chat', chat: 'c', state: 'idle', items: [{ kind: 'agent', text: 'done' }] });
+    const relay = deskRelay(null, (script) => void injected.push(script), { read: () => last, write: () => undefined });
+
+    relay.said(JSON.stringify({ kind: 'ai-open', chat: 'c', request: 'request-2' }));
+    relay.close();
+
+    expect(injected).toEqual([expect.stringContaining('request-2')]);
+  });
+});

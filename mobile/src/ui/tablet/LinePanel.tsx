@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { AppDesk, WebKind, appFlagScript, openChatScript, parseWebMessage } from '../../../../packages/app-bridge/src/bridge';
 import { useApp } from '../../app-state';
@@ -41,7 +41,7 @@ export function LinePanel({ host, chat }: { host: string; chat: string }) {
   };
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <WebView
         ref={web}
         source={PANEL!}
@@ -53,11 +53,12 @@ export function LinePanel({ host, chat }: { host: string; chat: string }) {
         onShouldStartLoadWithRequest={allow}
         onContentProcessDidTerminate={() => web.current?.reload()}
         bounces={false}
+        scrollEnabled={false}
         contentInsetAdjustmentBehavior="never"
         hideKeyboardAccessoryView
         allowsLinkPreview={false}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
