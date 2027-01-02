@@ -3,15 +3,16 @@
   import { Popover } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Folder from '@lucide/svelte/icons/folder';
+  import { PublishMark } from './publish-button';
 
-  type Props = { project: string; branch: string | null; open: boolean; onopen: (open: boolean) => void; menu: Snippet };
+  type Props = { project: string; branch: string | null; open: boolean; onopen: (open: boolean) => void; menu: Snippet; publishMark?: PublishMark };
 
-  let { project, branch, open, onopen, menu }: Props = $props();
+  let { project, branch, open, onopen, menu, publishMark = PublishMark.None }: Props = $props();
 </script>
 
 <Popover.Root {open} onOpenChange={onopen}>
   <Popover.Trigger class="bar-pill context-pill" title={branch ? `${project} / ${branch}` : project} aria-label="Project and branch" data-testid="context-pill">
-    <Folder size={14} /><span class="project" data-testid="project-name">{project}</span>{#if branch}<span class="slash">/</span><span class="branch">{branch}</span>{/if}<ChevronDown size={12} />
+    <Folder size={14} /><span class="project" data-testid="project-name">{project}</span>{#if branch}<span class="slash">/</span><span class="branch">{branch}</span>{/if}{#if publishMark !== PublishMark.None}<span class="dot publish-dot {publishMark}" data-testid="publish-dot" data-mark={publishMark}></span>{/if}<ChevronDown size={12} />
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="review-popover context-popover fm-kit" align="start" sideOffset={6} data-testid="context-popover">
@@ -53,6 +54,21 @@
 
   .slash {
     opacity: 0.45;
+  }
+
+  .publish-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .publish-dot.running {
+    background: #ff5100;
+  }
+
+  .publish-dot.failed {
+    background: #ff3b30;
   }
 
   :global(body:has(.chat-layout) .review-popover.context-popover) {

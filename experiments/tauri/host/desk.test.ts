@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,8 @@ import { BEHIND_LIMIT, IDLE_CLOSE_MS } from '../../../desktop/src/main/behind';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
-import { DeskAct } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { PublishMark } from '../../../inspect/src/webview/publish-button';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
@@ -23,7 +24,16 @@ let logged: unknown[][];
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 const saved = () => JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'));
+const writeChats = (dir: string, ids: string[]) => {
+  mkdirSync(join(dir, '.feega', 'chats'), { recursive: true });
+  const rows = Object.fromEntries(ids.map((id, at) => [id, { id, agent: 'claude', slug: null, title: id, createdAt: at, updatedAt: at, archived: false }]));
+  writeFileSync(join(dir, '.feega', 'chats', 'index.json'), JSON.stringify(rows));
+};
 const last = (kind: Order) => orders.filter((order) => order.do === kind).at(-1);
+const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit'] as const satisfies readonly (keyof DeskSummary)[];
+type MissingSummaryField = Exclude<keyof DeskSummary, (typeof SUMMARY_FIELDS)[number]>;
+const summaryCoversDesk: MissingSummaryField extends never ? true : never = true;
+const snakeOf = (field: string) => field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 const up = async (at: number, port: number) => {
   hosts[at].events.onUrl(`http://127.0.0.1:${port}/`);
   await settled();
@@ -839,5 +849,191 @@ describe('a project opened for the phone', () => {
 
     expect(at.url).toBeNull();
     expect(hostOf(dirs[3])).toEqual([]);
+  });
+});
+
+describe('the chats in the sidebar', () => {
+  it('holds a wanted chat until the page asks, then pushes it at once when ready', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toHaveLength(0);
+    expect(desk.takeChat('project-1')).toBe('one');
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toMatchObject([{ label: 'project-1', payload: 'one' }]);
+  });
+
+  it('leaves the project where it was when the wanted chat is gone', async () => {
+    writeChats(blog, ['two']);
+    settingsStore(data).visit(blog);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: blog, chat: 'gone' });
+    await settled();
+
+    expect(desk.current()).toBe('project-1');
+    expect(hosts).toHaveLength(1);
+    expect(last(Order.Show)).toBeUndefined();
+  });
+
+  it('drops a picked chat that disappeared from the index', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    writeChats(shop, []);
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    await settled();
+    const state = last(Order.State) as { state: { chats: unknown[] } };
+
+    expect(state.state.chats).toEqual([]);
+  });
+
+  it('finds a wanted chat through a symlinked folder', async () => {
+    writeChats(shop, ['one']);
+    const link = join(data, 'shop-link');
+    symlinkSync(shop, link);
+    settingsStore(data).visit(link);
+    const desk = service();
+    await opened(desk, shop);
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: link, chat: 'one' });
+    await settled();
+    const openedLink = desk.projects().find((project) => project.dir === link);
+
+    expect(openedLink).toBeDefined();
+    expect(desk.takeChat(openedLink!.label)).toBe('one');
+  });
+
+  it('does not treat the home spare as ready for chats', async () => {
+    writeChats(shop, ['one', 'two']);
+    const { desk, label } = await atHome();
+
+    expect(desk.takeChat(label)).toBeNull();
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+    orders = [];
+
+    desk.hear({ say: 'act', label, act: DeskAct.Switch, key: label, chat: 'two' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toEqual([]);
+    expect(desk.takeChat(label)).toBe('two');
+    expect(desk.takeChat(label)).toBeNull();
+  });
+
+  it('remembers the sidebar open in the desktop settings', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: false } });
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ToggleRail, key: '' });
+
+    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true } });
+    expect(saved().railOpen).toBe(true);
+    const again = service();
+    await opened(again, shop);
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: true } });
+  });
+
+  it('pushes no state when nothing changed', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    const before = orders.filter((order) => order.do === Order.State).length;
+
+    desk.refresh();
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false });
+    await settled();
+
+    expect(orders.filter((order) => order.do === Order.State)).toHaveLength(before);
+  });
+
+  it('remembers the tabs of every project and shows them for a project not woken yet', async () => {
+    const first = service();
+    await opened(first, shop);
+    await opened(first, blog);
+    const remembered = [{ id: 'home', title: 'Home', closable: true, kind: 'page' }];
+    first.hear({ say: 'views', label: 'project-1', tabs: remembered, active: 'home', branch: 'main', mainBranch: 'main' });
+    await first.close();
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: remembered, active: 'home' });
+    hosts = [];
+    orders = [];
+
+    const second = service();
+    second.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    second.hear({ say: 'loaded', label: 'project-2' });
+    const state = last(Order.State) as { state: { projects: { key: string; tabs?: { id: string }[] }[] } };
+
+    expect(state.state.projects.find((project) => project.key === 'project-1')?.tabs?.map((tab) => tab.id)).toEqual(['home']);
+  });
+
+  it('closes a tab of a project not woken yet at once, without waking it', async () => {
+    const store = settingsStore(data);
+    store.setTabs(shop, {
+      tabs: [
+        { id: 'home', title: 'Home', closable: true, kind: 'page' },
+        { id: 'about', title: 'About', closable: true, kind: 'page' }
+      ],
+      active: 'home'
+    });
+    store.remember([shop, blog], blog);
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    desk.hear({ say: 'loaded', label: 'project-2' });
+    const before = hosts.length;
+
+    desk.hear({ say: 'act', label: 'project-2', act: DeskAct.CloseTab, key: 'project-1', tab: 'about' });
+    await settled();
+
+    expect(hosts).toHaveLength(before);
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: [{ id: 'home' }], active: 'home' });
+  });
+
+  it('holds tab actions again while an editor reloads', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.takeTab('project-1');
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'home' });
+    expect(last(Order.Push)).toMatchObject({ event: 'show-tab', payload: 'home' });
+    orders = [];
+
+    await desk.reload();
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'about' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'show-tab')).toEqual([]);
+    expect(desk.takeTab('project-1')).toEqual([{ act: DeskAct.ShowTab, tab: 'about' }]);
+  });
+
+  it('forwards every summary field to the state', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 2, editing: true, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true });
+    const state = last(Order.State) as { state: { projects: { key: string; waiting: number; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean }[] } };
+
+    expect(state.state.projects.find((project) => project.key === 'project-1')).toMatchObject({ waiting: 2, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true });
+  });
+
+  it('keeps the bridge and Rust summary fields equal to DeskSummary', () => {
+    const bridge = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
+    const rust = readFileSync(new URL('../src/desk.rs', import.meta.url), 'utf8');
+    const bridgeSummary = bridge.split('\n').find((line) => line.includes('summary:')) ?? '';
+    const rustStart = rust.indexOf('pub fn desk_summary');
+    const rustSummary = rust.slice(rustStart, rust.indexOf('desk.tell', rustStart));
+
+    expect(summaryCoversDesk).toBe(true);
+    SUMMARY_FIELDS.forEach((field) => {
+      expect(bridgeSummary).toContain(field);
+      expect(rustSummary).toContain(`${snakeOf(field)}:`);
+    });
   });
 });

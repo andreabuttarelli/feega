@@ -13,6 +13,7 @@ import { gitRepo } from './git-session/git-cli';
 import { nodeGit } from './node-git';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
+import { EMPTY_WORK } from '../webview/home/work-memory';
 import { inspectSession } from './session';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -33,14 +34,15 @@ function setup(chats: ChatRecord[] = []) {
   sh(dir, 'branch', 'feat/hero');
   mkdirSync(join(dir, '.feega'));
   writeFileSync(join(dir, '.feega/swarm.json'), SWARM);
+  const stored = new Map<string, unknown>([[Stored.AiChats, chats]]);
   const platform = {
     version: '1',
     launcher: '',
     send: (m: ViewMessage) => sent.push(m),
     receive: (h: typeof handle) => void (handle = h),
     settings: () => ({}),
-    stored: (key: Stored) => (key === Stored.AiChats ? chats : undefined),
-    store: async () => undefined,
+    stored: (key: Stored) => stored.get(key),
+    store: async (key: Stored, value: unknown) => void stored.set(key, value),
     notify: async () => undefined,
     log: () => undefined,
     account: memoryAccountStore(),
@@ -53,7 +55,7 @@ function setup(chats: ChatRecord[] = []) {
   inspectSession(platform, dir);
   const backups = () => sent.filter((m) => m.kind === ToView.SettingsBackups).at(-1) as Extract<ViewMessage, { kind: ToView.SettingsBackups }>;
 
-  return { dir, home, sent, backups, send: (m: HostMessage) => handle(m) };
+  return { dir, home, sent, backups, stored, send: (m: HostMessage) => handle(m) };
 }
 
 describe('Feega settings through the session', () => {
@@ -121,5 +123,23 @@ describe('Feega settings through the session', () => {
     await send({ kind: ToHost.SettingsList });
 
     expect(backups().unsafe).toBe(true);
+  });
+
+  it('keeps the old chat scene in prefs until work memory holds it', async () => {
+    const { stored, send } = setup();
+    const wins = { list: [{ slug: 'a', state: 'docked-left', back: 'docked-left', rect: { x: 0, y: 0, w: 400, h: 500 }, dockWidth: 420, chat: null }], order: ['a'] };
+    const panels = { panels: [] };
+    stored.set(Stored.Prefs, { chatWindows: wins, chatPanels: panels });
+    const prefs = { size: 'desktop', custom: null, barClosed: false } as never;
+
+    await send({ kind: ToHost.Prefs, prefs });
+
+    expect(stored.get(Stored.Prefs)).toMatchObject({ chatWindows: wins, chatPanels: panels });
+
+    await send({ kind: ToHost.WorkSave, work: { ...EMPTY_WORK, wins, panels } });
+    await send({ kind: ToHost.Prefs, prefs });
+
+    expect(stored.get(Stored.Prefs)).not.toHaveProperty('chatWindows');
+    expect(stored.get(Stored.Prefs)).not.toHaveProperty('chatPanels');
   });
 });

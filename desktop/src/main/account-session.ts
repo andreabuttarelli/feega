@@ -37,6 +37,7 @@ export function sharedAccount(userData: string, ports: AccountPorts, home: strin
 
   return {
     email: () => held?.user.email ?? null,
+    userId: () => held?.user.id ?? null,
     token: () => accountToken(shared),
     waiting: () => waiting,
     cancel: () => signing?.abort(),

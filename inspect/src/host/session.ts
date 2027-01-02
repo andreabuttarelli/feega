@@ -2093,8 +2093,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let listedApps: AppFilter | null = null;
   let refreshListedApps = async () => {};
 
-  const postAccount = (state: AccountState, email?: string) => {
-    const mark = email ? `${state}:${email}` : state;
+  const postAccount = (state: AccountState, email?: string, userId?: string) => {
+    const mark = email || userId ? `${state}:${email ?? ''}:${userId ?? ''}` : state;
     if (mark === accountShown) {
       return;
     }
@@ -2106,7 +2106,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       signedIn && accountKnown && void ai.signedIn();
     }
     accountKnown = true;
-    return post({ kind: ToView.Account, state, email });
+    return post({ kind: ToView.Account, state, email, ...(userId && { userId }) });
   };
 
   async function showAccount() {
@@ -2115,7 +2115,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (epoch !== accountEpoch) {
       return;
     }
-    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email);
+    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email, account?.user.id);
   }
 
   function showAccountAgain() {
@@ -2155,7 +2155,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await platform.account.write(outcome.account);
     usage?.signedIn();
-    await postAccount(AccountState.SignedIn, outcome.account.user.email);
+    await postAccount(AccountState.SignedIn, outcome.account.user.email, outcome.account.user.id);
     await teams.show();
     await github.show();
     await profile.show();
@@ -3441,7 +3441,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
+    [ToHost.Prefs]: (m) => {
+      const previous = platform.stored<Prefs>(Stored.Prefs);
+      const work = workOf(platform.stored(Stored.Work));
+      const { chatPanels: _panels, chatWindows: _windows, ...rest } = m.prefs;
+      const chatPanels = _panels ?? (work?.panels ? undefined : previous?.chatPanels);
+      const chatWindows = _windows ?? (work?.wins ? undefined : previous?.chatWindows);
+
+      return platform.store(Stored.Prefs, { ...rest, gitOpen: previous?.gitOpen, ...(chatPanels !== undefined && { chatPanels }), ...(chatWindows !== undefined && { chatWindows }) });
+    },
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveKeys]: async (m) => {
       const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
@@ -3875,6 +3883,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title, author?.userId),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat, author?.userId),
+    [ToHost.AiArchive]: (m) => void ai.archive(m.chat, m.archived, author?.userId),
     [ToHost.AiRetry]: async (m) => {
       const userId = author?.userId;
       await checkpointsNow.make(CheckpointReason.BigTurn);
@@ -3977,7 +3986,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const vetPhone = async (message: Authored): Promise<boolean> => {
     const refusal = await phoneScopeLimit(message, {
       root,
-      ownsChat: (id) => ai.owns(id),
+      ownsChat: (id) => ai.present(id),
       sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id),
       decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id),
       names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await verifiedFile(attachedTo(chat), path)) !== null,

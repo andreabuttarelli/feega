@@ -383,6 +383,187 @@ describe('chats that outlive the list', () => {
   });
 });
 
+describe('a chat only in the chat files', () => {
+  const LOOK = { shape: 'dome', color: '#ff5100', face: 'happy' };
+  const earlierItems = [
+    { kind: ItemKind.User as const, text: 'earlier question', context: null },
+    { kind: ItemKind.Agent as const, text: 'earlier answer' }
+  ];
+  const diskMeta = { id: 'disk-1', agent: AcpId.OpenCode, slug: 'designer', role: 'You are Designer.', team: '', author: 'ada', title: 'Disk chat', createdAt: 1, updatedAt: 2, face: LOOK, name: 'Pippo', named: true };
+  const diskFiles = async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-disk-')));
+    await files.save(diskMeta, earlierItems);
+
+    return files;
+  };
+  const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i + 10, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
+
+  it('opens from disk with its row and transcript, and shows it', async () => {
+    const files = await diskFiles();
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-1', 'request-1', undefined, 'ada');
+
+    expect(t.snapshot()).toMatchObject({ chat: 'disk-1', request: 'request-1' });
+    expect(t.chat.transcripts.of('disk-1')?.items).toEqual(earlierItems);
+    expect(t.rows()).toContainEqual(expect.objectContaining({ id: 'disk-1', title: 'Disk chat', slug: 'designer', author: 'ada', face: LOOK, name: 'Pippo' }));
+    expect(t.saved().find((record) => record.id === 'disk-1')).toMatchObject({ title: 'Disk chat', slug: 'designer', role: 'You are Designer.', author: 'ada', face: LOOK, name: 'Pippo' });
+    t.chat.close();
+  });
+
+  it('continues a chat opened from disk by handing over the earlier conversation', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const files = await diskFiles();
+    const t = setup({ archive: files, flags: [`log=${log}`], keeper: 'ada' });
+
+    await t.chat.open('disk-1', undefined, undefined, 'ada');
+    await t.chat.send('next question', null);
+    await done(t, 1);
+
+    const prompts = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.stringify(JSON.parse(line)));
+    expect(prompts.at(-1)).toContain('earlier question');
+    expect(prompts.at(-1)).toContain('next question');
+    t.chat.close();
+  });
+
+  it('keeps the cap, sending the oldest idle chat back to disk and never the working or open one', async () => {
+    const files = await diskFiles();
+    const t = setup({ archive: files, saved: Array.from({ length: LIVE_CHATS }, (_, i) => old(i)), keeper: 'ada' });
+    t.chat.list();
+    await t.chat.open('old-0');
+    void t.chat.send('wait', null);
+    await eventually(() => t.rows().find((row) => row.id === 'old-0')?.running === true);
+
+    await t.chat.open('disk-1', undefined, undefined, 'ada');
+
+    expect(t.rows()).toHaveLength(LIVE_CHATS);
+    expect(t.rows().find((row) => row.id === 'old-0')?.running).toBe(true);
+    expect(t.rows().some((row) => row.id === 'old-1')).toBe(false);
+    expect(t.rows().some((row) => row.id === 'disk-1')).toBe(true);
+    expect(t.saved()).toHaveLength(LIVE_CHATS);
+    expect(t.saved().some((record) => record.id === 'old-1')).toBe(false);
+    expect(await files.read('old-1')).toHaveLength(1);
+    expect((await files.index())['old-1']?.archived).toBe(true);
+    await t.chat.cancel('old-0');
+    await done(t, 1);
+    t.chat.close();
+  });
+
+  it('refuses a chat of someone else the same way as a missing chat', async () => {
+    const files = await diskFiles();
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-1', 'request-x', undefined, 'bo');
+
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-x' });
+    expect(t.rows()).toEqual([]);
+    expect(t.saved()).toEqual([]);
+    t.chat.close();
+  });
+
+  it('refuses a colleague chat when no author is given, like a missing one', async () => {
+    const files = await diskFiles();
+    await files.save({ ...diskMeta, id: 'disk-bo', author: 'bo' }, earlierItems);
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-bo', 'request-z', undefined, undefined);
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-z' });
+    expect(t.rows()).toEqual([]);
+    expect(t.saved()).toEqual([]);
+    expect(await t.chat.present('disk-bo')).toBe(false);
+    expect(await t.chat.present('disk-bo', 'ada')).toBe(false);
+    expect(await t.chat.present('disk-bo', 'bo')).toBe(true);
+    await t.chat.archive('disk-bo', true);
+    expect((await files.index())['disk-bo']?.archived).not.toBe(true);
+
+    await t.chat.open('disk-bo', undefined, undefined, 'bo');
+    t.chat.rename('disk-bo', 'Stolen', 'ada');
+    await t.chat.archive('disk-bo', true, 'ada');
+    expect(t.rows().find((row) => row.id === 'disk-bo')?.title).toBe('Disk chat');
+    expect((await files.index())['disk-bo']?.archived).not.toBe(true);
+    t.chat.close();
+  });
+
+  it('gives a chat with no author written to the keeper, with no author given', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-keeper-')));
+    const { author: _author, ...noAuthor } = diskMeta;
+    await files.save({ ...noAuthor, id: 'disk-mine' }, earlierItems);
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-mine', 'request-m', undefined, undefined);
+
+    expect(t.snapshot()).toMatchObject({ chat: 'disk-mine', request: 'request-m' });
+    expect(await t.chat.present('disk-mine')).toBe(true);
+    expect(await t.chat.present('disk-mine', 'bo')).toBe(false);
+    t.chat.close();
+  });
+
+  it('answers a missing chat with no chat and its request id', async () => {
+    const files = await diskFiles();
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('gone', 'request-y', undefined, 'ada');
+
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-y' });
+    t.chat.close();
+  });
+});
+
+describe('archiving a chat through the host', () => {
+  const started = async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-archive-')));
+    const t = setup({ archive: files, keeper: 'ada' });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    return { files, t, id: t.rows()[0]!.id };
+  };
+
+  it('writes the person archive to the index, keeps it out of the saved live ones and brings it back', async () => {
+    const { files, t, id } = await started();
+
+    await t.chat.archive(id, true, 'ada');
+    expect((await files.index())[id]).toMatchObject({ archived: true, archiveReason: 'person' });
+    expect(t.saved().some((record) => record.id === id)).toBe(false);
+    expect(t.rows().find((row) => row.id === id)?.archived).toBe(true);
+
+    await t.chat.archive(id, false, 'ada');
+    expect((await files.index())[id]).toMatchObject({ archived: false });
+    expect(t.saved().some((record) => record.id === id)).toBe(true);
+    t.chat.close();
+  });
+
+  it('refuses to archive a chat of someone else', async () => {
+    const { files, t, id } = await started();
+
+    await t.chat.archive(id, true, 'bo');
+
+    expect((await files.index())[id]?.archived).not.toBe(true);
+    expect(t.saved().some((record) => record.id === id)).toBe(true);
+    t.chat.close();
+  });
+
+  it('opens an archived chat from disk and writing in it brings it back', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-archive-open-')));
+    const meta = { id: 'disk-1', agent: AcpId.OpenCode, slug: null, author: 'ada', title: 'Archived', createdAt: 1, updatedAt: 2 };
+    await files.save(meta, [{ kind: ItemKind.User, text: 'earlier', context: null }]);
+    await files.archive(meta, true);
+    const t = setup({ archive: files, keeper: 'ada' });
+
+    await t.chat.open('disk-1', undefined, undefined, 'ada');
+    expect(t.snapshot()).toMatchObject({ chat: 'disk-1' });
+    expect((await files.index())['disk-1']).toMatchObject({ archived: true, archiveReason: 'person' });
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect((await files.index())['disk-1']).toMatchObject({ archived: false });
+    expect(t.rows().find((row) => row.id === 'disk-1')?.archived).not.toBe(true);
+    t.chat.close();
+  });
+});
+
 describe('the chat list', () => {
   it('carries the last thing the agent said', async () => {
     const t = setup();
@@ -1439,7 +1620,7 @@ describe('the AI chats', () => {
   it('answers an open of a chat that is gone with its request id and no chat', async () => {
     const t = setup();
 
-    t.chat.open('nope', 'request-8');
+    await t.chat.open('nope', 'request-8');
 
     expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-8' });
     t.chat.close();

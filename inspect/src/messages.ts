@@ -792,6 +792,7 @@ export enum ToHost {
   FilesFind = 'files-find',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
+  AiArchive = 'ai-archive',
   AgentAnswer = 'agent-answer',
   VisualShots = 'visual-shots',
   VisualGet = 'visual-get',
@@ -1014,7 +1015,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; free?: true; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean; author?: string };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; free?: true; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean; author?: string; archived?: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1741,6 +1742,7 @@ export type HostMessage =
   | { kind: ToHost.SaveFile; id: string; name: string; data: string; mimeType?: string }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
+  | { kind: ToHost.AiArchive; chat: string; archived: boolean }
   | { kind: ToHost.AiRetry; chat?: string }
   | { kind: ToHost.AiRelease; chat: string }
   | { kind: ToHost.Viewing; chats: string[]; focused: boolean }
@@ -1827,7 +1829,7 @@ export type ViewMessage =
   | { kind: ToView.Pick; id: number; x: number; y: number }
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
   | { kind: ToView.IconPreview; name: string; svg: string | null }
-  | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
+  | { kind: ToView.Account; state: AccountState; email?: string; userId?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Carry; view: CarryView }

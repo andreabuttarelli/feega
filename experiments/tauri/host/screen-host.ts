@@ -53,7 +53,18 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
   const screen = homeService({
     store,
-    desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare() },
+    desk: {
+      open: (dir) => desk().open(dir),
+      hear: (heard) => desk().hear(heard),
+      projects: () => desk().projects(),
+      spare: () => desk().spare(),
+      placeHome: (draft) => desk().placeHome(draft),
+      placeProject: (key, draft) => desk().placeProject(key, draft),
+      placeFolder: (draft) => desk().placeFolder(draft),
+      placeTake: (label) => desk().placeTake(label),
+      takeChat: (label) => desk().takeChat(label),
+      takeTab: (label) => desk().takeTab(label)
+    },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
     documents,
@@ -101,6 +112,6 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
       return screen.call(call);
     },
-    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
+    home: { signedIn: screen.signedIn, userId: screen.userId, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
   };
 }

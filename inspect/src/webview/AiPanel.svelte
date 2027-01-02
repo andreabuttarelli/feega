@@ -66,7 +66,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import LayoutPanelTop from '@lucide/svelte/icons/layout-panel-top';
-  import { PreviewKind, labelOf } from '../agents/preview';
+  import { PreviewKind, labelOf, type PreviewSpec } from '../agents/preview';
   import { addToChat, currentPageSpec, dropAttachment, previews, takeAttachments } from './preview-state.svelte';
   import { boards as boardList } from './boards-state.svelte';
   import Mic from '@lucide/svelte/icons/mic';
@@ -75,7 +75,7 @@
   import ImportDialog from './ImportDialog.svelte';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
-  import { composed, parsed, summaryOf } from '../pasted-text';
+  import { composed, parsed, summaryOf, type Pasted } from '../pasted-text';
   import FileText from '@lucide/svelte/icons/file-text';
   import ImportedTranscript from './ImportedTranscript.svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
@@ -142,6 +142,13 @@
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
+  import PlaceChip from './PlaceChip.svelte';
+  import { placeCarry } from './place-carry.svelte';
+  import { takeOnce } from './take-once';
+  import { computerOf, desktopSections, firstChoice, placesOf, PlaceRowKind, PlaceWhere, type PlaceChoice, type PlaceInput, type PlaceRow } from './chat-place';
+  import type { CarriedDraft } from './carried-draft';
+  import { desk } from './desk-state.svelte';
+  import { PLAN_URL } from './logo-menu';
   import { worktreeOf } from './chat-worktree';
   import RunBanner from './RunBanner.svelte';
   import { BannerAction, loadDismissedRuns, saveDismissedRuns } from './run-banner';
@@ -150,7 +157,7 @@
   import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]> };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]>; placeMain?: boolean; placeProject?: string; placeAtHome?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -169,7 +176,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet, placeMain = false, placeProject, placeAtHome = false }: Props = $props();
 
   const flatMenu = $derived(feegoMenu || Boolean(addSheet));
   const chatLook = $derived(((column && feegoMenu) || addSheet) && store.chat ? faceSeed(store.chat) : null);
@@ -821,6 +828,165 @@
     attempted = false;
   }
 
+  const placeState = $derived(desk.state);
+  const placeComputer = $derived(computerOf(placeState?.platform));
+  const placeCurrent = $derived(placeState?.projects.find((one) => one.current) ?? null);
+  const placeKey = $derived(placeCurrent?.key ?? placeProject);
+  const placeInput = $derived<PlaceInput>({
+    computer: placeComputer,
+    projects: placeState?.projects?.length
+      ? placeState.projects.map((one) => ({ key: one.key, name: one.name, icon: one.icon }))
+      : placeProject
+        ? [{ key: placeProject, name: placeProject, icon: null }]
+        : [],
+    cloud: placeState?.cloud ?? [],
+    signedIn: placeState?.signedIn ?? false
+  });
+  const placeSections = $derived(desktopSections(placesOf(placeInput)));
+  const placeChoice = $derived<PlaceChoice>(
+    placeAtHome ? { where: PlaceWhere.Computer } : firstChoice(placeProject ? { key: placeKey ?? placeProject, name: placeProject, icon: placeCurrent?.icon ?? null } : undefined)
+  );
+  const placeIcon = $derived(placeCurrent?.icon ?? null);
+  const placeReady = $derived(!home || (!home.fresh && (placeAtHome || home.quiet === false)));
+  const placeShown = $derived(Boolean(placeMain && !inVscode && desktopShell?.place && store.items.length === 0 && placeReady));
+
+  function draftNow(): CarriedDraft {
+    return {
+      text,
+      pictures: $state.snapshot(pictures) as Picture[],
+      files: $state.snapshot(files) as Attached[],
+      pasted: $state.snapshot(pasted.items) as Pasted[],
+      stills: $state.snapshot(previews.attached.map((one) => one.spec)) as PreviewSpec[]
+    };
+  }
+
+  function applyDraft(draft: CarriedDraft) {
+    pasted.clear();
+    text = draft.text;
+    store.typed = draft.text;
+    store.pasted = draft.pasted.map((one) => ({ ...one }));
+    pictures = draft.pictures.map((one) => ({ ...one }));
+    files = draft.files.map((one) => ({ ...one }));
+    previews.attached = [];
+    draft.stills.forEach((spec) => addToChat(spec));
+    refusals = [];
+    input?.focus();
+  }
+
+  function clearDraft() {
+    text = '';
+    store.typed = '';
+    store.pasted = [];
+    pasted.clear();
+    pictures = [];
+    files = [];
+    previews.attached = [];
+    refusals = [];
+  }
+
+  function startPlaceChat() {
+    const agent = startingAgent(store.agent ?? ai.agent ?? '', ai.agents);
+    store.items = [];
+    store.chat = null;
+    if (!agent) {
+      return;
+    }
+    tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined, newChat: true });
+  }
+
+  async function moveDraft(work: (draft: CarriedDraft) => Promise<boolean>) {
+    const draft = draftNow();
+    try {
+      if (!(await work(draft))) {
+        applyDraft(draft);
+        return;
+      }
+    } catch {
+      applyDraft(draft);
+      return;
+    }
+    clearDraft();
+  }
+
+  async function placePick(row: PlaceRow) {
+    const place = desktopShell?.place;
+    if (!place) {
+      return;
+    }
+    if (row.kind === PlaceRowKind.Folder) {
+      await moveDraft((draft) => place.toFolder(draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.Free) {
+      if (row.where !== PlaceWhere.Computer || placeAtHome) {
+        return;
+      }
+      await moveDraft((draft) => place.toHome(draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.Project) {
+      if (row.where !== PlaceWhere.Computer || (!placeAtHome && row.key === placeKey)) {
+        return;
+      }
+      await moveDraft((draft) => place.toProject(row.key, draft));
+      return;
+    }
+    if (row.kind === PlaceRowKind.SignIn) {
+      if (placeAtHome) {
+        desktopShell?.home?.signIn();
+        return;
+      }
+      tohost({ kind: ToHost.SignIn });
+      return;
+    }
+    if (row.kind === PlaceRowKind.Plans) {
+      place.url(PLAN_URL);
+    }
+  }
+
+  const placeTaken = takeOnce();
+  const placeKeyNow = $derived(placeAtHome ? 'home' : `project:${placeProject ?? ''}`);
+
+  $effect(() => {
+    if (!placeMain || !desktopShell?.place || !placeTaken(placeKeyNow)) {
+      return;
+    }
+    void desktopShell.place.take().then((draft) => {
+      if (draft) {
+        placeCarry.draft = draft;
+      }
+    });
+  });
+
+  $effect(() => {
+    const draft = placeCarry.draft;
+    if (!draft || !placeMain) {
+      return;
+    }
+    if (!placeAtHome && home && home.quiet) {
+      return;
+    }
+    placeCarry.draft = null;
+    if (!placeAtHome) {
+      startPlaceChat();
+    }
+    applyDraft(draft);
+  });
+
+  onMount(() => {
+    if (!placeMain || !desktopShell?.place) {
+      return;
+    }
+    const hear = (draft: CarriedDraft) => {
+      placeCarry.draft = draft;
+    };
+    const stop = desktopShell.place.on(hear);
+
+    return () => {
+      stop?.();
+    };
+  });
+
   async function shoot() {
     shooting = true;
     const shot = await capture();
@@ -1409,6 +1575,11 @@
     </span>
   {/if}
   <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+    {#if placeShown}
+      <div class="place-anchor">
+        <PlaceChip project={placeAtHome ? undefined : placeProject} computer={placeComputer} icon={placeIcon} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} />
+      </div>
+    {/if}
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
@@ -3110,6 +3281,13 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  .place-anchor {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    z-index: 2;
   }
 
   .composer {

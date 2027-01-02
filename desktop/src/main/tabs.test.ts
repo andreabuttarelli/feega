@@ -95,3 +95,64 @@ describe('did-fail-load', () => {
     expect(() => failSubframe(fail)).not.toThrow();
   });
 });
+
+describe('place windows', () => {
+  it('includes the prewarmed home window', async () => {
+    vi.resetModules();
+    electron.listeners.clear();
+    const { tabHost } = await import('./tabs');
+    const window = {
+      on: () => undefined,
+      getContentSize: () => [800, 600],
+      contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+      isDestroyed: () => false
+    };
+    const host = tabHost(window as never, () => undefined, {} as never, {
+      options: () => ({}) as never,
+      opened: () => undefined,
+      closed: () => undefined,
+      recents: () => [],
+      busy: () => false,
+      home: { on: () => true, arrival: async () => ({}) as never, runtime: async () => undefined, settled: async () => undefined }
+    } as never);
+    host.ready();
+
+    expect(host.windows().filter((one) => one.dir === '')).toEqual([{ key: expect.any(String), dir: '', ready: false }]);
+  });
+});
+
+describe('remembered project tabs', () => {
+  it('draws saved tabs for a sleeping project and removes one closed before it wakes', async () => {
+    vi.resetModules();
+    electron.listeners.clear();
+    const { tabHost } = await import('./tabs');
+    const saved: { dir: string; tabs: string[]; active: string }[] = [];
+    const window = {
+      on: () => undefined,
+      getContentSize: () => [800, 600],
+      contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+      isDestroyed: () => false
+    };
+    const host = tabHost(window as never, () => undefined, {} as never, {
+      options: () => ({}) as never,
+      opened: () => undefined,
+      closed: () => undefined,
+      saved: (dir: string, state: { tabs: { id: string }[]; active: string }) => void saved.push({ dir, tabs: state.tabs.map((tab) => tab.id), active: state.active }),
+      recents: () => [],
+      busy: () => false
+    } as never);
+    host.doze('/work/shop', {
+      tabs: [
+        { id: 'home', title: 'Home', closable: true, kind: 'page' },
+        { id: 'about', title: 'About', closable: true, kind: 'page' }
+      ],
+      active: 'home'
+    });
+
+    expect(host.list()[0].views.map((tab) => tab.id)).toEqual(['home', 'about']);
+    host.removeView(host.list()[0].id, 'about');
+
+    expect(host.list()[0].views.map((tab) => tab.id)).toEqual(['home']);
+    expect(saved.at(-1)).toEqual({ dir: '/work/shop', tabs: ['home'], active: 'home' });
+  });
+});

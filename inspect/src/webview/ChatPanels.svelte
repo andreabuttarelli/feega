@@ -108,17 +108,30 @@
     forget(store);
   }
 
+  const listedOnce = new Set<string>();
+
+  const missing = (chat: string): boolean => {
+    const store = stores.get(chat);
+
+    return listedOnce.has(chat) || (store !== undefined && store.shown && store.chat === null);
+  };
+
+  $effect(() => {
+    if (!listed) {
+      return;
+    }
+    const live = new Set(chats.map((one) => one.id));
+    const gone = layout.panels.map((one) => one.chat).filter((chat) => !live.has(chat) && missing(chat));
+    live.forEach((chat) => listedOnce.add(chat));
+    gone.length > 0 && untrack(() => chatPanels.set(gone.reduce(forgetChat, layout)));
+  });
+
   $effect(() => {
     const wanted = layout.panels.map((one) => one.chat);
     if (!listed) {
       return;
     }
     untrack(() => {
-      const gone = wanted.filter((chat) => !chats.some((one) => one.id === chat));
-      if (gone.length > 0) {
-        chatPanels.set(gone.reduce(forgetChat, layout));
-        return;
-      }
       const next = new Map(stores);
       [...next].filter(([chat]) => !wanted.includes(chat)).forEach(([chat, store]) => (release(chat, store), next.delete(chat)));
       wanted

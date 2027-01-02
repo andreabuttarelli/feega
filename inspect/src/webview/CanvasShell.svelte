@@ -128,6 +128,7 @@
   const RECAPTURE_DELAY_MS = 1200;
   const FREEZE_DELAY_MS = 1500;
   const NAVIGATE_WAIT_MS = 4000;
+  const VIEW_SETTLE_MS = 60;
   const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
   let root = $state<HTMLElement | null>(null);
@@ -181,6 +182,7 @@
   const GLIDE_MS = 450;
   let before: { view: CanvasView; touched: boolean } | null = null;
   let glide = 0;
+  let fitTimer: ReturnType<typeof setTimeout> | undefined;
 
   function glideTo(goal: CanvasView, ms = GLIDE_MS, curve = easeOut) {
     cancelAnimationFrame(glide);
@@ -354,7 +356,7 @@
     glideTo(fitView(bounds, viewport, insets));
   }
 
-  onDestroy(() => (cancelAnimationFrame(glide), cancelAnimationFrame(coasting)));
+  onDestroy(() => (cancelAnimationFrame(glide), cancelAnimationFrame(coasting), clearTimeout(fitTimer)));
 
   function fit() {
     view = fitView(bounds, viewport, insets);
@@ -402,11 +404,24 @@
     const docks = untrack(() => camera.docks);
     const docked = docks !== seenDocks;
     seenDocks = docks;
-    if (docked && !untrack(() => touched)) {
-      fitStart();
+    if (docked) {
+      if (!untrack(() => touched)) {
+        fitStart();
+        return;
+      }
+      untrack(() => (view = heldStill(view, was, now)));
       return;
     }
-    untrack(() => (view = heldStill(view, was, now)));
+    if (untrack(() => touched)) {
+      untrack(() => (view = heldStill(view, was, now)));
+      return;
+    }
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => {
+      if (!untrack(() => touched)) {
+        fitStart();
+      }
+    }, VIEW_SETTLE_MS);
   });
 
   const taken: Record<string, Shot> = {};

@@ -4,8 +4,9 @@ import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { hearClicks } from './clicks-heard';
 import { hearFolderDrops } from './folder-drop';
 import { Channel, Link } from './types';
+import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
-import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webview/project-menu';
+import type { DeskAct, DeskState, DeskSummary, DeskTabAsk, DeskTabs } from '../../../inspect/src/webview/project-menu';
 
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
@@ -60,7 +61,6 @@ const home: HomeBridge = {
 
 contextBridge.exposeInMainWorld('feegaDesktop', {
   home,
-  ownsRail: true,
   stretchesPages: true,
   usage: (percent) => ipcRenderer.send(Channel.Usage, percent),
   onLogoMenu: (handle) => on(Channel.LogoMenu, handle),
@@ -76,16 +76,35 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   saveFile: (ask: { name: string; data: string; mimeType?: string }): Promise<{ ok: true; file: string } | { ok: false; cancelled?: boolean; reason?: string }> => ipcRenderer.invoke(Channel.SaveFile, ask),
   reveal: (file: string) => void ipcRenderer.invoke(Channel.RevealFile, file),
   openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
-  views: (state: { tabs: { id: string; title: string; closable: boolean }[]; active: string }) => void ipcRenderer.send(Channel.Views, state),
+  views: (state: DeskTabs) => void ipcRenderer.send(Channel.Views, state),
   immersive: (on: boolean) => void ipcRenderer.send(Channel.Immersive, on),
   playing: (on: boolean) => void ipcRenderer.send(Channel.Playing, on),
   desk: {
     state: (): Promise<DeskState> => ipcRenderer.invoke(Channel.Desk),
     onState: (handle: (state: DeskState) => void) => void ipcRenderer.on(Channel.Desk, (_event, state: DeskState) => handle(state)),
-    act: (act: DeskAct, key?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key),
+    act: (act: DeskAct, key?: string, chat?: string, tab?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key, chat, tab),
     summary: (summary: DeskSummary) => void ipcRenderer.send(Channel.DeskSummary, summary),
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
-    onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text))
+    takeChat: (): Promise<string | null> => ipcRenderer.invoke(Channel.TakeChat),
+    onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text)),
+    onChat: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat)),
+    onShowTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskShowTab, (_event, tab: string) => handle(tab)),
+    onCloseTab: (handle: (tab: string) => void) => void ipcRenderer.on(Channel.DeskCloseTab, (_event, tab: string) => handle(tab)),
+    onProjectMenu: (handle: (part: string | null) => void) => void ipcRenderer.on(Channel.DeskProjectMenu, (_event, part: string | null) => handle(part)),
+    takeTab: (): Promise<DeskTabAsk[]> => ipcRenderer.invoke(Channel.TakeTab)
+  },
+  place: {
+    toHome: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceHome, draft),
+    toProject: (key: string, draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceProject, key, draft),
+    toFolder: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceFolder, draft),
+    take: (): Promise<CarriedDraft | null> => ipcRenderer.invoke(Channel.PlaceTake),
+    on: (handle: (draft: CarriedDraft) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, draft: CarriedDraft) => handle(draft);
+      ipcRenderer.on(Channel.PlaceCarry, listener);
+
+      return () => ipcRenderer.removeListener(Channel.PlaceCarry, listener);
+    },
+    url: (url: string) => void ipcRenderer.invoke(Channel.OpenUrl, url)
   },
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),

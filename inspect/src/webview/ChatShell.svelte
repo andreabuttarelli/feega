@@ -7,8 +7,8 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
-  import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
-  import { EDGE_CURSORS, EDGES, Edge, moveBy, resizeRect, type Rect } from './window-geometry';
+  import { FLOAT_MIN, defaultFloat, floatFrom, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
+  import { EDGE_CURSORS, EDGES, Edge, clampRect, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
@@ -44,10 +44,12 @@
     floating: boolean;
     alone?: boolean;
     floatKey: string;
+    resumedFloat?: Float | null;
+    onfloatchange?: (one: Float) => void;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, resumedFloat = null, onfloatchange = () => undefined, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -117,11 +119,12 @@
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
   type DragKind = (typeof DragKind)[keyof typeof DragKind];
   let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });
+  let remembered = $state.raw<Float | null>(null);
   let frame = $state<HTMLElement | null>(null);
   let holding = $state(false);
   let settling = $state(false);
 
-  const areaOf = (): Rect => ({ x: 0, y: barPx, w: shell?.clientWidth ?? 1200, h: (shell?.clientHeight ?? 800) - barPx });
+  const areaOf = (): Rect => ({ x: 0, y: barPx, w: shell?.clientWidth || 1200, h: (shell?.clientHeight || 800) - barPx });
   const shown = $derived(shownRect(float));
 
   $effect(() => {
@@ -133,7 +136,26 @@
     if (!floating) {
       return;
     }
-    float = savedFloat(floatKey, areaOf(), untrack(() => side));
+    const saved = untrack(() => remembered) ?? resumedFloat;
+    const next = saved ? floatFrom(JSON.stringify(saved), areaOf(), untrack(() => side)) : savedFloat(floatKey, areaOf(), untrack(() => side));
+    float = next;
+    untrack(() => onfloatchange(next));
+  });
+
+  $effect(() => {
+    const w = shellPx;
+    const h = shellH;
+    if (!floating || w <= 0 || h <= barPx) {
+      return;
+    }
+    const area = { x: 0, y: barPx, w, h: h - barPx };
+    const currentFloat = untrack(() => float);
+    const next = { ...clampRect(currentFloat, area, FLOAT_MIN), shrunk: currentFloat.shrunk };
+    if (next.x === currentFloat.x && next.y === currentFloat.y && next.w === currentFloat.w && next.h === currentFloat.h) {
+      return;
+    }
+    float = next;
+    untrack(() => onfloatchange(next));
   });
 
   $effect(() => {
@@ -178,9 +200,15 @@
     }
   };
 
+  const keepFloat = (next: Float) => {
+    remembered = next;
+    saveFloat(floatKey, next);
+    onfloatchange(next);
+  };
+
   const commit = (rect: Rect) => {
     float = { ...rect, shrunk: float.shrunk };
-    saveFloat(floatKey, float);
+    keepFloat(float);
   };
 
   function capturePointer(target: EventTarget | null, id: number) {
@@ -295,7 +323,7 @@
   }
 
   function floatUnder(event: PointerEvent, box: DOMRect) {
-    saveFloat(floatKey, { ...floatAtPointer(event, box), shrunk: false });
+    keepFloat({ ...floatAtPointer(event, box), shrunk: false });
     onfloat?.();
   }
 
@@ -394,7 +422,7 @@
 
   const shrink = () => {
     float = { ...float, shrunk: !float.shrunk };
-    saveFloat(floatKey, float);
+    keepFloat(float);
   };
 
   $effect(() => {

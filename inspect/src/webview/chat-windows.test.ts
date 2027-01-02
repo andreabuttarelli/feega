@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Action, RailMark, WINDOW_STATES, WindowState } from './chat-window-states';
-import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, type Windows } from './chat-windows';
+import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, withChat, withoutGone, savedWindows, type Windows } from './chat-windows';
 import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, OVERLAY_BELOW_PX, Side } from './window-geometry';
 
 const AREA = { x: 48, y: 0, w: 1392, h: 900 };
@@ -183,6 +183,53 @@ describe('chat windows', () => {
     const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(windows))), AREA);
 
     expect(back).toEqual(windows);
+  });
+
+  it('brings back a floating chat with its place and size', () => {
+    const placed = resize(move(float(opened('a'), 'a', { x: 220, y: 120 }, AREA), 'a', 80, 40, AREA), 'a', Edge.SE, 60, 30, AREA);
+    const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(placed))), AREA);
+
+    expect(stateOf(back, 'a')).toBe(WindowState.Floating);
+    expect(back.list[0].rect).toEqual(placed.list[0].rect);
+  });
+
+  it('brings back a minimised chat in the same order', () => {
+    const windows = minimise(open(floating(opened('a'), 'a'), 'b', AREA), 'a');
+    const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(windows))), AREA);
+
+    expect(stateOf(back, 'a')).toBe(WindowState.Minimised);
+    expect(back.order).toEqual(windows.order);
+    expect(slugs(back)).toEqual(slugs(windows));
+  });
+
+  it('brings a window saved outside a smaller screen back inside it', () => {
+    const saved = savedOf(floating(opened('a'), 'a'));
+    saved.list[0].rect = { x: 5000, y: -400, w: 900, h: 1200 };
+    const small = { x: 0, y: 0, w: 700, h: 500 };
+    const back = restoredFrom(saved, small);
+    const rect = back.list[0].rect;
+
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(small.w);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(small.h);
+  });
+
+  it('keeps the chat of each window and drops a window whose chat is gone', () => {
+    const both = withChat(withChat(floating(opened('a', 'b'), 'a'), 'a', 'c1'), 'b', 'c2');
+    const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(both))), AREA);
+
+    expect(back.list.find((one) => one.slug === 'a')?.chat).toBe('c1');
+    const kept = withoutGone(back, new Set(['c1']));
+
+    expect(slugs(kept)).toEqual(['a']);
+    expect(kept.order).toEqual(['a']);
+    expect(savedWindows(JSON.parse(JSON.stringify(savedOf(back))) )).toEqual(savedOf(back));
+  });
+
+  it('drops windows when the saved value is broken', () => {
+    expect(savedWindows({ list: 'no' })).toBeNull();
+    expect(savedWindows({ list: [{ slug: 'a', state: 'gone' }] })).toEqual({ list: [], order: [] });
   });
 
   it('ignores a saved value that is not valid', () => {

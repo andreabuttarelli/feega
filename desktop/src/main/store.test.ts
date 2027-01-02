@@ -66,3 +66,36 @@ describe('the last session', () => {
     expect(settingsStore(dir).get()).toMatchObject({ openDirs: ['/a', '/b'], activeDir: '/b' });
   });
 });
+
+describe('the sidebar', () => {
+  it('remembers open or closed across projects', () => {
+    const dir = fresh();
+    expect(settingsStore(dir).get().railOpen).toBe(false);
+    settingsStore(dir).setRailOpen(true);
+    expect(settingsStore(dir).get().railOpen).toBe(true);
+  });
+});
+
+describe('the tabs of each project', () => {
+  const tabs = { tabs: [{ id: 'home', title: 'Home', closable: true, kind: 'page' }], active: 'home' };
+
+  it('remembers the tabs and active tab of a project with the other settings', () => {
+    const dir = fresh();
+    const store = settingsStore(dir);
+    store.setTabs('/work/shop', tabs);
+
+    expect(settingsStore(dir).get().projectTabs).toEqual({ '/work/shop': tabs });
+  });
+
+  it('drops the tabs of a project that is no longer open', () => {
+    const dir = fresh();
+    const store = settingsStore(dir);
+    store.setTabs('/work/shop', tabs);
+    store.setTabs('/work/blog', tabs);
+    store.remember(['/work/shop'], '/work/shop');
+
+    expect(settingsStore(dir).get().projectTabs).toEqual({ '/work/shop': tabs });
+    store.setTabs('/work/shop', null);
+    expect(settingsStore(dir).get().projectTabs).toEqual({});
+  });
+});
