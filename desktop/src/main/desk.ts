@@ -91,7 +91,17 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
       const found = resolvedOf(tab.dir);
       const summary = summaries.get(tab.id) ?? IDLE;
 
-      return { key: tab.id, dir: found.dir, name: tab.name, icon: found.icon, state: liveState(summary), scene: summary.chats ?? [], indexed: found.indexed };
+      return {
+        key: tab.id,
+        dir: found.dir,
+        name: tab.name,
+        icon: found.icon,
+        state: liveState(summary),
+        scene: summary.chats ?? [],
+        ...(summary.workingChats !== undefined && { workingChats: summary.workingChats }),
+        ...(summary.waitingChats !== undefined && { waitingChats: summary.waitingChats }),
+        indexed: found.indexed
+      };
     }),
     ...state.recents
       .filter((recent) => !open.has(recent.dir))

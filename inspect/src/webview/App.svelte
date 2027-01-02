@@ -886,6 +886,7 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => reportDesk({ editing }));
   $effect(() => reportDesk({ chats: openChats.scene() }));
+  $effect(() => reportDesk({ workingChats: ai.chats.filter((chat) => chat.running).map((chat) => chat.id), waitingChats: ai.chats.filter((chat) => chat.waiting).map((chat) => chat.id) }));
 
   const EDIT_STORED_LOOK_MS = 20;
 
