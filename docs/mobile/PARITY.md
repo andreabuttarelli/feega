@@ -102,7 +102,7 @@ Phone conventions used below, so rows stay short:
 | P5 | Approvals policy: Ask every time, Allow edits and ask for commands, Auto | `POLICY_ROWS`, `Sheet.Approvals` | `ai-policy`, `ai-policy` -> | Partly | Sheet. Global, shared with the desktop Seen on the simulator against a real `npx feega` and real Claude (2026-12-22). |
 | P6 | Agent mode (per chat, from the agent's own list) and the "Rules off" banner | `Sheet.Mode`, `rulesOff`, `RULES_OFF_NOTICE` | `ai-mode`, `ai-event` modes -> | Partly | Sheet, banner under the header Seen on the simulator against a real `npx feega` and real Claude (2026-12-22): the sheet section is titled "Claude Code mode", apart from the Approvals sheet. |
 | P7 | "Needs you" marker in lists, header, rail | `ChatRow.waiting`, `statusOf` in `agent-status.ts` | `ai-chats` -> | Partly | Header derives it from items. List ignores `waiting`. Sort needs-you first, like `chat-list.ts` |
-| P8 | Push when an agent waits for you | `host/push/phone-push.ts` | server `/api/v1/me/devices` | Missing | Contract is in `PUSH.md`, server routes exist on dev, the app registers nothing (section 2, X9) |
+| P8 | Push when an agent waits for you | `host/push/phone-push.ts` | server `/api/v1/me/devices` | Partly | App registers token, sends `viewing`, routes taps and deletes on sign-out (`mobile/src/notify`); built and tested, needs EAS `projectId` in `mobile/app.json` and a real phone test (section 2, X9) |
 
 ### 1.5 Agents and models
 
@@ -192,7 +192,7 @@ Phone conventions used below, so rows stay short:
 | S12 | "n left", progress bar, empty state | `ReviewDeck.svelte` | Works | Works | Seen: deck-10-undone |
 | S13 | Badge with the number waiting | `swipe-badge` | Works | Missing | Seen: deck-11-later |
 | S14 | Overview panels: summary of the period, flows, routines, widgets | `SwipeOverlay.svelte` | `proposals` (`overview`), `flows`, `routines` | Missing | Below the deck, read-only |
-| S15 | Push for a new proposal | `phone-push.ts` | server | Partly | Badge and a local "You have N decisions" notice (`mobile/src/notify`). No push: the app registers no token (X9) |
+| S15 | Push for a new proposal | `phone-push.ts` | server | Partly | App registers push token, routes `swipes?focus=<id>` to that card, and skips duplicate local arrival notices while keeping the badge and 30 min reminder; built and tested, needs EAS `projectId` in `mobile/app.json` and a real phone test (X9) |
 
 ### 1.11 Settings and memory
 
@@ -200,7 +200,7 @@ Phone conventions used below, so rows stay short:
 |---|---|---|---|---|---|
 | G1 | Agent memory: two scopes (agent, project), editable text, version check, pending notes to approve or reject | `AgentMemory.svelte` | `memory-ask`, `memory-save`, `memory-decide`, `memory` -> | Missing | Text screen per scope, pending list with two buttons |
 | G2 | "Agent proposes a skill", Accept or Dismiss | `SkillProposals.svelte` | `skill-decide`, `skill-proposals` -> | Missing | Card at the top of the thread |
-| G3 | Phone push settings (answers, finished, proposals, hide titles) | `PUSH.md` | `/api/v1/me/devices` | Missing | Settings screen |
+| G3 | Phone push settings (answers, finished, proposals, hide titles) | `PUSH.md` | `/api/v1/me/devices` | Partly | Notifications section in `mobile/app/settings.tsx` with four switches and PATCH rollback, shown when registered; built and tested, not seen on a real phone |
 | G4 | Usage and chat detail are global and shared with the desktop | `ai-usage.ts`, `setting` | `setting`, `settings` -> | Missing | Same values, one source |
 
 ### 1.12 Voice
@@ -227,7 +227,7 @@ Phone conventions used below, so rows stay short:
 | X6 | Big images, videos and artifacts back to the phone over the relay | `artifact-data` and `ai-image-data` carry base64 in one message | Chunked read with a range | `host/session.ts` (`ArtifactGet`), `host/ai/image-store.ts` |
 | X7 | Read a project file as text for T1 | `agent-file` (`AgentAsk.Read`) exists for agent asks | Check it can be called by the phone socket. If not, a `file-read` message limited to project files | `host/session.ts` (`AgentFile`), `host/ask-first/` |
 | X8 | A paired phone limited to what a phone needs | Phone socket has host standing: git push, deploy, delete are accepted | Allow-list of `ToHost` kinds and of `ToView` kinds for `/phone` sockets, same shape as `VIEW_RULES`. Also cuts the traffic of patches and previews the phone ignores | `host/editor-server.ts` (`adopt`), new table next to `host/phone/` |
-| X9 | Push | Host sender `host/push/phone-push.ts` and server routes `src/routes/api/v1/me/devices` exist on dev. App registers no token | App only: register token, send `viewing`. Server: `PUSH.md` says delivery needs the device registry and a migration, confirm it is deployed | `m/` (new), `src/routes/api/v1/me/devices/` |
+| X9 | Push | Host sender `host/push/phone-push.ts`, server routes `src/routes/api/v1/me/devices`, and app registration, `viewing`, tap routing and settings (`mobile/src/notify`) are built | Real delivery still needs EAS `projectId` in `mobile/app.json`, APNs/FCM credentials, and confirming the server migration is deployed | `mobile/src/notify/`, `src/routes/api/v1/me/devices/` |
 | X10 | Per-chat `chat` field on `ai-answer`, `ai-mode`, `ai-config`, `ai-retry`, `ai-cancel` | Accepted already | App must always send it, otherwise the host acts on the desktop's active chat | `m/transport/host.ts` |
 
 One more thing the host does not provide: **the editor over LAN**. See section 4.
@@ -334,7 +334,7 @@ Each item ships alone. Most useful first. Size: S under a day, M a few days, L a
 | 6 | Agents and models: agent list, start and switch, model and effort sheet, upgrade line, footer usage | A1-A6, A11 | none | M |
 | 7 | History: search, rename, delete, import (sessions, paste, file), imported block, `viewing` | H2, H5-H10 | none | M |
 | 8 | Artifacts and rich markdown: file refs, thumbs, viewer, video, HTML, notes, code copy, file view | M3, M4, M11, M20, T1-T3, R1-R5, R7, R8 | H6, H7 | M |
-| 9 | Push: register token, deep links to thread and Swipes, `answer`, `finished`, `proposal` | P8, S15, G3 | confirm server (X9) | M |
+| 9 | Push: register token, deep links to thread and Swipes, `answer`, `finished`, `proposal` | P8, S15, G3 (app built; needs EAS `projectId` & real device) | confirm server (X9) | M |
 | 10 | Swipes to parity: run cards, Another, Tweak, Later, takes, badge, PR | S1, S2, S4-S8, S11-S13 | none | M |
 | 11 | Proposal before and after pictures | S3 | X3 | M |
 | 12 | Background work: indicator, sheet, stop, nested subagents, delegated chats | B1-B5, M17 | none | S |

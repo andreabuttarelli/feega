@@ -14,10 +14,12 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useTransport } from '../../src/transport/context';
 import { ONE_CHAT } from '../../src/state/one-chat';
 import { book, useLeg } from '../../src/transport/trail-book';
-import { linkTarget, modeOf } from '../../src/transport/trail-leg';
+import { modeOf } from '../../src/transport/trail-leg';
 import { isTrail } from '../../src/transport/trails';
+import { findChatId } from '../../src/notify/push-link';
 import { isAway } from '../../src/transport/away';
 import { dresser } from '../../src/state/dress';
+import { useThreads } from '../../src/ui/use-crew';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { usePhone } from '../../src/ui/use-phone';
 import { headProjectOf } from '../../src/state/chat-route';
@@ -33,7 +35,8 @@ type Params = { id: string; project?: string; on?: string; computer?: string; dr
 
 export default function ThreadScreen() {
   const params = useLocalSearchParams<Params>();
-  const resolved = linkTarget(book, params.id, modeOf(ONE_CHAT));
+  const threads = useThreads();
+  const resolved = findChatId(book, threads, params.id, modeOf(ONE_CHAT));
   const anchor = useRef({ id: resolved, key: resolved });
   if (ONE_CHAT && anchor.current.id === 'new' && isTrail(resolved)) {
     anchor.current.id = resolved;

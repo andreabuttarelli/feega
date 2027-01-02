@@ -4,7 +4,7 @@ export type Writing = ReadonlySet<string>;
 
 export const NOT_WRITING: Writing = new Set();
 
-const WRITE_KINDS = new Set(['edit', 'delete', 'move']);
+export const WRITE_KINDS = new Set(['edit', 'delete', 'move']);
 
 const ENDED = new Set([ToolStatus.Done, ToolStatus.Failed]);
 

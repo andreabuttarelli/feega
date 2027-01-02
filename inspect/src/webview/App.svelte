@@ -171,6 +171,8 @@
   import { front, type Panels } from './chat-panels';
   import { mainInstead } from './agent-open';
   import { openChats } from './open-chats.svelte';
+  import { emptyRail, railChangeOf } from './chat-groups';
+  import { localRail, sendRail } from './chat-rail.svelte';
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
   import { RAIL_DEFAULT_PX, clampRail, railWidthFrom } from './rail-width';
@@ -2702,6 +2704,7 @@ import { canvasSurface } from './canvas-surface';
   };
   let localRailOpen = $state(readRailOpen());
   const railOpen = $derived(deskBridge ? (deskNow.state?.railOpen ?? false) : localRailOpen);
+  const railData = $derived(deskBridge ? (deskNow.state?.chatRail ?? emptyRail()) : localRail());
   const RAIL_WIDTH_KEY = 'feega.rail.width';
   const readRailWidth = () => {
     try {
@@ -2917,6 +2920,18 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function railAct(act: DeskAct, key?: string, chat?: string) {
+    if (act === DeskAct.ChatRail) {
+      if (!key) {
+        return;
+      }
+      if (deskBridge) {
+        deskBridge.act(act, key);
+        return;
+      }
+      const change = railChangeOf(key);
+      change && sendRail(change);
+      return;
+    }
     if (act === DeskAct.AddChat && chat && (!deskBridge || key === (currentKey ?? projectName))) {
       mainColumn?.addChat(chat);
       return;
@@ -9375,7 +9390,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}

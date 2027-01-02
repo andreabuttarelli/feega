@@ -7,6 +7,7 @@ import { ItemKind } from '../host/ai/transcript';
 import { ai, aiHeard, chatState } from './ai-state.svelte';
 import { chatPanels } from './chat-panels-state.svelte';
 import { EMPTY_PANELS, open, openBeside } from './chat-panels';
+import { localRail } from './chat-rail.svelte';
 import { openChats } from './open-chats.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -67,6 +68,7 @@ describe('add chat from the sidebar', () => {
     expect(store.chat).toBe('c1');
     expect(panelChats()).toEqual(['new']);
     expect(openChats.scene()).toEqual(['c1', 'new']);
+    expect(localRail().groups.map((group) => group.chats)).toEqual([['c1', 'new']]);
   });
 
   it('joins a group without closing or moving anything', () => {

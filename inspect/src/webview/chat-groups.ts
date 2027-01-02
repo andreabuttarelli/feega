@@ -1,5 +1,5 @@
 import { ChatState } from './project-menu';
-import { SceneRowKind, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
+import { SceneRowKind, titleOf, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
 
 export type ChatGroup = { id: string; name: string | null; chats: string[] };
 
@@ -37,6 +37,8 @@ export type RailRow<T extends SceneChat> = SingleSceneRow<T> | RailGroupRow<T>;
 export type RailRows<T extends SceneChat> = { pinned: RailRow<T>[]; rest: RailRow<T>[] };
 
 export const GROUP_NAME_MAX = 40;
+export const RECENT_DAYS = 7;
+export const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
 const MAX_FACES = 3;
 
 export const emptyRail = (): ChatRail => ({ groups: [], pins: [] });
@@ -496,7 +498,7 @@ const leadOf = <T extends SceneChat>(chats: readonly T[], currentChat?: string |
 
 const groupRow = <T extends SceneChat>(group: ChatGroup, order: number, members: readonly T[], currentChat?: string | null, currentProject?: string): RailGroupRow<T> => {
   const lead = leadOf(members, currentChat, currentProject);
-  const title = group.name ?? members.map((one) => one.title).join(', ');
+  const title = group.name ?? members.map(titleOf).join(', ');
 
   return {
     kind: SceneRowKind.Scene,
@@ -579,3 +581,27 @@ export function railRows<T extends SceneChat>(chats: readonly T[], rail: ChatRai
 
   return { pinned, rest };
 }
+
+const liveChat = (chat: SceneChat): boolean => chat.state === ChatState.Working || chat.state === ChatState.Waiting;
+
+const currentChatOf = (chat: SceneChat, currentChat?: string | null, currentProject?: string): boolean => !!currentChat && chat.chat === currentChat && (!currentProject || chat.project === currentProject);
+
+export const recentChat = (chat: SceneChat, now: number, currentChat?: string | null, currentProject?: string): boolean => liveChat(chat) || currentChatOf(chat, currentChat, currentProject) || now - chat.updatedAt <= RECENT_MS;
+
+export const recentRow = <T extends SceneChat>(row: RailRow<T>, now: number, currentChat?: string | null, currentProject?: string): boolean => {
+  if (row.kind === SceneRowKind.Chat) {
+    return recentChat(row.chat, now, currentChat, currentProject);
+  }
+
+  return row.state !== ChatState.Idle || row.chats.some((chat) => currentChatOf(chat, currentChat, currentProject)) || now - row.updatedAt <= RECENT_MS;
+};
+
+export const splitRecent = <T extends SceneChat>(rows: readonly RailRow<T>[], now: number, currentChat?: string | null, currentProject?: string): { recent: RailRow<T>[]; older: RailRow<T>[] } => {
+  const recent: RailRow<T>[] = [];
+  const older: RailRow<T>[] = [];
+  for (const row of rows) {
+    (recentRow(row, now, currentChat, currentProject) ? recent : older).push(row);
+  }
+
+  return { recent, older };
+};

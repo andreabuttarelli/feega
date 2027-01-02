@@ -21,7 +21,7 @@ const chat = (id: string, over: Partial<DeskChat> = {}): DeskChat => ({
   agent: 'claude',
   slug: null,
   face: null,
-  updatedAt: 1,
+  updatedAt: Date.now(),
   state: ChatState.Idle,
   ...over
 });
@@ -61,7 +61,7 @@ describe('chat faces in the sidebar', () => {
   });
 
   it('keeps one face alive while pointed or focused', () => {
-    const [first, second] = show([chat('one', { updatedAt: 2 }), chat('two', { updatedAt: 1 })]);
+    const [first, second] = show([chat('one', { updatedAt: Date.now() + 1 }), chat('two', { updatedAt: Date.now() })]);
     fire(first!, 'pointerenter');
     expect(living()).toHaveLength(1);
     expect(first!.querySelector('[data-testid=living-face]')).not.toBeNull();

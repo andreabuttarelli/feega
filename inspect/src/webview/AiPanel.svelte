@@ -122,6 +122,7 @@
   import { opening as boot, placeNow } from './opening.svelte';
   import { isPlainOpening, openingChatOf, type OpeningPicture } from './opening-chat.svelte';
   import { PICTURE_TEXT_ONLY, shrinkPicture, uploadOpeningPicture } from './cloud-picture';
+  import { pauseText } from './usage-view';
   import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
@@ -1582,7 +1583,13 @@
         {@const view = errorView(item.text)}
         <div class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</div>
         {/if}
-        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{cutOffAsk(store.items) ? TRY_AGAIN : phone ? PHONE_RETRY : 'Retry'}</button>{/if}
+        {#if item === store.items.at(-1) && item.pause && !busy}
+          <div class="limit-pause" data-testid="ai-limit-pause">
+            <span>{pauseText(item.pause, Date.now())}</span>
+            <button type="button" class="retry" data-testid="ai-resume-now" onclick={retry}>Resume now</button>
+            {#if item.pause.until !== null}<button type="button" class="retry" data-testid="ai-pause-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}>Cancel</button>{/if}
+          </div>
+        {:else if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{cutOffAsk(store.items) ? TRY_AGAIN : phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}{@const note = noteView(item.text)}<p class="note">{column && note.shown ? note.text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
@@ -2723,6 +2730,19 @@
     font: inherit;
     font-size: var(--ui-text-xs);
     cursor: pointer;
+  }
+
+  .limit-pause {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text);
+    font-size: var(--ui-text-xs);
+  }
+
+  .limit-pause .retry {
+    align-self: center;
   }
 
   .retry:hover {

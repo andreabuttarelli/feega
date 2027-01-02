@@ -22,6 +22,7 @@
   import { ai } from './ai-state.svelte';
   import { freshBeside, freshIn, openIn } from './chat-actions';
   import { QUICK_ASK_SLUG } from '../agents/agent-def';
+  import { joinGroup } from './chat-rail.svelte';
   import { openChats } from './open-chats.svelte';
   import { chatFaces } from './chat-faces.svelte';
   import { chatPanels } from './chat-panels-state.svelte';
@@ -84,11 +85,12 @@
       openIn(store, shared.tohost, chat);
     }
     showFace(Kind.Chat);
-    startBeside(from, preferred);
+    startBeside(from, preferred, chat);
   }
 
-  function startBeside(from: AgentDef, preferred: string) {
+  function startBeside(from: AgentDef, preferred: string, mate: string | null = null) {
     freshBeside(shared.tohost, from, preferred, (chat) => {
+      joinGroup(chat, mate);
       born = [...born, chat];
       fresh = [...fresh, chat];
     });
