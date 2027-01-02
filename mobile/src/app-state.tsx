@@ -18,7 +18,7 @@ import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { connectOwnComputer, leftComputers, seekComputer } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
-import { apartLabels } from './transport/computer-names';
+import { apartLabels, plainName } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
 import { ONE_CHAT } from './state/one-chat';
 import { book, loadBook } from './transport/trail-book';
@@ -113,7 +113,7 @@ const idOf = (connection: Connection): string => {
   return connection.kind === ConnectionKind.Link ? `link-${connection.name}` : connection.hostId;
 };
 
-const nameOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? connection.computer.label : connection.name);
+const nameOf = (connection: Connection): string => plainName(connection.kind === ConnectionKind.Lan ? connection.computer.label : connection.name);
 
 const isTemporary = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Link }> => connection.kind === ConnectionKind.Link;
 
