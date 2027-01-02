@@ -4,7 +4,7 @@ import { boxIn, Front, oneShell, roomFrom } from './one-shell';
 
 const BOX = { x: 400, y: 48, w: 800, h: 700 };
 const SIZE = { w: 1200, h: 760 };
-const ROOM = { page: BOX, size: SIZE, over: false };
+const ROOM = { page: BOX, size: SIZE, over: false, chats: [] };
 
 const opened = () => {
   const shell = oneShell();
@@ -28,8 +28,8 @@ describe('one shell for every open project', () => {
     const shell = inFront();
 
     expect(shell.stack()).toEqual([{ id: 'a', box: null }, { id: 'b', box: BOX }]);
-    expect(shell.seatOf('a')).toEqual({ role: SeatRole.Shell, page: 'b', covered: true });
-    expect(shell.seatOf('b')).toEqual({ role: SeatRole.Guest, page: 'b', covered: false });
+    expect(shell.seatOf('a')).toMatchObject({ role: SeatRole.Shell, page: 'b', covered: true });
+    expect(shell.seatOf('b')).toMatchObject({ role: SeatRole.Guest, page: 'b', covered: false });
   });
 
   it('hides the next page under the shell until it has painted', () => {
@@ -37,7 +37,7 @@ describe('one shell for every open project', () => {
     shell.show('b', Front.Page);
 
     expect(shell.stack()).toEqual([{ id: 'b', box: BOX }, { id: 'a', box: null }]);
-    expect(shell.seatOf('a')).toEqual({ role: SeatRole.Shell, page: 'b', covered: false });
+    expect(shell.seatOf('a')).toMatchObject({ role: SeatRole.Shell, page: 'b', covered: false });
   });
 
   it('draws the page of the shell again before the other one leaves', () => {
@@ -56,6 +56,48 @@ describe('one shell for every open project', () => {
     shell.room('a', { ...ROOM, over: true });
 
     expect(shell.stack()).toEqual([{ id: 'b', box: BOX }, { id: 'a', box: null }]);
+  });
+
+  it('cuts the floating chats out of the page, in the place they have on screen', () => {
+    const shell = inFront();
+    shell.room('a', { ...ROOM, chats: [{ x: 500, y: 148, w: 380, h: 500, r: 14 }] });
+
+    expect(shell.seatOf('b')?.cut).toEqual({ chats: [{ x: 100, y: 100, w: 380, h: 500, r: 14 }], windowW: 1200 });
+    expect(shell.seatOf('a')?.cut).toBeUndefined();
+  });
+
+  it('never puts a page that has just arrived above a floating chat', () => {
+    const shell = opened();
+    shell.room('a', { ...ROOM, chats: [{ x: 500, y: 148, w: 380, h: 500, r: 14 }] });
+    shell.show('b', Front.Page);
+    expect(shell.stack().at(-1)).toEqual({ id: 'a', box: null });
+
+    shell.settle();
+    expect(shell.stack().at(-1)).toEqual({ id: 'a', box: null });
+    expect(shell.seatOf('a')?.reached).toBe(true);
+  });
+
+  it('does not put the leaving page above a floating chat either', () => {
+    const shell = opened();
+    shell.room('a', { ...ROOM, chats: [{ x: 500, y: 148, w: 380, h: 500, r: 14 }] });
+    shell.show('b', Front.Page);
+    shell.settle();
+    shell.show('a', Front.Page);
+
+    expect(shell.stack().at(-1)).toEqual({ id: 'a', box: null });
+  });
+
+  it('raises the shell when the pointer reaches a floating chat, until the shell answers', () => {
+    const shell = inFront();
+
+    expect(shell.reach('a')).toBe(false);
+    expect(shell.reach('b')).toBe(true);
+    expect(shell.stack().at(-1)).toEqual({ id: 'a', box: null });
+    expect(shell.seatOf('a')?.reached).toBe(true);
+
+    shell.room('a', { ...ROOM, over: false });
+    expect(shell.stack().at(-1)).toEqual({ id: 'b', box: BOX });
+    expect(shell.seatOf('a')?.reached).toBe(false);
   });
 
   it('only listens to the shell for the box', () => {
@@ -119,7 +161,7 @@ describe('one shell for every open project', () => {
   });
 
   it('refuses a box that is not a box', () => {
-    expect(roomFrom(JSON.stringify(ROOM))).toEqual(ROOM);
+    expect(roomFrom(JSON.stringify({ ...ROOM, chats: [{ ...BOX, r: 14 }, { ...BOX, r: '0)' }] }))).toEqual({ ...ROOM, chats: [{ ...BOX, r: 14 }] });
     expect(roomFrom(JSON.stringify({ ...ROOM, page: { x: 0, y: 0, w: 0, h: 10 } }))).toBeNull();
     expect(roomFrom('no')).toBeNull();
   });

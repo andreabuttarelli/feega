@@ -117,7 +117,7 @@
     clear([...document.querySelectorAll('.canvas')].find((node) => node.querySelector('.world') && node.checkVisibility()) ?? null);
     lighten();
     const [red, green, blue] = stage ? inkOf(getComputedStyle(stage).color) : [0, 0, 0];
-    const now = { act: 'place', playing: document.querySelector('iframe[name="feega-play"]') !== null, behind, stage: stage && { ...boxOf(stage), ink: stageInk, radius: stageRadius, dot: [red, green, blue, DOT_STRENGTH] }, pages: pages().map(placed) };
+    const now = { act: 'place', playing: document.querySelector('iframe[name="feega-play"]') !== null, behind, cut: JSON.parse(document.documentElement.dataset.cut ?? '[]'), stage: stage && { ...boxOf(stage), ink: stageInk, radius: stageRadius, dot: [red, green, blue, DOT_STRENGTH] }, pages: pages().map(placed) };
     const said = JSON.stringify(now);
     if (said !== last) {
       last = said;
@@ -181,6 +181,7 @@
     document.head.append(sheet);
     new MutationObserver(changed).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
     new MutationObserver(reset).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+    new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-cut'] });
     changed();
   };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', watch) : watch();
