@@ -92,3 +92,81 @@ describe('two projects open on one computer', () => {
     expect(here.find(kept.id)).not.toBeNull();
   }, 10_000);
 });
+
+describe('a known phone', () => {
+  const ids = (): BookPorts => {
+    let made = 0;
+
+    return { now: () => 1, random: () => `id-${++made}` };
+  };
+
+  it('is still there after another project opens, moves the port and everything restarts', async () => {
+    const storage = memory();
+    const made = ids();
+    const home = await openBook(storage, made);
+    const phone = home.add({ name: 'iPhone', publicKey: 'key' });
+
+    const project = await openBook(storage, made);
+    project.setPort(4000);
+    home.touch(phone.id);
+
+    expect((await openBook(storage, made)).devices().map((device) => device.id)).toEqual([phone.id]);
+  });
+
+  it('is not lost by a read that fails', async () => {
+    const storage = memory();
+    (await openBook(storage, ids())).add({ name: 'iPhone', publicKey: 'key' });
+    const before = storage.read();
+
+    await openBook({ ...storage, read: () => { throw new Error('EMFILE'); } }, ids());
+    await openBook({ ...storage, read: () => '{"hostId":' }, ids());
+
+    expect(storage.read()).toBe(before);
+  });
+
+  it('is only ever written inside the lock', async () => {
+    const held = memory();
+    let locked = 0;
+    const outside: string[] = [];
+    const storage: BookStorage = {
+      read: held.read,
+      write: (text) => (locked ? undefined : outside.push(text), held.write(text)),
+      locked: (run) => {
+        locked++;
+        try {
+          return run();
+        } finally {
+          locked--;
+        }
+      }
+    };
+    const book = await openBook(storage, ids());
+    const phone = book.add({ name: 'iPhone', publicKey: 'key' });
+    book.touch(phone.id);
+    book.setPort(1);
+    book.firstDelivery(phone.id, 'm1');
+    book.revoke(phone.id);
+
+    expect(outside).toEqual([]);
+  });
+
+  it('removed by the person stays removed after a restart', async () => {
+    const storage = memory();
+    const book = await openBook(storage, ids());
+    book.revoke(book.add({ name: 'iPhone', publicKey: 'key' }).id);
+
+    const after = await openBook(storage, ids());
+
+    expect(after.isRevoked('key')).toBe(true);
+    expect(after.devices()).toEqual([]);
+  });
+
+  it('two writers of one file take turns', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'phone-book-')), 'phone-pairing.json');
+    const first = fileStorage(path);
+
+    first.locked!(() => first.locked!(() => first.write('{}')));
+
+    expect(fileStorage(path).locked!(() => fileStorage(path).read())).toBe('{}');
+  });
+});

@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, watchFile, 
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hostKeyPair, type HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
+import { fileLock } from './file-lock';
 
 export const PHONE_BOOK_ENV = 'FEEGA_PHONE_BOOK';
 
@@ -20,7 +21,7 @@ export enum Joined {
 
 export type Device = { id: string; name: string; publicKey: string; pairedAt: number; lastUsedAt: number | null; joined?: Joined };
 
-export type BookStorage = { read: () => string | null; write: (text: string) => void; watch?: (changed: () => void) => void };
+export type BookStorage = { read: () => string | null; write: (text: string) => void; watch?: (changed: () => void) => void; locked?: <T>(run: () => T) => T };
 
 export type BookPorts = { now: () => number; random: () => string };
 
@@ -37,8 +38,19 @@ export const fileStorage = (path: string): BookStorage => ({
     chmodSync(partial, PRIVATE_FILE);
     renameSync(partial, path);
   },
-  watch: (changed) => void watchFile(path, { interval: WATCH_EVERY_MS, persistent: false }, changed)
+  watch: (changed) => void watchFile(path, { interval: WATCH_EVERY_MS, persistent: false }, changed),
+  locked: fileLock(path)
 });
+
+const underLock = <T>(storage: BookStorage, run: () => T): T => (storage.locked ? storage.locked(run) : run());
+
+const isThere = (storage: BookStorage): boolean => {
+  try {
+    return storage.read() !== null;
+  } catch {
+    return true;
+  }
+};
 
 const loaded = (storage: BookStorage): Saved | null => {
   try {
@@ -54,10 +66,18 @@ export const phoneBookPath = (env: NodeJS.ProcessEnv = process.env): string => e
 
 export const hasPairedPhone = (storage: BookStorage): boolean => (loaded(storage)?.devices.length ?? 0) > 0;
 
+const created = async (storage: BookStorage, ports: BookPorts): Promise<Saved> => {
+  const fresh: Saved = { hostId: ports.random(), hostKey: await hostKeyPair(), port: null, devices: [], delivered: {} };
+
+  return underLock(storage, () => {
+    isThere(storage) || storage.write(JSON.stringify(fresh));
+
+    return loaded(storage) ?? fresh;
+  });
+};
+
 export async function openBook(storage: BookStorage, ports: BookPorts = realBookPorts): Promise<DeviceBook> {
-  const saved = loaded(storage) ?? { hostId: ports.random(), hostKey: await hostKeyPair(), port: null, devices: [], delivered: {} };
-  const book = new DeviceBook(storage, ports, saved);
-  book.save();
+  const book = new DeviceBook(storage, ports, loaded(storage) ?? (await created(storage, ports)));
   storage.watch?.(() => book.refresh());
 
   return book;
@@ -112,13 +132,18 @@ export class DeviceBook {
     return this.saved.port;
   }
 
-  save(): void {
-    this.storage.write(JSON.stringify(this.kept));
+  private change<T>(edit: (saved: Saved) => T): T {
+    return underLock(this.storage, () => {
+      const saved = this.saved;
+      const result = edit(saved);
+      this.storage.write(JSON.stringify(saved));
+
+      return result;
+    });
   }
 
   setPort(port: number): void {
-    this.saved.port = port;
-    this.save();
+    this.change((saved) => void (saved.port = port));
   }
 
   devices(): Device[] {
@@ -139,10 +164,10 @@ export class DeviceBook {
 
   add({ name, publicKey, joined = Joined.Code }: { name: string; publicKey: string; joined?: Joined }): Device {
     const device: Device = { id: this.ports.random(), name, publicKey, pairedAt: this.ports.now(), lastUsedAt: null, joined };
-    const saved = this.saved;
-    saved.revoked = saved.revoked?.filter((key) => key !== publicKey);
-    saved.devices.push(device);
-    this.save();
+    this.change((saved) => {
+      saved.revoked = saved.revoked?.filter((key) => key !== publicKey);
+      saved.devices.push(device);
+    });
     this.added(device);
 
     return device;
@@ -157,14 +182,13 @@ export class DeviceBook {
   }
 
   private drop(id: string, revokedKey?: string): void {
-    const saved = this.saved;
-    saved.devices = saved.devices.filter((device) => device.id !== id);
-    delete saved.delivered[id];
-    if (revokedKey) {
-      saved.revoked = [...(saved.revoked ?? []), revokedKey].slice(-REVOKED_KEPT);
-    }
-
-    this.save();
+    this.change((saved) => {
+      saved.devices = saved.devices.filter((device) => device.id !== id);
+      delete saved.delivered[id];
+      if (revokedKey) {
+        saved.revoked = [...(saved.revoked ?? []), revokedKey].slice(-REVOKED_KEPT);
+      }
+    });
     this.dropped(id);
   }
 
@@ -175,24 +199,23 @@ export class DeviceBook {
   }
 
   touch(id: string): void {
-    const device = this.find(id);
-    if (!device) {
-      return;
-    }
-
-    device.lastUsedAt = this.ports.now();
-    this.save();
+    this.find(id) &&
+      this.change((saved) => {
+        const device = saved.devices.find((each) => each.id === id);
+        device && (device.lastUsedAt = this.ports.now());
+      });
   }
 
   firstDelivery(id: string, messageId: string): boolean {
-    const seen = (this.saved.delivered[id] ??= []);
-    if (seen.includes(messageId)) {
+    if (this.saved.delivered[id]?.includes(messageId)) {
       return false;
     }
 
-    seen.push(messageId);
-    seen.splice(0, Math.max(0, seen.length - DELIVERED_KEPT));
-    this.save();
+    this.change((saved) => {
+      const seen = (saved.delivered[id] ??= []);
+      seen.push(messageId);
+      seen.splice(0, Math.max(0, seen.length - DELIVERED_KEPT));
+    });
 
     return true;
   }
