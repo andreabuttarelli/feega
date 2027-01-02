@@ -132,6 +132,8 @@ pub fn desk_summary<R: Runtime>(
     can_publish: Option<bool>,
     has_git: Option<bool>,
     chats: Option<Vec<String>>,
+    working_chats: Option<Vec<String>>,
+    waiting_chats: Option<Vec<String>>,
 ) {
     desk.tell(json!({
         "say": "summary",
@@ -143,7 +145,9 @@ pub fn desk_summary<R: Runtime>(
         "publishDisabled": publish_disabled,
         "canPublish": can_publish,
         "hasGit": has_git,
-        "chats": chats.unwrap_or_default()
+        "chats": chats.unwrap_or_default(),
+        "workingChats": working_chats.unwrap_or_default(),
+        "waitingChats": waiting_chats.unwrap_or_default()
     }));
 }
 

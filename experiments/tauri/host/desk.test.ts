@@ -30,7 +30,7 @@ const writeChats = (dir: string, ids: string[]) => {
   writeFileSync(join(dir, '.feega', 'chats', 'index.json'), JSON.stringify(rows));
 };
 const last = (kind: Order) => orders.filter((order) => order.do === kind).at(-1);
-const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit'] as const satisfies readonly (keyof DeskSummary)[];
+const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit', 'workingChats', 'waitingChats'] as const satisfies readonly (keyof DeskSummary)[];
 type MissingSummaryField = Exclude<keyof DeskSummary, (typeof SUMMARY_FIELDS)[number]>;
 const summaryCoversDesk: MissingSummaryField extends never ? true : never = true;
 const snakeOf = (field: string) => field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -1110,12 +1110,16 @@ describe('the chats in the sidebar', () => {
   });
 
   it('forwards every summary field to the state', async () => {
+    writeChats(shop, ['one', 'two']);
     const desk = service();
     await opened(desk, shop);
-    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 2, editing: true, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true });
-    const state = last(Order.State) as { state: { projects: { key: string; waiting: number; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean }[] } };
+    desk.hear({ say: 'summary', label: 'project-1', working: true, waiting: 2, editing: true, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true, workingChats: ['one'], waitingChats: ['two'] });
+    await new Promise((done) => setTimeout(done, 600));
+    const state = last(Order.State) as { state: { projects: { key: string; waiting: number; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean }[]; chats: { chat: string; state: string }[] } };
 
     expect(state.state.projects.find((project) => project.key === 'project-1')).toMatchObject({ waiting: 2, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true });
+    expect(state.state.chats.find((row) => row.chat === 'one')?.state).toBe('working');
+    expect(state.state.chats.find((row) => row.chat === 'two')?.state).toBe('waiting');
   });
 
   it('keeps the bridge and Rust summary fields equal to DeskSummary', () => {
