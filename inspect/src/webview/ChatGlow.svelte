@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { colorOf } from '../../../packages/faces/src';
   import { GLOW_HEIGHT_PX, GLOW_STEPS_PER_SECOND, paintGlow } from './chat-glow';
@@ -11,29 +10,13 @@
 
   let canvas = $state<HTMLCanvasElement>();
   let width = $state(0);
-  let shown = $state(true);
-  let still = $state(false);
 
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const shades = $derived(colorOf(color).ramp);
-
-  onMount(() => {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const readMotion = () => (still = motion.matches);
-    const observer = new IntersectionObserver(([entry]) => (shown = entry.isIntersecting));
-
-    readMotion();
-    motion.addEventListener('change', readMotion);
-    observer.observe(canvas!);
-
-    return () => {
-      motion.removeEventListener('change', readMotion);
-      observer.disconnect();
-    };
-  });
 
   $effect(() => {
     const context = canvas?.getContext('2d');
-    if (!context || !width || !shown) {
+    if (!context || !width) {
       return;
     }
 
