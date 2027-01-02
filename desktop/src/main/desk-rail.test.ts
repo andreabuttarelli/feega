@@ -1,12 +1,21 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { stateDirFor } from '../../../inspect/src/host/state-dir';
+import { openBeside, EMPTY_PANELS } from '../../../inspect/src/webview/chat-panels';
+import { EMPTY_WORK } from '../../../inspect/src/webview/home/work-memory';
 import { deskState } from './desk';
-import { railDesk } from './desk-rail';
+import { railDesk, seedRail } from './desk-rail';
 import { settingsStore } from './store';
 
 const fresh = () => mkdtempSync(join(tmpdir(), 'feega-rail-'));
+
+const leftOpen = (root: string, env: NodeJS.ProcessEnv, chat: string, beside: string[]) => {
+  const panels = beside.reduce((layout, one) => openBeside(layout, one), EMPTY_PANELS);
+  mkdirSync(stateDirFor(root, env), { recursive: true });
+  writeFileSync(join(stateDirFor(root, env), 'state.json'), JSON.stringify({ 'feegaInspect.work': { ...EMPTY_WORK, chat, panels } }));
+};
 
 describe('the desk chat rail', () => {
   it('saves an act and broadcasts it to every open project', () => {
@@ -31,15 +40,33 @@ describe('the desk chat rail', () => {
     expect(calls).toBe(0);
   });
 
-  it('seeds one group once from a scene with two chats', () => {
-    const store = settingsStore(fresh());
-    const rail = railDesk(store, () => undefined);
+  it('has the groups of every project left open before any chat is clicked', () => {
+    const data = fresh();
+    const env = { XDG_CACHE_HOME: join(data, 'editor-data') };
+    leftOpen('/shop', env, 'one', ['two', 'three']);
+    leftOpen('/blog', env, 'four', ['five']);
+    leftOpen('/docs', env, 'alone', []);
+    const store = settingsStore(data);
+    ['/shop', '/blog', '/docs', '/never-opened'].forEach((dir) => store.visit(dir));
 
-    expect(rail.seed(['one', 'two'])).toBe(true);
-    expect(store.get().chatRail?.groups).toHaveLength(1);
-    expect(store.get().chatRail?.groups[0]?.chats).toEqual(['one', 'two']);
-    expect(rail.seed(['three', 'four'])).toBe(false);
-    expect(store.get().chatRail?.groups).toHaveLength(1);
+    seedRail(store, env);
+
+    const groups = settingsStore(data).get().chatRail?.groups.map((group) => group.chats);
+    expect(groups).toHaveLength(2);
+    expect(groups).toEqual(expect.arrayContaining([['one', 'two', 'three'], ['four', 'five']]));
+  });
+
+  it('keeps the saved groups whatever was left open', () => {
+    const data = fresh();
+    const env = { XDG_CACHE_HOME: join(data, 'editor-data') };
+    const store = settingsStore(data);
+    store.visit('/shop');
+    seedRail(store, env);
+    leftOpen('/shop', env, 'one', ['two']);
+
+    seedRail(store, env);
+
+    expect(store.get().chatRail).toEqual({ groups: [], pins: [] });
   });
 
   it('forgets only chats deleted explicitly', () => {
@@ -47,8 +74,6 @@ describe('the desk chat rail', () => {
     const rail = railDesk(store, () => undefined);
     store.setChatRail({ groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: ['g1'] });
 
-    expect(rail.seed(['x', 'y'])).toBe(false);
-    expect(store.get().chatRail?.groups).toEqual([{ id: 'g1', name: null, chats: ['a', 'b'] }]);
     expect(rail.forget(['a'])).toBe(true);
     expect(store.get().chatRail).toEqual({ groups: [], pins: ['b'] });
   });

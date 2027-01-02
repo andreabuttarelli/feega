@@ -460,17 +460,8 @@ export const railChangeOf = (value: unknown): ChatRailChange | null => {
   return null;
 };
 
-export const seedChatRail = (rail: ChatRail | null | undefined, chats: readonly string[], newId: () => string): ChatRail | null => {
-  if (rail !== null && rail !== undefined) {
-    return null;
-  }
-  const kept = [...new Set(chats.filter((one) => typeof one === 'string' && one.trim() !== ''))];
-  if (kept.length < 2) {
-    return null;
-  }
-
-  return { groups: [{ id: newId(), name: null, chats: kept }], pins: [] };
-};
+export const railOfScenes = (scenes: readonly string[][], newId: () => string): ChatRail =>
+  cleanRail({ groups: scenes.filter((chats) => chats.length > 1).map((chats) => ({ id: newId(), name: null, chats })), pins: [] });
 
 const stateOf = (chats: readonly SceneChat[]): ChatState => {
   if (chats.some((chat) => chat.state === ChatState.Waiting)) {

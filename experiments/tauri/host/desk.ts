@@ -25,7 +25,7 @@ import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
-import { railDesk } from '../../../desktop/src/main/desk-rail';
+import { railDesk, seedRail } from '../../../desktop/src/main/desk-rail';
 import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter } from '../../../desktop/src/main/desk-filter';
 import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
@@ -1165,7 +1165,6 @@ export function deskService({ store, platform, send, closed, start, home, access
         return;
       }
       project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
-      rail.seed(chats);
       refreshChats();
       tell();
     }
@@ -1309,6 +1308,7 @@ export async function serve(data: string) {
   const { fresh } = await loadLoginPath(data);
 
   const store = settingsStore(data);
+  seedRail(store, hostEnv(process.env, { editorPort: 0, cloud: false }, data));
   const pids = pidFile(data);
   const log = lifelog();
   const swept = [...pids.sweep(), ...endElectronLeftovers(data)];

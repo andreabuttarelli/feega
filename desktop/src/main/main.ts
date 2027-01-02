@@ -44,7 +44,7 @@ import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
-import { railDesk } from './desk-rail';
+import { railDesk, seedRail } from './desk-rail';
 import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
 import { stateChanged, stateText, tabRequests } from './desk-tabs';
@@ -308,6 +308,7 @@ app.whenReady().then(() => {
       menuView.webContents.send(Channel.State, state());
     }
   };
+  seedRail(settings, cliEnv(process.env, { editorPort: 0, cloud: false }, userData));
   const rail = railDesk(settings, () => publish());
   const updates = updateController({
     platform: process.platform,
@@ -797,7 +798,6 @@ app.whenReady().then(() => {
     }
     summaries.set(id, summary);
     updateChats(state());
-    rail.seed(summary.chats);
     publish();
   });
   const takePending = (id: string | null): string | null => {
