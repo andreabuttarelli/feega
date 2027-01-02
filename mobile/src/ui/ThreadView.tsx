@@ -1011,7 +1011,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
+            dragging.current && contentOffset.y < layoutMeasurement.height && transport.older?.(id);
           }}
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onScrollBeginDrag={() => (dragging.current = true)}
           onScrollEndDrag={() => (dragging.current = false)}
           scrollEventThrottle={64}

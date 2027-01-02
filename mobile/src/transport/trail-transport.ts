@@ -416,6 +416,10 @@ export class TrailTransport implements Transport {
     return this.inner.sessions();
   }
 
+  older(threadId: string): void {
+    this.inner.older?.(this.lastId(threadId));
+  }
+
   retry(threadId: string): Promise<void> {
     return this.inner.retry(this.lastId(threadId));
   }

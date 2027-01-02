@@ -314,6 +314,7 @@ export interface Transport {
   sessions(): Promise<Session[]>;
   importSession(session: Session, picked?: string | null): Promise<Imported>;
   retry(threadId: string): Promise<void>;
+  older?(threadId: string): void;
   rename(threadId: string, title: string): Promise<void>;
   remove(threadId: string): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;

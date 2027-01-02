@@ -319,6 +319,11 @@ export class Hub implements Transport {
     return source.transport.unqueue(local, queuedId);
   }
 
+  older(threadId: string): void {
+    const { source, local } = this.owner(threadId);
+    source.transport.older?.(local);
+  }
+
   retry(threadId: string): Promise<void> {
     const { source, local } = this.owner(threadId);
 

@@ -2,6 +2,7 @@ import { Refusal, SEALED_OVERHEAD_BYTES, SEALED_PREFIX } from '../seal/seal';
 import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
 import type { HostLink } from './host';
 import { OwnerRefused, claimOwner } from './owner-claim';
+import { partsJoiner } from './parts';
 import { PairingLost, handshake } from './phone-auth';
 import type { SocketTarget } from './relay';
 
@@ -13,6 +14,9 @@ export const HEARTBEAT_MS = 5000;
 const MISSED_BEATS = 3;
 export const SILENT_DROP_MS = HEARTBEAT_MS * MISSED_BEATS;
 export const CHECK_MS = 3000;
+export const HEAVY_SILENT_MS = 90_000;
+const HEAVY_ASK = 'ai-open';
+const HEAVY_ANSWER = 'ai-chat';
 const UNREACHABLE = 'Could not reach the computer. Open Feega on it, check that both are online, then try again.';
 const SLOW = 'Could not reach the computer in time. Check your internet, then try again.';
 const HUNG_UP = 'The computer closed the connection. Restart Feega on it, then try again.';
@@ -66,7 +70,13 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
     let beat: ReturnType<typeof setInterval> | null = null;
 
     const sealed = target.seal ? sealedSocket(socket as unknown as SealableSocket, target.seal) : null;
-    const write = (message: Wire) => (sealed ?? socket).send(JSON.stringify(message));
+    const joined = partsJoiner();
+    let owed = false;
+    const write = (message: Wire) => {
+      owed ||= message.kind === HEAVY_ASK;
+      (sealed ?? socket).send(JSON.stringify(message));
+    };
+    const silentFor = () => (owed ? HEAVY_SILENT_MS : SILENT_DROP_MS);
 
     const stop = () => {
       beat && clearInterval(beat);
@@ -75,7 +85,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
     const startBeat = () => {
       beat && clearInterval(beat);
-      beat = setInterval(() => (Date.now() - lastHeard >= SILENT_DROP_MS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+      beat = setInterval(() => (Date.now() - lastHeard >= silentFor() ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
     };
 
     const watching = (on: boolean) => {
@@ -90,11 +100,12 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
         return;
       }
 
+      const askedAt = lastHeard;
       let answered = false;
       const hear = listen(() => (answered = true));
       startBeat();
       write({ kind: 'phone-ping' });
-      setTimeout(() => (hear(), !answered && !shut && drop()), CHECK_MS);
+      setTimeout(() => (hear(), !answered && lastHeard === askedAt && !owed && !shut && drop()), CHECK_MS);
     };
 
     const onClose = () => {
@@ -116,7 +127,12 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
     const onMessage = (event: Event) => {
       lastHeard = Date.now();
       try {
-        const message = JSON.parse(String(event.data)) as Wire;
+        const message = joined(JSON.parse(String(event.data)) as Wire);
+        if (!message) {
+          return;
+        }
+
+        owed &&= message.kind !== HEAVY_ANSWER;
         handlers.forEach((handle) => handle(message));
       } catch {
         return;

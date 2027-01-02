@@ -107,7 +107,7 @@ describe('HostTransport', () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).history('c1');
 
-    expect(sent).toEqual([{ kind: 'ai-open', chat: 'c1', request: expect.stringMatching(/^phone-/) }]);
+    expect(sent).toEqual([{ kind: 'ai-open', chat: 'c1', request: expect.stringMatching(/^phone-/), light: true }]);
     hear({ kind: 'ai-chat', chat: 'other', items: [] });
     hear({
       kind: 'ai-chat',
