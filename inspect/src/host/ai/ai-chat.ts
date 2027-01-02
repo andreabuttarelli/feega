@@ -2918,7 +2918,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     const seats = [...chats.values()].filter((one) => !one.record.parent).map((one) => one.record);
-    const born = identitiesOf(seats, deps.face()).get(record.id);
+    const born = identitiesOf(seats).get(record.id);
     record.face ??= born?.face;
     record.name ??= born?.name;
   }
