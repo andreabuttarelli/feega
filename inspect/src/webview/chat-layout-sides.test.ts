@@ -30,6 +30,13 @@ describe('two docked chats', () => {
     expect(main === other ? beside : edge).toBe(main === other ? EDGE : farGap);
   });
 
+  it('starts at the free left edge when no rail is shown', () => {
+    const { rects, stage } = placeChats(two(PanelSide.Left), { ...view(PanelSide.Right), left: EDGE });
+
+    expect(rects.get(1)!.x).toBe(EDGE);
+    expect(stage.x - (EDGE + PANEL_WIDTH)).toBe(EDGE);
+  });
+
   it('floats the second in a window too narrow to keep a stage', () => {
     const { rects, insets } = placeChats(two(PanelSide.Left), view(PanelSide.Left, 1200));
 
