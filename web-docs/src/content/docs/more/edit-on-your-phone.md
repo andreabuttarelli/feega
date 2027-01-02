@@ -17,6 +17,8 @@ When a phone connects, the computer says so and offers **Remove**. A removed pho
 
 Signing in is the whole confirmation: your phone, tablet or browser gets the chats, your page, the files and your projects at once, with nothing to click on the computer. So keep your account as safe as the computer. Teammates and other accounts cannot connect this way. A computer with an older Feega still keeps its editor closed: update Feega on it.
 
+A signed-in browser is not a paired phone, so there is nothing to remove on the computer: sign out of Feega in that browser and close its tab.
+
 To connect with the code only, turn off **Connect my devices** in the settings. The code works with the setting on or off. Turning phone access off for the computer keeps it off, and so does `npx feega host revoke` until you ask for the code again.
 
 ## On iPad

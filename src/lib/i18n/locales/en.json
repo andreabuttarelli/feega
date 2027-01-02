@@ -573,10 +573,10 @@
         "unknown_code": "No waiting host has that code. Check the terminal.",
         "code_expired": "That code expired. Run npx feega host again.",
         "not_paired": "This computer is still waiting for its code.",
-        "remote_off": "On that computer, open the project and click the phone icon.",
-        "not_shared": "On that computer, open the project and click the phone icon.",
+        "remote_off": "Phone access is off on that computer. Turn it on in Feega there, under Your phone.",
+        "not_shared": "That computer is not shared with you. Ask its owner to share it.",
         "editor_not_allowed": "Update Feega on that computer, then try again.",
-        "offline": "On that computer, open the project and click the phone icon.",
+        "offline": "Open Feega on that computer, signed in with your account, then try again.",
         "unavailable": "That computer did not answer. Try again.",
         "generic": "Something went wrong. Try again."
       }
