@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import type { OwnerCheck } from './owner-device';
 import { OwnerReply } from './owner-device';
 import type { Reach } from '../peer/away-lines';
 import { Place } from './standing';
+import { projectKey } from '../chats/all-chats';
 import { Standing, standingOf } from './visitor-registry';
 import type { HostAnswers } from './host-answers';
 import { BIND_KEY, HOST_FP, VISITOR_FP, fakeRuntime, hello, sdpOf } from './p2p/fakes';
@@ -44,7 +45,7 @@ type Seen = { method?: string; url?: string; headers: IncomingMessage['headers']
 
 async function localServer(reply: (request: Seen, respond: (status: number, headers: Record<string, string | string[]>, body: string) => void) => void) {
   const seen: Seen[] = [];
-  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string; context?: string | string[] }[] = [];
+  const sockets: { socket: WebSocket; messages: string[]; origin?: string; protocol: string; context?: string | string[]; url?: string; peer?: string | string[] }[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (c: Buffer) => chunks.push(c));
@@ -56,7 +57,7 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   });
   const wss = new WebSocketServer({ server, handleProtocols: (protocols) => [...protocols][0] ?? false });
   wss.on('connection', (socket, request) => {
-    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol, context: request.headers['x-feega-context'] };
+    const entry = { socket, messages: [] as string[], origin: request.headers.origin, protocol: socket.protocol, context: request.headers['x-feega-context'], url: request.url, peer: request.headers['x-feega-peer'] };
     sockets.push(entry);
     socket.on('message', (data) => entry.messages.push(String(data)));
   });
@@ -260,6 +261,53 @@ describe('shareClient', () => {
     const theirs = await fetchVia(relay, 22, `/?project=${key}`, { 'x-feega-visitor': encodeVisitor(vera), 'sec-fetch-dest': 'document' });
     expect(theirs.body).toContain('editor');
     expect(editor.seen).toHaveLength(1);
+  });
+
+  it('keeps what the owner says while the other project is still opening', async () => {
+    const key = '0123456789abcdef';
+    const second = await localServer((_request, respond) => respond(200, {}, ''));
+    cleanup.push(second.close);
+    let opened = () => {};
+    const slow = new Promise<void>((resolve) => (opened = resolve));
+    const owner: OwnerCheck = async (ask) => ('userId' in ask ? { reply: OwnerReply.Owner, userId: ask.userId } : { reply: OwnerReply.Refused });
+    const reach: Reach = { present: () => true, reach: async () => (await slow, { key, url: second.url, secret: '' }) };
+    const { relay } = await rig({ owner, reach });
+
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: `/feega-host?project=${key}`, headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    opened();
+
+    const local = await waitFor(() => second.sockets[0], 'the other editor');
+    await waitFor(() => local.messages[0], 'forwarded ready');
+    expect(JSON.parse(local.messages[0])).toMatchObject({ kind: ToHost.Ready });
+  });
+
+  it('takes the key of the shared project as that project, with no one to reach', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'feega-own-project-')));
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+    const owner: OwnerCheck = async (ask) => ('userId' in ask ? { reply: OwnerReply.Owner, userId: ask.userId } : { reply: OwnerReply.Refused });
+    const { relay, editor } = await rig({ owner, projectRoot: root });
+
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: `/feega-host?project=${projectKey(root)}`, headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+
+    await waitFor(() => editor.sockets[0], 'the shared editor');
+  });
+
+  it('seats a device of the owner at the peer door of the other project, and hears nothing from it before it proves', async () => {
+    const key = '0123456789abcdef';
+    const second = await localServer((_request, respond) => respond(200, {}, ''));
+    cleanup.push(second.close);
+    const owner: OwnerCheck = async (ask) => ('userId' in ask ? { reply: OwnerReply.Owner, userId: ask.userId } : { reply: OwnerReply.Refused });
+    const reach: Reach = { present: () => true, reach: async () => ({ key, url: second.url, secret: 'peer-secret' }) };
+    const { relay } = await rig({ owner, reach });
+
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: `/feega-host?project=${key}&device=1`, headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.AiSend, text: 'hi' })));
+
+    const local = await waitFor(() => second.sockets[0], 'the peer door');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect({ url: local.url, peer: local.peer, heard: local.messages }).toEqual({ url: '/peer', peer: 'peer-secret', heard: [] });
   });
 
   it('refuses a project the computer does not know', async () => {

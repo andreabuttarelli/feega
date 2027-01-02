@@ -28,6 +28,9 @@ import { appMessageAllowed } from './app-socket';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 import type { Elsewhere } from '../phone/elsewhere';
 import type { AwayPhone, Reach } from '../peer/away-lines';
+import { dirKey } from '../chats/all-chats';
+import { PEER_HEADER, PEER_PATH } from '../peer/door';
+import { DEVICE_PARAM, PROJECT_PARAM } from './project-ask';
 import { PhoneRefusal, type PhoneGate } from './phone-gate';
 import { Entry, openDoor, type Door } from './door';
 import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
@@ -43,11 +46,11 @@ const BACKOFF_FACTOR = 2;
 const BODY_CHUNK = 64 * 1024;
 const NORMAL_CLOSE = 1000;
 const GOING_AWAY = 1001;
-const PROJECT_PARAM = 'project';
 const PROJECT_COOKIE = 'feega_project';
 const PROJECT_KEY = /^[0-9a-f]{16}$/;
 const PROJECT_TTL_MS = 15_000;
 const PROJECT_UNKNOWN = 'that project is not open on this computer';
+const EARLY_FRAMES_MAX = 200;
 
 export enum Ended {
   Idle = 'idle',
@@ -110,9 +113,11 @@ type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enro
 
 type Proving = { grant: string; deviceId: string; challenge: string };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string };
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean };
 
-type ProjectChoice = { kind: 'current' } | { kind: 'unknown' } | { kind: 'project'; key: string; editor: URL };
+type OtherEditor = { url: URL; secret: string };
+
+type ProjectChoice = { kind: 'current' } | { kind: 'unknown' } | { kind: 'project'; key: string; editor: OtherEditor };
 
 const DETACHED_PER_USER = 8;
 const TAKEN_OVER = 'replaced by a new connection';
@@ -237,7 +242,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   };
 
   const ownerCache = new Map<string, { at: number; ok: boolean }>();
-  const projectEditors = new Map<string, { at: number; url: URL }>();
+  const projectEditors = new Map<string, OtherEditor & { at: number }>();
+  const waiting = new Map<string, Frame[]>();
+  const ownKey = projectRoot ? dirKey(projectRoot) : null;
   const projectApps = new Map<string, URL>();
 
   const visitorOwner = async (visitor: VisitorInfo): Promise<boolean> => {
@@ -256,11 +263,11 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     return ok;
   };
 
-  const editorOfProject = async (key: string): Promise<URL | null> => {
+  const editorOfProject = async (key: string): Promise<OtherEditor | null> => {
     const now = Date.now();
     const known = projectEditors.get(key);
     if (known && now - known.at < PROJECT_TTL_MS) {
-      return known.url;
+      return known;
     }
     if (!reach || reach.present?.() === false) {
       return null;
@@ -270,10 +277,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return null;
     }
     try {
-      const url = new URL(at.url);
-      projectEditors.set(key, { at: now, url });
+      const editor = { at: now, url: new URL(at.url), secret: at.secret };
+      projectEditors.set(key, editor);
 
-      return url;
+      return editor;
     } catch {
       return null;
     }
@@ -289,6 +296,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     if (!PROJECT_KEY.test(raw)) {
       return { kind: 'unknown' };
     }
+    if (raw === ownKey) {
+      return { kind: 'current' };
+    }
     const editor = await editorOfProject(raw);
 
     return editor ? { kind: 'project', key: raw, editor } : { kind: 'unknown' };
@@ -299,7 +309,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return baseOf(target);
     }
 
-    return target === Target.Editor ? choice.editor : (projectApps.get(choice.key) ?? null);
+    return target === Target.Editor ? choice.editor.url : (projectApps.get(choice.key) ?? null);
   };
 
   const withProjectCookie = (headers: Record<string, string>, choice: ProjectChoice): Record<string, string> => {
@@ -652,6 +662,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     if (seat.owner) {
       return fromOwner(lane, streamId, seat, message);
     }
+    if (seat.deviceOnly) {
+      return;
+    }
     if (door(visitor.userId) !== Entry.Open) {
       return;
     }
@@ -672,7 +685,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     verdict.quiet || wire.toVisitor(JSON.stringify({ kind: ToView.Edited, ok: false, reason: verdict.reason }), (reply) => lane.send(textFrame(streamId, reply)));
   }
 
-  async function openSocket(lane: Lane, streamId: number, open: WsOpen) {
+  function openSocket(lane: Lane, streamId: number, open: WsOpen) {
     const target = targetOfSocket(open.path);
     const visitor = decodeVisitor(open.headers[VISITOR_HEADER]);
     if (!visitor) {
@@ -684,7 +697,26 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: EDITOR_NOT_YET } satisfies WsClose);
       return;
     }
-    const choice = await chooseProject(visitor, projectKeyOf(open.path, open.headers));
+    const asked = projectKeyOf(open.path, open.headers);
+    if (asked === null) {
+      seatSocket(lane, streamId, open, visitor, { kind: 'current' });
+      return;
+    }
+    const key = keyOf(lane, streamId);
+    const early: Frame[] = [];
+    waiting.set(key, early);
+    void chooseProject(visitor, asked).then((choice) => {
+      if (waiting.get(key) !== early) {
+        return;
+      }
+      waiting.delete(key);
+      seatSocket(lane, streamId, open, visitor, choice);
+      early.forEach((frame) => onFrame(lane, frame));
+    });
+  }
+
+  function seatSocket(lane: Lane, streamId: number, open: WsOpen, visitor: VisitorInfo, choice: ProjectChoice) {
+    const target = targetOfSocket(open.path);
     if (choice.kind === 'unknown') {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: PROJECT_UNKNOWN } satisfies WsClose);
       return;
@@ -694,20 +726,28 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: 'unavailable' } satisfies WsClose);
       return;
     }
+    const peerSecret = choice.kind === 'project' && target === Target.Editor && queryValue(open.path, DEVICE_PARAM) !== null ? choice.editor.secret : null;
+    if (peerSecret === '') {
+      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: PROJECT_UNKNOWN } satisfies WsClose);
+      return;
+    }
     const enrolled = target === Target.Editor ? enroll(visitor) : null;
     if (target === Target.App && !sharePathAllowed(open.path, choice.kind === 'project' ? undefined : projectRoot)) {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: NOT_SHARED } satisfies WsClose);
       return;
     }
     const marked = target === Target.App ? { [SHARE_LANE]: '1' } : {};
-    const local = new WebSocket(`ws://${base.host}${open.path}`, open.protocols, { headers: { origin: base.origin, ...marked, ...(enrolled && { [CONTEXT_HEADER]: enrolled.header }) } });
+    const local =
+      peerSecret === null
+        ? new WebSocket(`ws://${base.host}${open.path}`, open.protocols, { headers: { origin: base.origin, ...marked, ...(enrolled && { [CONTEXT_HEADER]: enrolled.header }) } })
+        : new WebSocket(`ws://${base.host}${PEER_PATH}`, { headers: { [PEER_HEADER]: peerSecret } });
     const queued: (string | Buffer)[] = [];
     const forward = (payload: string | Buffer) => (local.readyState === WebSocket.OPEN ? local.send(payload) : queued.push(payload));
     local.on('open', () => queued.splice(0).forEach((payload) => local.send(payload)));
     const wire = target === Target.Editor && seal ? sealedWire(seal) : openWire;
     const key = keyOf(lane, streamId);
     const leg: Leg = { local, forward, enrolled, lane, streamId, seat: null as unknown as Seat, held: null, retired: false };
-    leg.seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined, leg, project: choice.kind === 'project' ? choice.key : undefined };
+    leg.seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined, leg, project: choice.kind === 'project' ? choice.key : undefined, deviceOnly: peerSecret !== null };
     local.on('message', (data, isBinary) => viewFromLocal(leg, data, isBinary));
     local.on('close', (code) => lost(leg, code));
     local.on('error', () => local.terminate());
@@ -848,12 +888,22 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   function onFrame(lane: Lane, frame: Frame) {
-    const stream = streams.get(keyOf(lane, frame.streamId));
+    const key = keyOf(lane, frame.streamId);
+    const early = waiting.get(key);
+    if (early && (frame.type === FrameType.WsText || frame.type === FrameType.WsBinary)) {
+      early.length < EARLY_FRAMES_MAX && early.push(frame);
+      return;
+    }
+    if (early && (frame.type === FrameType.WsClose || frame.type === FrameType.Error)) {
+      waiting.delete(key);
+      return;
+    }
+    const stream = streams.get(key);
     const handlers: Partial<Record<FrameType, () => void>> = {
       [FrameType.ReqHead]: () => void openRequest(lane, frame.streamId, jsonOf<ReqHead>(frame)!),
       [FrameType.ReqBody]: () => stream?.body?.write(frame.payload),
       [FrameType.ReqEnd]: () => stream?.body?.end(),
-      [FrameType.WsOpen]: () => void openSocket(lane, frame.streamId, jsonOf<WsOpen>(frame)!),
+      [FrameType.WsOpen]: () => openSocket(lane, frame.streamId, jsonOf<WsOpen>(frame)!),
       [FrameType.WsText]: () => fromVisitor(lane, frame),
       [FrameType.WsBinary]: () => fromVisitor(lane, frame),
       [FrameType.WsClose]: () => release(keyOf(lane, frame.streamId)),
@@ -883,6 +933,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   function peerLeft(peer: HostPeer) {
     const lane = peerLanes.get(peer.id);
     peerLanes.delete(peer.id);
+    [...waiting.keys()].filter((key) => key.startsWith(`${lane?.id}:`)).forEach((key) => waiting.delete(key));
     [...streams.keys()].filter((key) => key.startsWith(`${lane?.id}:`)).forEach(release);
     releaseIfGone(peer.visitor);
     forgetGone();
