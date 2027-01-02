@@ -1036,6 +1036,36 @@ describe('the chats in the sidebar', () => {
     expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
   });
 
+  it('saves a chat rail change and broadcasts it to every open project', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    orders = [];
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.ChatRail, key: JSON.stringify({ op: 'pin', id: 'one' }) });
+    await settled();
+
+    expect(saved().chatRail.pins).toEqual(['one']);
+    const states = orders.filter((order) => order.do === Order.State) as { label: string; state: { chatRail: { pins: string[] } } }[];
+    expect(new Set(states.map((order) => order.label))).toEqual(new Set(['project-1', 'project-2']));
+    expect(states.every((order) => order.state.chatRail.pins[0] === 'one')).toBe(true);
+  });
+
+  it('seeds one chat group once and never forgets chats missing from a scene', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['one', 'two'] });
+    await settled();
+    const seeded = saved().chatRail;
+    expect(seeded.groups).toHaveLength(1);
+    expect(seeded.groups[0].chats).toEqual(['one', 'two']);
+
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['three', 'four'] });
+    await settled();
+
+    expect(saved().chatRail).toEqual(seeded);
+  });
+
   it('pushes no state when nothing changed', async () => {
     writeChats(shop, ['one']);
     const desk = service();

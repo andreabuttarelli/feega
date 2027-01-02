@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { mergeRecents, type EditorRecent } from './editor-recents';
+import { emptyRail, type ChatRail } from '../../../inspect/src/webview/chat-groups';
 import { emptyFilter, type NamedSelection, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { PublishMark } from '../../../inspect/src/webview/publish-button';
@@ -105,7 +106,7 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
   return allChats({ projects, viewer });
 };
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = []): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = [], chatRail: ChatRail = emptyRail()): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   chats,
@@ -115,7 +116,8 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
   platform,
   updateReady: state.update.state === UpdateState.Ready,
   filter,
-  selections
+  selections,
+  chatRail
 });
 
 export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
