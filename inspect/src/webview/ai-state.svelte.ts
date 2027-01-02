@@ -33,6 +33,15 @@ export function chatState(): ChatState {
 const columns: ChatState[] = [];
 const requests = new Map<string, ChatState>();
 let requested = 0;
+let localRows: ChatRow[] = [];
+let farRows: ChatRow[] = [];
+
+const mergedRows = (): ChatRow[] => [...localRows, ...farRows.filter((far) => !localRows.some((local) => local.id === far.id))];
+
+export const aiFar = (rows: ChatRow[]): void => {
+  farRows = rows;
+  ai.chats = mergedRows();
+};
 
 let resend: (message: HostMessage) => void = () => undefined;
 
@@ -137,7 +146,8 @@ export function aiHeard(message: ViewMessage) {
     ai.credits = message.credits;
     ai.creditsHeard = true;
   } else if (message.kind === ToView.AiChats) {
-    ai.chats = message.chats;
+    localRows = message.chats;
+    ai.chats = mergedRows();
     ai.listed = true;
   } else if (message.kind === ToView.AiChat) {
     const asked = message.request ? requests.get(message.request) : undefined;

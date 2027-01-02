@@ -328,7 +328,7 @@ describe('a first message for another computer', () => {
     expect(lastReply()).toEqual([ONE]);
   });
 
-  it('starts the chat there and then opens that computer', async () => {
+  it('starts the chat there and opens it as a tab, not a window', async () => {
     const asked: unknown[] = [];
     const home = await signedIn({ startChat: async (ask) => (asked.push(ask), expect(windows()).toEqual([]), STARTED) });
 
@@ -336,17 +336,19 @@ describe('a first message for another computer', () => {
 
     expect(lastReply()).toEqual({ ok: true });
     expect(asked).toEqual([ASK]);
-    expect(windows()).toHaveLength(1);
+    expect(windows()).toEqual([]);
+    expect(sent).toContainEqual({ do: 'push', label: WINDOW, event: 'open-chat', payload: 'far:other:c9' });
   });
 
-  it('starts nothing when that computer cannot be opened from here', async () => {
+  it('opens no second window when the chat can be started there', async () => {
     let started = 0;
     const home = await signedIn({ openComputer: async () => ({ ok: false, reason: ComputerOpen.Refused }), startChat: async () => ((started += 1), STARTED) });
 
     await call(home, 'placeSend', [ASK]);
 
-    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
-    expect(started).toBe(0);
+    expect(lastReply()).toEqual({ ok: true });
+    expect(started).toBe(1);
+    expect(windows()).toEqual([]);
   });
 
   it.each([

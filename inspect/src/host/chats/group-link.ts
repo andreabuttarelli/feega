@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { identitiesOf, lookForChat } from '../../../../packages/faces/src';
 import { cleanRail } from '../../webview/chat-groups';
-import type { Delivered, GroupAway, GroupCard, GroupLink, GroupReply, Member, Spent } from '../ai/group-messages';
+import type { Delivered, GroupAway, GroupCard, GroupLink, GroupNote, GroupReply, Member, Spent } from '../ai/group-messages';
 import { GroupCall } from '../ai/group-messages';
 import { DESKTOP_SETTINGS_ENV, recentsOf } from '../home/recents';
 import { editorRegistry, type EditorEntry } from '../local-bridge/editors';

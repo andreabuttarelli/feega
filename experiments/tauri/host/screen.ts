@@ -14,6 +14,7 @@ import { LinkFailure, type StartAsk, type Started } from '../../../inspect/src/h
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { Arrival, HomeComputer, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject, type DeskTab } from '../../../inspect/src/webview/project-menu';
+import { farIdOf } from '../../../inspect/src/webview/far-chat';
 import { Order, type OrderOf, type deskService } from './desk';
 import { folderRepos } from './folder-repos';
 import { Pane, type SystemHeard, type SystemOrder } from './system';
@@ -175,20 +176,16 @@ export function homeService({ store, hear, desk, account, cloudProjects, compute
     return run;
   };
 
-  const sendAway = async (ask: StartAsk): Promise<OpenAnswer> => {
+  const sendAway = async (ask: StartAsk, label?: string): Promise<OpenAnswer> => {
     await loadComputers();
     if (!computers.find((one) => one.id === ask.computer)?.online) {
       return { ok: false, reason: COMPUTER_RETRY };
-    }
-    const viewable = await linkComputer(ask.computer, ask.project ?? undefined);
-    if (!viewable.ok) {
-      return { ok: false, reason: viewable.reason === ComputerOpen.Refused ? COMPUTER_HINT : COMPUTER_RETRY };
     }
     const started = await startChat(ask);
     if (!started.ok) {
       return { ok: false, reason: NOT_STARTED[started.failure] };
     }
-    await openRemote(ask.computer, ask.project ?? undefined);
+    label && push(label, 'open-chat', farIdOf(ask.computer, started.chat));
 
     return { ok: true };
   };
@@ -296,7 +293,7 @@ export function homeService({ store, hear, desk, account, cloudProjects, compute
 
       return computers;
     },
-    placeSend: (_label, ask: StartAsk) => sendAway(ask),
+    placeSend: (label, ask: StartAsk) => sendAway(ask, label),
     flushed: (label) => flushes.get(label)?.()
   };
 

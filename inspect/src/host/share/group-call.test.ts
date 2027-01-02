@@ -104,7 +104,7 @@ describe('a group call from an owner device', () => {
     await seat.say({ kind: 'group-call', cid: 'c1', call: 'chat', body: { chat: 'x' } });
 
     expect(await seat.hear()).toEqual({ kind: 'group-answer', cid: 'c1', body: { call: 'chat', body: { chat: 'x' } } });
-    expect(opened.port.answer).toHaveBeenCalledWith('chat', { chat: 'x' });
+    expect(opened.port.answer).toHaveBeenCalledWith('chat', { chat: 'x' }, 'c1');
   });
 
   it('refuses a malformed call with message-refused and never reaches the port', async () => {

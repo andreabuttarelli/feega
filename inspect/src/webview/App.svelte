@@ -186,6 +186,7 @@
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type DeskTabAsk, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
+  import { farRowId, farRowsOf, farSwitchOf } from './far-chat';
   import { takeOnce } from './take-once';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
@@ -644,7 +645,7 @@ import { canvasSurface } from './canvas-surface';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
   import { PreviewKind } from '../agents/preview';
-  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, claim as claimChat, RunMode } from './ai-state.svelte';
+  import { ai, aiFar, aiHeard, aiResync, aiRun as runHere, aiSaid, claim as claimChat, RunMode } from './ai-state.svelte';
   aiResync(toHost);
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
@@ -2825,6 +2826,10 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(startDesk);
+  $effect(() => {
+    const rows = farRowsOf(deskNow.state?.chats ?? []);
+    untrack(() => aiFar(rows));
+  });
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
   const waitingForHost = $derived(boot.active && !boot.ready);
@@ -2940,6 +2945,12 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     if (act === DeskAct.Switch && chat) {
+      const far = farSwitchOf(deskNow.state?.chats ?? [], key, chat);
+      if (far !== null) {
+        const id = farRowId(far);
+        id !== null && showChat(id);
+        return;
+      }
       if (!deskBridge || !key) {
         showChat(chat);
         return;
@@ -3420,6 +3431,7 @@ import { canvasSurface } from './canvas-surface';
   const HOME_TITLE = 'what are we making?';
   const PRODUCT_TITLE = 'new project';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
+  const chatProject = $derived((leadStore.chat ? ai.chats.find((one) => one.id === leadStore.chat)?.place : undefined) ?? projectName);
   const openInMainChat = (chat: string) => {
     if (openChats.bring(chat, leadStore.chat ?? null)) {
       return;
@@ -9385,7 +9397,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null}
-  <ChatColumn bind:this={mainColumn} {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={(phone || !deskBridge) && workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} {atHome} {phone} />
+  <ChatColumn bind:this={mainColumn} {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={(phone || !deskBridge) && workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : chatProject} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} {atHome} {phone} />
   {/if}
 {/snippet}
 
