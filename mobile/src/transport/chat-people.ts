@@ -11,9 +11,14 @@ export function peopleIn<T extends Listed>(chats: T[]): (T & Person)[] {
   const native = chats.map((chat) => ({ ...chat, id: ownId(chat.id) }));
 
   return chats.map((chat, at) => {
+    if (chat.name && chat.face) {
+      return { ...chat, persona: chat.named ? chat.title : chat.name };
+    }
     const project = native.filter((one) => one.cwd === chat.cwd);
     const found = identityOf(project, native[at].id);
+    const persona = chat.named ? chat.title : (chat.name ?? nameOf(project, native[at].id));
+    const face = chat.face ?? found?.face;
 
-    return found ? { ...chat, persona: nameOf(project, native[at].id), face: found.face } : chat;
+    return face ? { ...chat, ...(persona && { persona }), face } : chat;
   });
 }

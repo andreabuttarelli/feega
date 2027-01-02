@@ -122,7 +122,7 @@ export class Hub implements Transport {
     };
     const seed = async (source: Source): Promise<void> => {
       const threads = await within(this.timeoutMs, source.transport.listThreads()).catch(() => []);
-      latest.has(source.id) || take(source, threads, null);
+      latest.has(source.id) || take(source, threads, source.transport.keptRail?.() ?? null);
     };
     const stops = this.sources.map((source) => {
       const watch = source.transport.watchThreads?.bind(source.transport);
@@ -317,6 +317,11 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.unqueue(local, queuedId);
+  }
+
+  older(threadId: string): void {
+    const { source, local } = this.owner(threadId);
+    source.transport.older?.(local);
   }
 
   retry(threadId: string): Promise<void> {

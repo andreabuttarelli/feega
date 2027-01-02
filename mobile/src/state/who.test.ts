@@ -17,4 +17,8 @@ describe('whoOf', () => {
   it('calls a chat without a team agent Agent', () => {
     expect(whoOf({ agent: 'claude', slug: null }, roster)).toEqual({ name: 'Agent', seed: 'claude' });
   });
+
+  it('uses the name the computer sent on the row', () => {
+    expect(whoOf({ agent: 'claude', slug: null, name: 'Beatrice' }, roster)).toEqual({ name: 'Beatrice', seed: 'claude' });
+  });
 });

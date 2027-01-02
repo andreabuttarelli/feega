@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { lookForChat } from '../../../packages/faces/src';
 import { PeerKind } from '../host/ai/transcript';
 import PeerMessage from './PeerMessage.svelte';
 
@@ -39,5 +40,11 @@ describe('a message from a chat of the group', () => {
 
     expect(document.querySelector('.mark')?.getAttribute('data-color')).toBe('#ff5a1f');
     expect(document.querySelector('[data-testid=agent-avatar]')).toBeNull();
+  });
+
+  it('gives an old message without a face the face of its chat', () => {
+    show({ chat: 'c1' });
+
+    expect(document.querySelector('.mark')?.getAttribute('data-color')).toBe(lookForChat('c1').color);
   });
 });

@@ -12,6 +12,7 @@ const SILENT = 'The computer did not answer.';
 const SCAN_AGAIN = 'Scan the code on your computer again.';
 const SCAN_ONCE = 'Scan the code on your computer to connect it.';
 const NOT_CONFIGURED = 'not-configured';
+const UNKNOWN_DEVICE = 'unknown-device';
 
 const WHY: Record<string, string> = {
   'not-configured': 'This computer cannot confirm you own it. Update Feega on it.',
@@ -45,7 +46,7 @@ export class OwnerRefused extends Error {
   }
 }
 
-export type OwnerDevice = { kind: 'join'; name: string; publicKey: string } | { kind: 'enroll'; token: string; name: string; publicKey: string } | { kind: 'prove'; deviceId: string; hostId: string; sign: (text: string) => string };
+export type OwnerDevice = { kind: 'join'; name: string; publicKey: string } | { kind: 'enroll'; token: string; name: string; publicKey: string } | { kind: 'prove'; deviceId: string; hostId: string; sign: (text: string) => string; name: string; publicKey: string };
 
 export type Claimed = { deviceId: string | null };
 
@@ -68,6 +69,7 @@ export function claimOwner(grant: string, io: AuthIo, options: { device?: OwnerD
 
   return new Promise((resolve, reject) => {
     let deviceId: string | null = device?.kind === 'prove' ? device.deviceId : null;
+    let rejoining = false;
     const finish = (settle: () => void) => (clearTimeout(timer), stop(), settle());
     const timer = setTimeout(() => finish(() => reject(new Error(SILENT))), timeoutMs);
     const stop = io.listen((message) => {
@@ -84,13 +86,21 @@ export function claimOwner(grant: string, io: AuthIo, options: { device?: OwnerD
         return;
       }
 
+      if (device?.kind === 'prove' && message.reason === UNKNOWN_DEVICE && !rejoining) {
+        rejoining = true;
+        deviceId = null;
+        io.say(openingOf(grant, { kind: 'join', name: device.name, publicKey: device.publicKey }));
+
+        return;
+      }
+
       if (device?.kind === 'join' && message.reason === NOT_CONFIGURED) {
         io.say({ kind: HELLO, grant });
 
         return;
       }
 
-      finish(() => reject(new OwnerRefused(String(message.reason), device)));
+      finish(() => reject(new OwnerRefused(rejoining ? UNKNOWN_DEVICE : String(message.reason), device)));
     });
 
     io.say(openingOf(grant, device));

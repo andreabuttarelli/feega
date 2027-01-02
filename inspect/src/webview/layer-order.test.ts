@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ChatZ } from './chat-stack';
 
 const zOf = (file: string, selector: string): number => {
   const css = readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -28,7 +29,8 @@ describe('floating chat sits above the stage panels', () => {
     const stageBlock = css.match(/\n  \.chat-stage\s*\{\s*z-index[^}]*\}/)?.[0] ?? '';
 
     expect(stageBlock).toMatch(/z-index:\s*\d+;/);
-    expect(zOf('./ViewArea.svelte', '\n  .view-body')).toBeLessThan(zOf('./ChatShell.svelte', '.chat-shell.floating :global\\(.chat-column\\)'));
+    expect(zOf('./ViewArea.svelte', '\n  .view-body')).toBeLessThan(ChatZ.Floating);
+    expect(readFileSync(new URL('./ChatShell.svelte', import.meta.url), 'utf8')).toMatch(/\.chat-shell\.floating :global\(\.chat-column\)\s*\{[^}]*z-index: var\(--float-z\);/);
   });
 });
 

@@ -13,16 +13,16 @@ import { TABLET_HOME } from '../../src/state/tablet-home';
 import type { Thread } from '../../src/transport/types';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
-import { AskBar } from '../../src/ui/AskBar';
+import { AskBar, BarGround } from '../../src/ui/AskBar';
 import { Centered, useLayout } from '../../src/ui/Centered';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { TroubleNote, UndoPill } from '../../src/ui/DeckNotices';
 import { useDeck } from '../../src/ui/DeckProvider';
 import { FloatingBar } from '../../src/ui/FloatingBar';
+import { HomeWave, WaveRoom, type Centre } from '../../src/ui/HomeWave';
 import { InboxRow } from '../../src/ui/InboxRow';
 import { JoinedPill } from '../../src/ui/JoinedPill';
-import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import { StartChip } from '../../src/ui/StartChip';
 import { ThreadView } from '../../src/ui/ThreadView';
@@ -61,6 +61,7 @@ function ChatsScreen() {
   const { roster } = useRoster();
   const models = useSyncExternalStore(watchModels, lastModels, lastModels);
   const [joined, setJoined] = useState<Thread | null>(null);
+  const [wave, setWave] = useState<Centre | null>(null);
   useOpenChat(nav === Nav.Sidebar ? openChat : null);
   const cloudLine = modelLine(CLOUD_AGENT, roster.providers, models);
   const showCloudChip = away && own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
@@ -97,68 +98,70 @@ function ChatsScreen() {
   const top = joined && !searching ? <JoinedPill key={joined.id} speaker={speak(joined)} onPress={() => (setJoined(null), router.push(`/thread/${joined.id}`))} onGone={() => setJoined(null)} /> : null;
 
   return (
-    <Screen lead={Lead.None} center={searching ? searchTitle : homeLead} overlay={top} actions={actions} body={Body.Fixed} column={Column.List}>
-      <View style={styles.chats}>
-        <Centered width={Column.List}>
-          {project && !searching ? (
-            <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
-              <Text style={styles.chipText} numberOfLines={1}>{project}</Text>
-              <X size={14} color={color.text2} />
-            </Pressable>
-          ) : null}
-          <QuietLine />
-          {searching ? null : <InboxRow onPress={openInbox} />}
-          {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
-          <View style={styles.chats}>
-            <ChatList
-              selected={null}
-              onPick={(id) => router.push(`/thread/${id}`)}
-              onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })}
-              onJoined={setJoined}
-              look={ListLook.Home}
-              query={searching ? query : undefined}
-              inset={listInset(room, above)}
+    <WaveRoom.Provider value={setWave}>
+      <Screen lead={Lead.None} center={searching ? searchTitle : homeLead} overlay={top} backdrop={wave ? <HomeWave centre={wave} /> : null} actions={actions} body={Body.Fixed} column={Column.List}>
+        <View style={styles.chats}>
+          <Centered width={Column.List}>
+            {project && !searching ? (
+              <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
+                <Text style={styles.chipText} numberOfLines={1}>{project}</Text>
+                <X size={14} color={color.text2} />
+              </Pressable>
+            ) : null}
+            {searching ? null : <InboxRow onPress={openInbox} />}
+            {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
+            <View style={styles.chats}>
+              <ChatList
+                selected={null}
+                onPick={(id) => router.push(`/thread/${id}`)}
+                onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })}
+                onJoined={setJoined}
+                look={ListLook.Home}
+                query={searching ? query : undefined}
+                inset={listInset(room, above)}
+              />
+              {wave ? null : <EdgeFade />}
+            </View>
+          </Centered>
+          {searching ? (
+            <FloatingBar
+              above={
+                <>
+                  <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
+                  <UndoPill />
+                </>
+              }
+              onAbove={setAbove}
+              lift={barLift(room)}
+              value={query}
+              onChange={setQuery}
+              onFocus={() => setSearching(true)}
+              autoFocus
+              placeholder="Search chats"
             />
-            <EdgeFade />
-          </View>
-        </Centered>
-        {searching ? (
-          <FloatingBar
-            above={
-              <>
-                <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
-                <UndoPill />
-              </>
-            }
-            onAbove={setAbove}
-            lift={barLift(room)}
-            value={query}
-            onChange={setQuery}
-            onFocus={() => setSearching(true)}
-            autoFocus
-            placeholder="Search chats"
-          />
-        ) : (
-          <AskBar
-            lead={<ConnectButton />}
-            above={
-              <>
-                <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
-                <UndoPill />
-                {showCloudChip ? (
-                  <View style={styles.start}>
-                    <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. In Cloud, Feega answers`} />
-                  </View>
-                ) : null}
-              </>
-            }
-            onAbove={setAbove}
-            lift={barLift(room)}
-            onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new' } })}
-          />
-        )}
-      </View>
-    </Screen>
+          ) : (
+            <AskBar
+              lead={<ConnectButton />}
+              ground={wave ? BarGround.Clear : BarGround.Faded}
+              above={
+                <>
+                  <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
+                  <UndoPill />
+                  {showCloudChip ? (
+                    <View style={styles.start}>
+                      <StartChip icon={Cpu} text={cloudLine} label={`${cloudLine}. In Cloud, Feega answers`} />
+                    </View>
+                  ) : null}
+                </>
+              }
+              onAbove={setAbove}
+              lift={barLift(room)}
+              onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new' } })}
+            />
+          )}
+        </View>
+      </Screen>
+    </WaveRoom.Provider>
   );
 }
 
@@ -166,8 +169,8 @@ const styles = StyleSheet.create({
   chats: { flex: 1 },
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
-  round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
-  heading: { flexDirection: 'row' },
+  round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card, marginRight: space.s3 },
+  heading: { flexDirection: 'row', marginLeft: -space.s1 },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, marginBottom: space.s2, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 },
   start: { alignSelf: 'flex-start' }

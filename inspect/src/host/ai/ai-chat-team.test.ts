@@ -344,6 +344,19 @@ describe('getting the answer back', () => {
     t.chat.close();
   });
 
+  it('wears the face of the chat that writes and of the chat that answers', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    await delivered(t, polisher, 'copy-editor', 'hello', ReplyTo.Thread);
+    await eventually(() => (t.records('ui-polisher')[0]?.items.filter((item) => item.kind === ItemKind.Peer).length ?? 0) >= 1);
+    const sent = t.records('copy-editor')[0]?.items.find((item) => item.kind === ItemKind.Peer);
+    const back = t.records('ui-polisher')[0]?.items.find((item) => item.kind === ItemKind.Peer);
+
+    expect(sent).toMatchObject({ from: { face: { shape: expect.any(String), color: expect.any(String), face: expect.any(String) } } });
+    expect(back).toMatchObject({ from: { face: { shape: expect.any(String), color: expect.any(String), face: expect.any(String) } } });
+    t.chat.close();
+  });
+
   it('answers a poll that comes too early with pending', async () => {
     const t = setup();
     const polisher = await t.asks('ui-polisher');

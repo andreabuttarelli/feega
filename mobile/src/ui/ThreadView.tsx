@@ -6,7 +6,7 @@ import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleShe
 import { firstOf, newMid, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
-import { jumpShown, nextFollowing } from '../state/follow';
+import { anchorOf, jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
 import { cardsOf } from '../state/connect-cards';
 import { ConnectCards } from './ConnectCards';
@@ -58,7 +58,7 @@ import { ChatPlace, CloudAccess, ComputerState, FreePlace, Route, freePlaceOf, r
 import { chosenRow, CLOUD_PLACE, placesOf } from '../state/project-places';
 import { hold, releaseHeld, sentAs, settleSent } from '../state/held-first';
 import { restoreChips, restoreDeclined, restorePhotos, restoreText, takenPhotos } from '../state/taken';
-import { recallVoice } from './use-team';
+import { recallVoice, rememberVoices } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { ownChatOf, projectChatId, projectOfChat } from '../cloud/chat-id';
 import { KeptCloud, cloudRowOf, keptCloudOf } from '../cloud/cloud-row';
@@ -101,6 +101,8 @@ import { useReviews } from './use-reviews';
 import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
+
+const SETTLE_MS = [100, 600];
 
 const hidden = (item: Item): boolean => item.kind === ItemKind.User && item.origin === FEEGA_ORIGIN;
 
@@ -314,6 +316,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     let baseHistory: Item[] | null = null;
     let keptTurns: Parameters<typeof withKeptTurns>[1] | null = null;
     transport.listThreads().then((threads) => {
+      rememberVoices(threads);
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
@@ -405,7 +408,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       return;
     }
 
-    const read = () => transport.listThreads().then(setThreads, () => undefined);
+    const read = () => transport.listThreads().then((found) => (rememberVoices(found), setThreads(found)), () => undefined);
     read();
     const timer = setInterval(read, THREADS_POLL_MS);
 
@@ -592,6 +595,17 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   );
 
   const followEnd = () => following.current && list.current?.scrollToEnd({ animated: false });
+  const filled = rows.length > 0;
+
+  useEffect(() => {
+    if (!filled) {
+      return;
+    }
+
+    const timers = SETTLE_MS.map((ms) => setTimeout(followEnd, ms));
+
+    return () => timers.forEach(clearTimeout);
+  }, [id, filled]);
   const reviews = useReviews(id === NEW_CHAT ? null : id);
   const work = useWork(threads, id);
   const where = whereOf(id, work.runs);
@@ -1011,7 +1025,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
+            dragging.current && contentOffset.y < layoutMeasurement.height && transport.older?.(id);
           }}
+          maintainVisibleContentPosition={anchorOf({ away })}
           onScrollBeginDrag={() => (dragging.current = true)}
           onScrollEndDrag={() => (dragging.current = false)}
           scrollEventThrottle={64}

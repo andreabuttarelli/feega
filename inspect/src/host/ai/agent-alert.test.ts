@@ -9,7 +9,7 @@ const read = (event: AgentEvent, subject: Subject = ada) => alertOf(event, () =>
 
 describe('what a notification says', () => {
   it('names the agent and what happened, then the chat and the project', () => {
-    expect(read(done('end_turn'))).toEqual({ kind: 'finished', chat: 'c1', title: 'Ada finished', text: 'Fix the menu · shop' });
+    expect(read(done('end_turn'))).toEqual({ kind: 'finished', chat: 'c1', agent: 'Ada', title: 'Ada finished', text: 'Fix the menu · shop' });
   });
 
   it('keeps each way of stopping clear', () => {
@@ -18,7 +18,7 @@ describe('what a notification says', () => {
   });
 
   it('says how to go on after a usage limit', () => {
-    expect(read({ kind: AgentEventKind.Failed, reason: '429 rate limit exceeded' })).toEqual({ kind: 'finished', chat: 'c1', title: 'Ada hit its usage limit', text: 'Fix the menu · shop. Switch provider to continue.' });
+    expect(read({ kind: AgentEventKind.Failed, reason: '429 rate limit exceeded' })).toEqual({ kind: 'finished', chat: 'c1', agent: 'Ada', title: 'Ada hit its usage limit', text: 'Fix the menu · shop. Switch provider to continue.' });
   });
 
   it('says what the permission is for', () => {

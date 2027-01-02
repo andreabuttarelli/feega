@@ -87,7 +87,7 @@ export enum PeerKind {
   Reply = 'reply'
 }
 
-export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null };
+export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null; launched?: string; face?: FeegoLook; address?: string };
 
 export type TaskCard = { title: string; rows: { title: string; detail?: string }[]; queued: number };
 
@@ -279,6 +279,7 @@ export interface Transport {
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
   watchThreads?(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): () => void;
+  keptRail?(): Rail | null;
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
@@ -313,6 +314,7 @@ export interface Transport {
   sessions(): Promise<Session[]>;
   importSession(session: Session, picked?: string | null): Promise<Imported>;
   retry(threadId: string): Promise<void>;
+  older?(threadId: string): void;
   rename(threadId: string, title: string): Promise<void>;
   remove(threadId: string): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;

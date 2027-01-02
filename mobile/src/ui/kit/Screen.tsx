@@ -21,10 +21,11 @@ type Props = {
   column?: Column;
   footer?: ReactNode;
   overlay?: ReactNode;
+  backdrop?: ReactNode;
   children: ReactNode;
 };
 
-export function Screen({ title, lead, onBack, actions, center, body = Body.Scroll, column, footer, overlay, children }: Props) {
+export function Screen({ title, lead, onBack, actions, center, body = Body.Scroll, column, footer, overlay, backdrop, children }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const { go, hasParent } = useBack();
   const back = useCallback(() => (onBack?.() ?? false) || go(), [onBack, go]);
@@ -42,6 +43,7 @@ export function Screen({ title, lead, onBack, actions, center, body = Body.Scrol
 
   return (
     <View style={[styles.root, { paddingTop: top }]}>
+      {backdrop}
       <View style={[styles.head, column ? { maxWidth: column } : null]}>
         <Header title={shownLead === Lead.None ? title : undefined} lead={shownLead} onLead={back} actions={actions} center={center} />
       </View>

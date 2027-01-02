@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eyeAt, stepOf, STAGE, STEPS_PER_SECOND, Tone, waveOf, WaveMood } from './wave';
+import { CELL, Fade, eyeAt, stepOf, STAGE, STEPS_PER_SECOND, Tone, waveOf, WaveMood } from './wave';
 
 const SLOWDOWN = 4;
 const FRAME_BUDGET_MS = 2;
@@ -74,5 +74,24 @@ describe('the pixel wave around Feego', () => {
     const perFrame = Math.min(...Array.from({ length: SAMPLE_BATCHES }, perFrameOfBatch));
 
     expect(perFrame * SLOWDOWN).toBeLessThan(FRAME_BUDGET_MS);
+  });
+});
+
+describe('the wave over a whole phone screen', () => {
+  const screen = { width: 393, height: 852, cx: 196, cy: 420, fade: Fade.Edges };
+  const drawn = (seconds: number) => waveOf(WaveMood.Waiting, screen).frame(seconds).groups.flatMap(({ rects }) => Array.from({ length: rects.length / 2 }, (_, at) => ({ x: rects[2 * at], y: rects[2 * at + 1] })));
+  const moments = [0, 1.3, 2.6, 3.9];
+
+  it('dies out before every edge, so no side shows a straight border', () => {
+    const touching = moments.flatMap(drawn).filter(({ x, y }) => x < CELL || y < CELL || x > screen.width - 2 * CELL || y > screen.height - 2 * CELL);
+
+    expect(touching).toEqual([]);
+  });
+
+  it('travels far above and below the face', () => {
+    const rows = moments.flatMap(drawn).map(({ y }) => y);
+
+    expect(Math.min(...rows)).toBeLessThan(screen.cy - 300);
+    expect(Math.max(...rows)).toBeGreaterThan(screen.cy + 300);
   });
 });

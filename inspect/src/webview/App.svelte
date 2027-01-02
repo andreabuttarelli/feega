@@ -187,7 +187,7 @@
   import ShellHole from './ShellHole.svelte';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, MenuPart, PART_AT, ProjectKind, ProjectStatus, SeatRole, type DeskTabAsk, type MenuProject } from './project-menu';
-  import { localChatsOf } from './local-chats';
+  import { localChatsOf, openRows } from './local-chats';
   import { takeOnce } from './take-once';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
@@ -902,6 +902,8 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => reportDesk({ editing }));
   $effect(() => reportDesk({ chats: openChats.scene() }));
+  const openEmpty = $derived(openRows(ai.empty, openChats.scene()));
+  $effect(() => reportDesk({ unsaved: openEmpty }));
   $effect(() => reportDesk({ workingChats: ai.chats.filter((chat) => chat.running).map((chat) => chat.id), waitingChats: ai.chats.filter((chat) => chat.waiting).map((chat) => chat.id) }));
 
   const EDIT_STORED_LOOK_MS = 20;
@@ -2849,7 +2851,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => startOpening());
   const widthKey = $derived(currentKey ?? (project || home.arrival?.name || currentProject?.name || null));
 
-  const localChats = $derived(localChatsOf(ai.chats, currentKey ?? projectName, projectName, account.userId));
+  const localChats = $derived(localChatsOf([...openEmpty, ...ai.chats], currentKey ?? projectName, projectName, account.userId));
   const railChats = $derived(deskNow.state?.chats ?? localChats);
   let wantedChat = $state<string | null>(null);
   let asksTaken = false;

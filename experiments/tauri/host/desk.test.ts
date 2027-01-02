@@ -32,7 +32,7 @@ const writeChats = (dir: string, ids: string[]) => {
   writeFileSync(join(dir, '.feega', 'chats', 'index.json'), JSON.stringify(rows));
 };
 const last = (kind: Order) => orders.filter((order) => order.do === kind).at(-1);
-const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit', 'workingChats', 'waitingChats'] as const satisfies readonly (keyof DeskSummary)[];
+const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit', 'workingChats', 'waitingChats', 'unsaved', 'inbox'] as const satisfies readonly (keyof DeskSummary)[];
 type MissingSummaryField = Exclude<keyof DeskSummary, (typeof SUMMARY_FIELDS)[number]>;
 const summaryCoversDesk: MissingSummaryField extends never ? true : never = true;
 const snakeOf = (field: string) => field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);

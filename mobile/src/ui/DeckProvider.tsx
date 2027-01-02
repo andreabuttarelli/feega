@@ -10,6 +10,7 @@ import { Inbox } from '../swipes/inbox';
 import { Pending } from '../swipes/pending';
 import { heldPort, type HeldPort } from '../swipes/port';
 import { InboxMark, Unreachable, Verdict, type Proposal } from '../transport/types';
+import { rememberVoices } from './use-team';
 
 export const UNDO_WINDOW_MS = 4000;
 const POLL_MS = 15_000;
@@ -128,7 +129,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, [markLater]);
 
   const refresh = useCallback(async () => {
-    const fetched = await transport.proposals().catch(() => null);
+    const [fetched, threads] = await Promise.all([transport.proposals().catch(() => null), transport.listThreads().catch(() => [])]);
+    rememberVoices(threads);
     if (!fetched) {
       return;
     }

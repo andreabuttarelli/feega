@@ -36,6 +36,7 @@ import { Entry, openDoor, type Door } from './door';
 import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
+import { forPhone } from '../../../../packages/share-protocol/src/phone-diet';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
 import { attachBook, type Session } from './attach-book';
 import { watchSocket } from './socket-watch';
@@ -117,7 +118,7 @@ type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enro
 
 type Proving = { grant: string; deviceId: string; challenge: string };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean };
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean; light?: Map<string, number> };
 
 type OtherEditor = { url: URL; secret: string };
 
@@ -393,7 +394,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   const heardByOwner = (text: string): { text: string | null; appUrl?: string } => ({ text: phoneMayHear(kindOf(text)) ? text : null });
 
-  const deliver = ({ lane, streamId, seat }: Leg, line: string) => lane && seat.wire.toVisitor(line, (sealed) => lane.send(textFrame(streamId, sealed)));
+  let messagesSent = 0;
+  const piecesFor = ({ light }: Seat, line: string) => (light ? forPhone(line, `m${++messagesSent}`, (request) => light.get(request)) : [line]);
+
+  const deliver = ({ lane, streamId, seat }: Leg, line: string) => lane && piecesFor(seat, line).forEach((piece) => seat.wire.toVisitor(piece, (sealed) => lane.send(textFrame(streamId, sealed))));
 
   function told(leg: Leg, text: string) {
     const { held } = leg;
@@ -623,7 +627,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   function fromOwner(lane: Lane, streamId: number, seat: Seat, message: { kind?: string; cid?: unknown; [key: string]: unknown }) {
-    const { cid, ...editorMessage } = message;
+    const { cid, light, earlier, ...editorMessage } = message;
+    light === true && (seat.light ??= new Map());
+    typeof earlier === 'number' && typeof message.request === 'string' && seat.light?.set(message.request, earlier);
     if (message.kind === PHONE_PING) {
       return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
     }

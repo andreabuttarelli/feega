@@ -9,8 +9,8 @@ import type { ReachAt } from './desk-lines';
 
 const SECRET = 'a'.repeat(64);
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-forward-')));
-const project = (name: string) => {
-  const dir = join(tmp(), name);
+const project = (name: string, root = tmp()) => {
+  const dir = join(root, name);
   mkdirSync(join(dir, '.feega/chats'), { recursive: true });
   writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title: 'Header', createdAt: 1, updatedAt: 2 } }));
   writeFileSync(join(dir, '.feega/chats/c1.jsonl'), '');
@@ -36,6 +36,9 @@ let heard: any[];
 let peers: number[];
 let answered: string;
 let known: string[];
+let onDisk: string[];
+let home: string | null;
+let addressed: boolean;
 let running: Awaited<ReturnType<typeof editorServer>>;
 let saves: boolean;
 let open: boolean;
@@ -45,6 +48,11 @@ const startProject = async () => {
   server.transport.receive((message) => {
     heard.push(message);
     message.kind === 'ai-list' && server.transport.send({ kind: 'ai-chats', chats: known.map((id) => ({ id })) } as never);
+    if (message.kind === 'ai-open' && 'request' in message) {
+      const found = known.includes(String(message.chat)) || onDisk.includes(String(message.chat));
+      found && known.push(String(message.chat));
+      server.transport.send({ kind: 'ai-chat', request: message.request, chat: found ? message.chat : null, items: [] } as never);
+    }
   });
   closers.push(server.close);
 
@@ -60,6 +68,9 @@ beforeEach(async () => {
   peers = [];
   answered = SECRET;
   known = ['c1'];
+  onDisk = [];
+  home = null;
+  addressed = true;
   saves = true;
   open = true;
   running = await startProject();
@@ -82,8 +93,8 @@ const seat = () => {
 
 const lane = () => {
   const asked: string[] = [];
-  const reach = async (key: string): Promise<ReachAt | null> => (asked.push(key), open ? { key, url: running.url, secret: answered } : null);
-  const away = elsewhere({ projects: () => listed, current: here, images: () => tmp(), reach: { present: () => open, reach }, retry: [50] });
+  const reach = async (key: string): Promise<ReachAt | null> => (asked.push(key), open ? { key, url: addressed ? running.url : null, secret: answered } : null);
+  const away = elsewhere({ projects: () => listed, current: here, images: () => tmp(), reach: { present: () => open, reach }, retry: [50], home });
   closers.push(async () => seats.forEach((phone) => away.gone(phone)));
 
   return { away, asked };
@@ -266,6 +277,71 @@ describe('writing in a chat of another project', () => {
     away.gone(phone);
 
     await until(() => peers.at(-1) === 0);
+  });
+
+  it('delivers to a chat with no project while a project is open', async () => {
+    home = tmp();
+    const free = project('Feega', home);
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: `away:${projectKey(free)}:c1` }, phone);
+
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('has the other project take up a chat kept only on its disk', async () => {
+    known = [];
+    onDisk = ['c1'];
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(heard.slice(0, 3).map((message) => message.kind)).toEqual(['ai-list', 'ai-open', 'ai-send']);
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('refuses a message for a chat its project does not have', async () => {
+    known = [];
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+
+    await until(() => lost(got).length > 0);
+    await pause();
+    expect(lost(got)).toEqual([{ kind: 'message-refused', of: 'ai-send', cid: 'x1', chat: chat() }]);
+    expect(sends()).toEqual([]);
+  });
+
+  it('refuses a waiting message when its project leaves the recents', async () => {
+    open = false;
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+    await until(() => held(got).length > 0);
+
+    listed = [here];
+    open = true;
+
+    await until(() => lost(got).length > 0);
+    expect(lost(got)).toMatchObject([{ cid: 'x1', chat: chat() }]);
+    expect(sends()).toEqual([]);
+  });
+
+  it('refuses a message for a project that is not listed', () => {
+    listed = [here];
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+
+    expect(got).toMatchObject([{ kind: 'message-refused', of: 'ai-send', cid: 'x1' }]);
+  });
+
+  it('keeps the message while the desktop app has no address for the project', async () => {
+    addressed = false;
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+    await until(() => held(got).length > 0);
+
+    addressed = true;
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends()).toHaveLength(1);
   });
 
   it('gives a repeat after a reconnect the same mid, so it is taken once', async () => {

@@ -394,6 +394,29 @@ describe('chats of the other opened projects', () => {
     expect(names).toMatchObject({ One: identityOf([{ id: 'n1', title: 'One', createdAt: 1 }], 'n1')?.name, Two: 'Kept' });
   });
 
+  it('carries the name and face of a titled chat of another project without writing its index', () => {
+    const rows = listOf(lane());
+    const row = rows.find((one) => one.title === 'Fix the header') as { name?: string; face?: { shape: string; color: string; face: string } };
+
+    expect(row.name).toBe(identityOf([{ id: 'c1', title: 'Fix the header', createdAt: 0 }], 'c1')?.name);
+    expect(row.face).toBeTruthy();
+    const index = JSON.parse(readFileSync(join(there, '.feega/chats/index.json'), 'utf8')) as Record<string, { name?: string; face?: unknown }>;
+    expect(index.c1?.name).toBeUndefined();
+    expect(index.c1?.face).toBeUndefined();
+  });
+
+  it('gives a made up empty chat a name after the older chats of its project', () => {
+    const key = projectKey(there);
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title: 'Older', createdAt: 1, updatedAt: 2 } }));
+    const older = identityOf([{ id: 'c1', title: 'Older', createdAt: 1 }], 'c1')?.name;
+    const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [{ chat: 'e45', project: key, agent: 'claude', face: null }], mark: 'm' }), changed: () => () => undefined };
+    const row = listOf(elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state })).find((one) => one.id === `away:${key}:e45`) as { name?: string };
+
+    expect(row.name).toBe(identityOf([{ id: 'c1', title: 'Older', createdAt: 1 }, { id: 'e45', title: '', createdAt: Number.MAX_SAFE_INTEGER }], 'e45')?.name);
+    expect(row.name).not.toBe(older);
+  });
+
   it('opens an away empty chat with no items', () => {
     const key = projectKey(there);
     const index = join(there, '.feega/chats/index.json');

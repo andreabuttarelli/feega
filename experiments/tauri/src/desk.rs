@@ -179,6 +179,7 @@ pub fn desk_summary<R: Runtime>(
     chats: Option<Vec<String>>,
     working_chats: Option<Vec<String>>,
     waiting_chats: Option<Vec<String>>,
+    unsaved: Option<Vec<Value>>,
     inbox: Option<Value>,
 ) {
     desk.tell(json!({
@@ -194,6 +195,7 @@ pub fn desk_summary<R: Runtime>(
         "chats": chats.unwrap_or_default(),
         "workingChats": working_chats.unwrap_or_default(),
         "waitingChats": waiting_chats.unwrap_or_default(),
+        "unsaved": unsaved.unwrap_or_default(),
         "inbox": inbox.unwrap_or_else(|| json!([]))
     }));
 }

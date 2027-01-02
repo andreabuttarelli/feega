@@ -64,7 +64,11 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'command.json': machine('the person, kept in their home folder'),
   whisper: machine('speech models kept in the home folder'),
   runs: machine('agent runs kept in the home folder'),
-  'import-runtime': machine('browser runtime kept in the home folder')
+  'import-runtime': machine('browser runtime kept in the home folder'),
+  'blood-stt': machine('dictation engine and its models, kept in the home folder'),
+  'agent-costs.json': machine('what each agent cost the person, kept in their home folder'),
+  'phone-free.lock': machine('which process answers the phone with no project open, kept in the home folder'),
+  'phone-free.want': machine('which process waits to answer the phone, kept in the home folder')
 };
 
 const placeOfName = (name: string): Place => FEEGA_PLACES[name]?.place ?? Place.Saved;

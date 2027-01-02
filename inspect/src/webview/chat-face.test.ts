@@ -25,4 +25,12 @@ describe('the chat on screen', () => {
     expect(nameOf([chat('a', 'Tidy the hero', 1, { name: 'Giulia' })], 'a')).toBe('Giulia');
     expect(nameOf([chat('a', 'Hero work', 1, { name: 'Giulia', named: true })], 'a')).toBe('Hero work');
   });
+
+  it('reads the name and face a subagent row carries', () => {
+    const face = { shape: 'dome', color: '#ff5100', face: 'happy' };
+    const rows = [chat('helper', 'Fix', 1, { parent: 'p', name: 'Beatrice', face })];
+
+    expect(nameOf(rows, 'helper')).toBe('Beatrice');
+    expect(faceOfChat(rows, 'helper')).toEqual(face);
+  });
 });

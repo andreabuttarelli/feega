@@ -72,6 +72,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const created: [number, number][] = [];
   const configured: [string, string][] = [];
   let stored: ChatRecord[] = saved;
+  let storeSaves = 0;
   let logged: TurnEntry[] = [];
   let clock = 1000;
   let ids = 0;
@@ -127,7 +128,13 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     spend,
     turns: { load: () => logged, save: (turns) => void (logged = turns) },
     approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
-    store: { load: () => stored, save: (records) => void (stored = records) },
+    store: {
+      load: () => stored,
+      save: (records) => {
+        storeSaves += 1;
+        stored = records;
+      }
+    },
     now: customNow ?? (() => ++clock),
     newId: () => `chat-${++ids}`,
     created: (chats, live) => void created.push([chats, live]),
@@ -156,7 +163,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, turns: () => logged, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, storeSaves: () => storeSaves, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, turns: () => logged, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const shown = (t: ReturnType<typeof setup>) => nameOf(t.rows(), 'chat-1');
@@ -328,6 +335,38 @@ describe('switching a chat to a team agent and back', () => {
 
     expect(t.rows()[0]?.slug ?? null).toBeNull();
     t.chat.close();
+  });
+});
+
+describe('names and faces on the rows the phone reads', () => {
+  const record = (id: string, title: string, createdAt: number, updatedAt: number): ChatRecord => ({ id, agent: AcpId.OpenCode, title, createdAt, updatedAt, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] });
+
+  it('gives an old titled chat the name the desktop showed and saves it without moving it', () => {
+    const t = setup({ saved: [record('older', 'First', 1, 3), record('newer', 'Second', 2, 4)] });
+    const expected = nameOf([{ id: 'older', title: 'First', createdAt: 1 }, { id: 'newer', title: 'Second', createdAt: 2 }], 'older');
+    t.chat.list();
+
+    expect(t.rows().find((row) => row.id === 'older')).toMatchObject({ name: expected, face: lookForChat('older') });
+    expect(t.saved().find((one) => one.id === 'older')).toMatchObject({ name: expected, updatedAt: 3 });
+    expect(t.saved().map((one) => one.id)).toEqual(['newer', 'older']);
+  });
+
+  it('gives the draft row a name and a face', () => {
+    const t = setup();
+    t.chat.hold(AcpId.OpenCode);
+    const message = t.sent.findLast((one): one is Extract<ViewMessage, { kind: ToView.AiChats }> => one.kind === ToView.AiChats);
+
+    expect(message?.draft).toMatchObject({ face: lookForChat('chat-1') });
+    expect(message?.draft?.name).toBeTruthy();
+  });
+
+  it('writes no extra store record when a new empty draft is opened and rows are listed', () => {
+    const t = setup();
+    const before = t.storeSaves();
+    t.chat.hold(AcpId.OpenCode);
+    t.chat.list();
+
+    expect(t.storeSaves() - before).toBeLessThanOrEqual(1);
   });
 });
 
@@ -1811,7 +1850,7 @@ describe('alerts for the user who is away', () => {
     await t.chat.send('hello', null);
     await done(t, 1);
 
-    expect(t.raised).toEqual([{ kind: 'finished', chat: 'chat-1', title: `${shown(t)} finished`, text: `hello · ${basename(t.root)}` }]);
+    expect(t.raised).toEqual([{ kind: 'finished', chat: 'chat-1', agent: shown(t), title: `${shown(t)} finished`, text: `hello · ${basename(t.root)}` }]);
     t.chat.close();
   });
 
@@ -1840,7 +1879,7 @@ describe('events for the phone', () => {
     await t.chat.send('hello secret-prompt', null);
     await done(t, 1);
 
-    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1' }]);
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: shown(t), chat: 'chat-1' }]);
     expect(JSON.stringify(t.phoned)).not.toContain('secret-prompt');
     t.chat.close();
   });
@@ -1853,7 +1892,7 @@ describe('events for the phone', () => {
     await t.chat.send('hello', null);
     await done(t, 1);
 
-    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1', title: 'Header work' }]);
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: shown(t), chat: 'chat-1', title: 'Header work' }]);
     t.chat.close();
   });
 
@@ -1864,7 +1903,7 @@ describe('events for the phone', () => {
     void t.chat.send(`write ${t.root}/a.txt`, null);
     await eventually(() => t.phoned.length === 1);
 
-    expect(t.phoned[0]).toMatchObject({ kind: PushKind.Answer, agent: 'OpenCode', chat: 'chat-1' });
+    expect(t.phoned[0]).toMatchObject({ kind: PushKind.Answer, agent: shown(t), chat: 'chat-1' });
     const ask = t.events().find((e) => e.kind === AgentEventKind.Permission)!;
     t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
     await done(t, 1);

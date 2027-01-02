@@ -52,7 +52,9 @@ export type KeeperPorts = {
 export class Keeper {
   constructor(private ports: KeeperPorts) {}
 
-  async run(): Promise<void> {
+  async run(pauseFirstMs = 0): Promise<void> {
+    pauseFirstMs && (await this.ports.sleep(pauseFirstMs));
+
     for (let failed = 0; !this.ports.stopped(); failed++) {
       try {
         await this.ports.attempt();
