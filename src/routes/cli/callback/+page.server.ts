@@ -5,7 +5,7 @@ import { ORG_COOKIE } from '$lib/server/tenancy/context';
 import { env } from '$env/dynamic/private';
 import { clientOf, CliClient } from '$lib/cli-client';
 import { challengeOfState, sealHandoff, type HandoffSession } from '$lib/server/cli-handoff';
-import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
+import { ENTRY_DEPS, enterApp } from '$lib/server/tenancy/entry';
 import { cliSessionOf } from '$lib/server/cli-session';
 
 const LOOPBACK_ORIGIN = 'http://127.0.0.1';
@@ -52,8 +52,9 @@ export const load: PageServerLoad = async ({ url, cookies, locals: { safeGetSess
   }
 
   const client = await db();
-  const onboarding = client ? await onboardingPathFor(client, user, cookies.get(ORG_COOKIE) ?? null, `${url.pathname}${url.search}`) : null;
-  if (onboarding) throw redirect(303, onboarding);
+  if (client) {
+    await enterApp(client, ENTRY_DEPS, user, cookies.get(ORG_COOKIE) ?? null);
+  }
 
   const tokens = await cliSessionOf({ access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at ?? 0 }, user.email);
 

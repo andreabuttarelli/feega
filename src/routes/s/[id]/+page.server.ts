@@ -16,7 +16,7 @@ import { GUEST_PARAM } from '$lib/server/cloud/guest';
 import { VisitKind, WaitMode, visit, visitAsGuest, type Ended } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { sendsToStudio } from '$lib/server/org-access';
-import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
+import { ENTRY_DEPS, enterApp } from '$lib/server/tenancy/entry';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
 
 const SEE_OTHER = 303;
@@ -73,10 +73,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     throw redirect(SEE_OTHER, LOGIN_PATH);
   }
 
-  const onboarding = await onboardingPathFor(client, user, cookies.get(ORG_COOKIE) ?? null, here);
-  if (onboarding) {
-    throw redirect(SEE_OTHER, onboarding);
-  }
+  await enterApp(client, ENTRY_DEPS, user, cookies.get(ORG_COOKIE) ?? null);
 
   if (await sendsToStudio(client, user.id, cookies.get(ORG_COOKIE) ?? null)) {
     throw redirect(SEE_OTHER, STUDIO_PATH);
