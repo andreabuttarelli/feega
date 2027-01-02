@@ -46,6 +46,7 @@ import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
+import { LIMIT_NOTE, pauseAfter, pauseOf, resetOf, withPause } from './limit-pause';
 import { putBackEdits, writesIn } from './shared-folder';
 import { isStep, NOT_WRITING, writing, type Writing } from './step';
 import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
@@ -70,7 +71,7 @@ import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
 import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
-import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type Pause, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 import { versionFrom, versionLine } from '../../agent-version';
 
@@ -113,6 +114,7 @@ const NOT_SIGNED_IN = 'it did not start. Check that it is installed and signed i
 const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
+const LIMIT_TICK_MS = 15_000;
 const STOP_GRACE_MS = 3000;
 const SHARED_FOLDER_TAKEN = 'Another agent is changing files in this folder. Nothing was written.';
 const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
@@ -282,6 +284,7 @@ export type AiChatDeps = {
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
+  limitTickMs?: number;
   stall?: StallLimits;
   listed?: (agent: AcpId) => string[] | null;
   gateway?: () => Promise<GatewayAccess | null>;
@@ -584,7 +587,7 @@ export function aiChat(deps: AiChatDeps) {
     if (excess <= 0) {
       return;
     }
-    const idle = all.filter((chat) => chat.record.id !== keep && !workingNow(chat)).sort((a, b) => a.record.updatedAt - b.record.updatedAt).slice(0, excess);
+    const idle = all.filter((chat) => chat.record.id !== keep && !workingNow(chat) && !pauseOf(chat.record.items)?.until).sort((a, b) => a.record.updatedAt - b.record.updatedAt).slice(0, excess);
     for (const chat of idle) {
       await archive.shelve([metaOf(chat.record)], { [chat.record.id]: chat.record.items }).catch(() => undefined);
       shelved.add(chat.record.id);
@@ -1089,6 +1092,7 @@ export function aiChat(deps: AiChatDeps) {
       if (usesGateway(record.agent as AcpId)) {
         announceCredits();
       }
+      pausedAtLimit(chat, raw);
       record.updatedAt = deps.now();
       persist();
       state(chat);
@@ -1103,6 +1107,65 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const limits = quotaBook(deps.now);
+  const limitTries = new Map<string, number>();
+  let limitTimer: ReturnType<typeof setInterval> | null = null;
+
+  const setPause = (chat: Chat, pause: Pause | null): void => {
+    chat.record.items = withPause(chat.record.items, pause);
+    snapshot(chat);
+    persist();
+  };
+
+  function pausedAtLimit(chat: Chat, ended: AgentEvent): void {
+    const { record } = chat;
+    const tries = limitTries.get(record.id) ?? 0;
+    limitTries.delete(record.id);
+    if (ended.kind !== AgentEventKind.Failed || agentErrorClass(ended.reason) !== AgentErrorClass.RateLimited || record.parent || chat.turn?.run.stopped) {
+      return;
+    }
+    const reset = resetOf(ended.reason, limits.all()[record.agent]?.quota?.windows ?? [], deps.now());
+    setPause(chat, pauseAfter(tries, reset, deps.now()));
+    watchLimits();
+  }
+
+  function watchLimits(): void {
+    if (limitTimer) {
+      return;
+    }
+    limitTimer = setInterval(resumeDue, deps.limitTickMs ?? LIMIT_TICK_MS);
+    limitTimer.unref();
+  }
+
+  function stopLimits(): void {
+    limitTimer && clearInterval(limitTimer);
+    limitTimer = null;
+  }
+
+  function resumeDue(): void {
+    const paused = [...chats.values()].filter((chat) => pauseOf(chat.record.items)?.until);
+    if (paused.length === 0) {
+      stopLimits();
+      return;
+    }
+    paused.filter((chat) => !chat.record.archived && pauseOf(chat.record.items)!.until! <= deps.now()).forEach((chat) => void resumeLimited(chat));
+  }
+
+  async function resumeLimited(chat: Chat): Promise<void> {
+    const pause = pauseOf(chat.record.items);
+    if (!pause || chat.busy || chat.opening || chat.draining) {
+      return;
+    }
+    const tries = pause.tries + 1;
+    limitTries.set(chat.record.id, tries);
+    try {
+      await sendIn(chat, { text: RESUME_TEXT, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: LIMIT_NOTE, fromQueue: true });
+    } catch (error) {
+      failed(messageOf(error), chat.record.id);
+    }
+    if (pauseOf(chat.record.items) === pause) {
+      setPause(chat, pauseAfter(tries, null, deps.now()));
+    }
+  }
 
   const quotas = async () => {
     const own = userLive().filter((chat) => !usesGateway(chat.record.agent));
@@ -1364,6 +1427,7 @@ export function aiChat(deps: AiChatDeps) {
       chats.set(record.id, chat);
     });
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
+    watchLimits();
     const shown = rows();
     active = (shown.find((row) => !row.archived) ?? shown[0])?.id ?? null;
     void deps.archive?.adopt?.(saved.map(metaOf), Object.fromEntries(saved.map((record) => [record.id, record.items]))).catch(() => undefined);
@@ -2884,6 +2948,9 @@ export function aiChat(deps: AiChatDeps) {
     if (!chat) {
       return;
     }
+    if (pauseOf(chat.record.items)) {
+      setPause(chat, null);
+    }
     const run = chat?.turn?.run;
     const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
     const helpers = chat ? workingBelow(chat.record.id) : [];
@@ -2938,6 +3005,10 @@ export function aiChat(deps: AiChatDeps) {
   async function retry(id?: string, author?: string) {
     const chat = ownChat(id, author);
     chat && !chat.busy && judged(chat, TurnVerdict.Retried);
+    if (chat && pauseOf(chat.record.items)) {
+      await resumeLimited(chat);
+      return;
+    }
     const asked = chat && cutOffAsk(chat.record.items);
     if (asked) {
       chat.busy || chat.draining || chat.opening || (await sendAgain(chat, asked));
@@ -3509,6 +3580,6 @@ export function aiChat(deps: AiChatDeps) {
           return item.kind === ItemKind.Permission && one ? [approvalRow({ chat: chat.record.id, agent: chat.record.agent, project: chat.record.slug ?? '', item, openedAt: one.openedAt, ttlMs: deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS })] : [];
         })
       ),
-    close: () => (relay.close(), [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null))))
+    close: () => (relay.close(), stopLimits(), [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null))))
   };
 }
