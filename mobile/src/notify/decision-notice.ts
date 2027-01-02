@@ -3,6 +3,11 @@ import { countOf } from '../swipes/count';
 export const REMIND_SECONDS = 1800;
 const AT_ONCE = 0;
 
+export enum ArrivalNotice {
+  Local = 'local',
+  Push = 'push'
+}
+
 export type NoticePort = {
   badge: (count: number) => void;
   show: (text: string, seconds: number) => void;
@@ -12,8 +17,13 @@ export type NoticePort = {
 export class DecisionNotice {
   private count = 0;
   private away = false;
+  private arrival = ArrivalNotice.Local;
 
   constructor(private readonly port: NoticePort) {}
+
+  setArrival(mode: ArrivalNotice): void {
+    this.arrival = mode;
+  }
 
   counted(count: number): void {
     const rose = count > this.count;
@@ -21,7 +31,8 @@ export class DecisionNotice {
     this.port.badge(count);
 
     if (this.away) {
-      this.tell(rose ? AT_ONCE : REMIND_SECONDS);
+      const immediate = rose && this.arrival === ArrivalNotice.Local;
+      this.tell(immediate ? AT_ONCE : REMIND_SECONDS);
     }
   }
 

@@ -4,6 +4,7 @@ import { Deck, Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../
 import { useApp } from '../app-state';
 import { chunkedStorage } from '../auth/secure-chunks';
 import { persisted } from '../persisted';
+import { matchesFocus } from '../notify/push-link';
 import { cardOf, waiting } from '../swipes/cards';
 import { Pending } from '../swipes/pending';
 import { heldPort, type HeldPort } from '../swipes/port';
@@ -101,11 +102,26 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
   const rebuild = useCallback(() => {
     const cards = open();
-    const first = cards.findIndex((card) => card.members.includes(front.current ?? ''));
+    const first = cards.findIndex((card) => matchesFocus(card.members, front.current));
     const ordered = first > 0 ? [cards[first], ...cards.filter((_, at) => at !== first)] : cards;
     deck.current = new Deck(ordered, port.current as HeldPort);
     render((n) => n + 1);
   }, [open]);
+
+  const show = useCallback(
+    (id: string) => {
+      front.current = id;
+      for (const deferred of [...later.current]) {
+        if (matchesFocus([deferred], id)) {
+          later.current.delete(deferred);
+        }
+      }
+      if (deck.current) {
+        rebuild();
+      }
+    },
+    [rebuild]
+  );
 
   const refresh = useCallback(async () => {
     const fetched = await transport.proposals().catch(() => null);
@@ -176,13 +192,15 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const shown = useMemo<Shown>(() => {
     const held = deck.current;
     if (!held) {
-      return NOTHING;
+      return { ...NOTHING, show };
     }
 
     const top = held.current();
     const mark = (card: DeckCard) => {
       card.members.forEach((id) => decided.current.add(id));
-      card.members.includes(front.current ?? '') && (front.current = null);
+      if (matchesFocus(card.members, front.current)) {
+        front.current = null;
+      }
     };
     const after = () => render((n) => n + 1);
     const arm = () => {
@@ -260,16 +278,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         rebuild();
       },
       closeChange: () => setChanging(null),
-      show: (id) => {
-        front.current = id;
-        rebuild();
-      },
+      show,
       visit: () => {
         later.current.size > 0 && (later.current.clear(), rebuild());
       },
       dismissTrouble: () => setTrouble(null)
     };
-  }, [project, trouble, changing, transport, refresh, rebuild, version]);
+  }, [project, trouble, changing, transport, refresh, rebuild, show, version]);
 
   return <DeckContext.Provider value={shown}>{children}</DeckContext.Provider>;
 }
