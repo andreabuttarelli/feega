@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isPersonArchived, type ChatRow } from './chat-files';
 import type { FeegoLook } from '../../../../packages/faces/src';
@@ -124,6 +124,9 @@ export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
       const found = statSync(join(project.chats, INDEX_FILE));
       stamp = `${found.mtimeMs}:${found.size}`;
     } catch {
+      if (!existsSync(project.dir)) {
+        return read.get(project.key)?.rows ?? [];
+      }
       read.delete(project.key);
       return [];
     }
