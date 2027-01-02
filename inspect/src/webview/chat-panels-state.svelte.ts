@@ -2,6 +2,7 @@ import { EMPTY_PANELS, type Panels } from './chat-panels';
 
 let layout = $state<Panels>(EMPTY_PANELS);
 let insets = $state({ left: 0, right: 0 });
+let main: string | null = null;
 let changed = () => {};
 const held = new Set<number>();
 
@@ -11,6 +12,12 @@ export const chatPanels = {
   },
   get insets() {
     return insets;
+  },
+  get main() {
+    return main;
+  },
+  setMain(next: string | null) {
+    main = next;
   },
   held,
   set(next: Panels) {

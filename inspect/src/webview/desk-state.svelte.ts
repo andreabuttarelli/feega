@@ -1,7 +1,17 @@
 import { desktopShell } from './host';
-import type { DeskState, DeskSummary } from './project-menu';
+import { DeskAct, type DeskState, type DeskSummary } from './project-menu';
+import { bindRailPort } from './chat-rail.svelte';
 
 export const bridge = desktopShell?.desk;
+
+bindRailPort((change) => {
+  if (!bridge) {
+    return false;
+  }
+  bridge.act(DeskAct.ChatRail, JSON.stringify(change));
+
+  return true;
+});
 
 export const desk = $state<{ state: DeskState | null }>({ state: null });
 

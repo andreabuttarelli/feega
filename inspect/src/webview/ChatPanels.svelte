@@ -19,6 +19,7 @@
   import { LIFT_PX, NOT_DRAG } from './chat-drop';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
+  import { joinGroup } from './chat-rail.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null; fresh?: string[] };
 
@@ -99,6 +100,8 @@
     const single = onePlace(layout, main);
     untrack(() => chatPanels.set(single));
   });
+
+  $effect(() => chatPanels.setMain(main));
 
   $effect(() => {
     const moved = layout.panels.flatMap((panel) => {
@@ -218,8 +221,9 @@
 
   function drop(panel: Panel, event: PointerEvent) {
     const side = sideAt(event);
-    if (dragging?.moved && side !== null) {
-      chatPanels.set(dropPanel(chatPanels.layout, dragging.key, PANEL_SIDE[side], atPointer(event)));
+    if (dragging?.moved) {
+      chatPanels.set(dropPanel(chatPanels.layout, dragging.key, side === null ? null : PANEL_SIDE[side], atPointer(event)));
+      joinGroup(panel.chat, main);
     }
     dragging = null;
     ghost = null;
@@ -298,9 +302,9 @@
           docked={panel.mode === PanelMode.Docked}
           dockable={canDock(layout)}
           onclose={() => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))}
-          ondock={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Docked))}
-          onfloat={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Overlay))}
-          onside={(side) => chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!))}
+          ondock={() => (chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Docked)), joinGroup(panel.chat, main))}
+          onfloat={() => (chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Overlay)), joinGroup(panel.chat, main))}
+          onside={(side) => (chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!)), joinGroup(panel.chat, main))}
         />
       </header>
       <div class="body">
