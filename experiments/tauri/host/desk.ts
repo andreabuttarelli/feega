@@ -168,6 +168,7 @@ export type HomePorts = {
   computers?: () => Promise<SharedComputer[] | null>;
   openComputer?: (id: string) => Promise<ComputerLine>;
   account?: { email: () => string | null; follow: (listener: () => void) => void };
+  data?: string;
 };
 
 type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void };
@@ -402,6 +403,7 @@ export function deskService({ store, platform, send, closed, start, home, access
           computers: home.computers,
           open: home.openComputer,
           ...(home.account && { account: home.account }),
+          ...(home.data && { data: home.data }),
           rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
           changed: () => {
             refreshChats();
@@ -1130,7 +1132,10 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.CloudHome]: () => home?.openCloud(null),
     [DeskAct.NewProduct]: newProduct,
     [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
-    [DeskAct.SignOut]: () => home?.signOut(),
+    [DeskAct.SignOut]: () => {
+      shared?.signOut();
+      home?.signOut();
+    },
     [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE }),
     [DeskAct.FilterAll]: () => changeFilter(DeskAct.FilterAll),
     [DeskAct.FilterOnly]: (key) => changeFilter(DeskAct.FilterOnly, key),

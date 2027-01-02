@@ -4,6 +4,7 @@ import type { ComputerLine } from '../../../inspect/src/host/peer/computer-link'
 import { computerLines, type ComputerChat, type ComputerList, type ComputerRef } from '../../../inspect/src/host/peer/computer-lines';
 import { ChatState, type DeskChat } from '../../../inspect/src/webview/project-menu';
 import { RAIL_MERGE, syncedOf, type SyncedRail } from '../../../inspect/src/webview/rail-sync';
+import { clearSidebarRows, readSidebarRows, writeSidebarRows } from './sidebar-rows';
 
 export type SharedComputer = ComputerRef & { online?: boolean };
 
@@ -14,6 +15,7 @@ export type SharedSidebarDeps = {
   open: (computer: string) => Promise<ComputerLine>;
   rail: SharedRail;
   account?: { email: () => string | null; follow: (listener: () => void) => void };
+  data?: string;
   changed: () => void;
   now?: () => number;
   later?: (ms: number, run: () => void) => () => void;
@@ -115,7 +117,7 @@ export const deskChatOf = (computer: ComputerList, row: ComputerChat): DeskChat 
     ...(free && { free: true as const }),
     updatedAt: updatedOf(row.updatedAt),
     state: stateOf(row),
-    computer: { id: computer.computer, name: computer.name, online: computer.online }
+    computer: { id: computer.computer, name: computer.name, online: computer.online, remote: sourceId }
   };
 };
 
@@ -153,6 +155,7 @@ export const mergeRows = (local: readonly DeskChat[], remote: readonly DeskChat[
 export function sharedSidebar(deps: SharedSidebarDeps) {
   const now = deps.now ?? Date.now;
   const later = deps.later ?? defaultLater;
+  const data = deps.data;
   let listed: SharedComputer[] = [];
   let turn = 0;
   let stopped = false;
@@ -161,21 +164,78 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
   let lastEmail = deps.account ? deps.account.email() : null;
   let remote: DeskChat[] = [];
   let rowsSig = '[]';
+  let accountKnown = false;
+
+  const storedRow = (one: ComputerList) => ({ computer: one.computer, name: one.name, chats: one.chats, at: one.at });
+  const storedSig = (lists: readonly ComputerList[]): string => JSON.stringify(lists.map(storedRow));
+  const emailNow = (): string | null => (deps.account ? deps.account.email() : null);
+  const loadSaved = (): ComputerList[] => {
+    const email = emailNow();
+    if (!data || !email) {
+      return [];
+    }
+
+    return readSidebarRows(data, email);
+  };
+  let saved: ComputerList[] = loadSaved();
+  let saveSig = storedSig(saved);
 
   const onlineList = (): ComputerRef[] => listed.filter((one) => one.online !== false).map(({ id, name }) => ({ id, name }));
+
+  const accountIds = (): Set<string> | null => (accountKnown ? new Set(listed.map((one) => one.id)) : null);
+
+  const liveLists = (): ComputerList[] => {
+    const ids = accountIds();
+    const all = lines.all();
+
+    return ids ? all.filter((one) => ids.has(one.computer)) : all;
+  };
+
+  const combinedLists = (): ComputerList[] => {
+    const live = liveLists();
+    const known = new Set(live.map((one) => one.computer));
+    const ids = accountIds();
+    const rest = saved.filter((one) => !known.has(one.computer) && (!ids || ids.has(one.computer)));
+
+    return [...live, ...rest.map((one) => ({ ...one, online: false }))];
+  };
+
+  const remember = (live: readonly ComputerList[]): void => {
+    const byId = new Map(saved.map((one) => [one.computer, one]));
+    for (const one of live) {
+      byId.set(one.computer, { computer: one.computer, name: one.name, chats: one.chats, rail: undefined, at: one.at, online: false });
+    }
+    saved = [...byId.values()];
+  };
+
+  const persist = (lists: readonly ComputerList[]): void => {
+    const email = emailNow();
+    if (!data || !email) {
+      return;
+    }
+    const sig = storedSig(lists);
+    if (sig === saveSig) {
+      return;
+    }
+    saveSig = sig;
+    writeSidebarRows(data, email, lists);
+  };
 
   const onLines = (): void => {
     if (stopped) {
       return;
     }
     let dirty = false;
-    const lists = lines.all();
-    for (const list of lists) {
+    const live = liveLists();
+    for (const list of live) {
       const synced = syncedOf(list.rail?.synced);
       if (synced && deps.rail.merge(synced)) {
         dirty = true;
       }
     }
+    remember(live);
+    const lists = combinedLists();
+    persist(lists);
     const next = listRows(lists);
     const sig = JSON.stringify(next);
     if (sig !== rowsSig) {
@@ -192,16 +252,46 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
 
   let lines = makeLines();
 
+  const clearSaved = (): void => {
+    saved = [];
+    saveSig = '';
+    if (data) {
+      clearSidebarRows(data);
+    }
+  };
+
   const restartLines = (): void => {
     const had = remote.length > 0;
     lines.stop();
     lines = makeLines();
     remote = [];
     rowsSig = '[]';
+    accountKnown = false;
+    clearSaved();
     if (had && !stopped) {
       deps.changed();
     }
   };
+
+  const signOut = (): void => {
+    const had = remote.length > 0;
+    listed = [];
+    accountKnown = true;
+    lastEmail = null;
+    lines.stop();
+    lines = makeLines();
+    remote = [];
+    rowsSig = '[]';
+    clearSaved();
+    if (had && !stopped) {
+      deps.changed();
+    }
+  };
+
+  if (saved.length > 0) {
+    remote = listRows(saved.map((one) => ({ ...one, online: false })));
+    rowsSig = JSON.stringify(remote);
+  }
 
   const refresh = async (): Promise<void> => {
     if (stopped) {
@@ -222,11 +312,20 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
     const signedOut = Boolean(deps.account) && lastEmail === null;
     if (signedOut) {
       listed = [];
+      accountKnown = true;
+      clearSaved();
     }
     if (!signedOut && found !== null) {
       listed = found;
+      accountKnown = true;
+      const ids = new Set(found.map((one) => one.id));
+      const kept = saved.filter((one) => ids.has(one.computer));
+      if (kept.length !== saved.length) {
+        saved = kept;
+      }
     }
     lines.sync();
+    onLines();
   };
 
   const tick = (): void => {
@@ -308,7 +407,8 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
     chats: (local: readonly DeskChat[]): DeskChat[] => mergeRows(local, remote),
     receive,
     sendRail,
-    lists: (): ComputerList[] => lines.all(),
+    signOut,
+    lists: (): ComputerList[] => combinedLists(),
     stop
   };
 }

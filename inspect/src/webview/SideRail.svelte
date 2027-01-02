@@ -51,6 +51,7 @@
   import { RAIL_DEFAULT_PX, RAIL_MIN_PX, RAIL_STEP_PX, clampRail, railMax } from './rail-width';
   import { ChatState, DeskAct, ringArc, type MenuProject } from './project-menu';
   import { FILTER_NAME_MAX, cleanName, emptyFilter, filterLabelOf, filterOn, inFilter, nameOk, waitTip, waitingOutside, type NamedSelection, type ProjectFilterState } from './project-filter';
+  import { farRowId, isFarId, matchesCurrent, rawFarOf } from './far-chat';
 
   type Props = {
     open?: boolean;
@@ -154,7 +155,11 @@
   const stateChats = $derived(desk.state?.chats ?? []);
   const list = $derived([...(chats ?? stateChats)].sort((a, b) => b.updatedAt - a.updatedAt));
   const currentKey = $derived(projects.find((project) => project.current)?.key ?? currentProject);
+  const currentRaw = $derived(isFarId(currentChat) ? rawFarOf(currentChat) : currentChat);
+  const railProject = $derived(isFarId(currentChat) ? undefined : currentKey);
   const chatKey = (chat: AllChat): string => `${chat.project}:${chat.chat}`;
+  const panelIdOf = (chat: AllChat): string => farRowId(chat) ?? chat.chat;
+  const offOf = (chat: AllChat): boolean => chat.computer?.online === false;
 
   $effect(() => {
     const project = currentKey;
@@ -193,18 +198,18 @@
   const showOther = $derived(needleNow !== '' && inside.length === 0 && elsewhere.length > 0);
   const searchActive = $derived(needleNow !== '');
   const liveChats = $derived(showOther && searchElsewhere ? list.filter((chat) => liveOf(chat) && matchesNow(chat)) : list.filter((chat) => liveOf(chat) && inSelection(chat) && matchesNow(chat)));
-  const liveRows = $derived(railRows(liveChats, railData, currentChat, currentKey));
-  const liveSplit = $derived(splitRecent(liveRows.rest, Date.now(), currentChat, currentKey));
+  const liveRows = $derived(railRows(liveChats, railData, currentRaw, railProject));
+  const liveSplit = $derived(splitRecent(liveRows.rest, Date.now(), currentRaw, railProject));
   const restRows = $derived((searchActive ? liveRows.rest : liveSplit.recent).slice(0, limit));
   const more = $derived((searchActive ? liveRows.rest.length : liveSplit.recent.length) - restRows.length);
   const olderRows = $derived(liveSplit.older);
   const olderCount = $derived(olderRows.reduce((count, row) => count + (row.kind === SceneRowKind.Chat ? 1 : row.chats.length), 0));
   const archivedChats = $derived(list.filter((chat) => archivedOf(chat) && inSelection(chat) && matchesNow(chat)));
-  const archivedRows = $derived(railRows(archivedChats, railData, currentChat, currentKey));
+  const archivedRows = $derived(railRows(archivedChats, railData, currentRaw, railProject));
   const archivedRest = $derived([...archivedRows.pinned, ...archivedRows.rest]);
   const recentSource = $derived(local ? list.filter(liveOf) : list.filter((chat) => liveOf(chat) && inFilter(shownFilter, chat.project)));
-  const closedRows = $derived(railRows(recentSource, railData, currentChat, currentKey));
-  const closedSplit = $derived(splitRecent(closedRows.rest, Date.now(), currentChat, currentKey));
+  const closedRows = $derived(railRows(recentSource, railData, currentRaw, railProject));
+  const closedSplit = $derived(splitRecent(closedRows.rest, Date.now(), currentRaw, railProject));
   const closedRest = $derived(closedSplit.recent.slice(0, FACE_ROWS));
   const filterLabel = $derived(local ? (archivedOnly ? 'archived' : localProject || 'all projects') : filterLabelOf(shownFilter, projects));
   const waitingCount = $derived(local ? 0 : waitingOutside(shownFilter, list));
@@ -362,12 +367,12 @@
     if (!chat || !title || title === chat.title) {
       return;
     }
-    toHost({ kind: ToHost.AiRename, chat: chat.chat, title });
+    toHost({ kind: ToHost.AiRename, chat: panelIdOf(chat), title });
   }
 
   function removeChat(chat: AllChat) {
     menu = null;
-    toHost({ kind: ToHost.AiDelete, chat: chat.chat });
+    toHost({ kind: ToHost.AiDelete, chat: panelIdOf(chat) });
   }
 
   const rowKeys = (): HTMLElement[] => [...(filterMenu?.querySelectorAll<HTMLElement>('[data-filter-row]') ?? [])];
@@ -513,18 +518,26 @@
     }
   }
 
+  function groupLead(row: RailGroupRow<AllChat>): AllChat {
+    const lead = row.lead;
+    if (lead.computer || !currentKey || lead.project === currentKey) {
+      return lead;
+    }
+
+    return row.chats.find((chat) => Boolean(chat.computer)) ?? row.chats.find((chat) => chat.project === currentKey) ?? lead;
+  }
+
   function openGroupPanels(row: RailGroupRow<AllChat>, lead: AllChat) {
     const project = currentKey || lead.project;
-    if (lead.project !== project) {
-      return;
-    }
-    const members = new Set(row.chats.map((chat) => chat.chat));
+    const members = new Set(row.chats.map((chat) => panelIdOf(chat)));
     let layout = { ...chatPanels.layout, panels: chatPanels.layout.panels.filter((panel) => members.has(panel.chat)) };
+    const leadId = panelIdOf(lead);
     for (const chat of row.chats) {
-      if (chat.chat === lead.chat || chat.project !== project || panelOpen(chat.chat)) {
+      const id = panelIdOf(chat);
+      if (id === leadId || (!chat.computer && chat.project !== project) || panelOpen(id)) {
         continue;
       }
-      layout = openBeside(layout, chat.chat, panelSide());
+      layout = openBeside(layout, id, panelSide());
     }
     chatPanels.set(layout);
   }
@@ -534,37 +547,40 @@
     if (suppressClick) {
       return;
     }
-    const lead = row.lead;
+    const lead = groupLead(row);
     picked = { project: lead.project, chat: lead.chat };
-    const same = lead.chat === currentChat && (!currentKey || lead.project === currentKey);
-    if (!same) {
+    const same = matchesCurrent(lead, currentChat, currentKey);
+    if (!same && (lead.computer || inView(lead))) {
       onact(DeskAct.Switch, lead.project, lead.chat);
     }
     openGroupPanels(row, lead);
   }
 
   function joinCurrent(chat: AllChat) {
-    if (currentChat && chat.chat !== currentChat && inView(chat)) {
-      changeRail({ op: ChatRailOp.Join, chat: chat.chat, target: currentChat });
+    const target = currentChat ? rawFarOf(currentChat) : null;
+    if (target && chat.chat !== target && inView(chat)) {
+      changeRail({ op: ChatRailOp.Join, chat: chat.chat, target });
     }
   }
 
   function openAtSide(chat: AllChat) {
     menu = null;
-    if (openChats.bring(chat.chat, currentChat)) {
+    const id = panelIdOf(chat);
+    if (openChats.bring(id, currentChat)) {
       return;
     }
-    chatPanels.set(openBeside(chatPanels.layout, chat.chat, panelSide()));
+    chatPanels.set(openBeside(chatPanels.layout, id, panelSide()));
     joinCurrent(chat);
   }
 
   function openFloating(chat: AllChat) {
     menu = null;
-    if (openChats.bring(chat.chat, currentChat)) {
+    const id = panelIdOf(chat);
+    if (openChats.bring(id, currentChat)) {
       return;
     }
-    const opened = openPanel(chatPanels.layout, chat.chat);
-    const key = opened.panels.find((one) => one.chat === chat.chat)!.key;
+    const opened = openPanel(chatPanels.layout, id);
+    const key = opened.panels.find((one) => one.chat === id)!.key;
     chatPanels.set(setMode(opened, key, PanelMode.Overlay));
     joinCurrent(chat);
   }
@@ -615,7 +631,7 @@
     if (members.length === 0) {
       return undefined;
     }
-    const lead = members.find((chat) => chat.chat === currentChat) ?? members[0]!;
+    const lead = members.find((chat) => matchesCurrent(chat, currentChat, currentKey)) ?? members[0]!;
 
     return { kind: SceneRowKind.Scene, project: members[0]!.project, chats: members, lead, title: groupTitle(group), updatedAt: Math.max(...members.map((chat) => chat.updatedAt)), state: ChatState.Idle, faces: members.slice(0, GROUP_FACES), extra: Math.max(0, members.length - GROUP_FACES), groupId: group.id, name: group.name, order: 0 };
   };
@@ -693,11 +709,14 @@
     if (renaming === chatKey(chat)) {
       renaming = null;
     }
-    openChats.drop(chat.chat);
+    openChats.drop(panelIdOf(chat));
   }
 
   function toggleArchive(chat: AllChat) {
     menu = null;
+    if (chat.computer) {
+      return;
+    }
     toHost({ kind: ToHost.AiArchive, chat: chat.chat, archived: !archivedOf(chat) });
   }
 
@@ -796,10 +815,13 @@
       return picked.chat === chat.chat && picked.project === chat.project;
     }
 
-    return chat.chat === currentChat && (!currentKey || chat.project === currentKey);
+    return matchesCurrent(chat, currentChat, currentKey);
   }
 
   function metaOf(chat: AllChat): string {
+    if (chat.computer) {
+      return `${chat.projectName || 'no project'}, ${chat.computer.name}`;
+    }
     if (!chat.projectName) {
       return 'no project';
     }
@@ -1225,8 +1247,11 @@
   {:else if child}
     <div
       class="chat-row child-row has-actions"
+      class:off={offOf(chat)}
+      class:quiet={offOf(chat)}
       class:ghost={drag?.kind === 'chat' && drag.id === chat.chat}
       class:drop={dragTarget?.key === dragKey}
+      data-offline={offOf(chat) ? 'true' : undefined}
       data-testid="rail-group-chat"
       data-chat={chat.chat}
       data-project={chat.project}
@@ -1259,9 +1284,12 @@
     <div
       class="chat-row has-actions"
       class:pinned-row={pinned}
+      class:off={offOf(chat)}
+      class:quiet={offOf(chat)}
       class:ghost={drag?.kind === 'chat' && drag.id === chat.chat}
       class:drop={dragTarget?.key === dragKey}
       class:out={dragTarget?.key === 'out' && drag?.kind === 'chat' && drag.id === chat.chat}
+      data-offline={offOf(chat) ? 'true' : undefined}
       data-testid="rail-chat-row"
       data-rail-row="chat"
       data-row-id={chat.chat}
@@ -1498,7 +1526,7 @@
               {@const key = chatKey(chat)}
               {@const pinned = pinSet.has(chat.chat)}
               <RailTip label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`}>
-                <button type="button" class="face-tile" class:current={on} aria-label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onkeydown={(event) => menuKey(event, (at) => openMore(at, chat))} onclick={() => pick(chat)}>
+                <button type="button" class="face-tile" class:current={on} class:off={offOf(chat)} class:quiet={offOf(chat)} aria-label={`${titleOf(chat)}, ${chat.computer ? metaOf(chat) : (chat.projectName || 'no project')}`} aria-pressed={on} data-offline={offOf(chat) ? 'true' : undefined} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onkeydown={(event) => menuKey(event, (at) => openMore(at, chat))} onclick={() => pick(chat)}>
                   <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
                   {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
                   {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
@@ -1594,9 +1622,11 @@
           <button type="button" class="fm-row" role="menuitem" aria-label="Add to group" data-testid="rail-chat-add-pick" onclick={() => pickMenu('add')}><span class="fm-name">add to group…</span></button>
         {/if}
       {/if}
-      {#if inView(chat)}
+      {#if inView(chat) || chat.computer}
         <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => beginRename(chat)}><Pencil size={15} /><span class="fm-name">rename</span></button>
-        <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
+        {#if inView(chat) && !chat.computer}
+          <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
+        {/if}
         <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => removeChat(chat)}><Trash2 size={15} /><span class="fm-name">delete</span></button>
       {/if}
     </div>
@@ -2895,6 +2925,15 @@
   }
 
   .chat-row.out .chat-item {
+    opacity: 0.55;
+  }
+
+  .chat-row.off .chat-item,
+  .chat-row.off .scene-member-main,
+  .chat-row.quiet .chat-item,
+  .chat-row.quiet .scene-member-main,
+  .face-tile.off,
+  .face-tile.quiet {
     opacity: 0.55;
   }
 

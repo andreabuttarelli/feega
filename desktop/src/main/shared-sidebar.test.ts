@@ -1,12 +1,13 @@
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ComputerLine } from '../../../inspect/src/host/peer/computer-link';
 import type { ComputerChat, ComputerList } from '../../../inspect/src/host/peer/computer-lines';
 import { ChatState, type DeskChat } from '../../../inspect/src/webview/project-menu';
-import { railOf, sameSynced, type SyncedRail } from '../../../inspect/src/webview/rail-sync';
+import { emptySynced, railOf, sameSynced, type SyncedRail } from '../../../inspect/src/webview/rail-sync';
 import { railDesk, type RailStore } from './desk-rail';
+import { sidebarRowsPath, writeSidebarRows } from './sidebar-rows';
 import { deskChatOf, mergeRows, sharedSidebar, type SharedSidebar } from './shared-sidebar';
 import { settingsStore } from './store';
 
@@ -32,6 +33,8 @@ type Peer = {
   id: string;
   name: string;
   online: boolean;
+  email: string | null;
+  dir: string;
   hostRows: ComputerChat[];
   localDesk: DeskChat[];
   store: ReturnType<typeof settingsStore>;
@@ -114,6 +117,8 @@ const makePeer = (registry: Record<string, Peer>, id: string, name: string, host
     id,
     name,
     online: true,
+    email: 'ada@x.test',
+    dir,
     hostRows,
     localDesk,
     store,
@@ -155,6 +160,8 @@ const makePeer = (registry: Record<string, Peer>, id: string, name: string, host
       return link;
     },
     rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
+    account: { email: () => peer.email, follow: () => undefined },
+    data: dir,
     changed: () => peer.publish(),
     now: clock.now,
     later: clock.later
@@ -198,9 +205,9 @@ describe('the shared sidebar across computers', () => {
     };
     const rows = list.chats.map((row) => deskChatOf(list, row));
 
-    expect(rows[0]).toMatchObject({ chat: 'c1', title: 'Hero', projectName: 'shop', state: ChatState.Working, computer: { id: 'studio', name: 'Studio', online: true } });
+    expect(rows[0]).toMatchObject({ chat: 'c1', title: 'Hero', projectName: 'shop', state: ChatState.Working, computer: { id: 'studio', name: 'Studio', online: true, remote: 'c1' } });
     expect(rows[0]?.face).toEqual({ shape: 'circle', color: '#fff', face: 'grin' });
-    expect(rows[1]).toMatchObject({ chat: 'old', projectKey: 'abcdef', projectName: 'blog' });
+    expect(rows[1]).toMatchObject({ chat: 'old', projectKey: 'abcdef', projectName: 'blog', computer: { id: 'studio', name: 'Studio', online: true, remote: 'away:abcdef:old' } });
     expect(rows[2]).toMatchObject({ chat: 'free1', projectName: '', free: true });
     expect(rows[3]).toMatchObject({ chat: 'open0', title: '', open: true });
 
@@ -233,9 +240,9 @@ describe('the shared sidebar across computers', () => {
     await flush();
 
     expect(a.service!.rows().map((row) => row.chat)).toEqual(['b1']);
-    expect(a.service!.rows()[0]?.computer).toEqual({ id: 'B', name: 'Beta', online: true });
+    expect(a.service!.rows()[0]?.computer).toEqual({ id: 'B', name: 'Beta', online: true, remote: 'b1' });
     expect(b.service!.rows().map((row) => row.chat).sort()).toEqual(['a1', 'a2']);
-    expect(b.service!.rows()[0]?.computer).toEqual({ id: 'A', name: 'Alpha', online: true });
+    expect(b.service!.rows()[0]?.computer).toEqual({ id: 'A', name: 'Alpha', online: true, remote: 'a1' });
 
     const left = a.service!.chats(a.localDesk);
     const right = b.service!.chats(b.localDesk);
@@ -307,5 +314,51 @@ describe('the shared sidebar across computers', () => {
     expect(c.service!.rows().map((row) => row.chat)).toEqual(['a1']);
     expect(c.service!.rows().every((row) => row.computer?.id === 'A')).toBe(true);
     expect(railOf(c.rail.synced()).pins).toEqual(['b1']);
+  });
+
+  it('keeps the last rows of a computer offline at the next start and drops them when removed or signed out', async () => {
+    const clock = new FakeClock();
+    const registry: Record<string, Peer> = {};
+    const a = makePeer(registry, 'A', 'Alpha', [chat('a1', '/work/shop')], [desk('a1', 'shop')], clock);
+    const b = makePeer(registry, 'B', 'Beta', [chat('b1', '/work/blog')], [desk('b1', 'blog')], clock);
+    await a.service!.refresh();
+    await b.service!.refresh();
+    await flush();
+
+    b.online = false;
+    await a.service!.refresh();
+    await flush();
+    const file = sidebarRowsPath(a.dir);
+    expect(existsSync(file)).toBe(true);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    let listed = [{ id: 'B', name: 'Beta', online: false }];
+    let email: string | null = 'ada@x.test';
+    const service = sharedSidebar({
+      computers: async () => listed,
+      open: async () => {
+        throw new Error('offline');
+      },
+      rail: { synced: () => emptySynced(), merge: () => false },
+      account: { email: () => email, follow: () => undefined },
+      data: a.dir,
+      changed: () => undefined,
+      now: clock.now,
+      later: clock.later
+    });
+    expect(service.rows().map((row) => [row.chat, row.computer?.online])).toEqual([['b1', false]]);
+
+    listed = [];
+    await service.refresh();
+    await flush();
+    expect(service.rows()).toEqual([]);
+    expect(JSON.parse(readFileSync(file, 'utf8')).computers).toEqual([]);
+
+    writeSidebarRows(a.dir, 'ada@x.test', [{ computer: 'B', name: 'Beta', chats: [chat('b1', '/work/blog')], rail: undefined, at: 1, online: false }]);
+    email = null;
+    await service.refresh();
+    await flush();
+    expect(existsSync(file)).toBe(false);
+    expect(service.rows()).toEqual([]);
   });
 });

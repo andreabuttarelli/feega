@@ -187,6 +187,20 @@ describe('a chat of another computer', () => {
     h.stop();
   });
 
+  it('sends rename and delete to the other computer with the id it uses there', async () => {
+    const line = new FakeLine();
+    const h = start([line]);
+    h.fromPanel(open('far:h1:away:abcdef:c2'));
+    await until(() => line.sent.length > 0);
+
+    h.fromPanel({ kind: ToHost.AiRename, chat: 'far:h1:away:abcdef:c2', title: 'New name' });
+    h.fromPanel({ kind: ToHost.AiDelete, chat: 'far:h1:c1' });
+
+    expect(line.sent).toContainEqual({ kind: 'ai-rename', chat: 'away:abcdef:c2', title: 'New name' });
+    expect(line.sent).toContainEqual({ kind: 'ai-delete', chat: 'c1' });
+    h.stop();
+  });
+
   it('shares one line between two far chats of one computer', async () => {
     const line = new FakeLine();
     const h = start([line]);

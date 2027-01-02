@@ -348,11 +348,12 @@ app.whenReady().then(() => {
         return null;
       }
 
-      return found.filter((one) => one.online).map(({ id, name }) => ({ id, name }));
+      return found.map(({ id, name, online }) => ({ id, name, online }));
     },
     open: (computer) => openComputerLine(computer, null, { base: CLOUD_BASE, token: account.token, name: hostname(), keys: join(feegaHome(), 'computer-links.json') }),
     rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
     account: { email: () => account.email(), follow: (listener) => account.follow(listener) },
+    data: userData,
     changed: () => {
       refreshChats();
       publish();
@@ -802,6 +803,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
   const signOut = () => {
     account.clear();
+    shared?.signOut();
     settings.unskip();
     void refreshProjects();
     void showTeams();

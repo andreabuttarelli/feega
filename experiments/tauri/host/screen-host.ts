@@ -132,10 +132,15 @@ export function screenHost({ data, host, store, desk, hear, send }: ScreenDeps) 
       signOut: screen.signOut,
       flush: screen.flush,
       clone: (repo: string) => void screen.cloneRepo(repo),
-      computers: async () => (await screen.loadComputers()).filter((one) => one.online).map(({ id, name }) => ({ id, name })),
+      computers: async () => {
+        const found = await screen.loadComputers();
+
+        return found.map(({ id, name, online }) => ({ id, name, online }));
+      },
       openComputer: (id) =>
         openComputerLine(id, null, { base: webUrl, token: account.token, name: hostname(), keys: join(feegaHome(), LINK_KEYS_FILE) }),
-      account: { email: () => account.email(), follow: (listener) => account.follow(listener) }
+      account: { email: () => account.email(), follow: (listener) => account.follow(listener) },
+      data
     }
   };
 }

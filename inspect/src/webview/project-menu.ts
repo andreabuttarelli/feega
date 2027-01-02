@@ -33,8 +33,6 @@ export type DeskChat = {
   project: string;
   projectKey?: string;
   projectName: string;
-  computer?: string;
-  computerName?: string;
   icon: string | null;
   chat: string;
   title: string;
@@ -49,7 +47,7 @@ export type DeskChat = {
   free?: true;
   updatedAt: number;
   state: ChatState;
-  computer?: { id: string; name: string; online: boolean };
+  computer?: { id: string; name: string; online: boolean; remote: string };
 };
 
 export type DeskState = {
