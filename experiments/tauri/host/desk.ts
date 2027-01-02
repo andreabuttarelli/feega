@@ -326,9 +326,8 @@ export function deskService({ store, platform, send, closed, start, home, access
   const forgetChat = (project: string, chat: string) => {
     const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
     if (next.length === chatRows.length) {
-      if (!rail.forget([chat])) {
-        refreshChats();
-      }
+      rail.forget([chat]);
+      refreshChats();
       return;
     }
     chatRows = next;
@@ -973,7 +972,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
     [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
     [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat),
-    [DeskAct.ChatRail]: (key, chat) => void rail.act(DeskAct.ChatRail, key, chat)
+    [DeskAct.ChatRail]: (key) => void rail.act(key)
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {

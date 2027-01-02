@@ -2,7 +2,6 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DeskAct } from '../../../inspect/src/webview/project-menu';
 import { deskState } from './desk';
 import { railDesk } from './desk-rail';
 import { settingsStore } from './store';
@@ -15,7 +14,7 @@ describe('the desk chat rail', () => {
     const broadcasts: unknown[] = [];
     const rail = railDesk(store, () => broadcasts.push(deskState({ tabs: [], recents: [], active: null, home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never, new Map(), 'darwin', [], true, undefined, [], railDesk(store, () => undefined).rail())));
 
-    expect(rail.act(DeskAct.ChatRail, JSON.stringify({ op: 'pin', id: 'one' }))).toBe(true);
+    expect(rail.act(JSON.stringify({ op: 'pin', id: 'one' }))).toBe(true);
     expect(store.get().chatRail?.pins).toEqual(['one']);
     expect(broadcasts).toHaveLength(1);
     expect((broadcasts[0] as { chatRail: { pins: string[] } }).chatRail.pins).toEqual(['one']);
@@ -26,8 +25,8 @@ describe('the desk chat rail', () => {
     let calls = 0;
     const rail = railDesk(store, () => (calls += 1));
 
-    expect(rail.act(DeskAct.ChatRail, '{"op":"rename"}')).toBe(false);
-    expect(rail.act(DeskAct.ChatRail, 'not json')).toBe(false);
+    expect(rail.act('{"op":"rename"}')).toBe(false);
+    expect(rail.act('not json')).toBe(false);
     expect(store.get().chatRail).toBeNull();
     expect(calls).toBe(0);
   });

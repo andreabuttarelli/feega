@@ -268,9 +268,8 @@ app.whenReady().then(() => {
   const forgetChat = (project: string, chat: string) => {
     const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
     if (next.length === chatRows.length) {
-      if (!rail.forget([chat])) {
-        refreshChats();
-      }
+      rail.forget([chat]);
+      refreshChats();
       return;
     }
     chatRows = next;
@@ -962,7 +961,7 @@ app.whenReady().then(() => {
     [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
     [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
     [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat),
-    [DeskAct.ChatRail]: (key, chat) => void rail.act(DeskAct.ChatRail, key, chat)
+    [DeskAct.ChatRail]: (key) => void rail.act(key)
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
   const place = placeService({
