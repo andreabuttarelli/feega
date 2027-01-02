@@ -67,14 +67,36 @@ describe('connecting by itself after sign in', () => {
   });
 });
 
-describe('looking for the computer while the app is open', () => {
-  it('asks again every few seconds, through failures, until signed out', async () => {
+describe('looking for the computer while the app is in front', () => {
+  const looking = async (join: () => Promise<boolean>, looks: number) => {
     const naps: number[] = [];
-    const join = vi.fn(async () => (join.mock.calls.length === 1 ? Promise.reject(new Error('offline')) : false));
+    await seekComputer({ join, sleep: async (ms) => void naps.push(ms), stopped: () => naps.length === looks });
 
-    await seekComputer({ join, sleep: async (ms) => void naps.push(ms), stopped: () => naps.length === 3 });
+    return naps;
+  };
 
-    expect(join).toHaveBeenCalledTimes(3);
-    expect(naps).toEqual([5_000, 5_000, 5_000]);
+  it('asks every 5 seconds for a minute, then every 30, through failures', async () => {
+    let calls = 0;
+
+    const naps = await looking(async () => (++calls === 1 ? Promise.reject(new Error('offline')) : false), 15);
+
+    expect(calls).toBe(15);
+    expect(naps).toEqual([...Array(12).fill(5_000), 30_000, 30_000, 30_000]);
+  });
+
+  it('starts the quick minute again once a computer was there', async () => {
+    let calls = 0;
+
+    const naps = await looking(async () => ++calls === 14, 16);
+
+    expect(naps.slice(12)).toEqual([30_000, 5_000, 5_000, 5_000]);
+  });
+
+  it('asks nothing when stopped, as when the app goes to the back', async () => {
+    const join = vi.fn(async () => false);
+
+    await seekComputer({ join, sleep: async () => undefined, stopped: () => true });
+
+    expect(join).not.toHaveBeenCalled();
   });
 });

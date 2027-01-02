@@ -149,6 +149,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);
   const [openChat, setOpenChat] = useState<string | null>(null);
+  const [inFront, setInFront] = useState(Foreground.currentState !== 'background');
   const [status, setStatus] = useState<Record<string, Status>>({});
   const enrolling = useRef<Enrolling | null>(null);
   const dropped = useRef(new Set<string>());
@@ -159,7 +160,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
   const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
-  const latestJoin = useRef<() => Promise<unknown>>(async () => undefined);
+  const latestJoin = useRef<() => Promise<boolean>>(async () => false);
   const joining = useRef(false);
   const signedIn = useRef<string | null>(null);
   signedIn.current = session?.user.id ?? null;
@@ -437,6 +438,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
     const foreground = Foreground.addEventListener('change', (next) => {
       const active = next === 'active';
+      setInFront(active);
       linksNow.current.forEach((link) => link.host?.watching(active));
       active && [...pendingSleep.values()].forEach((wake) => wake());
       active && void latestJoin.current();
@@ -470,7 +472,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   useEffect(() => {
-    if (!session || !settled) {
+    if (!session || !settled || !inFront) {
       return;
     }
 
@@ -478,7 +480,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     void seekComputer({ join: () => latestJoin.current(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped: () => over });
 
     return () => void (over = true);
-  }, [session?.user.id, settled]);
+  }, [session?.user.id, settled, inFront]);
 
   const leaveRemote = useCallback(() => {
     linksNow.current.filter((link) => !isLan(link.connection)).forEach((link) => (dropped.current.add(link.id), link.host?.close()));
