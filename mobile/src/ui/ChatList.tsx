@@ -7,7 +7,7 @@ import { KeptStatus, deleteKept, keptUuidOf } from '../cloud/kept-chats';
 import { keptUuidOfChat, mergeKept } from '../cloud/kept-list';
 import { useKeptGroups } from '../cloud/use-kept';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
-import { arranged, type ListEntry } from '../state/chat-rail';
+import { arranged, folded, type ListEntry } from '../state/chat-rail';
 import { homeOf, type HomeRow } from '../state/home-chats';
 import { joinedSince } from '../state/joined';
 import { matching, withUnstarted } from '../state/project-rows';
@@ -123,13 +123,15 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   const { speak } = useTeam();
   const unstarted = useUnstarted(all, Boolean(onStart));
   const rows = useMemo(() => withUnstarted(homeOf(all, proposals, project, query), matching(unstarted, project, query)), [all, proposals, project, query, unstarted]);
-  const entries = useMemo((): ListEntry[] => {
+  const [olderShown, setOlderShown] = useState(false);
+  const { entries, olderChats } = useMemo((): { entries: ListEntry[]; olderChats: number } => {
     if (query.trim() !== '' || rail === null) {
-      return rows.map((row) => ({ kind: 'chat', row, pinned: false }));
+      return { entries: rows.map((row) => ({ kind: 'chat', row, pinned: false })), olderChats: 0 };
     }
+    const split = folded(arranged([...rows].sort((a, b) => b.thread.updatedAt - a.thread.updatedAt), rail), Date.now());
 
-    return arranged([...rows].sort((a, b) => b.thread.updatedAt - a.thread.updatedAt), rail);
-  }, [rows, rail, query]);
+    return olderShown ? { entries: [...split.recent, ...split.older], olderChats: 0 } : { entries: split.recent, olderChats: split.olderChats };
+  }, [rows, rail, query, olderShown]);
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -247,7 +249,14 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.list, { paddingBottom: inset }]}
         ListHeaderComponent={panel ? tools : undefined}
-        ListEmptyComponent={query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
+        ListFooterComponent={
+          olderChats > 0 ? (
+            <Pressable style={styles.older} onPress={() => setOlderShown(true)} accessibilityRole="button">
+              <Text style={styles.olderText}>{olderChats} older {olderChats === 1 ? 'chat' : 'chats'}</Text>
+            </Pressable>
+          ) : undefined
+        }
+        ListEmptyComponent={olderChats > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: entry, index }) => {
           const label = entry.pinned && index === 0 ? <Text style={styles.sectionLabel}>pinned</Text> : null;
           if (entry.kind === 'group') {
@@ -287,6 +296,8 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
+  older: { minHeight: TAP, alignItems: 'center', justifyContent: 'center' },
+  olderText: { ...type.small, color: color.text3 },
   sectionLabel: { ...type.small, color: color.text3, paddingHorizontal: space.s2, paddingTop: space.s2, paddingBottom: space.s1 },
   group: { backgroundColor: color.card, borderRadius: radius.lg, overflow: 'hidden', marginHorizontal: -space.s3, paddingHorizontal: space.s3, marginBottom: space.s2 },
   groupName: { ...type.small, color: color.text3, paddingHorizontal: space.s2, paddingTop: space.s3, paddingBottom: space.s1 },

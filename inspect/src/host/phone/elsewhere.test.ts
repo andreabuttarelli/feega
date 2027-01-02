@@ -1,3 +1,4 @@
+import { identityOf } from '../../../../packages/faces/src';
 import type { AwayPhone } from '../peer/away-lines';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -367,6 +368,21 @@ describe('chats of the other opened projects', () => {
     expect(listOf(away).filter((row) => row.id === `away:${key}:e1`)).toMatchObject([{ title: 'Said hi' }]);
     away.says({ kind: 'ai-open', chat: `away:${key}:e9`, request: 'r1' }, { paired: () => true, hear: (text: string) => void heard.push(text), tell: () => undefined, relist: () => undefined } as unknown as AwayPhone);
     expect(JSON.parse(heard[0])).toMatchObject({ kind: 'ai-chat', request: 'r1', items: [] });
+  });
+
+  it('lists every chat of a project, as the computer does', () => {
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify(Object.fromEntries(Array.from({ length: 45 }, (_, at) => [`m${at}`, { id: `m${at}`, agent: 'claude', slug: null, title: `Chat ${at}`, createdAt: at + 1, updatedAt: at + 1 }]))));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, home: state });
+
+    expect(listOf(away).filter((row) => row.id.includes(':m'))).toHaveLength(45);
+  });
+
+  it('gives each chat of another project the name the computer shows', () => {
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify({ n1: { id: 'n1', agent: 'claude', slug: null, title: 'One', createdAt: 1, updatedAt: 2 }, n2: { id: 'n2', agent: 'claude', slug: null, title: 'Two', createdAt: 2, updatedAt: 3, name: 'Kept' } }));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, home: state });
+    const names = Object.fromEntries(listOf(away).map((row) => [row.title, (row as { name?: string }).name]));
+
+    expect(names).toMatchObject({ One: identityOf([{ id: 'n1', title: 'One', createdAt: 1 }], 'n1')?.name, Two: 'Kept' });
   });
 
   it('opens an away empty chat with no items', () => {

@@ -1,8 +1,21 @@
 import { rawIdOf } from '../transport/away';
 import type { Rail, RailGroup } from '../transport/types';
 import type { HomeRow } from './home-chats';
+import { ChatStatus } from './status';
 
 export type ListEntry = { kind: 'chat'; row: HomeRow; pinned: boolean } | { kind: 'group'; id: string; name: string; rows: HomeRow[]; pinned: boolean };
+
+const RECENT_DAYS = 7;
+const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
+
+const chatsIn = (entry: ListEntry): HomeRow[] => (entry.kind === 'group' ? entry.rows : [entry.row]);
+
+export function folded(entries: ListEntry[], now: number): { recent: ListEntry[]; older: ListEntry[]; olderChats: number } {
+  const isRecent = (entry: ListEntry) => entry.pinned || chatsIn(entry).some((row) => row.unstarted || row.status !== ChatStatus.Idle || now - row.thread.updatedAt <= RECENT_MS);
+  const older = entries.filter((entry) => !isRecent(entry));
+
+  return { recent: entries.filter(isRecent), older, olderChats: older.reduce((count, entry) => count + chatsIn(entry).length, 0) };
+}
 
 type Active = { group: RailGroup; rows: HomeRow[] };
 
@@ -23,9 +36,7 @@ const rowsOf = (chats: string[], byId: Map<string, HomeRow>): HomeRow[] => {
   return found;
 };
 
-const agentOf = (row: HomeRow): string => row.thread.persona ?? row.thread.name ?? row.thread.agent;
-
-const titleOf = (rows: HomeRow[]): string => rows.map(agentOf).join(', ');
+const titleOf = (rows: HomeRow[]): string => rows.map((row) => row.thread.title).join(', ');
 
 const entryOf = (active: Active, pinned: boolean): ListEntry => ({
   kind: 'group',

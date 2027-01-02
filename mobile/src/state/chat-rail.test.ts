@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Rail, Thread } from '../transport/types';
-import { arranged } from './chat-rail';
+import { arranged, folded } from './chat-rail';
 import type { HomeRow } from './home-chats';
 import { ChatStatus } from './status';
 
@@ -65,11 +65,11 @@ describe('arranged', () => {
     expect(ids(entries)).toEqual(['group:g', 'c']);
   });
 
-  it('names an unnamed group after its agents joined by commas', () => {
+  it('names an unnamed group after its chats, as the computer does', () => {
     const rows = [row('a', { persona: 'Beatrice' }), row('b', { persona: 'Carlo' })];
     const entries = arranged(rows, rail([{ id: 'g', name: null, chats: ['a', 'b'] }]));
 
-    expect(entries[0]).toMatchObject({ kind: 'group', name: 'Beatrice, Carlo' });
+    expect(entries[0]).toMatchObject({ kind: 'group', name: 'a, b' });
   });
 
   it('reads the raw id of a chat of another project', () => {
@@ -94,5 +94,25 @@ describe('arranged', () => {
     );
 
     expect(ids(entries)).toEqual(['group:one', 'c']);
+  });
+});
+
+describe('folded', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 30 * DAY;
+
+  it('puts away what is idle for more than seven days, and counts each chat of a group', () => {
+    const rows = [row('new', { updatedAt: now - DAY }), row('old', { updatedAt: now - 8 * DAY }), row('pin', { updatedAt: now - 9 * DAY }), row('g1', { updatedAt: now - 9 * DAY }), row('g2', { updatedAt: now - 9 * DAY })];
+    const { recent, older, olderChats } = folded(arranged(rows, rail([{ id: 'g', name: 'Old pair', chats: ['g1', 'g2'] }], ['pin'])), now);
+
+    expect(recent.map((entry) => (entry.kind === 'chat' ? entry.row.thread.id : entry.id))).toEqual(['pin', 'new']);
+    expect(older).toHaveLength(2);
+    expect(olderChats).toBe(3);
+  });
+
+  it('keeps an old chat that is working', () => {
+    const busy = { ...row('busy', { updatedAt: 1 }), status: ChatStatus.Working };
+
+    expect(folded(arranged([busy], rail([])), now).older).toEqual([]);
   });
 });
