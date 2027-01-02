@@ -30,7 +30,7 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { dropLeftApp } from '../../inspect/src/host/left-app';
 import { editorWiring, HostMode, hostModeOf } from './vm';
-import { swappableShare } from './sandbox-share';
+import { shareApiOf, swappableShare } from './sandbox-share';
 import { rejoinSwap } from './rejoin-swap';
 import { rejoinWiring } from './rejoin-wiring';
 import { WAIT_ASSIGN_ENV, waitForAssign } from './wait-assign';
