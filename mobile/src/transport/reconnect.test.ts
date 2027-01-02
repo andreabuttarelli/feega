@@ -20,8 +20,8 @@ describe('recoveryOf', () => {
 });
 
 describe('retryDelay', () => {
-  it('doubles from one second and stops at thirty', () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 20].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  it('doubles from one second and stops at five, so a computer that returns is found at once', () => {
+    expect([0, 1, 2, 3, 20].map(retryDelay)).toEqual([1000, 2000, 4000, 5000, 5000]);
   });
 });
 
@@ -61,7 +61,7 @@ describe('the keeper of a paired computer', () => {
     await k.keeper.run();
 
     expect(k.states.map(([state]) => state)).toEqual([LinkState.Reconnecting, LinkState.Reconnecting, LinkState.Reconnecting, LinkState.Unreachable, LinkState.Unreachable, LinkState.Unreachable, LinkState.Connected]);
-    expect(k.waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000]);
+    expect(k.waits).toEqual([1000, 2000, 4000, 5000, 5000, 5000]);
   });
 
   it('stops and says why in one line when the computer no longer knows this phone', async () => {
