@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { EDGE, PANEL_WIDTH, PanelSide, RAIL_PX, EMPTY_PANELS, openBeside, placeChats, setSide, type PanelRect, type Viewport } from './chat-panels';
 
 const MAIN_W = 512;
-const view = (main: PanelSide, w = 1600): Viewport => ({ w, h: 900, main: main === PanelSide.Left ? { x: RAIL_PX, w: MAIN_W, side: main } : { x: w - EDGE - MAIN_W, w: MAIN_W, side: main } });
+const view = (main: PanelSide, w = 1600): Viewport => ({ w, h: 900, left: RAIL_PX, main: main === PanelSide.Left ? { x: RAIL_PX, w: MAIN_W, side: main } : { x: w - EDGE - MAIN_W, w: MAIN_W, side: main } });
 const overlap = (a: { x: number; w: number }, b: { x: number; w: number }) => a.x < b.x + b.w && b.x < a.x + a.w;
 const two = (side: PanelSide) => setSide(openBeside(EMPTY_PANELS, 'a', side), 1, side);
 

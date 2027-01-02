@@ -195,7 +195,9 @@ Each card has an **Add to board** button. For an image or a Markdown note it lis
 
 ## Notifications
 
-When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The message names the agent and the project, never code or your prompt: "Claude Code finished in shop", "Claude Code needs permission to run a command". Stopping a turn yourself sends nothing.
+When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The title says who and what happened, with the name the agent has in its chat: "Ada finished", "Ada needs permission to run a command". Below it are the chat title and the project, never code. Stopping a turn yourself sends nothing.
+
+The Mac app and `npx feega` also show the agent's face. On macOS it sits beside the text, next to the Feega icon. VS Code messages, the Windows and Linux desktop apps and proposals from proactive agents show text only.
 
 You are not looking when the panel is hidden or the window is in the background. In the desktop app, another tab being active counts too.
 
@@ -296,7 +298,7 @@ The two-bubbles button in the header lists every chat, with search, and starts a
 
 Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or any edge or corner of a floating one, to resize it. A floating panel keeps its size after a reload.
 
-**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat.
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat. A floating chat always stays above docked ones. A chat you float and dock again on the same side goes to the right of the chats already docked there.
 
 A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
 

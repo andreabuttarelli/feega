@@ -35,7 +35,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 #[cfg(target_os = "macos")]
 extern "C" {
     fn feega_notify_start(heard: extern "C" fn(*const c_char));
-    fn feega_notify_show(id: *const c_char, title: *const c_char, body: *const c_char);
+    fn feega_notify_show(id: *const c_char, title: *const c_char, body: *const c_char, face: *const c_char);
     fn feega_notify_close(id: *const c_char);
 }
 
@@ -56,6 +56,10 @@ fn text(value: &Value) -> CString {
     CString::new(value.as_str().unwrap_or_default()).unwrap_or_default()
 }
 
+fn title_of(order: &Value) -> &str {
+    order["title"].as_str().filter(|title| !title.is_empty()).unwrap_or(TITLE)
+}
+
 #[cfg(target_os = "macos")]
 fn notify_start(app: &AppHandle) {
     let _ = APP.set(app.clone());
@@ -67,7 +71,7 @@ fn notify_start(_app: &AppHandle) {}
 
 #[cfg(target_os = "macos")]
 fn notify_show(_app: &AppHandle, order: &Value) {
-    unsafe { feega_notify_show(text(&order["id"]).as_ptr(), text(&json!(TITLE)).as_ptr(), text(&order["text"]).as_ptr()) };
+    unsafe { feega_notify_show(text(&order["id"]).as_ptr(), text(&json!(title_of(order))).as_ptr(), text(&order["text"]).as_ptr(), text(&order["face"]).as_ptr()) };
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -75,15 +79,16 @@ fn notify_show(app: &AppHandle, order: &Value) {
     let app = app.clone();
     let id = order["id"].as_str().unwrap_or_default().to_string();
     let body = order["text"].as_str().unwrap_or_default().to_string();
+    let title = title_of(order).to_string();
     std::thread::spawn(move || {
-        let waited = command("notify-send").args(["--action=default=Open", "--wait", "--", TITLE, &body]).output();
+        let waited = command("notify-send").args(["--action=default=Open", "--wait", "--", &title, &body]).output();
         match waited {
             Ok(shown) if shown.status.success() => {
                 if !shown.stdout.is_empty() {
                     opened(&app, &id);
                 }
             }
-            _ => drop(command("notify-send").args(["--", TITLE, &body]).status()),
+            _ => drop(command("notify-send").args(["--", &title, &body]).status()),
         }
     });
 }
@@ -105,10 +110,11 @@ fn escape_xml(value: &str) -> String {
 }
 
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
-fn toast_xml(id: &str, body: &str) -> String {
+fn toast_xml(id: &str, title: &str, body: &str) -> String {
     format!(
-        "<toast activationType=\"protocol\" launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{TITLE}</text><text>{}</text></binding></visual></toast>",
+        "<toast activationType=\"protocol\" launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
         escape_xml(&format!("{ALERT_LINK}{id}")),
+        escape_xml(title),
         escape_xml(body)
     )
 }
@@ -119,7 +125,7 @@ pub fn clicked_alert(argv: &[String]) -> Option<&str> {
 
 #[cfg(target_os = "windows")]
 fn notify_show(app: &AppHandle, order: &Value) {
-    let xml = toast_xml(order["id"].as_str().unwrap_or_default(), order["text"].as_str().unwrap_or_default());
+    let xml = toast_xml(order["id"].as_str().unwrap_or_default(), title_of(order), order["text"].as_str().unwrap_or_default());
     let _ = command("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", TOAST_SCRIPT])
         .env(TOAST_ENV, xml)
@@ -195,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_toast_escapes_its_text_and_opens_its_own_alert_when_clicked() {
-        let xml = toast_xml("note-7", r#"<ok> & "it's" done"#);
+        let xml = toast_xml("note-7", "Ada finished", r#"<ok> & "it's" done"#);
 
         assert!(xml.contains("<text>&lt;ok&gt; &amp; &quot;it&apos;s&quot; done</text>"));
         assert!(xml.contains(r#"activationType="protocol" launch="feega://alert?id=note-7""#));

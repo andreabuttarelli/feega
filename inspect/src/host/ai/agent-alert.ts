@@ -7,7 +7,20 @@ export enum AlertKind {
   Permission = 'permission'
 }
 
-export type Alert = { kind: AlertKind; chat: string; text: string };
+export type Alert = { kind: AlertKind; chat: string; title: string; text: string; face?: string };
+
+export const MAX_FACE_CHARS = 200_000;
+
+const PNG_PREFIX = 'data:image/png;base64,';
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function pngFace(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > MAX_FACE_CHARS || !value.startsWith(PNG_PREFIX)) {
+    return undefined;
+  }
+
+  return BASE64.test(value.slice(PNG_PREFIX.length)) ? value : undefined;
+}
 
 export type AlertPort = {
   looking?: () => boolean;
@@ -17,7 +30,7 @@ export type AlertPort = {
 
 export type AlertSink = { raise: (alert: Alert) => Promise<void>; clear: (chat: string) => void };
 
-export type Subject = { agent: string; project: string; chat: string };
+export type Subject = { agent: string; title: string; project: string; chat: string };
 
 const SILENT = '';
 
@@ -34,6 +47,8 @@ const FALLBACK_STOP = 'finished';
 const FAILED = 'stopped with an error';
 const RATE_LIMITED = 'hit its usage limit';
 const FALLBACK_TOOL = 'continue';
+const PLACE_SEPARATOR = ' · ';
+const SWITCH_PROVIDER = 'Switch provider to continue.';
 
 const TOOLS: Record<string, string> = {
   read: 'read a file',
@@ -51,29 +66,53 @@ const SETTING_OF: Record<AlertKind, SettingKey> = {
   [AlertKind.Permission]: SettingKey.NotifyPermission
 };
 
-type Row = { kind: AlertKind; text: (event: AgentEvent, subject: Subject) => string | null };
+type Wording = { title: string; text: string };
 
-const finished = (verb: string, { agent, project }: Subject) => (verb === SILENT ? null : `${agent} ${verb} in ${project}`);
+type Row = { kind: AlertKind; words: (event: AgentEvent, subject: () => Subject) => Wording | null };
+
+const placeOf = ({ agent, title, project }: Subject): string => [title === agent ? '' : title, project].filter(Boolean).join(PLACE_SEPARATOR);
+
+function stopped(verb: string, subject: () => Subject): Wording | null {
+  if (verb === SILENT) {
+    return null;
+  }
+  const who = subject();
+
+  return { title: `${who.agent} ${verb}`, text: placeOf(who) };
+}
+
+function failed(event: AgentEvent, subject: () => Subject): Wording | null {
+  if (event.kind !== AgentEventKind.Failed || agentErrorClass(event.reason) !== AgentErrorClass.RateLimited) {
+    return stopped(FAILED, subject);
+  }
+  const who = subject();
+
+  return { title: `${who.agent} ${RATE_LIMITED}`, text: `${placeOf(who)}. ${SWITCH_PROVIDER}` };
+}
+
+function asked(event: AgentEvent, subject: () => Subject): Wording {
+  const who = subject();
+  const tool = event.kind === AgentEventKind.Permission ? TOOLS[event.tool.kind] : undefined;
+
+  return { title: `${who.agent} needs permission to ${tool ?? FALLBACK_TOOL}`, text: placeOf(who) };
+}
 
 const ROWS: Partial<Record<AgentEventKind, Row>> = {
-  [AgentEventKind.Done]: { kind: AlertKind.Finished, text: (event, subject) => finished(event.kind === AgentEventKind.Done ? (STOPS[event.reason] ?? FALLBACK_STOP) : SILENT, subject) },
-  [AgentEventKind.Failed]: {
-    kind: AlertKind.Finished,
-    text: (event, subject) => {
-      if (event.kind === AgentEventKind.Failed && agentErrorClass(event.reason) === AgentErrorClass.RateLimited) {
-        return `${subject.agent} ${RATE_LIMITED} in ${subject.project}. Switch provider to continue.`;
-      }
-
-      return finished(FAILED, subject);
-    }
-  },
-  [AgentEventKind.Permission]: { kind: AlertKind.Permission, text: (event, { agent }) => `${agent} needs permission to ${event.kind === AgentEventKind.Permission ? (TOOLS[event.tool.kind] ?? FALLBACK_TOOL) : FALLBACK_TOOL}` }
+  [AgentEventKind.Done]: { kind: AlertKind.Finished, words: (event, subject) => stopped(event.kind === AgentEventKind.Done ? (STOPS[event.reason] ?? FALLBACK_STOP) : SILENT, subject) },
+  [AgentEventKind.Failed]: { kind: AlertKind.Finished, words: failed },
+  [AgentEventKind.Permission]: { kind: AlertKind.Permission, words: asked }
 };
 
-export function alertOf(event: AgentEvent, subject: Subject): Alert | null {
+export function alertOf(event: AgentEvent, subject: () => Subject): Alert | null {
   const row = ROWS[event.kind];
-  const text = row?.text(event, subject) ?? null;
-  return row && text !== null ? { kind: row.kind, chat: subject.chat, text } : null;
+  if (!row) {
+    return null;
+  }
+  let who: Subject | null = null;
+  const once = () => (who ??= subject());
+  const words = row.words(event, once);
+
+  return words && { kind: row.kind, chat: once().chat, ...words };
 }
 
 export type AlertsDeps = { port: AlertPort | undefined; settings: () => Settings; opened: (chat: string) => void };

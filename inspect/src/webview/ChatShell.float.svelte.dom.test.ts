@@ -5,6 +5,7 @@ import ChatShell from './ChatShell.svelte';
 import { ColumnWidth } from './chat-layout';
 import { ChatSide, freshLayout, loneView } from './pane-layout';
 import { SHELL } from './shell-plan';
+import { ChatZ } from './chat-stack';
 
 type Trigger = (entries: { target: Element }[]) => void;
 
@@ -50,5 +51,6 @@ it('clamps a restored floating chat again once the shell has its real size', () 
   FakeResizeObserver.triggers.forEach((trigger) => trigger([{ target: main }]));
   flushSync();
 
+  expect(Number(main.style.getPropertyValue('--float-z'))).toBeGreaterThan(ChatZ.Window);
   expect(onfloatchange.mock.calls.at(-1)?.[0]).toMatchObject({ x: 100, y: 100, w: 400, h: 300 });
 });

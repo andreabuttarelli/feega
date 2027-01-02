@@ -166,6 +166,7 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import { openIn } from './chat-actions';
+  import { leadRedocked } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { front, type Panels } from './chat-panels';
   import { latestOf } from './agent-open';
@@ -632,6 +633,7 @@ import { canvasSurface } from './canvas-surface';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
+  import { alertPortrait } from './face-png';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, LOADING_LINE, Preview, previewOf, serverAfterLoad, stallCause, waitLimitRuns } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
@@ -3099,6 +3101,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     wide = !wide;
+    !wide && chatPanels.set(leadRedocked(chatPanels.layout));
     const shell = document.querySelector('[data-testid=chat-shell]');
     if (!wide && shell) {
       chatWidth = dockedWidth(shell.clientWidth);
@@ -5579,7 +5582,7 @@ import { canvasSurface } from './canvas-surface';
   };
   backgroundPorts.send = (message) => toHost(message);
   backgroundPorts.show = (item) => BACKGROUND_OPENERS[BACKGROUND_KINDS[item.kind].open](item);
-  const pageAlerts = browserAlerts(showChat, desktopBridge());
+  const pageAlerts = browserAlerts(showChat, alertPortrait(() => ai.chats), desktopBridge());
 
   const fileAsks = fileAsker(toHost);
   type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.ProposalParts | ToView.PhoneFileData | ToView.Show | ToView.GitRefs | ToView.GitRefCard | ToView.GitRefSee | ToView.ViewEdited | ToView.ViewVersionList;
