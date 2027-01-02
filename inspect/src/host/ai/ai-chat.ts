@@ -211,7 +211,7 @@ export type ChatMeta = { id: string; agent: string; slug: string | null; author?
 
 export type StoredChat = ChatMeta & { archived?: boolean; archiveReason?: ArchiveReason };
 
-export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; adopt?: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
+export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; adopt?: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; archive: (meta: ChatMeta, archived: boolean, items?: Item[]) => Promise<void>; forget?: (id: string) => Promise<void>; pathOf: (id: string) => string; read?: (id: string) => Promise<Item[]>; index?: () => Promise<Record<string, StoredChat>> };
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
@@ -3283,6 +3283,7 @@ export function aiChat(deps: AiChatDeps) {
     chats.delete(id);
     switcher.forget(id);
     persist();
+    await deps.archive?.forget?.(id);
     await deps.images.release(referenced());
     await deps.removeAttachments?.(projectOf(chat), id);
     if (active === id) {
@@ -3420,6 +3421,7 @@ export function aiChat(deps: AiChatDeps) {
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string, author?: string): boolean => (load(), owned(chats.get(id), author)),
+    exists: async (id: string): Promise<boolean> => (load(), chats.has(id)) || Boolean(await diskRow(id)),
     present: async (id: string, author?: string): Promise<boolean> => {
       load();
       const found = chats.get(id);

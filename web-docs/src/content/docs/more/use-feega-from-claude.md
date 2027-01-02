@@ -11,7 +11,7 @@ This is separate from [`npx feega mcp`](/more/connect-your-agent-via-mcp/), whic
 
 ## Add the connector
 
-The fastest way is the button. In Feega Cloud at [oh.feega.app/app](https://oh.feega.app/app), choose **Add to Claude.ai** under Use Feega from Claude. It opens this link in a new tab:
+The fastest way is the button. In Feega Cloud at [oh.feega.app/app/projects](https://oh.feega.app/app/projects), choose **Add to Claude.ai** under Use Feega from Claude. It opens this link in a new tab:
 
 ```
 https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Feega&connectorUrl=https%3A%2F%2Foh.feega.app%2Fmcp
@@ -57,7 +57,7 @@ set up feega — https://www.feega.app/llms.txt
 
 The page tells the agent which of the steps above fits the client it runs, including a config for other MCP clients. It contains no token. You sign in in the browser the first time.
 
-You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app`, and in the editor under the Feega menu, **Connect your agent**.
+You find the same buttons and copy fields in Feega Cloud at `oh.feega.app/app/projects`, and in the editor under the Feega menu, **Connect your agent**.
 
 ## What Claude can do
 
@@ -116,7 +116,7 @@ Feega charges nothing for the AI. Claude uses your own Claude plan. The sandbox 
 | Where the project is open | What you do |
 |---|---|
 | Feega on your computer, with a Live link | Press Share and start a Live link, which comes with every Feega Cloud plan. Claude asks your editor through the link. |
-| Feega Cloud in a browser tab | Open the project at `oh.feega.app/app`. Claude asks the open tab. |
+| Feega Cloud in a browser tab | Open the project from `oh.feega.app/app/projects`. Claude asks the open tab. |
 
 If neither is open, Claude is told to open Feega locally with a Live link, or to open the project in the browser. If the one asked does not answer, Feega tries the other.
 

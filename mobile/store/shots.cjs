@@ -16,7 +16,7 @@ const Pixels = { Falling: 'falling', Rising: 'rising' };
 
 const SHOTS = [
   { name: 'chats', headline: 'design in your codebase', pixels: Pixels.Falling },
-  { name: 'swipes', headline: 'yes or no, with a swipe', pixels: Pixels.Rising },
+  { name: 'inbox', headline: 'every request, in one inbox', pixels: Pixels.Rising },
   { name: 'thread', headline: 'send a photo, get a change', pixels: Pixels.Falling },
   { name: 'compare', headline: 'see every change first', pixels: Pixels.Rising },
   { name: 'projects', headline: 'all your projects', pixels: Pixels.Falling },

@@ -65,7 +65,6 @@
 </Skin>
 
 <style>
-  :global(.skin [data-testid='swipes-count']),
   :global(.skin [data-testid='chat-proposal']) {
     display: none !important;
   }

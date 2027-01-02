@@ -158,11 +158,12 @@ describe('HostTransport', () => {
   const ROW = { id: 'p1', agent: 'designer', project: 'app', route: '/', line: 'Fewer clicks', variant: 'v1', signal: { kind: 'commit', fingerprint: 'f' }, state: 'ready', at: 'now' };
   const RUN = { id: 'r1', chat: 'c9', agent: 'Developer', branch: 'b', prompt: 'Add dark mode', status: 'review', summary: 'Adds dark mode.', plan: [], files: [{ path: 'src/a.ts', kind: 'modified', diff: { path: 'src/a.ts', added: 4, removed: 1, hunks: [] } }], conflicts: [], note: null, pr: null };
 
-  const deckOf = async (link: ReturnType<typeof fakeLink>, rows: unknown[] = [ROW], runs: unknown[] = [RUN], shape: unknown = { p1: { routes: ['/'], files: 2, added: 5, removed: 1 } }) => {
+  const deckOf = async (link: ReturnType<typeof fakeLink>, rows: unknown[] = [ROW], runs: unknown[] = [RUN], shape: unknown = { p1: { routes: ['/'], files: 2, added: 5, removed: 1 } }, notes: unknown[] = []) => {
     const transport = new HostTransport(link.link);
     const pending = transport.proposals();
     link.hear({ kind: 'proposals', proposals: rows, overview: { shape } });
     link.hear({ kind: 'agent-runs', runs });
+    link.hear({ kind: 'swipes', cards: notes });
 
     return { transport, cards: await pending };
   };
@@ -171,7 +172,7 @@ describe('HostTransport', () => {
     const link = fakeLink();
     const { cards } = await deckOf(link);
 
-    expect(link.sent).toEqual([{ kind: 'proposals-list' }, { kind: 'ai-list' }]);
+    expect(link.sent).toEqual([{ kind: 'proposals-list' }, { kind: 'ai-list' }, { kind: 'swipes-list' }]);
     expect(cards.map((card) => card.id)).toEqual(['p1', 'r1']);
     expect(cards[0]).toMatchObject({ title: 'Fewer clicks', state: ProposalState.Ready, route: '/', files: 2, added: 5, removed: 1 });
     expect(cards[1]).toMatchObject({ files: 1, added: 4, removed: 1, chat: 'c9' });
@@ -181,6 +182,30 @@ describe('HostTransport', () => {
     const { cards } = await deckOf(fakeLink(), [{ ...ROW, chat: 'c1' }], []);
 
     expect(cards.map((card) => card.chat)).toEqual(['c1']);
+  });
+
+  const NOTE = { id: 'note:n1', agent: 'designer', title: 'Which one?', at: 5, chat: 'c1', preview: { kind: 'offer', body: 'Two options.', answers: ['Short', 'Clear'] } };
+
+  it('carries the answer to a question, and fails with the reason of the computer', async () => {
+    const link = fakeLink();
+    const { transport, cards } = await deckOf(link, [], [], {}, [NOTE]);
+    expect(cards[0]).toMatchObject({ id: 'note:n1', chat: 'c1', note: 'Two options.', answers: ['Short', 'Clear'] });
+    link.sent.length = 0;
+    const replied = transport.decide('note:n1', Verdict.Reply, 'Short');
+    const { rid } = link.sent[0] as { rid: string };
+    expect(link.sent).toEqual([{ kind: 'swipes-reply', rid, text: 'Short', card: { id: 'note:n1' } }]);
+    link.hear({ kind: 'swipes-outcome', rid, ok: false, reason: 'Already answered' });
+
+    await expect(replied).rejects.toThrow('Already answered');
+  });
+
+  it('keeps a proposal when the user only replies to it', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    await transport.decide('p1', Verdict.Reply, 'Why this one?');
+
+    expect(link.sent.map((message) => (message as { kind: string }).kind)).toEqual(['ai-send']);
   });
 
   it('leaves out a run that is still working', async () => {

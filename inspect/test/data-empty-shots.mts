@@ -57,7 +57,7 @@ try {
     data: { finding: 'no-view', view: 'prices', files: [{ path: '.feega/views/prices.json', content: '{}\n' }] }
   });
   await page.waitForTimeout(SETTLE_MS);
-  await page.locator('[data-testid=rail-swipe]').click();
+  await page.locator('[data-testid=rail-inbox]').click();
   await page.locator('[data-testid=swipe-overlay]').waitFor();
   await page.waitForTimeout(3500);
   await page.screenshot({ path: join(SHOTS, '4-data-agent-swipe-card.png') });

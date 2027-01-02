@@ -12,7 +12,7 @@ const VERDICT_OF: Partial<Record<Decision, Verdict>> = {
 type Deps = {
   windowMs: number;
   pending: Pending;
-  send: (id: string, verdict: Verdict) => Promise<void>;
+  send: (id: string, verdict: Verdict, say?: string) => Promise<void>;
   onTrouble: (id: string, reason: string) => void;
   onChange: (card: DeckCard) => void;
 };
@@ -23,13 +23,13 @@ export function heldPort({ windowMs, pending, send, onTrouble, onChange }: Deps)
   const held = new Map<string, { timer: ReturnType<typeof setTimeout>; members: string[]; verdict: Verdict }>();
   const inFlight = new Set<string>();
 
-  const deliver = async (id: string, verdict: Verdict): Promise<void> => {
+  const deliver = async (id: string, verdict: Verdict, say?: string): Promise<void> => {
     if (inFlight.has(id)) {
       return;
     }
 
     inFlight.add(id);
-    await send(id, verdict)
+    await send(id, verdict, say)
       .then(() => pending.remove(id))
       .catch((error: Error) => {
         if (error instanceof Unreachable) {
@@ -81,7 +81,7 @@ export function heldPort({ windowMs, pending, send, onTrouble, onChange }: Deps)
       const inWindow = new Set([...held.values()].flatMap((entry) => entry.members));
       const waiting = pending.all().filter((row) => !inWindow.has(row.id));
 
-      await Promise.all(waiting.filter((row) => listed.has(row.id)).map((row) => deliver(row.id, row.verdict)));
+      await Promise.all(waiting.filter((row) => listed.has(row.id)).map((row) => deliver(row.id, row.verdict, row.say)));
     }
   };
 }

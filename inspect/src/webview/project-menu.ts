@@ -1,4 +1,5 @@
 import type { ChatRail } from './chat-groups';
+import type { InboxItem } from './inbox-item';
 import type { PublishMark } from './publish-button';
 import type { NamedSelection, ProjectFilterState } from './project-filter';
 
@@ -19,7 +20,7 @@ export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null
 
 export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu | DeskAct.AddChat; tab: string };
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; inbox?: InboxItem[] };
 
 export type CloudProject = { id: string; name: string };
 
@@ -49,6 +50,23 @@ export type DeskChat = {
   state: ChatState;
 };
 
+export enum SeatRole {
+  Shell = 'shell',
+  Guest = 'guest'
+}
+
+export type SeatSize = { w: number; h: number };
+
+export type SeatBox = SeatSize & { x: number; y: number };
+
+export type ChatBox = SeatBox & { r: number };
+
+export type SeatCut = { chats: ChatBox[]; windowW: number };
+
+export type DeskSeat = { role: SeatRole; page: string; covered: boolean; reached?: boolean; cut?: SeatCut };
+
+export type SeatRoom = { page: SeatBox; size: SeatSize; over: boolean; chats: ChatBox[] };
+
 export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
@@ -62,6 +80,7 @@ export type DeskState = {
   filter?: ProjectFilterState;
   selections?: NamedSelection[];
   chatRail?: ChatRail;
+  seat?: DeskSeat;
 };
 
 export enum DeskAct {
@@ -92,15 +111,28 @@ export enum DeskAct {
   FilterRename = 'filter-rename',
   FilterDelete = 'filter-delete',
   FilterRestore = 'filter-restore',
-  ChatRail = 'chat-rail'
+  ChatRail = 'chat-rail',
+  Inbox = 'inbox',
+  SetRoom = 'set-room',
+  TakeShell = 'take-shell',
+  ReachChat = 'reach-chat'
 }
+
+export enum MenuPart {
+  Add = 'add',
+  Chat = 'chat',
+  Publish = 'publish',
+  Share = 'share'
+}
+
+export const PART_AT = '@';
 
 export enum DropPage {
   Root = 'root',
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[] };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[]; inbox?: InboxItem[] };
 
 export type { NamedSelection, ProjectFilterState };
 
@@ -116,6 +148,7 @@ export type DeskBridge = {
   onCloseTab?: (handle: (tab: string) => void) => void;
   onProjectMenu?: (handle: (part: string | null) => void) => void;
   takeTab?: () => Promise<DeskTabAsk[]>;
+  onInbox?: (handle: (ask: string) => void) => void;
   onAddChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;

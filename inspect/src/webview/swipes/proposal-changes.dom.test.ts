@@ -4,7 +4,7 @@ import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messag
 
 const wire = vi.hoisted(() => ({ heard: (_: unknown) => undefined as void, sent: [] as unknown[] }));
 
-vi.mock('../host', () => ({ toHost: (message: unknown) => wire.sent.push(message), fromHost: (heard: typeof wire.heard) => (wire.heard = heard) }));
+vi.mock('../host', () => ({ desktopShell: undefined, toHost: (message: unknown) => wire.sent.push(message), fromHost: (heard: typeof wire.heard) => (wire.heard = heard) }));
 
 import ProposalChanges from './ProposalChanges.svelte';
 import { start } from './swipe-deck.svelte';

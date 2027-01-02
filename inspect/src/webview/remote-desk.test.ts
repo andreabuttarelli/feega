@@ -70,9 +70,21 @@ describe('the panel of an owner device', () => {
     expect(heard.map((message) => message.state)).toEqual(['ready', 'busy']);
   });
 
+  it('carries the Inbox, and asks for it with the sidebar', () => {
+    const { link, native, heard, arrive } = rig();
+    expect(native).toContainEqual({ kind: 'swipes-list' });
+    native.length = 0;
+
+    link.send({ kind: 'inbox-mark', ids: ['note:1'], mark: 'seen' } as unknown as HostMessage);
+    arrive({ kind: 'swipes', cards: [] });
+
+    expect(native).toHaveLength(1);
+    expect(heard).toEqual([{ kind: 'swipes', cards: [] }]);
+  });
+
   it('asks for the sidebar and draws it with the ids the editor opens', () => {
     const { native, states, arrive } = rig();
-    expect(native).toEqual([{ kind: 'desk-watch' }, { kind: 'ai-list' }]);
+    expect(native).toEqual([{ kind: 'desk-watch' }, { kind: 'ai-list' }, { kind: 'swipes-list' }]);
 
     arrive(state());
 
@@ -108,7 +120,7 @@ describe('the panel of an owner device', () => {
 
     arrive({ kind: 'desk-linked' });
 
-    expect(native).toEqual([{ kind: 'desk-watch' }, { kind: 'ai-list' }]);
+    expect(native).toEqual([{ kind: 'desk-watch' }, { kind: 'ai-list' }, { kind: 'swipes-list' }]);
     expect(relinked).toBe(1);
   });
 });

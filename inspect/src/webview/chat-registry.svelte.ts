@@ -11,7 +11,6 @@ import { ChangesTab, DesignsTab, FlowsTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
 import Blocks from '@lucide/svelte/icons/blocks';
 import StudioTab from './StudioTab.svelte';
-import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
 import Database from '@lucide/svelte/icons/database';
@@ -27,8 +26,7 @@ import Workflow from '@lucide/svelte/icons/workflow';
 export enum Face {
   Chat = 'chat',
   Comments = 'comments',
-  Controls = 'controls',
-  Swipes = 'swipes'
+  Controls = 'controls'
 }
 
 export type FaceProps = {
@@ -43,8 +41,7 @@ export type FaceProps = {
 export const FACES: Record<Face, Component<FaceProps>> = {
   [Face.Chat]: ChatFace,
   [Face.Comments]: CommentsFace,
-  [Face.Controls]: ControlsFace,
-  [Face.Swipes]: SwipesFace
+  [Face.Controls]: ControlsFace
 };
 
 export const column = $state<{ face: Face }>({ face: Face.Chat });

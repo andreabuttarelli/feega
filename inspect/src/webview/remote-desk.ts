@@ -12,8 +12,8 @@ type Heard = { kind?: unknown } & Partial<PackedDesk> & { here?: string };
 
 const AWAY_PREFIX = /away:[0-9a-f]{16}:/g;
 const KEPT_KEY = 'feega.desk.last';
-const ALSO_CARRIED = new Set<string>([ToHost.FeegoFaceSet]);
-const ALSO_HEARD = new Set(['message-refused', 'subagents']);
+const ALSO_CARRIED = new Set<string>([ToHost.FeegoFaceSet, ToHost.SwipesList, ToHost.SwipesRun, ToHost.SwipesReply, ToHost.InboxMark]);
+const ALSO_HEARD = new Set<string>(['message-refused', 'subagents', ToView.Swipes, ToView.SwipesOutcome]);
 
 const writable = (message: Heard & { state?: unknown }) => (message.kind === ToView.AiChat && message.state === AiState.Idle ? { ...message, state: AiState.Ready } : message);
 
@@ -58,6 +58,7 @@ export function remoteDeskOf(native: Native, kept: Kept) {
   const subscribe = () => {
     say({ kind: DeskWire.Watch });
     say({ kind: ToHost.AiList });
+    say({ kind: ToHost.SwipesList });
   };
 
   const HEARS: Record<string, (message: Heard, text: string) => void> = {

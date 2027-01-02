@@ -661,6 +661,8 @@ private final class Pictures: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
+private enum Showing: UInt8 { case hidden, front, under }
+
 private final class Pages: NSObject, WKScriptMessageHandler {
     private let editor: WKWebView
     private let pageScript: String
@@ -674,7 +676,10 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     private var settling: Timer?
     private var watching: Any?
     private var shown = true
+    private var deaf = false
+    private var lastRoom: Facts?
     private var hasRoom = false
+    private var cut: [Facts] = []
     private var behind: NSColor?
     private var watcher: Watcher?
     private let guarding: EditorGuard
@@ -710,12 +715,17 @@ private final class Pages: NSObject, WKScriptMessageHandler {
 
     func owns(_ web: WKWebView) -> Bool { editor === web }
 
-    func setVisible(_ visible: Bool) {
-        shown = visible
+    var layers: [NSView] { [stage, editor] }
+
+    func show(_ showing: Showing) {
+        shown = showing != .hidden
+        deaf = showing == .under
         stage.isHidden = !shown || !hasRoom
         if shown {
             applyBehind()
-        } else {
+            lastRoom.map(paint)
+        }
+        if !shown || deaf {
             holding = nil
             over = nil
             waiting = []
@@ -782,7 +792,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
 
     private var topInset: CGFloat {
         guard let window = editor.window else { return 0 }
-        return max(0, editor.bounds.height - window.contentLayoutRect.height)
+        return max(0, editor.convert(editor.bounds, to: nil).maxY - window.contentLayoutRect.maxY)
     }
 
     private func place(_ facts: Facts) {
@@ -798,12 +808,14 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         if shown {
             applyBehind()
         }
+        cut = facts["cut"] as? [Facts] ?? []
         let room = facts["stage"] as? Facts
         hasRoom = room != nil
+        lastRoom = room
         stage.isHidden = !shown || !hasRoom
         if let room {
-            let box = NSRect(x: number(room, "x"), y: number(room, "y"), width: number(room, "width"), height: number(room, "height"))
-            paint(room, box)
+            let box = boxOf(room)
+            paint(room)
             for facts in found {
                 (facts["id"] as? String).flatMap { pages[$0] }?.place(facts, in: box)
             }
@@ -820,7 +832,12 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         settling = Timer.scheduledTimer(withTimeInterval: quietSeconds, repeats: false) { [weak self] _ in self?.sharpen() }
     }
 
-    private func paint(_ room: Facts, _ box: NSRect) {
+    private func boxOf(_ room: Facts) -> NSRect {
+        NSRect(x: number(room, "x"), y: number(room, "y"), width: number(room, "width"), height: number(room, "height"))
+    }
+
+    private func paint(_ room: Facts) {
+        let box = boxOf(room)
         let top = box.minY + topInset
         let parent = editor.superview!
         let place = NSRect(x: editor.frame.minX + box.minX, y: parent.isFlipped ? editor.frame.minY + top : editor.frame.maxY - top - box.height, width: box.width, height: box.height)
@@ -831,6 +848,27 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         stage.layer!.backgroundColor = color(room["ink"])?.cgColor
         stage.layer!.cornerRadius = number(room, "radius")
         dots.dot = color(room["dot"]) ?? .clear
+        stage.layer!.mask = cut.isEmpty ? nil : around(cut, in: box)
+    }
+
+    private func around(_ cut: [Facts], in box: NSRect) -> CALayer {
+        let path = CGMutablePath()
+        path.addRect(NSRect(origin: .zero, size: box.size))
+        for hole in cut {
+            let place = NSRect(x: number(hole, "x") - box.minX, y: number(hole, "y") - box.minY, width: number(hole, "w"), height: number(hole, "h"))
+            let corners = [NSPoint(x: place.minX, y: place.minY), NSPoint(x: place.maxX, y: place.minY), NSPoint(x: place.maxX, y: place.maxY), NSPoint(x: place.minX, y: place.maxY)]
+            let radii = (hole["corners"] as? [NSNumber] ?? []).map { CGFloat(truncating: $0) }
+            path.move(to: NSPoint(x: place.minX, y: place.midY))
+            for (at, radius) in radii.enumerated() {
+                path.addArc(tangent1End: corners[at], tangent2End: corners[(at + 1) % corners.count], radius: radius)
+            }
+            path.closeSubpath()
+        }
+        let mask = CAShapeLayer()
+        mask.frame = NSRect(origin: .zero, size: box.size)
+        mask.fillRule = .evenOdd
+        mask.path = path
+        return mask
     }
 
     private func sharpen() {
@@ -844,7 +882,11 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     }
 
     private func pass(_ event: NSEvent) -> NSEvent? {
-        guard shown, !editor.isHiddenOrHasHiddenAncestor, (event.window === editor.window || event.window == nil), pages.values.contains(where: { $0.takes }) || holding != nil else { return event }
+        guard shown, !deaf, !editor.isHiddenOrHasHiddenAncestor, (event.window === editor.window || event.window == nil), pages.values.contains(where: { $0.takes }) || holding != nil else { return event }
+        if holding == nil, !editor.bounds.contains(editor.convert(event.locationInWindow, from: nil)) {
+            over = nil
+            return event
+        }
         if event.type == .mouseMoved {
             aim(pointIn(event), event)
         } else if event.type != .scrollWheel, holding == nil, aims > 0 {
@@ -940,5 +982,51 @@ public func attach(_ editor: UnsafeRawPointer, _ editorScript: UnsafePointer<CCh
 @_cdecl("feega_pages_visible")
 public func pagesVisible(_ editor: UnsafeRawPointer, _ visible: UInt8) {
     let web = Unmanaged<WKWebView>.fromOpaque(editor).takeUnretainedValue()
-    attached.first { $0.owns(web) }?.setVisible(visible != 0)
+    attached.first { $0.owns(web) }?.show(visible == 0 ? .hidden : .front)
+}
+
+private final class Ranks {
+    let of: [ObjectIdentifier: Int]
+    init(_ views: [NSView]) { of = Dictionary(uniqueKeysWithValues: views.enumerated().map { (ObjectIdentifier($1), $0) }) }
+}
+
+private func stack(_ views: [NSView], in parent: NSView) {
+    var order = parent.subviews
+    let slots = order.indices.filter { views.contains(order[$0]) }
+    zip(slots, views).forEach { order[$0] = $1 }
+    guard order != parent.subviews else { return }
+    let ranks = Ranks(order)
+    parent.sortSubviews({ one, other, context in
+        let ranks = Unmanaged<Ranks>.fromOpaque(context!).takeUnretainedValue()
+        let (first, second) = (ranks.of[ObjectIdentifier(one)] ?? 0, ranks.of[ObjectIdentifier(other)] ?? 0)
+        return first < second ? .orderedAscending : first > second ? .orderedDescending : .orderedSame
+    }, context: Unmanaged.passUnretained(ranks).toOpaque())
+    withExtendedLifetime(ranks) {}
+}
+
+private func fill(_ web: WKWebView, _ parent: NSView) {
+    web.autoresizingMask = [.width, .height]
+    web.frame = parent.bounds
+}
+
+@_cdecl("feega_seat")
+public func seat(_ page: UnsafeRawPointer, _ shell: UnsafeRawPointer?, _ left: Double, _ top: Double, _ right: Double, _ bottom: Double, _ over: UInt8) {
+    let web = Unmanaged<WKWebView>.fromOpaque(page).takeUnretainedValue()
+    guard let parent = web.superview else { return }
+    let front = attached.first { $0.owns(web) }
+    guard let around = shell.map({ Unmanaged<WKWebView>.fromOpaque($0).takeUnretainedValue() }) else {
+        fill(web, parent)
+        front?.show(.front)
+        return
+    }
+    fill(around, parent)
+    let bar = parent.window.map { max(0, parent.bounds.height - $0.contentLayoutRect.height) } ?? 0
+    let size = NSSize(width: max(0, parent.bounds.width - left - right), height: max(0, parent.bounds.height - bar - top - bottom))
+    web.autoresizingMask = [.width, .height]
+    web.frame = NSRect(origin: NSPoint(x: left, y: parent.isFlipped ? bar + top : bottom), size: size)
+    let back = attached.first { $0.owns(around) }
+    let (pageLayers, shellLayers) = (front?.layers ?? [web], back?.layers ?? [around])
+    stack(over != 0 ? pageLayers + shellLayers : shellLayers + pageLayers, in: parent)
+    back?.show(.hidden)
+    front?.show(over != 0 ? .under : .front)
 }

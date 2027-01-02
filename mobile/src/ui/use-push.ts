@@ -24,14 +24,14 @@ const openPushRoute = (route: PushRoute): void => {
     return;
   }
 
-  if (route.kind === PushTarget.Swipes) {
+  if (route.kind === PushTarget.Inbox) {
     if (route.focus) {
-      router.navigate({ pathname: '/(tabs)/swipes', params: { focus: route.focus } });
+      router.navigate({ pathname: '/inbox/[id]', params: { id: route.focus } });
 
       return;
     }
 
-    router.navigate('/(tabs)/swipes');
+    router.navigate('/inbox');
 
     return;
   }

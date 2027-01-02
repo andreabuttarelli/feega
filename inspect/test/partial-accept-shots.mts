@@ -48,8 +48,8 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 
-await page.locator('[data-testid=swipes-count]').click();
-await page.locator('[data-testid=chat-proposal-pick]').click();
+await page.locator('[data-testid=rail-inbox]').click();
+await page.locator('[data-testid=inbox-pick]').click();
 await page.locator('[data-testid=proposal-change]').first().waitFor();
 await shot('1-changes');
 const change = (n: number) => page.locator('[data-testid=proposal-change]').nth(n);

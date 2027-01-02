@@ -129,8 +129,8 @@ export enum AppDesk {
 
 export const DESK_HEAR = 'feegaDeskHear';
 
-const DESK_SAYS: ReadonlySet<string> = new Set(['desk-watch', 'desk-act', 'feego-face-set']);
-const DESK_HEARS: ReadonlySet<string> = new Set(['desk-state', 'message-refused', 'subagents']);
+const DESK_SAYS: ReadonlySet<string> = new Set(['desk-watch', 'desk-act', 'feego-face-set', 'swipes-list', 'swipes-run', 'swipes-reply', 'inbox-mark']);
+const DESK_HEARS: ReadonlySet<string> = new Set(['desk-state', 'message-refused', 'subagents', 'swipes', 'swipes-outcome']);
 
 export const deskSays = (kind: unknown): boolean => typeof kind === 'string' && (kind.startsWith('ai-') || DESK_SAYS.has(kind));
 

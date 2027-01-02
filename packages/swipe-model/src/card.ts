@@ -21,7 +21,7 @@ export type Preview =
   | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[]; brief?: Brief }
   | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null; diffs?: PreviewDiff[] }
   | { kind: CardKind.Problem; screen: string; broke: string; fix: string; route?: string; box?: PageBox }
-  | { kind: CardKind.Offer; summary: string; findings: string[]; routes?: string[] }
+  | { kind: CardKind.Offer; summary: string; findings: string[]; routes?: string[]; body?: string; answers?: string[] }
   | { kind: CardKind.Choice; question: string; options: ChoiceOption[] }
   | { kind: CardKind.Outside; app: string; to: string; subject: string; body: string };
 

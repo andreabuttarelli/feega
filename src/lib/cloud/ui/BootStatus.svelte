@@ -5,7 +5,7 @@
   import type { Step } from '../../../../packages/opening-progress/src';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import AppHead from '$lib/components/app/AppHead.svelte';
-  import { DASHBOARD_PATH } from '$lib/settings/paths';
+  import { PROJECTS_PATH } from '$lib/settings/paths';
   import type { Refusal } from '../client/account';
   import { BootView, ProblemKind, bootViewOf, elapsedOf, type Problem } from '../client/boot-view';
   import { tailOf, type DevExit } from '../client/dev-exit';
@@ -70,7 +70,7 @@
       {:else if problem.action?.kind === ProblemKind.Retry}
         <button class="fd-pill primary" type="button" disabled={problem.action.disabled} onclick={onretry} data-testid="boot-retry">{problem.action.label}</button>
       {/if}
-      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+      <a class="fd-pill" href={PROJECTS_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
   </section>
 {:else if view === BootView.Failed}
@@ -88,7 +88,7 @@
       {:else}
         <a class="fd-pill primary" href={here} data-sveltekit-reload>{$_('app.cloud.boot.retry')}</a>
       {/if}
-      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+      <a class="fd-pill" href={PROJECTS_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
     <details>
       <summary>{$_('app.cloud.boot.showLog')}</summary>
@@ -108,7 +108,7 @@
           <a class="fd-pill" class:primary={action.kind === CrashAction.Computer} href={action.url} target="_blank" rel="noopener">{action.label}</a>
         {/if}
       {/each}
-      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+      <a class="fd-pill" href={PROJECTS_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
   </section>
 {:else if view === BootView.Exited}
@@ -117,7 +117,7 @@
     <pre>{exit?.tail ?? ''}</pre>
     <div class="actions">
       <a class="fd-pill primary" href={here} data-sveltekit-reload>{$_('app.cloud.boot.restart')}</a>
-      <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+      <a class="fd-pill" href={PROJECTS_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
   </section>
 {:else if opening}

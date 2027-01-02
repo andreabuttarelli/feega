@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "bash ../scripts/vercel-ignore.sh . ../src/lib/content/changelog",
+  "ignoreCommand": "bash ../scripts/vercel-ignore.sh . ../src/lib/content/changelog ../packages/download-links",
   "headers": [
     {
       "source": "/(.*)",

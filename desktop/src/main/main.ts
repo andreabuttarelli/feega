@@ -38,11 +38,12 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
+import { Front, roomFrom } from './one-shell';
 import { chatLayoutOn, deskChats, deskState, homeView } from './desk';
 import { placeService } from './place';
 import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
-import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, MenuPart, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
 import { railDesk, seedRail } from './desk-rail';
 import { sidebarNews } from './sidebar-news';
@@ -291,13 +292,14 @@ app.whenReady().then(() => {
     const chatRail = settings.get().chatRail ?? emptyRail();
     const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
     tabs.sidebar(sidebarNews(chatRows, chatRail, desk));
-    if (!stateChanged(lastDesk, desk)) {
+    const seen = { desk, seats: tabs.seats() };
+    if (!stateChanged(lastDesk, seen)) {
       return;
     }
-    lastDesk = stateText(desk);
+    lastDesk = stateText(seen);
     for (const tab of now.tabs) {
       const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
-      tabs.send(tab.id, Channel.Desk, own);
+      tabs.send(tab.id, Channel.Desk, { ...own, seat: tabs.seatOf(tab.id) });
     }
     tabs.sendHome(Channel.Desk, desk);
   };
@@ -493,7 +495,7 @@ app.whenReady().then(() => {
   const alerts = desktopAlerts({
     focused: () => window.isFocused(),
     active: () => tabs.active(),
-    reveal: (tab) => (focusWindow(), tabs.activate(tab)),
+    reveal: (tab) => (focusWindow(), tabs.activate(tab, Front.Talk)),
     openChat: (tab, chat) => tabs.send(tab, Channel.OpenChat, chat),
     notify: ({ title, text, face }, click) => {
       const note = new Notification({ title: title || APP_NAME, body: text, ...(face && { icon: nativeImage.createFromDataURL(face) }) });
@@ -511,7 +513,7 @@ app.whenReady().then(() => {
     badge: dock.report,
     notify: (text, tab) => {
       const note = new Notification({ title: APP_NAME, body: text });
-      note.on('click', () => (focusWindow(), tabs.activate(tab)));
+      note.on('click', () => (focusWindow(), tabs.activate(tab, Front.Talk)));
       note.show();
     }
   });
@@ -788,7 +790,7 @@ app.whenReady().then(() => {
     watchOpen();
     const id = tabs.tabOf(event.sender);
 
-    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, settings.get().chatRail ?? emptyRail());
+    return { ...deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, settings.get().chatRail ?? emptyRail()), seat: id ? tabs.seatOf(id) : undefined };
   });
   ipcMain.handle(Channel.TakeTab, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -886,11 +888,18 @@ app.whenReady().then(() => {
     if (!tabs.list().some((one) => one.id === key)) {
       return;
     }
-    tabs.activate(key);
+    tabs.activate(key, part === MenuPart.Chat ? Front.Talk : Front.Page);
     const ask = tabAsks.ask(key, DeskAct.ProjectMenu, part ?? '');
     if (ask) {
       sendTabAsk(key, ask);
     }
+  };
+  const openTalking = async (dir: string) => {
+    const opened = tabs.idOf(dir) ? null : await openDir(dir);
+    const id = tabs.idOf(dir);
+    id && tabs.activate(id, Front.Talk);
+
+    return opened;
   };
   const routeAddChat = async (key: string, chat?: string) => {
     const dir = tabs.list().find((one) => one.id === key)?.dir ?? key;
@@ -901,22 +910,19 @@ app.whenReady().then(() => {
       forgetChat(key, chat);
       return;
     }
-    if (tabs.idOf(dir)) {
-      tabs.activate(key);
-    } else {
-      await openDir(dir);
-    }
+    await openTalking(dir);
     const id = tabs.idOf(dir);
     const ask = id ? tabAsks.ask(id, DeskAct.AddChat, chat) : null;
     if (id && ask) {
       sendTabAsk(id, ask);
     }
   };
-  const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
+  const DESK_ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => unknown> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
     [DeskAct.AddChat]: (key, chat) => routeAddChat(key, chat),
+    [DeskAct.Inbox]: (key, ask) => tabs.list().some((one) => one.id === key) && tabs.send(key, Channel.DeskInbox, ask),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
@@ -924,7 +930,7 @@ app.whenReady().then(() => {
           forgetChat(tab.id, chat);
           return undefined;
         }
-        tabs.activate(key);
+        tabs.activate(key, chat ? Front.Talk : Front.Page);
         if (!chat) {
           return undefined;
         }
@@ -944,7 +950,7 @@ app.whenReady().then(() => {
         const normalized = dirKey(key);
         normalized && pendingChats.set(normalized, chat);
       }
-      return openDir(key);
+      return chat ? openTalking(key) : openDir(key);
     },
     [DeskAct.ToggleRail]: () => {
       const open = !settings.get().railOpen;
@@ -998,11 +1004,28 @@ app.whenReady().then(() => {
     [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat),
     [DeskAct.ChatRail]: (key) => void rail.act(key)
   };
-  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
+  ipcMain.handle(Channel.DeskAct, (event, act: DeskAct, key: string, chat?: string, tab?: string) => {
+    if (act === DeskAct.SetRoom) {
+      const room = roomFrom(key);
+      room && tabs.room(event.sender, room);
+      return undefined;
+    }
+    if (act === DeskAct.ReachChat) {
+      tabs.reachChat(event.sender);
+      return undefined;
+    }
+    if (act === DeskAct.TakeShell) {
+      const id = tabs.tabOf(event.sender);
+      id && id === tabs.active() && tabs.activate(id, Front.Talk);
+      return undefined;
+    }
+
+    return DESK_ACTS[act]?.(key, chat, tab);
+  });
   const place = placeService({
     windows: () => tabs.windows(),
     send: (key, draft) => tabs.send(key, Channel.PlaceCarry, draft),
-    show: (key) => tabs.activate(key !== null && tabs.list().some((tab) => tab.id === key) ? key : null),
+    show: (key) => tabs.activate(key !== null && tabs.list().some((tab) => tab.id === key) ? key : null, Front.Talk),
     open: async (dir) => (await openDir(dir)).ok,
     pick: async () => {
       const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });

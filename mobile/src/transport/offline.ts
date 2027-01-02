@@ -18,7 +18,7 @@ enum Stored {
 
 type Entry = { kind: Stored; bytes: number; at: number };
 
-type Index = { threads: Thread[]; rail?: Rail | null; entries: Record<string, Entry> };
+type Index = { threads: Thread[]; rail?: Rail | null; cards?: Proposal[]; entries: Record<string, Entry> };
 
 export const WRITE_EVERY_MS = 5000;
 
@@ -86,6 +86,19 @@ export class Snapshots {
     await this.writing;
 
     return this.shelf.load(nameOf(Stored.Picture, hash)).catch(() => null);
+  }
+
+  cards(): Proposal[] | null {
+    return this.index.cards ?? null;
+  }
+
+  keepCards(cards: Proposal[]): void {
+    if (JSON.stringify(cards) === JSON.stringify(this.cards())) {
+      return;
+    }
+
+    this.index.cards = cards;
+    this.queue(() => this.saveIndex());
   }
 
   keepRail(rail: Rail | null): void {
@@ -236,6 +249,12 @@ const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => un
         listener(list);
       }));
   },
+  proposals: (target, snapshots) => async () => {
+    const cards = await target.proposals();
+    snapshots.keepCards(cards);
+
+    return cards;
+  },
   history: (target, snapshots) => async (id: string) => {
     const items = await target.history(id);
     snapshots.keepHistory(id, items);
@@ -327,7 +346,16 @@ export class OfflineTransport implements Transport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    throw new Error(UNREACHABLE);
+    const cards = this.snapshots.cards();
+    if (!cards) {
+      throw new Error(UNREACHABLE);
+    }
+
+    return cards;
+  }
+
+  async mark(): Promise<void> {
+    throw new Unreachable(UNREACHABLE);
   }
 
   async answer(): Promise<void> {

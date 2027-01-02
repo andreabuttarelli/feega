@@ -3,5 +3,6 @@ export enum DialogSize {
   Compact = 'compact',
   Medium = 'medium',
   Wide = 'wide',
-  Large = 'large'
+  Large = 'large',
+  Inbox = 'inbox'
 }

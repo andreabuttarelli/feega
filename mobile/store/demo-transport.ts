@@ -129,7 +129,10 @@ const proposalOf = (id: string, title: string, summary: string, route: string, p
 
 const comparing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('view') === 'compare';
 
+const QUESTION = 'I wrote two headlines for the pricing page.\n\n- **Short:** One price, every project\n- **Clear:** Pay once a month for all your projects\n\nI would pick **Short**: it fits one line on a phone.';
+
 const PROPOSALS: Proposal[] = [
+  { ...proposalOf('note:launch', 'Which headline goes live?', QUESTION, '', AGENTS_PHONE, 'Claude Code', 'feega-site', 'mac|sketch'), kind: CardKind.Note, note: QUESTION, answers: ['Use the short one', 'Use the clear one', 'Write two more'] },
   proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site', 'mac|sketch'),
   proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site', 'mac|sketch'),
   proposalOf('p3', 'Shorter title on the agents page', 'Cuts the title to one line on phones.', '/docs', AGENTS_PHONE, 'Gemini', 'shop'),

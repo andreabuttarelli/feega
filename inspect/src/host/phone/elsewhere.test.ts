@@ -1,6 +1,6 @@
 import { identityOf } from '../../../../packages/faces/src';
 import type { AwayPhone } from '../peer/away-lines';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,14 +59,38 @@ describe('chats of the other opened projects', () => {
 
   it('neither lists nor opens a chat deleted in its project', () => {
     const [, row] = listOf();
+    const path = join(there, '.feega/chats/index.json');
+    const index = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ c1: { ...index.c1, deleted: true } }));
+
+    expect(listOf()).toHaveLength(1);
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+  });
+
+  it('lists a chat the session of its project does not keep, as the desktop does', () => {
     const env = { XDG_CACHE_HOME: tmp() };
     mkdirSync(stateDirFor(there, env), { recursive: true });
     writeFileSync(join(stateDirFor(there, env), 'state.json'), JSON.stringify({ 'feegaInspect.aiChats': [] }));
     vi.stubEnv('XDG_CACHE_HOME', env.XDG_CACHE_HOME);
 
-    expect(listOf()).toHaveLength(1);
-    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header' }]);
     vi.unstubAllEnvs();
+  });
+
+  it('opens a named chat that has no messages yet', () => {
+    rmSync(join(there, '.feega/chats/c1.jsonl'));
+    const [, row] = listOf();
+
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'ai-chat', chat: row.id, items: [] }]);
+  });
+
+  it('lists the chats of the open project its session does not keep', () => {
+    const chats = listOf().filter((chat) => chat.id === 'own' || chat.title === 'Mine');
+
+    expect(chats).toEqual([{ id: 'own' }]);
+    const said = JSON.parse(lane().hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!).chats as { id: string; away?: boolean }[];
+    expect(said.find((chat) => chat.id === 'own')).toMatchObject({ title: 'Mine' });
+    expect(said.find((chat) => chat.id === 'own')!.away).toBeUndefined();
   });
 
   it('lists them after the current ones, marked away', () => {

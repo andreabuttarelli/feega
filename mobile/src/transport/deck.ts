@@ -24,7 +24,23 @@ const firstLine = (text: string, max: number): string => {
 
 const staleNoteOf = (shape: Row | undefined): string | null => (shape?.stale?.length ? `${shape.stale.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null);
 
+const atOf = (raw: unknown): number | undefined => {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw;
+  }
+
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  return undefined;
+};
+
 export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
+  const at = atOf(row.at);
+
   return {
     id: row.id,
     kind: CardKind.Proposal,
@@ -43,6 +59,7 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
     beforeUrl: '',
     afterUrl: '',
     project: row.project,
+    ...(at ? { at } : {}),
     ...(row.brief ? { brief: row.brief } : {})
   };
 }
@@ -72,6 +89,7 @@ const sumOf = (run: Row, side: 'added' | 'removed'): number | null => {
 export function cardOfRun(run: Row): Proposal {
   const said = run.summary || run.prompt;
   const about = run.project ? `In ${run.project}. ${said}` : said;
+  const at = atOf(run.updatedAt ?? run.at ?? run.createdAt);
 
   return {
     id: run.id,
@@ -90,7 +108,34 @@ export function cardOfRun(run: Row): Proposal {
     state: ProposalState.Ready,
     beforeUrl: '',
     afterUrl: '',
-    project: ''
+    project: '',
+    ...(at ? { at } : {})
+  };
+}
+
+export function cardOfNote(card: Row): Proposal {
+  const body = card.preview?.body ?? '';
+
+  return {
+    id: card.id,
+    kind: CardKind.Note,
+    chat: card.chat ?? null,
+    files: 0,
+    added: null,
+    removed: null,
+    agent: card.agent,
+    title: card.title,
+    route: '',
+    summary: body,
+    paths: [],
+    pr: null,
+    note: body,
+    state: ProposalState.Ready,
+    beforeUrl: '',
+    afterUrl: '',
+    project: '',
+    answers: card.preview?.answers ?? [],
+    at: card.at
   };
 }
 
@@ -107,7 +152,9 @@ const chatOf = (card: Proposal): { chat?: string } => (card.chat ? { chat: card.
 
 const sayAbout = (card: Proposal, text: string, context: string | null): Wire => ({ kind: 'ai-send', text, context, images: [], ...chatOf(card) });
 
-const SETTLE: Record<CardKind, Record<Verdict.Accept | Verdict.Discard, string>> = {
+type Settling = Exclude<CardKind, CardKind.Note>;
+
+const SETTLE: Record<Settling, Record<Verdict.Accept | Verdict.Discard, string>> = {
   [CardKind.Proposal]: { [Verdict.Accept]: 'proposal-accept', [Verdict.Discard]: 'proposal-discard' },
   [CardKind.Run]: { [Verdict.Accept]: 'agent-run-approve', [Verdict.Discard]: 'agent-run-reject' }
 };
@@ -115,15 +162,16 @@ const SETTLE: Record<CardKind, Record<Verdict.Accept | Verdict.Discard, string>>
 const anotherText = (card: Proposal): string => (card.kind === CardKind.Run ? `Make another version of "${card.title}".` : `Make another version of "${card.title}" on ${card.route}.`);
 
 export function messagesFor(card: Proposal, verdict: Verdict, say?: string): Wire[] {
+  const settle = SETTLE[card.kind as Settling];
   if (verdict === Verdict.Accept || verdict === Verdict.Discard) {
-    return [{ kind: SETTLE[card.kind][verdict], id: card.id }];
+    return [{ kind: settle[verdict], id: card.id }];
   }
 
   if (verdict === Verdict.Never) {
     const text = (say ?? card.title).trim();
     const save = text ? [{ kind: 'never-again-add', text, where: NEVER_WHERE_PHONE }] : [];
 
-    return [...save, { kind: SETTLE[card.kind][Verdict.Discard], id: card.id }];
+    return [...save, { kind: settle[Verdict.Discard], id: card.id }];
   }
 
   if (verdict === Verdict.Another) {
@@ -135,7 +183,7 @@ export function messagesFor(card: Proposal, verdict: Verdict, say?: string): Wir
     return [];
   }
 
-  const withdraw = card.kind === CardKind.Proposal ? [{ kind: 'proposal-discard', id: card.id }] : [];
+  const withdraw = card.kind === CardKind.Proposal && verdict === Verdict.Tweak ? [{ kind: 'proposal-discard', id: card.id }] : [];
 
   return [sayAbout(card, text, contextOf(card)), ...withdraw];
 }

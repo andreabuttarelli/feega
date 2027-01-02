@@ -261,6 +261,10 @@ body[style*='pointer-events: none'] :is([data-testid='mode-rail'], [data-testid=
   background: color-mix(in srgb, var(--dock-hint) 24%, transparent);
 }
 
+:root[data-no-select] :is(iframe, webview) {
+  pointer-events: none !important;
+}
+
 :root[data-no-select],
 :root[data-no-select] * {
   user-select: none !important;

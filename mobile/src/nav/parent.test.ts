@@ -4,6 +4,8 @@ import { Back, backTarget, parentOf } from './parent';
 describe('parentOf', () => {
   it.each([
     ['/', null],
+    ['/inbox', '/'],
+    ['/inbox/p1', '/inbox'],
     ['/swipes', '/'],
     ['/projects', '/'],
     ['/apps', '/'],
@@ -48,5 +50,9 @@ describe('backTarget', () => {
 
   it('a deep-linked thread goes to the chat list', () => {
     expect(backTarget('/thread/abc', { inApp: true, signedIn: true, canGoBack: false })).toEqual({ kind: Back.Replace, to: '/' });
+  });
+
+  it('a deep-linked inbox message goes back to the inbox list', () => {
+    expect(backTarget('/inbox/prop-9', { inApp: true, signedIn: true, canGoBack: false })).toEqual({ kind: Back.Replace, to: '/inbox' });
   });
 });

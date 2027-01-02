@@ -128,10 +128,14 @@ import { scan } from './signals/scan';
 import { chatProposals } from './proposals/chat-route';
 import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
+import type { InboxPost, InboxReply } from './local-bridge/inbox-routes';
+import { inboxMarks } from './swipes/inbox-marks';
+import { NOTES_DIR, noteStore } from './swipes/notes';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
+import { Decision, type DeckCard } from '../../../packages/swipe-model/src';
 import { faceStore } from './faces/face-store';
-import { parseFeego } from '../../../packages/faces/src';
+import { lookForChat, nameOf as chatName, parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -271,6 +275,7 @@ import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
 import { modelOffer } from './dictation/model-offer';
+import { ModelState } from './dictation/dictation-events';
 import { macInstallModel, macModel } from './dictation/dictation-macos';
 import { voiceEngine } from './dictation/voice-engine';
 import { recordingExtOf } from './dictation/voice-machine';
@@ -408,6 +413,8 @@ const MEMORY_ID_CHARS = 8;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const PICK_TIMEOUT_MS = 3000;
 const DATE_CHARS = 10;
+const CHAT_GONE = 'The chat of this request was deleted. You can dismiss it.';
+const NOT_YOURS = 'This request belongs to the chat of someone else.';
 const CONTENT_AUTHOR = 'Feega client';
 const CONTENT_EMAIL = 'content@feega.app';
 const SHARE_ATTEMPTS = 4;
@@ -1034,8 +1041,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const awakeBy = turnSources(awake);
   const viewAsks = viewAsker(post);
-  const { port: dictationPort, speechLocale, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
-  const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
+  const { port: dictationPort, speechLocale, bloodReady, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
+  const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: (await bloodReady()) ? ModelState.Ready : await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
   let personasWatching = personasNow.watch();
@@ -1415,6 +1422,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     newlyReady(proposalsKnown, proposals, proposalsPrimed).forEach((each) => phone({ kind: PushKind.Proposal, agent: each.agent, proposal: each.id }));
     proposalsPrimed = true;
     post({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(root, proposals, await proposalsNow.decided()) });
+    void swipesShown();
   };
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
@@ -1511,6 +1519,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     now: Date.now,
     newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
   });
+  const notes = noteStore({ root: () => root, now: Date.now, newId: () => randomUUID().slice(0, EDIT_ID_CHARS) });
   void outgoing.recover().catch(() => undefined);
   const swipesNow = swipesSession({
     root: () => root,
@@ -1550,6 +1559,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
     flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
     outgoing,
+    notes,
+    say: (chat, text) =>
+      new Promise((done) => {
+        ai.send(text, null, [], chat, undefined, [], undefined, () => done({ ok: true })).then(
+          (out) => done('error' in out ? { ok: false, reason: out.error } : { ok: true }),
+          (error: Error) => done({ ok: false, reason: error.message })
+        );
+      }),
     task: async (agent, text) => {
       const defs = await withTeam(root, firstProvider(), team);
       const def = defs.find((each) => each.slug === agent || each.name === agent) ?? defs[0];
@@ -1560,17 +1577,41 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     openChat: (card) => post({ kind: ToView.SwipesChange, card })
   });
-  const cardAllowed = (card: { chat?: string }, userId?: string): boolean => !card.chat || ai.owns(card.chat, userId);
+  const cardAllowed = async (card: DeckCard, userId?: string): Promise<boolean> => {
+    const chat = await swipesNow.chatOf(card);
+
+    return !chat || ai.present(chat, userId);
+  };
+  const chatGone = async (card: DeckCard): Promise<boolean> => {
+    const chat = await swipesNow.chatOf(card);
+
+    return chat !== undefined && !(await ai.exists(chat));
+  };
   const runAllowed = (id: string, userId?: string): boolean => {
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
 
     return !chat || ai.owns(chat, userId);
   };
-  const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const marksNow = inboxMarks(() => root);
+  let swipesAsked = 0;
+  const swipesShown = async () => {
+    swipesAsked += 1;
+    const asked = swipesAsked;
+    const cards = await swipesNow.deck();
+    const marks = await marksNow.load();
+    if (asked === swipesAsked) {
+      post({ kind: ToView.Swipes, cards, marks });
+    }
+  };
   const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
     const out = await work();
     post({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
     await swipesShown();
+  };
+  const cardDecided = async (rid: string, card: DeckCard, userId: string | undefined, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const allowed = await cardAllowed(card, userId);
+
+    return swipesDecided(rid, allowed ? work : async () => ({ ok: false, reason: (await chatGone(card)) ? CHAT_GONE : NOT_YOURS }));
   };
   const outboxPrepared = async (ask: { chat: string; app: string; title: string; to: string; subject: string; body: string }) => {
     if (ask.app !== OutboxApp.Gmail) {
@@ -1583,7 +1624,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     void swipesShown();
 
-    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
+    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in the Inbox. It is not sent.' };
+  };
+  const inboxPosted = async (ask: InboxPost): Promise<InboxReply> => {
+    try {
+      await notes.post({ ...ask, agent: (await ai.nameOf(ask.chat)) ?? 'agent' });
+    } catch (error) {
+      return { outcome: 'refused', note: (error as Error).message };
+    }
+    void swipesShown();
+
+    return { outcome: 'posted', note: 'It waits in the Inbox. The answer comes back to this chat as a message: do not wait for it.' };
   };
   const routineSwitched = async (id: string, enabled: boolean) => {
     await routinesNow.setEnabled(id, enabled);
@@ -1592,6 +1643,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
   const routinesStop = routinesNow.start();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+  let inboxWatching = watchUnder(NOTES_DIR)(root, () => void swipesShown());
   const boardsMoved = () => void post({ kind: ToView.BoardsChanged });
   let boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
   let asksWatching = watchUnder(SIGNALS_DIR)(root, proposalsHeard);
@@ -2347,8 +2399,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function whoAsks(chat: string | null): Promise<Who> {
     const known = chat !== null && (await ai.nameOf(chat)) !== null;
     const at = chat ? (askedAt.get(chat) ?? lastAsk) : 0;
+    const rows = chat === null ? [] : ai.rows();
+    const row = chat === null ? undefined : rows.find((one) => one.id === chat);
+    const name = row ? chatName(rows, row.id) : '';
+    const face = row ? (row.face ?? lookForChat(row.id)) : null;
+    const identity = { ...(name && { name }), ...(face && { face }) };
+    const who = known && at > 0 ? { source: ShowSource.Feego, askedAgoMs: Date.now() - at } : { source: ShowSource.Outside, askedAgoMs: null };
 
-    return known && at > 0 ? { source: ShowSource.Feego, askedAgoMs: Date.now() - at } : { source: ShowSource.Outside, askedAgoMs: null };
+    return { ...who, ...identity };
   }
   const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const designScore = scoreHost({
@@ -2401,6 +2459,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       },
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
+      inbox: { post: inboxPosted },
       worktree: { add: worktreeFor },
       otherProjects: otherProjectsNow,
       delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
@@ -2869,6 +2928,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     proposalsWatching.dispose();
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+    inboxWatching.dispose();
+    inboxWatching = watchUnder(NOTES_DIR)(root, () => void swipesShown());
     boardsWatching.dispose();
     boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
     routinesWatching.dispose();
@@ -3746,9 +3807,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
-    [ToHost.SwipesRun]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
-    [ToHost.SwipesRevert]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
-    [ToHost.SwipesChange]: (m) => cardAllowed(m.card, author?.userId) && swipesNow.change(m.card),
+    [ToHost.InboxMark]: async (m) => {
+      await marksNow.set(m.ids, m.mark);
+      await swipesShown();
+    },
+    [ToHost.SwipesRun]: async (m) => {
+      const run = () => swipesNow.run(m.card, m.decision);
+
+      return m.decision === Decision.No && (await chatGone(m.card)) ? swipesDecided(m.rid, run) : cardDecided(m.rid, m.card, author?.userId, run);
+    },
+    [ToHost.SwipesRevert]: async (m) => cardDecided(m.rid, m.card, author?.userId, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesReply]: async (m) => cardDecided(m.rid, m.card, author?.userId, () => swipesNow.reply(m.card, m.text)),
+    [ToHost.SwipesChange]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesNow.change(m.card),
     [ToHost.SwipesHush]: async (m) => {
       const chat = m.chat ?? (m as { card?: { chat?: string } }).card?.chat;
       if (chat && !ai.owns(chat, author?.userId)) {
@@ -3862,6 +3932,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat, author?.userId),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
+    [ToHost.VoiceDecline]: () => void voiceSetupNow.decline(),
     [ToHost.DictateStart]: () => (ai.wake(), void voiceSetupNow.ready().then((ready) => (ready ? voice.start() : undefined))),
     [ToHost.DictateStop]: voice.stop,
     [ToHost.TalkStart]: () => (ai.wake(), void voiceSetupNow.ready().then((ready) => (ready ? talk.start() : undefined))),
@@ -4125,6 +4196,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       classes.dispose();
       variantsWatching.dispose();
       proposalsWatching.dispose();
+      inboxWatching.dispose();
       boardsWatching.dispose();
       agentSourcesWatching.dispose();
       clearInterval(signalsTimer);

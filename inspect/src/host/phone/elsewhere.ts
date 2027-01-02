@@ -7,7 +7,6 @@ import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import type { Sidebar, SidebarState } from '../peer/desk-lines';
 import { identitiesOf } from '../../../../packages/faces/src';
-import { keptChats } from '../peer/kept';
 import { desktopSettingsText, recentsOf } from '../home/recents';
 import { remoteDesk, type DeskSource } from './remote-desk';
 import { stateDirFor } from '../state-dir';
@@ -198,12 +197,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     sidebarOff = sidebar?.changed(sidebarChanged);
   };
 
-  const chatsOf = (project: Project): ChatRow[] => {
-    const rows = rowsOf(project).filter((row) => !isPersonArchived(row));
-    const kept = keptChats(project.dir);
-
-    return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
-  };
+  const chatsOf = (project: Project): ChatRow[] => rowsOf(project).filter((row) => !isPersonArchived(row));
 
   const namesOf = (project: Project) => identitiesOf(rowsOf(project));
 
@@ -222,6 +216,20 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     }
 
     return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), ...(item.face !== null && { face: item.face }), away: true, ...(reach?.present() && { reachable: true }) };
+  };
+
+  const unkept = (told: Set<unknown>) => {
+    const own = projectAt(current);
+
+    return own
+      ? chatsOf(own)
+          .filter((row) => row.title.trim() !== '' && !told.has(row.id))
+          .map((row) => {
+            const { away: _away, reachable: _reachable, ...here } = awayOf(own, row, sidebar?.now()?.states[row.id]);
+
+            return { ...here, id: row.id };
+          })
+      : [];
   };
 
   const listed = () => {
@@ -268,11 +276,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     const path = inside(found.project.chats, `${found.id}.jsonl`);
     const text = textOf(path);
     if (text === null) {
-      if (!existsSync(join(found.project.chats, `${found.id}.jsonl`)) && row.title.trim() === '') {
-        return blank(request, chat, row.agent);
-      }
-
-      return null;
+      return existsSync(join(found.project.chats, `${found.id}.jsonl`)) ? null : blank(request, chat, row.agent);
     }
 
     return { kind: 'ai-chat', request, chat, agent: row.agent, state: 'idle', items: itemsOf(text), modes: [], mode: null, configs: [] };
@@ -354,8 +358,10 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
         const here = message.chats ?? [];
         const ids = new Set(here.map((chat) => chat.id));
         const side = sidebar?.now() ?? null;
+        const mine = unkept(ids);
+        mine.forEach((row) => ids.add(row.id));
 
-        return JSON.stringify({ ...message, ...(side && { rail: side.rail }), chats: [...here, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
+        return JSON.stringify({ ...message, ...(side && { rail: side.rail }), chats: [...here, ...mine, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
       }, text);
     },
     says: (message, phone) => {

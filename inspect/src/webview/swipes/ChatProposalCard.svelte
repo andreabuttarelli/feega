@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
-  import { Decision } from '../../../../packages/swipe-model/src';
+  import { InboxAct } from '../inbox-item';
+  import { openInbox } from '../swipe-state.svelte';
   import CardBody from './CardBody.svelte';
   import ProposalCheck from '../ProposalCheck.svelte';
   import StageGround from './StageGround.svelte';
@@ -11,13 +12,23 @@
   import type { Proposal } from '../../host/proposals/proposal';
   import { Shape, wordsOf } from './card-words';
   import { lowerTitle } from './swipe-words';
-  import { current, decide, facts, failure, neverAgain, proposalsOf, shapeOf, wantParts, wantPictures } from './swipe-deck.svelte';
+  import { current, facts, failure, inboxAct, needsSure, proposalsOf, shapeOf, wantParts, wantPictures } from './swipe-deck.svelte';
 
   const card = $derived(current());
   const cardId = $derived(card?.id ?? null);
   const words = $derived(card ? wordsOf(card, shapeOf(card)) : null);
 
   const pages = $derived(card ? proposalsOf(card).filter((one) => !one.data) : []);
+
+  const act = (next: InboxAct) => cardId && inboxAct({ act: next, id: cardId });
+
+  function accept() {
+    if (card && needsSure(card)) {
+      openInbox(card.id);
+      return;
+    }
+    act(InboxAct.Yes);
+  }
 
   let picking = $state<string | null>(null);
 
@@ -27,8 +38,8 @@
   }
 
   const decisions = (yes: string) => [
-    { label: 'close this proposal', tone: Tone.Quiet, run: () => decide(Decision.No) },
-    { label: yes, tone: Tone.Primary, run: () => decide(Decision.Yes) }
+    { label: 'close this proposal', tone: Tone.Quiet, run: () => act(InboxAct.No) },
+    { label: yes, tone: Tone.Primary, run: accept }
   ];
 
   function compare({ id, route, line }: Proposal, yes: string) {
@@ -66,10 +77,10 @@
     {/each}
     <div class="foot">
       <div class="actions">
-        <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={14} /></button>
-        {#if !picking}<button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>{words.yes}</button>{/if}
+        <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => act(InboxAct.No)}><X size={14} /></button>
+        {#if !picking}<button type="button" class="yes" data-testid="chat-proposal-yes" onclick={accept}>{words.yes}</button>{/if}
       </div>
-      <button type="button" class="never" data-testid="chat-proposal-never" onclick={neverAgain}>Don't suggest this again</button>
+      <button type="button" class="never" data-testid="chat-proposal-never" onclick={() => act(InboxAct.Never)}>Don't suggest this again</button>
     </div>
   </article>
 {/if}

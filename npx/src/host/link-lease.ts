@@ -2,13 +2,13 @@ import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } 
 import { dirname, join } from 'node:path';
 import { processAlive } from '../../../inspect/src/host/process-tree';
 
-export type LinkLease = { tryClaim: () => boolean; claim: () => void; holds: () => boolean; renew: () => void; release: () => void };
+export type LinkLease = { tryClaim: () => boolean; taken: () => boolean; claim: () => void; holds: () => boolean; renew: () => void; release: () => void };
 
 const LEASE_FILE = join('.feega', 'phone-link.lock');
 const FORGOTTEN_AFTER_MS = 30_000;
 
-export function linkLease(home: string, pid = process.pid, alive = processAlive): LinkLease {
-  const path = join(home, LEASE_FILE);
+export function linkLease(home: string, pid = process.pid, alive = processAlive, file = LEASE_FILE): LinkLease {
+  const path = join(home, file);
 
   const holder = (): number | null => {
     try {
@@ -31,13 +31,18 @@ export function linkLease(home: string, pid = process.pid, alive = processAlive)
     writeFileSync(path, String(pid), { flag });
   };
 
-  const tryClaim = (): boolean => {
+  const taken = (): boolean => {
     const current = holder();
-    if (current === pid) {
+
+    return current !== null && current !== pid && alive(current) && fresh();
+  };
+
+  const tryClaim = (): boolean => {
+    if (holder() === pid) {
       return true;
     }
 
-    if (current !== null && alive(current) && fresh()) {
+    if (taken()) {
       return false;
     }
 
@@ -53,6 +58,7 @@ export function linkLease(home: string, pid = process.pid, alive = processAlive)
 
   return {
     tryClaim,
+    taken,
     claim: () => write('w'),
     holds: () => holder() === pid,
     renew: () => {
