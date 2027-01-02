@@ -1,6 +1,8 @@
 import type { ChatRow } from '../messages';
 import { PanelMode } from '../agents/show-steps';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
+import { FLOAT_MIN } from './chat-float';
+import { Edge, resizeRect } from './window-geometry';
 import { chatSeed } from './chat-seed';
 
 export { PanelMode };
@@ -11,7 +13,7 @@ export enum PanelSide {
 }
 
 export type Point = { x: number; y: number };
-export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number };
+export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number; height?: number };
 export type Panels = { panels: Panel[] };
 export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide }; noStage?: boolean };
 export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
@@ -30,6 +32,43 @@ const OVERLAY_HEIGHT = 640;
 const CASCADE = 28;
 
 export const EMPTY_PANELS: Panels = { panels: [] };
+
+const PANEL_MODES = new Set<string>(Object.values(PanelMode));
+const PANEL_SIDES = new Set<string>(Object.values(PanelSide));
+const numberValue = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+export function panelsOf(value: unknown): Panels | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const raw = (value as { panels?: unknown }).panels;
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const panels = raw.flatMap((entry): Panel[] => {
+    if (typeof entry !== 'object' || entry === null) {
+      return [];
+    }
+    const one = entry as Record<string, unknown>;
+    const key = one.key;
+    const chat = one.chat;
+    const mode = one.mode;
+    const side = one.side;
+    if (!numberValue(key) || typeof chat !== 'string' || typeof mode !== 'string' || !PANEL_MODES.has(mode) || typeof side !== 'string' || !PANEL_SIDES.has(side)) {
+      return [];
+    }
+    const point = one.at as Record<string, unknown> | null;
+    const px = point?.x;
+    const py = point?.y;
+    const at = numberValue(px) && numberValue(py) ? { x: px, y: py } : null;
+    const rawWidth = one.width;
+    const width = numberValue(rawWidth) && rawWidth > 0 ? rawWidth : undefined;
+
+    return [{ key, chat, mode: mode as PanelMode, side: side as PanelSide, at, ...(width !== undefined && { width }) }];
+  });
+
+  return { panels };
+}
 
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
 
@@ -91,6 +130,9 @@ export const setSide = (layout: Panels, key: number, side: PanelSide): Panels =>
 export const move = (layout: Panels, key: number, at: Point): Panels => change(front(layout, key), key, (panel) => ({ ...panel, at }));
 
 const widthOf = (panel: Panel): number => panel.width ?? PANEL_WIDTH;
+const heightOf = (panel: Panel): number => panel.height ?? OVERLAY_HEIGHT;
+const minWidth = (mode: PanelMode): number => (mode === PanelMode.Docked ? PANEL_MIN : FLOAT_MIN.w);
+const clampHeight = (height: number, view: Viewport): number => clamp(height, FLOAT_MIN.h, view.h - EDGE * 2);
 
 const spanOf = ({ w, main }: Viewport) => ({ left: main.side === PanelSide.Left ? main.x + main.w : RAIL_PX, right: main.side === PanelSide.Right ? main.x : w });
 
@@ -105,17 +147,32 @@ const maxDocked = (view: Viewport): number => {
 
 const fitsDocked = (view: Viewport, width: number): boolean => maxDocked(view) >= width;
 
-const clampWidth = (width: number, mode: PanelMode, view: Viewport): number => clamp(width, PANEL_MIN, mode === PanelMode.Docked ? maxDocked(view) : view.w - EDGE * 2);
+const clampWidth = (width: number, mode: PanelMode, view: Viewport): number => clamp(width, minWidth(mode), mode === PanelMode.Docked ? maxDocked(view) : view.w - EDGE * 2);
 
-export function resize(layout: Panels, key: number, width: number, view: Viewport, at?: Point): Panels {
+export function resize(layout: Panels, key: number, width: number, view: Viewport, at?: Point, height?: number): Panels {
   const panel = layout.panels.find((one) => one.key === key);
   if (!panel) {
     return layout;
   }
   const mode = at ? PanelMode.Overlay : panel.mode;
   const next = Math.round(clampWidth(width, mode, view));
+  const nextHeight = height === undefined ? panel.height : Math.round(clampHeight(height, view));
 
-  return change(layout, key, (one) => ({ ...one, mode, width: next, ...(at ? { at } : {}) }));
+  return change(layout, key, (one) => ({ ...one, mode, width: next, ...(nextHeight === undefined ? {} : { height: nextHeight }), ...(at ? { at } : {}) }));
+}
+
+export function resizePanel(layout: Panels, key: number, start: PanelRect, edge: Edge, dx: number, dy: number, view: Viewport): Panels {
+  if (start.docked) {
+    if (edge !== Edge.E && edge !== Edge.W) {
+      return layout;
+    }
+    const delta = edge === Edge.E ? dx : -dx;
+    return resize(layout, key, start.w + delta, view);
+  }
+  const area = { x: EDGE, y: EDGE, w: view.w - EDGE * 2, h: view.h - EDGE * 2 };
+  const next = resizeRect(start, edge, dx, dy, area, FLOAT_MIN);
+
+  return resize(layout, key, next.w, view, { x: next.x, y: next.y }, next.h);
 }
 
 function dockedX(side: PanelSide, width: number, view: Viewport): number {
@@ -133,7 +190,7 @@ export function placeChats(layout: Panels, view: Viewport): { rects: Map<number,
   const insets = { left: 0, right: 0 };
 
   layout.panels.forEach((panel, at) => {
-    const w = Math.min(Math.max(widthOf(panel), PANEL_MIN), view.w - EDGE * 2);
+    const w = Math.min(Math.max(widthOf(panel), minWidth(panel.mode)), view.w - EDGE * 2);
     if (panel.mode === PanelMode.Docked && fitsDocked(view, w)) {
       const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
       rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
@@ -142,7 +199,7 @@ export function placeChats(layout: Panels, view: Viewport): { rects: Map<number,
       return;
     }
 
-    const h = Math.min(OVERLAY_HEIGHT, view.h - EDGE * 2);
+    const h = Math.min(Math.max(heightOf(panel), FLOAT_MIN.h), view.h - EDGE * 2);
     const step = (panel.key - 1) * CASCADE;
     const home = { x: panel.side === PanelSide.Left ? span.left + EDGE * 2 + step : span.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
     const wanted = panel.at ?? home;

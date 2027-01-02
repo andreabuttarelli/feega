@@ -3,14 +3,12 @@
   import ActionPill from '../../../../../../inspect/src/webview/ActionPill.svelte';
   import ChatShell from '../../../../../../inspect/src/webview/ChatShell.svelte';
   import LogoMenu from '../../../../../../inspect/src/webview/LogoMenu.svelte';
-  import PublishButton from '../../../../../../inspect/src/webview/PublishButton.svelte';
   import ShareMenu from '../../../../../../inspect/src/webview/ShareMenu.svelte';
   import SideRail from '../../../../../../inspect/src/webview/SideRail.svelte';
   import WorkTabs from '../../../../../../inspect/src/webview/WorkTabs.svelte';
   import { presence } from '../../../../../../inspect/src/webview/header-presence.svelte';
   import { selfAvatar } from '../../../../../../inspect/src/webview/avatars';
   import { ShareItem } from '../../../../../../inspect/src/webview/share-menu';
-  import { NO_PUBLISH } from '../../../../../../inspect/src/webview/publish-button';
   import { ProjectKind, ProjectStatus } from '../../../../../../inspect/src/webview/project-menu';
   import { ColumnWidth, SideTab } from '../../../../../../inspect/src/webview/chat-layout';
   import { freshLayout, loneView } from '../../../../../../inspect/src/webview/pane-layout';
@@ -52,12 +50,8 @@
   <ShareMenu items={[ShareItem.Share]} onpick={NOOP} />
 {/snippet}
 
-{#snippet publish()}
-  <PublishButton publish={NO_PUBLISH} oninfo={NOOP} ondeploy={async () => undefined} onagent={NOOP} oncopy={NOOP} onopen={NOOP} plain />
-{/snippet}
-
 {#snippet workTabs()}
-  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} {share} {publish} {tabs} active={tab} wide={false} entries={() => null} lists={() => null} onselect={(picked) => onselect?.(picked.id)} onclose={NOOP} onpin={NOOP} onduplicate={NOOP} onothers={NOOP} onreopen={NOOP} recent={[]} onrestore={NOOP} onmove={NOOP} onopen={NOOP} onlist={NOOP} splitId={null} cansplit={() => false} onsplit={NOOP} onwide={NOOP} onadd={NOOP} />
+  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} {share} {tabs} active={tab} wide={false} entries={() => null} lists={() => null} onselect={(picked) => onselect?.(picked.id)} onclose={NOOP} onpin={NOOP} onduplicate={NOOP} onothers={NOOP} onreopen={NOOP} recent={[]} onrestore={NOOP} onmove={NOOP} onopen={NOOP} onlist={NOOP} splitId={null} cansplit={() => false} onsplit={NOOP} onwide={NOOP} onadd={NOOP} />
 {/snippet}
 
 {#snippet pill()}

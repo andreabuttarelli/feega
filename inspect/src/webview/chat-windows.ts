@@ -3,7 +3,7 @@ import { DOCK_PX, Edge, OVERLAY_BELOW_PX, Side, cascade, clampDock, clampRect, d
 
 export { DOCK_PX };
 
-export type ChatWindow = { slug: string; state: WindowState; back: WindowState; rect: Rect; dockWidth: number };
+export type ChatWindow = { slug: string; state: WindowState; back: WindowState; rect: Rect; dockWidth: number; chat: string | null };
 export type Windows = { list: ChatWindow[]; order: string[]; width: number; preview: boolean };
 export type Saved = Omit<Windows, 'width' | 'preview'> & { width?: number; preview?: boolean };
 export type Insets = { left: number; right: number };
@@ -73,7 +73,7 @@ export function open(windows: Windows, slug: string, area: Rect): Windows {
   const rect = cascade(windows.list.length, area);
   const opening = expandedSlug(windows);
   const state = opening === null ? DOCK_STATE[Side.Left] : WindowState.Expanded;
-  const made: ChatWindow = { slug, state, back: DOCK_STATE[Side.Left], rect, dockWidth: windows.width };
+  const made: ChatWindow = { slug, state, back: DOCK_STATE[Side.Left], rect, dockWidth: windows.width, chat: null };
   const base = opening === null ? relieved(windows, DOCK_STATE[Side.Left], slug) : collapsed(windows);
 
   return raised({ ...base, list: [...base.list, made] }, slug);
@@ -202,22 +202,76 @@ export const forget = (windows: Windows, keep: string[]): Windows => ({ ...windo
 
 export const savedOf = (windows: Windows): Windows => JSON.parse(JSON.stringify(windows));
 
+export function withChat(windows: Windows, slug: string, chat: string): Windows {
+  const one = find(windows, slug);
+  if (!one || one.chat === chat) {
+    return windows;
+  }
+
+  return update(windows, slug, (each) => ({ ...each, chat }));
+}
+
+export function withoutGone(windows: Windows, known: ReadonlySet<string>): Windows {
+  const keep = windows.list.filter((one) => one.chat === null || known.has(one.chat));
+  if (keep.length === windows.list.length) {
+    return windows;
+  }
+  const slugs = keep.map((one) => one.slug);
+
+  return { ...windows, list: keep, order: windows.order.filter((slug) => slugs.includes(slug)) };
+}
+
 const STATES = Object.values(WindowState) as string[];
 const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const chatText = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function sound(value: unknown): value is ChatWindow {
   const one = value as ChatWindow | null;
   const rect = one?.rect;
 
-  return typeof one?.slug === 'string' && STATES.includes(one.state) && STATES.includes(one.back) && number(one.dockWidth) && number(rect?.x) && number(rect?.y) && number(rect?.w) && number(rect?.h);
+  return typeof one?.slug === 'string' && STATES.includes(one.state) && STATES.includes(one.back) && number(one.dockWidth) && number(rect?.x) && number(rect?.y) && number(rect?.w) && number(rect?.h) && (one.chat === undefined || one.chat === null || typeof one.chat === 'string');
+}
+
+const windowOf = (value: unknown): ChatWindow | null => {
+  if (!sound(value)) {
+    return null;
+  }
+  const one = value as ChatWindow;
+  const rect = one.rect;
+
+  return { slug: one.slug, state: one.state, back: one.back, rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, dockWidth: one.dockWidth, chat: chatText(one.chat) };
+};
+
+export function savedWindows(raw: unknown): Saved | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null;
+  }
+  const saved = raw as Record<string, unknown>;
+  if (!Array.isArray(saved.list)) {
+    return null;
+  }
+  const list = saved.list.flatMap((one): ChatWindow[] => {
+    const found = windowOf(one);
+
+    return found ? [found] : [];
+  });
+  const slugs = list.map((one) => one.slug);
+  const given = Array.isArray(saved.order) ? saved.order.filter((slug): slug is string => typeof slug === 'string' && slugs.includes(slug)) : [];
+  const order = [...given, ...slugs.filter((slug) => !given.includes(slug))];
+  const width = saved.width;
+  const preview = saved.preview;
+
+  return { list, order, ...(number(width) && { width }), ...(typeof preview === 'boolean' && { preview }) };
 }
 
 export function restoredFrom(saved: Saved | undefined, area: Rect, clear: Rect = area): Windows {
-  const list = (saved?.list ?? []).filter(sound);
+  const clean = savedWindows(saved);
+  const list = clean?.list ?? [];
   const slugs = list.map((one) => one.slug);
-  const order = [...(saved?.order ?? []).filter((slug) => slugs.includes(slug)), ...slugs.filter((slug) => !(saved?.order ?? []).includes(slug))];
+  const order = [...(clean?.order ?? []).filter((slug) => slugs.includes(slug)), ...slugs.filter((slug) => !(clean?.order ?? []).includes(slug))];
+  const width = clean?.width ?? DOCK_PX;
 
-  return change({ list, order, width: number(saved?.width) ? saved.width : DOCK_PX, preview: saved?.preview !== false }, area, clear);
+  return change({ list, order, width, preview: clean?.preview !== false }, area, clear);
 }
 
 export function releasable(windows: Windows, live: string[], cap: number): string[] {

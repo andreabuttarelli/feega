@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-**Publish**, to the right of Share in the top bar, opens a panel with two tabs, **Staging** and **Production**. Each deploys your site the way your project already deploys: Vercel, Netlify, Cloudflare, a VPS over ssh, Docker, or anything else.
+**Publish**, to the right of Share in the top bar, opens a panel with two tabs, **Staging** and **Production**. In the chat layout, **publish** is a row in the project pill menu, and the pill shows a dot while a deploy runs or fails. Each deploy uses the way your project already deploys: Vercel, Netlify, Cloudflare, a VPS over ssh, Docker, or anything else.
 
 ## The first time
 

@@ -57,7 +57,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_native_pages();
     }
-    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "immersive", "home_call"]);
+    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "place_call", "immersive", "home_call"]);
     let alerts = tauri_build::InlinedPlugin::new().commands(&["show", "clear", "report"]);
     let panes = tauri_build::InlinedPlugin::new().commands(&["tell"]);
     let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes).windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());

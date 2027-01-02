@@ -6,17 +6,18 @@
   import { DeployTarget } from '../messages';
   import { agoOf } from './page-trail';
   import { pending } from './pending';
-  import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
+  import { PublishTrigger, TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean; disabled?: boolean };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean; disabled?: boolean; trigger?: PublishTrigger; summon?: number };
 
-  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false, disabled = false }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false, disabled = false, trigger = PublishTrigger.Button, summon = 0 }: Props = $props();
   let more = $state(false);
   let second = $state(false);
 
   let open = $state(false);
   let panelEl = $state<HTMLElement | null>(null);
   let triggerEl = $state<HTMLElement | null>(null);
+  let lastSummon = 0;
 
   $effect(() => {
     if (!open) {
@@ -24,6 +25,19 @@
     }
 
     return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [triggerEl] });
+  });
+
+  $effect(() => {
+    if (summon <= lastSummon) {
+      return;
+    }
+    lastSummon = summon;
+    if (open) {
+      return;
+    }
+    open = true;
+    second = false;
+    oninfo();
   });
   let tab = $state(DeployTarget.Production);
 
@@ -41,7 +55,7 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" {disabled} onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  {#if trigger === PublishTrigger.Button}<button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" {disabled} onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>{/if}
 
   {#if open}
     <div class="panel" data-testid="publish-panel" bind:this={panelEl}>

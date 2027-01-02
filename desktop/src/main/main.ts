@@ -38,11 +38,17 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
-import { chatLayoutOn, deskState, homeView } from './desk';
+import { chatLayoutOn, deskChats, deskState, homeView } from './desk';
+import { placeService } from './place';
+import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
-import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
+import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
+import { stateChanged, stateText, tabRequests } from './desk-tabs';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
+import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
@@ -52,10 +58,11 @@ import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
-import { CHAT_LIGHTS, CHAT_RAIL_WIDTH, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
+import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
-import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
+import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir, shippedDictation } from './cli-electron';
@@ -81,6 +88,7 @@ const RELOAD_CHOICE = 0;
 const WAIT_CHOICE = 1;
 const LAYER_CHECK_MS = 3000;
 const PROPOSAL_POLL_MS = 5000;
+const CHAT_PUSH_MS = 500;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
@@ -155,9 +163,12 @@ app.whenReady().then(() => {
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
   const summaries = new Map<string, DeskSummary>();
+  const tabAsks = tabRequests();
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
+  const chatTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
+  const pendingChats = new Map<string, string>();
   const heldForNew: string[] = [];
   const stages = stageStore(userData);
   const linesByDir = new Map<string, Line[]>();
@@ -166,6 +177,11 @@ app.whenReady().then(() => {
   const runtimeReady = new Promise<void>((resolve) => (runtimeFound = resolve));
   const chatNow = () => chatLayoutOn({ editor: editor.get() });
   let lastDesk = '';
+  let restoring = false;
+  let chatRows: AllChat[] = [];
+  let chatSig = '';
+  let chatAt = 0;
+  let chatTimer: ReturnType<typeof setTimeout> | undefined;
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
@@ -208,7 +224,10 @@ app.whenReady().then(() => {
   );
   const closeMenu = () => accountMenu.show(MenuState.Closed);
   window.on('resize', () => accountMenu.resize());
-  window.on('focus', () => accountMenu.check());
+  window.on('focus', () => {
+    accountMenu.check();
+    refreshChats();
+  });
   window.on('blur', closeMenu);
   menuView.webContents.on('unresponsive', closeMenu);
   setInterval(() => accountMenu.check(), LAYER_CHECK_MS).unref();
@@ -218,16 +237,61 @@ app.whenReady().then(() => {
   });
   window.webContents.on('render-process-gone', () => window.webContents.reload());
 
-  const pushDesk = (now: ReturnType<typeof state>) => {
-    const desk = deskState(now, summaries, process.platform);
-    const signature = JSON.stringify(desk);
-    if (signature === lastDesk) {
+  const updateChats = (now: ReturnType<typeof state>): boolean => {
+    const next = deskChats(now, summaries, account.userId());
+    const sig = JSON.stringify(next);
+    if (sig === chatSig) {
+      return false;
+    }
+    const wait = CHAT_PUSH_MS - (Date.now() - chatAt);
+    if (wait > 0) {
+      chatTimer ??= setTimeout(() => {
+        chatTimer = undefined;
+        refreshChats();
+      }, wait);
+      return false;
+    }
+    chatRows = next;
+    chatSig = sig;
+    chatAt = Date.now();
+    return true;
+  };
+
+  function refreshChats(): void {
+    if (updateChats(state())) {
+      publish();
+    }
+  }
+
+  const forgetChat = (project: string, chat: string) => {
+    const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
+    if (next.length === chatRows.length) {
+      refreshChats();
       return;
     }
-    lastDesk = signature;
-    for (const tab of now.tabs) {
-      tabs.send(tab.id, Channel.Desk, desk);
+    chatRows = next;
+    chatSig = JSON.stringify(next);
+    chatAt = Date.now();
+    publish();
+  };
+
+  const watcher = chatWatch(refreshChats);
+
+  function watchOpen(): void {
+    watcher.sync(tabs.list().map((tab) => tab.dir).filter(Boolean));
+  }
+
+  const pushDesk = (now: ReturnType<typeof state>) => {
+    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+    if (!stateChanged(lastDesk, desk)) {
+      return;
     }
+    lastDesk = stateText(desk);
+    for (const tab of now.tabs) {
+      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+      tabs.send(tab.id, Channel.Desk, own);
+    }
+    tabs.sendHome(Channel.Desk, desk);
   };
 
   const publish = () => {
@@ -255,10 +319,42 @@ app.whenReady().then(() => {
   });
   const tabs = tabHost(window, publish, pids, {
     top: () => (chatNow() ? chatTop(process.platform, fullScreen.on()) : CHROME_HEIGHT),
-    left: () => (chatNow() ? CHAT_RAIL_WIDTH : 0),
+    left: () => 0,
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
-    opened: (dirs, active) => settings.remember(dirs, active),
-    closed: (id) => (alerts.closed(id), dock.closed(id)),
+    opened: (dirs, active) => {
+      settings.remember(dirs, active);
+      watchOpen();
+      refreshChats();
+    },
+    closed: (id) => {
+      alerts.closed(id);
+      dock.closed(id);
+      askingTabs.delete(id);
+      tabAsks.forget(id);
+      chatTabs.delete(id);
+      lastDesk = '';
+      watchOpen();
+      refreshChats();
+      filterOn(currentFilter()) && queueMicrotask(() => ensureFilterFront());
+    },
+    leaving: (id) => leaveProjectFilter(id),
+    shown: (id) => shownProject(id),
+    pickNext: (ids) => pickNextProject(ids),
+    reloaded: (id) => {
+      chatTabs.delete(id);
+      askingTabs.delete(id);
+      tabAsks.park(id);
+    },
+    evicted: (id) => {
+      chatTabs.delete(id);
+      askingTabs.delete(id);
+      tabAsks.forget(id);
+    },
+    moved: (from, to) => {
+      tabAsks.move(from, to);
+      moveFilterKey(from, to);
+    },
+    saved: (dir, state) => settings.setTabs(dir, state),
     recents: () => settings.get().recents.map((recent) => recent.dir),
     busy: (id) => Boolean(summaries.get(id)?.working || summaries.get(id)?.waiting),
     log,
@@ -279,6 +375,102 @@ app.whenReady().then(() => {
       return asked.response === RELOAD_CHOICE;
     }
   });
+  function currentFilter(): ProjectFilterState {
+    return settings.get().projectFilter;
+  }
+  function filterProjectsNow(): FilterProject[] {
+    const open = tabs.list();
+    const dirs = new Set(open.map((tab) => tab.dir));
+
+    return [
+      ...open.map((tab) => ({ key: tab.id, name: tab.name, folder: tab.dir, at: 0, kind: ProjectKind.Open })),
+      ...settings.get().recents.filter((recent) => !dirs.has(recent.dir)).map((recent) => ({ key: recent.dir, name: basename(recent.dir), folder: recent.dir, at: recent.at, kind: ProjectKind.Recent }))
+    ];
+  }
+  function saveFilter(next: ProjectFilterState): void {
+    if (stateText(next) === stateText(settings.get().projectFilter)) {
+      return;
+    }
+    settings.setProjectFilter(next);
+  }
+  function recoverFilter(): void {
+    const filter = currentFilter();
+    if (!filterOn(filter)) {
+      return;
+    }
+    saveFilter(recoverProjectFilter(filter, filterProjectsNow(), existsSync, settings.get().projectSelections));
+  }
+  function shownProject(id: string | null): void {
+    if (!id || restoring) {
+      return;
+    }
+    const info = tabs.list().find((one) => one.id === id);
+    const filter = currentFilter();
+    if (!info || !filterOn(filter) || filter.keys.includes(id)) {
+      return;
+    }
+    saveFilter(joinFilter(filter, { key: id, name: info.name, folder: info.dir, kind: ProjectKind.Open }, filterProjectsNow()));
+  }
+  function leaveProjectFilter(id: string): void {
+    const filter = currentFilter();
+    if (!filterOn(filter) || !filter.keys.includes(id)) {
+      return;
+    }
+    saveFilter(leaveFilter(filter, id, filterProjectsNow()));
+  }
+  function moveFilterKey(from: string, to: string): void {
+    const filter = currentFilter();
+    if (!filterOn(filter) || !filter.keys.includes(from)) {
+      return;
+    }
+    saveFilter(replaceKey(filter, from, to, filterProjectsNow()));
+  }
+  function pickNextProject(ids: string[]): FrontTarget | null {
+    const filter = currentFilter();
+    if (!filterOn(filter)) {
+      return null;
+    }
+
+    return frontOf(filter, filterProjectsNow(), (key) => ids.includes(key), existsSync);
+  }
+  function ensureFilterFront(): void {
+    const filter = currentFilter();
+    if (!filterOn(filter)) {
+      publish();
+      return;
+    }
+    const active = tabs.active();
+    if (active && filter.keys.includes(active)) {
+      publish();
+      return;
+    }
+    const projects = filterProjectsNow();
+    const open = new Set(projects.filter((project) => project.kind === ProjectKind.Open).map((project) => project.key));
+    const target = frontOf(filter, projects, (key) => open.has(key), existsSync);
+    if (!target) {
+      publish();
+      return;
+    }
+    if (target.kind === 'activate') {
+      tabs.activate(target.key);
+      publish();
+      return;
+    }
+    void openDir(target.folder).then(() => publish());
+  }
+  function changeFilter(act: DeskAct, key = '', chat = ''): void {
+    const change = applyFilterAct({ filter: currentFilter(), selections: settings.get().projectSelections }, act, key, chat, filterProjectsNow(), existsSync);
+    if (!change) {
+      return;
+    }
+    if (change.selectionsChanged) {
+      settings.setProjectSelections(change.selections);
+    }
+    if (change.filterChanged) {
+      settings.setProjectFilter(change.filter);
+    }
+    ensureFilterFront();
+  }
   const focusWindow = () => {
     if (window.isMinimized()) {
       window.restore();
@@ -579,15 +771,42 @@ app.whenReady().then(() => {
   ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
   ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
   ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
-  ipcMain.handle(Channel.Desk, () => deskState(state(), summaries, process.platform));
+  ipcMain.handle(Channel.Desk, (event) => {
+    const now = state();
+    updateChats(now);
+    watchOpen();
+    const id = tabs.tabOf(event.sender);
+
+    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+  });
+  ipcMain.handle(Channel.TakeTab, (event) => {
+    const id = tabs.tabOf(event.sender);
+
+    return id ? tabAsks.take(id) : [];
+  });
   ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
     const id = tabs.tabOf(event.sender);
     if (!id) {
       return;
     }
     summaries.set(id, summary);
+    updateChats(state());
     publish();
   });
+  const takePending = (id: string | null): string | null => {
+    if (!id) {
+      return null;
+    }
+    const dir = tabs.list().find((info) => info.id === id)?.dir ?? '';
+    const key = dirKey(dir);
+    const chat = key ? (pendingChats.get(key) ?? null) : null;
+    if (!key || !chat) {
+      return null;
+    }
+    pendingChats.delete(key);
+
+    return chatExists(dir, chat, account.userId()) ? chat : null;
+  };
   ipcMain.handle(Channel.TakeAsks, (event) => {
     const id = tabs.tabOf(event.sender);
     const dir = tabs.list().find((info) => info.id === id)?.dir ?? '';
@@ -598,6 +817,16 @@ app.whenReady().then(() => {
 
     return asks;
   });
+  ipcMain.handle(Channel.TakeChat, (event) => {
+    const id = tabs.tabOf(event.sender);
+    const tab = tabs.list().find((one) => one.id === id);
+    if (!id || !tab?.dir) {
+      return null;
+    }
+    chatTabs.add(id);
+
+    return takePending(id);
+  });
   ipcMain.handle(Channel.HoldNewAsk, (_event, text: string) => void heldForNew.push(text));
   ipcMain.handle(Channel.ChooseAgent, (_event, id: string) => {
     settings.chooseAgent(id);
@@ -606,6 +835,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
     settings.forget(dir);
     tabs.forget(dir);
+    leaveProjectFilter(dir);
     publish();
   });
   ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {
@@ -618,8 +848,80 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
-    [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
+  const TAB_CHANNEL: Record<DeskAct.ProjectMenu | DeskTabAsk['act'], Channel> = {
+    [DeskAct.ShowTab]: Channel.DeskShowTab,
+    [DeskAct.CloseTab]: Channel.DeskCloseTab,
+    [DeskAct.ProjectMenu]: Channel.DeskProjectMenu
+  };
+  const sendTabAsk = (key: string, ask: DeskTabAsk) => tabs.send(key, TAB_CHANNEL[ask.act], ask.tab);
+  const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
+    if (!tab || !tabs.list().some((one) => one.id === key)) {
+      return;
+    }
+    if (act === DeskAct.ShowTab) {
+      tabs.activate(key);
+    }
+    const ask = tabAsks.ask(key, act, tab);
+    if (ask) {
+      sendTabAsk(key, ask);
+      return;
+    }
+    if (act === DeskAct.CloseTab) {
+      tabs.removeView(key, tab);
+    }
+  };
+  const routeMenu = (key: string, part?: string) => {
+    if (!tabs.list().some((one) => one.id === key)) {
+      return;
+    }
+    tabs.activate(key);
+    const ask = tabAsks.ask(key, DeskAct.ProjectMenu, part ?? '');
+    if (ask) {
+      sendTabAsk(key, ask);
+    }
+  };
+  const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
+    [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
+    [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
+    [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
+    [DeskAct.Switch]: (key, chat) => {
+      const tab = tabs.list().find((one) => one.id === key);
+      if (tab) {
+        if (chat && !chatExists(tab.dir, chat, account.userId())) {
+          forgetChat(tab.id, chat);
+          return undefined;
+        }
+        tabs.activate(key);
+        if (!chat) {
+          return undefined;
+        }
+        if (chatTabs.has(key)) {
+          tabs.send(key, Channel.OpenChat, chat);
+          return undefined;
+        }
+        const normalized = dirKey(tab.dir);
+        normalized && pendingChats.set(normalized, chat);
+        return undefined;
+      }
+      if (chat && !chatExists(key, chat, account.userId())) {
+        forgetChat(key, chat);
+        return undefined;
+      }
+      if (chat) {
+        const normalized = dirKey(key);
+        normalized && pendingChats.set(normalized, chat);
+      }
+      return openDir(key);
+    },
+    [DeskAct.ToggleRail]: () => {
+      const open = !settings.get().railOpen;
+      settings.setRailOpen(open);
+      if (open) {
+        updateChats(state());
+      }
+      publish();
+      return undefined;
+    },
     [DeskAct.PickFolder]: () => pickFolder(),
     [DeskAct.OpenCloud]: (key) => {
       const found = projectById(key);
@@ -643,9 +945,42 @@ app.whenReady().then(() => {
     [DeskAct.NewProduct]: () => {
       tabs.activate(null);
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
-    }
+    },
+    [DeskAct.FilterAll]: () => changeFilter(DeskAct.FilterAll),
+    [DeskAct.FilterOnly]: (key) => changeFilter(DeskAct.FilterOnly, key),
+    [DeskAct.FilterToggle]: (key) => changeFilter(DeskAct.FilterToggle, key),
+    [DeskAct.FilterNamed]: (key) => changeFilter(DeskAct.FilterNamed, key),
+    [DeskAct.FilterSave]: (key) => changeFilter(DeskAct.FilterSave, key),
+    [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
+    [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
+    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat)
   };
-  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
+  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
+  const place = placeService({
+    windows: () => tabs.windows(),
+    send: (key, draft) => tabs.send(key, Channel.PlaceCarry, draft),
+    show: (key) => tabs.activate(key !== null && tabs.list().some((tab) => tab.id === key) ? key : null),
+    open: async (dir) => (await openDir(dir)).ok,
+    pick: async () => {
+      const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
+
+      return picked.canceled || !picked.filePaths[0] ? null : picked.filePaths[0];
+    }
+  });
+  ipcMain.handle(Channel.PlaceHome, (_event, draft: CarriedDraft) => place.home(draft));
+  ipcMain.handle(Channel.PlaceProject, (_event, key: string, draft: CarriedDraft) => place.project(key, draft));
+  ipcMain.handle(Channel.PlaceFolder, (_event, draft: CarriedDraft) => place.folder(draft));
+  ipcMain.handle(Channel.PlaceTake, (event) => {
+    const id = tabs.tabOf(event.sender);
+
+    if (!id) {
+      return null;
+    }
+
+    const tab = tabs.list().find((one) => one.id === id);
+
+    return place.take(tab?.dir ?? '');
+  });
   const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
     lines.length > 0 && linesByDir.set(dir, lines);
 
@@ -665,7 +1000,9 @@ app.whenReady().then(() => {
     const id = tabs.tabOf(event.sender);
     id && tabs.play(id, on);
   });
-  ipcMain.on(Channel.Views, (event, state: { tabs: ViewInfo[]; active: string }) => tabs.views(event.sender, state));
+  ipcMain.on(Channel.Views, (event, state: DeskTabs) => {
+    tabs.views(event.sender, state);
+  });
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));
@@ -788,20 +1125,34 @@ app.whenReady().then(() => {
 
     const plan = reopenPlan(settings.get(), existsSync);
     if (chatNow()) {
-      plan.dirs.forEach(tabs.doze);
-      tabs.activate(plan.active && tabs.idOf(plan.active));
+      restoring = true;
+      plan.dirs.forEach((dir) => tabs.doze(dir, settings.get().projectTabs[dir] ?? null));
+      restoring = false;
+      recoverFilter();
+      if (filterOn(currentFilter())) {
+        ensureFilterFront();
+      } else {
+        tabs.activate(plan.active && tabs.idOf(plan.active));
+      }
 
       return plan.dirs.length;
     }
+    restoring = true;
     for (const dir of plan.dirs) {
       void tabs.open(dir);
     }
-    tabs.activate(plan.active && tabs.idOf(plan.active));
+    restoring = false;
+    filterOn(currentFilter()) || tabs.activate(plan.active && tabs.idOf(plan.active));
+    recoverFilter();
+    if (filterOn(currentFilter())) {
+      ensureFilterFront();
+    }
 
     return plan.dirs.length;
   };
 
   tabs.ready();
+  watchOpen();
   const reopenedEarly = chatNow() ? reopenLast() : null;
   void window.loadFile(join(__dirname, 'renderer', 'index.html'));
   void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });

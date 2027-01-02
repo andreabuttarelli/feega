@@ -118,6 +118,10 @@ export const mentionOf = (kind: Kind, path: string): string => {
   return note ? `@${path} (${note})` : `@${path}`;
 };
 
+const STORED_FOLDER = /^@.*[\\/]\.feega[\\/]attachments[\\/][0-9a-f]{16}[\\/][\w-]+[\\/]/gm;
+
+export const shortMentions = (text: string): string => text.replace(STORED_FOLDER, '@');
+
 export type DropData = { uriList?: string; vscodeUriList?: string; resourceUrls?: string };
 
 function pathOfUri(uri: string): string | null {

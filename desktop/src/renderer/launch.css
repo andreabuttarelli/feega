@@ -13,10 +13,6 @@ html.chat-frame[data-platform='linux'] {
   --overlay: 150px;
 }
 
-html.chat-frame.full-screen {
-  --strip: 0px;
-}
-
 html.chat-frame body {
   grid-template-rows: 1fr;
   background: #080808;

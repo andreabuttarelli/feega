@@ -782,7 +782,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await reply(out.ok ? { kind: ToView.Edited, ok: true, written: 'written' in out ? out.written : '' } : { kind: ToView.Edited, ok: false, reason: out.reason });
     }
     if (m.kind === ToHost.AiList) {
-      ai?.list();
+      ai?.list(m.reason);
     }
     if (m.kind === ToHost.ImportList) {
       await chatImport?.list();
@@ -875,6 +875,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AiDelete) {
       await ai?.remove((m as unknown as { chat: string }).chat);
+    }
+    if (m.kind === ToHost.AiArchive) {
+      await ai?.archive((m as unknown as { chat: string }).chat, (m as unknown as { archived: boolean }).archived);
     }
     if (m.kind === ToHost.AiRetry) {
       await ai?.retry();

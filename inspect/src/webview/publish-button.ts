@@ -4,6 +4,25 @@ export type Publish = { targets: TargetFacts[]; running: DeployTarget | null; fa
 
 export const NO_PUBLISH: Publish = { targets: [], running: null, failed: null };
 
+export enum PublishTrigger {
+  Button = 'button',
+  Hidden = 'hidden'
+}
+
+export enum PublishMark {
+  None = 'none',
+  Running = 'running',
+  Failed = 'failed'
+}
+
+export const publishMarkOf = (publish: Publish): PublishMark => {
+  if (publish.running) {
+    return PublishMark.Running;
+  }
+
+  return publish.failed ? PublishMark.Failed : PublishMark.None;
+};
+
 export const TAB_LABEL: Record<DeployTarget, string> = {
   [DeployTarget.Staging]: 'Staging',
   [DeployTarget.Production]: 'Production'

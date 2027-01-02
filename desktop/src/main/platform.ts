@@ -64,4 +64,4 @@ export const CHAT_STRIP = 28;
 
 export const CHAT_RAIL_WIDTH = 52;
 
-export const chatTop = (platform: string, fullScreen: boolean): number => (platform === 'darwin' && !fullScreen ? CHAT_STRIP : 0);
+export const chatTop = (platform: string, _fullScreen: boolean): number => (platform === 'darwin' ? CHAT_STRIP : 0);

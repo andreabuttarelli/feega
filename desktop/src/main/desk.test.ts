@@ -1,0 +1,44 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ChatState, ProjectKind, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { deskChats, deskState } from './desk';
+
+const project = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'feega-desk-chats-'));
+  mkdirSync(join(dir, '.feega', 'chats'), { recursive: true });
+
+  return dir;
+};
+
+const index = (dir: string, ids: string[]) => {
+  const rows = Object.fromEntries(ids.map((id, at) => [id, { id, agent: 'claude', slug: null, title: id, createdAt: at, updatedAt: at }]));
+  writeFileSync(join(dir, '.feega', 'chats', 'index.json'), JSON.stringify(rows));
+};
+
+describe('desk chats', () => {
+  it('marks the chats a project has on the scene from its summary', () => {
+    const dir = project();
+    index(dir, ['one', 'two']);
+    const state = { tabs: [{ id: 'tab-1', dir, name: 'shop' }], recents: [] } as never;
+    const summaries: Map<string, DeskSummary> = new Map([['tab-1', { working: false, waiting: 0, chats: ['one'] }]]);
+    const rows = deskChats(state, summaries);
+
+    expect(rows.find((row) => row.chat === 'one')?.open).toBe(true);
+    expect(rows.find((row) => row.chat === 'two')?.open).toBeUndefined();
+    expect(rows[0]?.state).toBe(ChatState.Idle);
+  });
+
+  it('carries the project filter and named selections in the desk state', () => {
+    const dir = project();
+    const state = { tabs: [{ id: 'tab-1', dir, name: 'shop', status: 'ready', views: [], view: 'home' }], recents: [{ dir: '/work/blog', name: 'blog', at: 4 }], active: 'tab-1', home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;
+    const filter = { keys: ['tab-1'], folders: [dir], name: 'work' };
+    const selections = [{ name: 'work', folders: [dir] }];
+    const desk = deskState(state, new Map(), 'darwin', [], true, filter, selections);
+
+    expect(desk.filter).toEqual(filter);
+    expect(desk.selections).toEqual(selections);
+    expect(desk.projects.find((one) => one.kind === ProjectKind.Recent)?.folder).toBe('/work/blog');
+  });
+});

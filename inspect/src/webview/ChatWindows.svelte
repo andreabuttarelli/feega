@@ -39,7 +39,7 @@
           windows.list.flatMap((one) => {
             const def = defOf(one.slug);
 
-            return def ? [{ chat: windows.store(one.slug)?.chat, front: () => windows.open(def) }] : [];
+            return def ? [{ chat: one.chat ?? windows.store(one.slug)?.chat, front: () => windows.open(def), drop: () => windows.close(one.slug) }] : [];
           })
         )
   );

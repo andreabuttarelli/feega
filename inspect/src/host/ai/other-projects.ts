@@ -17,6 +17,7 @@ export type OtherProjectsDeps = {
   current: (chat?: string) => string[];
   permit: (chat: string, title: string) => Promise<boolean>;
   shared: () => boolean;
+  selected?: () => string[];
 };
 
 export type ProjectEntry = { name: string };
@@ -212,18 +213,20 @@ const searchFiles = (root: string, query: string): { matches: string[]; cut: boo
   return { matches, cut: false };
 };
 
-export function otherProjects({ recents, current, permit, shared }: OtherProjectsDeps) {
+export function otherProjects({ recents, current, permit, shared, selected }: OtherProjectsDeps) {
   const allowed = new Set<string>();
   const asking = new Map<string, Promise<EnterResult>>();
 
   const available = (chat?: string): Resolved[] => {
     const open = new Set(current(chat).flatMap((dir) => realOf(dir) ?? []));
+    const picked = selected?.() ?? [];
+    const chosen = picked.length > 0 ? new Set(picked.flatMap((dir) => realOf(dir) ?? [dir])) : null;
     const seen = new Set<string>();
     const reals: string[] = [];
 
     for (const dir of recents()) {
       const real = realOf(dir);
-      if (!real || open.has(real) || seen.has(real) || !isDir(real)) {
+      if (!real || open.has(real) || seen.has(real) || !isDir(real) || (chosen && !chosen.has(real))) {
         continue;
       }
       seen.add(real);
