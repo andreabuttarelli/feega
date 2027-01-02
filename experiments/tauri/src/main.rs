@@ -36,7 +36,7 @@ use objc2_foundation::NSString;
 use feega_tauri_experiment::update;
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, PhysicalPosition, Runtime, Url, Webview, WebviewBuilder, WebviewUrl};
+use tauri::{AppHandle, PhysicalPosition, Runtime, Url, Webview, WebviewBuilder, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 #[cfg(target_os = "macos")]
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
@@ -53,6 +53,11 @@ const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
     fn feega_pages_visible(editor: *const c_void, visible: u8);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn feega_remote_attach(editor: *const c_void, editor_origin: *const c_char, site_origin: *const c_char);
 }
 
 fn say(event: &str, detail: &str) {
@@ -119,6 +124,17 @@ fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
 }
 
 #[cfg(target_os = "macos")]
+fn store_for(dir: &Path, label: &str) -> [u8; 16] {
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    label.hash(&mut hasher);
+    let mut id = EXPERIMENT_STORE;
+    id[8..].copy_from_slice(&hasher.finish().to_le_bytes());
+
+    id
+}
+
+#[cfg(target_os = "macos")]
 fn native_pages() -> bool {
     #[cfg(feature = "bench")]
     if std::env::var_os("PROTO_IFRAMES").is_some() {
@@ -168,6 +184,36 @@ pub fn build_webview(app: &AppHandle, label: &str, data: &Path) -> tauri::Result
     })?;
 
     Ok(webview)
+}
+
+pub fn build_remote(app: &AppHandle, label: &str, url: &Url, editor: &Url, site: &Url, data: &Path) -> tauri::Result<WebviewWindow> {
+    let (editor_origin, site_origin) = (editor.origin().ascii_serialization(), site.origin().ascii_serialization());
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
+        .title(&app.package_info().name)
+        .inner_size(1440.0, 900.0)
+        .data_directory(data.join(format!("remote-{label}")))
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(store_for(data, label));
+    #[cfg(not(target_os = "macos"))]
+    let window = web::guarded_remote(builder, &editor_origin, &site_origin).build()?;
+    #[cfg(target_os = "macos")]
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    {
+        let (editor_origin, site_origin) = (editor_origin.clone(), site_origin.clone());
+        window.with_webview(move |view| unsafe {
+            let web: *mut AnyObject = view.inner().cast();
+            let editor = CString::new(editor_origin).unwrap();
+            let site = CString::new(site_origin).unwrap();
+            feega_remote_attach(web.cast(), editor.as_ptr(), site.as_ptr());
+        })?;
+    }
+    window.navigate(url.clone())?;
+    draw_when_covered(window.as_ref())?;
+
+    Ok(window)
 }
 
 fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {

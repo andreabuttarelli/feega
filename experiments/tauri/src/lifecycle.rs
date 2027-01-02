@@ -20,6 +20,7 @@ const WAIT: &str = "Wait";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static TERMINATING: AtomicBool = AtomicBool::new(false);
+static QUIT_CONFIRMING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Shell {
@@ -130,8 +131,34 @@ fn hold_terminate(app: &AppHandle) {
 #[cfg(not(target_os = "macos"))]
 fn hold_terminate(_app: &AppHandle) {}
 
+pub fn hold_quit(held: bool) {
+    QUIT_CONFIRMING.store(held, Ordering::SeqCst);
+}
+
+pub fn quit_held() -> bool {
+    QUIT_CONFIRMING.load(Ordering::SeqCst)
+}
+
+pub fn cancel_leave(app: &AppHandle) {
+    QUIT_CONFIRMING.store(false, Ordering::SeqCst);
+    if !TERMINATING.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(|| {
+        use objc2::runtime::AnyObject;
+        use objc2::{class, msg_send};
+
+        unsafe {
+            let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![shared, replyToApplicationShouldTerminate: false];
+        }
+    });
+}
+
 pub fn leave(app: &AppHandle) {
-    if !TERMINATING.load(Ordering::SeqCst) {
+    QUIT_CONFIRMING.store(false, Ordering::SeqCst);
+    if !TERMINATING.swap(false, Ordering::SeqCst) {
         app.exit(0);
         return;
     }

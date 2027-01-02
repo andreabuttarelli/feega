@@ -1,9 +1,12 @@
+import { LinkFailure } from '../../../inspect/src/host/peer/computer-link';
+import { ChatPlace } from '../../../packages/chat-address/src';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ComputerOpen } from '../../../desktop/src/main/account-computers';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { settingsStore } from '../../../desktop/src/main/store';
 import { cliSessionPath } from '../../../inspect/src/host/account';
@@ -34,6 +37,9 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW, placeHome: async () => false, placeProject: async () => false, placeFolder: async () => false, placeTake: () => null },
     account,
     cloudProjects: async () => null,
+    computers: async () => null,
+    openComputer: async () => ({ ok: false, reason: ComputerOpen.Unavailable }),
+    startChat: async () => ({ ok: false, failure: LinkFailure.Unreachable }),
     documents: join(root, 'docs'),
     web: webUrl,
     agent: () => null,
@@ -202,6 +208,168 @@ describe('the cloud rows', () => {
       { do: 'external', target: `${webUrl}/app/p/acme--shop` },
       { do: 'external', target: `${webUrl}/app` }
     ]);
+  });
+});
+
+describe('the other computers of the account', () => {
+  const ONE = { id: 'other', name: 'Studio Mac', online: true };
+  const signedIn = async (over: Partial<HomeDeps> = {}) => {
+    const home = service(over);
+    await call(home, 'signIn');
+
+    return home;
+  };
+  const lastReply = () => (sent.filter((order) => (order as { do: string }).do === 'reply').at(-1) as { value?: unknown } | undefined)?.value;
+
+  it('lists them in the background without delaying the home', async () => {
+    const pending = Promise.withResolvers<{ id: string; name: string; online: boolean }[] | null>();
+    const home = await signedIn({ computers: () => pending.promise });
+
+    expect((await home.view()).computers).toEqual([]);
+    pending.resolve([ONE]);
+    await expect.poll(() => sent).toContainEqual(expect.objectContaining({ event: 'state', payload: expect.objectContaining({ computers: [ONE] }) }));
+  });
+
+  it('opens an online computer in a window of its own', async () => {
+    const home = await signedIn({
+      computers: async () => [ONE],
+      openComputer: async () => ({ ok: true, url: `${webUrl}/mobile/enter?code=c1`, editorOrigin: 'https://other.feega.cloud' })
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([ONE]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: true });
+    expect(sent).toContainEqual({ do: 'remote', label: 'remote-other', url: `${webUrl}/mobile/enter?code=c1`, editor: 'https://other.feega.cloud', web: webUrl });
+  });
+
+  it('stays home with what to do for an offline computer', async () => {
+    let asked = 0;
+    const home = await signedIn({
+      computers: async () => [{ ...ONE, online: false }],
+      openComputer: async () => {
+        asked += 1;
+        return { ok: true, url: '', editorOrigin: '' };
+      }
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([{ ...ONE, online: false }]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(asked).toBe(0);
+    expect(sent.some((order) => (order as { do: string }).do === 'remote')).toBe(false);
+  });
+
+  it('opens two projects of one computer in windows of their own', async () => {
+    const asked: [string, string | undefined][] = [];
+    const projects = [
+      { key: '0123456789abcdef', name: 'Shop', open: true },
+      { key: 'fedcba9876543210', name: 'Blog', open: false }
+    ];
+    const home = await signedIn({
+      computers: async () => [{ ...ONE, projects }],
+      openComputer: async (id, project) => {
+        asked.push([id, project]);
+        return { ok: true, url: `${webUrl}/mobile/enter?code=c1`, editorOrigin: 'https://other.feega.cloud' };
+      }
+    });
+    await expect.poll(async () => (await home.view()).computers).toHaveLength(1);
+
+    await call(home, 'openComputer', ['other', projects[0].key]);
+    await call(home, 'openComputer', ['other', projects[1].key]);
+
+    expect(asked).toEqual([
+      ['other', projects[0].key],
+      ['other', projects[1].key]
+    ]);
+    const labels = sent.filter((order) => (order as { do: string }).do === 'remote').map((order) => (order as { label: string }).label);
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels).size).toBe(2);
+  });
+
+  it('says what to do when the other computer refuses, and retries when it does not answer', async () => {
+    let attempts = 0;
+    const home = await signedIn({
+      computers: async () => [ONE],
+      openComputer: async () => (++attempts === 1 ? { ok: false, reason: ComputerOpen.Unavailable } : attempts === 2 ? { ok: false, reason: ComputerOpen.Refused } : { ok: true, url: `${webUrl}/mobile/enter?code=c2`, editorOrigin: 'https://other.feega.cloud' })
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([ONE]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'That computer did not answer. Try again.' });
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: true });
+    expect(sent).toContainEqual(expect.objectContaining({ do: 'remote', label: 'remote-other' }));
+  });
+});
+
+describe('a first message for another computer', () => {
+  const ONE = { id: 'other', name: 'Studio Mac', online: true };
+  const ASK = { computer: 'other', project: '0123456789abcdef', text: 'fix it', images: [], agent: 'claude' };
+  const LINK = { ok: true as const, url: 'https://abcdefghij.sessions.test/enter', editorOrigin: 'https://abcdefghij.sessions.test' };
+  const STARTED = { ok: true as const, chat: 'c9', address: { place: ChatPlace.Computer as const, computer: 'other', project: ASK.project, chat: 'c9' } };
+
+  const signedIn = async (over: Partial<HomeDeps>) => {
+    const home = service({ computers: async () => [ONE], openComputer: async () => LINK, ...over });
+    await call(home, 'signIn');
+
+    return home;
+  };
+  const lastReply = () => (sent.filter((order) => (order as { do: string }).do === 'reply').at(-1) as { value?: unknown } | undefined)?.value;
+  const windows = () => sent.filter((order) => (order as { do: string }).do === 'remote');
+
+  it('answers the picker with the computers of the account', async () => {
+    const home = await signedIn({});
+
+    await call(home, 'placeComputers');
+
+    expect(lastReply()).toEqual([ONE]);
+  });
+
+  it('starts the chat there and then opens that computer', async () => {
+    const asked: unknown[] = [];
+    const home = await signedIn({ startChat: async (ask) => (asked.push(ask), expect(windows()).toEqual([]), STARTED) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: true });
+    expect(asked).toEqual([ASK]);
+    expect(windows()).toHaveLength(1);
+  });
+
+  it('starts nothing when that computer cannot be opened from here', async () => {
+    let started = 0;
+    const home = await signedIn({ openComputer: async () => ({ ok: false, reason: ComputerOpen.Refused }), startChat: async () => ((started += 1), STARTED) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(started).toBe(0);
+  });
+
+  it.each([
+    [LinkFailure.Unreachable, 'That computer did not answer. Try again.'],
+    [LinkFailure.Refused, 'That computer did not accept this one. On it, click the phone icon, then try again.'],
+    [LinkFailure.NoAgent, 'Install Claude Code, Codex or OpenCode on that computer.'],
+    [LinkFailure.TooBig, 'This message is too big to send there. Remove a picture or some text.']
+  ])('says what stopped it: %s', async (failure, reason) => {
+    const home = await signedIn({ startChat: async () => ({ ok: false, failure }) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: false, reason });
+    expect(windows()).toEqual([]);
+  });
+
+  it('never starts on a computer that is not one of the account', async () => {
+    let started = 0;
+    const home = await signedIn({ startChat: async () => ((started += 1), STARTED) });
+
+    await call(home, 'placeSend', [{ ...ASK, computer: 'someone-else' }]);
+
+    expect(lastReply()).toMatchObject({ ok: false });
+    expect(started).toBe(0);
   });
 });
 

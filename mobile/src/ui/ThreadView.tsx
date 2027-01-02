@@ -55,7 +55,7 @@ import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
 import { ChatPlace, CloudAccess, ComputerState, FreePlace, Route, freePlaceOf, routeOf } from '../state/chat-route';
-import { CLOUD_PLACE, placesOf } from '../state/project-places';
+import { chosenRow, CLOUD_PLACE, placesOf } from '../state/project-places';
 import { hold, releaseHeld, sentAs, settleSent } from '../state/held-first';
 import { restoreChips, restoreDeclined, restorePhotos, restoreText, takenPhotos } from '../state/taken';
 import { recallVoice } from './use-team';
@@ -148,9 +148,9 @@ export enum Writing {
   Later = 'later'
 }
 
-type Props = { id: string; writing?: Writing; face?: FeegoLook; project?: string; on?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; writing?: Writing; face?: FeegoLook; project?: string; on?: string; computer?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-export function ThreadView({ id, writing = Writing.Now, face: dressed, project, on, fixed = false, seed, onThread, onStatus }: Props) {
+export function ThreadView({ id, writing = Writing.Now, face: dressed, project, on, computer: pickedComputer, fixed = false, seed, onThread, onStatus }: Props) {
   const heldFirst = useHeld();
   const pinned = heldFirst[project ?? NO_PROJECT]?.computer;
   const chosen = pinned && on !== FreePlace.Cloud ? FreePlace.Computer : freePlaceOf(on);
@@ -494,8 +494,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     };
   }, [cloudRow?.id, api]);
   const places = placesOf({ chats: known, projects, linked, cloud: hasCloud });
-  const inCloud = (place: string | null): boolean => place === CLOUD_PLACE;
-  const currentRow = places.flatMap((section) => section.rows).find((row) => row.project === project && (project !== undefined || inCloud(row.place) === (route === Route.Cloud)));
+  const currentRow = chosenRow(places, { project, computer: pickedComputer, inCloud: route === Route.Cloud });
   const currentPlace = currentRow?.place ?? null;
   const computerId = currentRow?.computer;
   const chosenOnline = linked.some((link) => link.online && (computerId === undefined || link.id === computerId));
@@ -1094,7 +1093,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         onClose={() => setChoosing(false)}
       />
     )}
-    {pickingProject && <ProjectSheet project={project} place={currentPlace} cloud={hasCloud} onPick={(name, picked) => router.setParams({ project: name, on: name ? undefined : picked === CLOUD_PLACE ? FreePlace.Cloud : FreePlace.Computer })} onClose={() => setPickingProject(false)} />}
+    {pickingProject && <ProjectSheet project={project} place={currentPlace} computer={computerId} cloud={hasCloud} onPick={(name, place, computer) => router.setParams({ project: name, computer, on: name ? undefined : place === CLOUD_PLACE ? FreePlace.Cloud : FreePlace.Computer })} onClose={() => setPickingProject(false)} />}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

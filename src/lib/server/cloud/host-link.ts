@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostAction, verifyProof } from '../../../../packages/share-protocol/src/host-proof';
+import { parseHostProjects } from './host-projects';
 import { visitorOrigin } from './hosts';
 import type { HostRow } from './host-registry';
 import { peopleClaimOf } from './people-limit';
@@ -12,13 +13,14 @@ export enum Link {
   Waiting = 'waiting',
   RemoteOff = 'remote_off',
   Revoked = 'revoked',
-  NotConfigured = 'not_configured'
+  NotConfigured = 'not_configured',
+  BadProjects = 'bad_projects'
 }
 
 export const HOST_TOKEN_TTL_S = 10 * 60;
 const MS_PER_SECOND = 1000;
 
-export type LinkAsk = { id: string; proof: string; version?: string | null; platform?: string | null };
+export type LinkAsk = { id: string; proof: string; version?: string | null; platform?: string | null; projects?: unknown };
 
 export type LinkResult = { link: Link.Token; token: string; origin: string; expiresIn: number } | { link: Exclude<Link, Link.Token> };
 
@@ -43,7 +45,12 @@ export async function issueHostToken(db: SupabaseClient, ask: LinkAsk, now: Date
     return { link: Link.Waiting };
   }
 
-  const seen = await db.from('hosts').update({ last_seen_at: now.toISOString(), version: ask.version ?? host.version, platform: ask.platform ?? host.platform }).eq('id', host.id);
+  const projects = ask.projects === undefined ? undefined : parseHostProjects(ask.projects);
+  if (projects === null) {
+    return { link: Link.BadProjects };
+  }
+
+  const seen = await db.from('hosts').update({ last_seen_at: now.toISOString(), version: ask.version ?? host.version, platform: ask.platform ?? host.platform, ...(projects !== undefined && { projects }) }).eq('id', host.id);
   if (seen.error) {
     throw failure(seen.error);
   }

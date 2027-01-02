@@ -1,5 +1,5 @@
 import type { Actions, PageServerLoad } from './$types';
-import { loadMachinesPage, MachineOp, runMachineAction, runPairAction } from '$lib/server/cloud/machines-page';
+import { loadMachinesPage, MachineOp, runMachineAction, runOpenAction, runPairAction } from '$lib/server/cloud/machines-page';
 
 export const load: PageServerLoad = (event) => loadMachinesPage(event);
 
@@ -8,5 +8,6 @@ export const actions: Actions = {
   removeMember: runMachineAction(MachineOp.RemoveMember),
   revoke: runMachineAction(MachineOp.Revoke),
   remote: runMachineAction(MachineOp.Remote),
-  pair: runPairAction
+  pair: runPairAction,
+  open: runOpenAction
 };

@@ -1,5 +1,5 @@
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Url, Webview, WebviewBuilder, Wry};
+use tauri::{AppHandle, Manager, Url, Webview, WebviewBuilder, WebviewWindowBuilder, Wry};
 
 use crate::desk;
 use crate::guard::{self, Go, How, Place};
@@ -11,6 +11,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 const STRETCHES_PAGES: &str = "(window.feegaDesktop ??= {}).stretchesPages = true;";
 
 type Builder = WebviewBuilder<Wry>;
+type RemoteBuilder<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
 
 #[cfg(target_os = "windows")]
 fn top(app: &AppHandle, label: &str, url: &Url) -> Go {
@@ -44,6 +45,23 @@ pub fn guarded(builder: Builder, app: &AppHandle, label: &str) -> Builder {
     tuned(builder)
         .on_navigation(move |url| {
             let go = top(&app, &label, url);
+            leave(go, url);
+            go == Go::Allow
+        })
+        .on_new_window(|url, _| {
+            leave(guard::popup(Place::Editor, url.as_str(), "", How::Other), &url);
+            NewWindowResponse::Deny
+        })
+}
+
+pub fn guarded_remote<'a>(builder: RemoteBuilder<'a>, editor: &str, site: &str) -> RemoteBuilder<'a> {
+    let (editor, site) = (editor.to_string(), site.to_string());
+    #[cfg(target_os = "windows")]
+    let builder = builder.additional_browser_args(BROWSER_ARGS);
+
+    builder
+        .on_navigation(move |url| {
+            let go = guard::remote_top(url.as_str(), &editor, &site, How::Link);
             leave(go, url);
             go == Go::Allow
         })

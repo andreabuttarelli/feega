@@ -1,5 +1,5 @@
 import { HostAction, proofHeader } from '../../../packages/share-protocol/src/host-proof';
-import { Reply, type HostApi } from './api';
+import { Reply, type HostApi, type HostProject } from './api';
 
 export enum LinkEnd {
   Stopped = 'stopped',
@@ -24,6 +24,7 @@ export type KeepLinked = {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   connect: (opening: Opening) => Connection;
+  projects?: () => HostProject[];
 };
 
 const LINE = {
@@ -40,7 +41,7 @@ const HTTP_GONE = 410;
 
 const turnedAway = (status: number) => `feega host: phones cannot reach this computer yet (the connection was refused with ${status}), retrying.`;
 
-export async function keepLinked({ id, privateKey, version, platform, heartbeatMs, signal, api, say, now, sleep, connect }: KeepLinked): Promise<LinkEnd> {
+export async function keepLinked({ id, privateKey, version, platform, heartbeatMs, signal, api, say, now, sleep, connect, projects }: KeepLinked): Promise<LinkEnd> {
   let connection: Connection | null = null;
   let latest = '';
   let told: string | null = null;
@@ -87,7 +88,8 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
     }
 
     const proof = await proofHeader(privateKey, id, HostAction.Token, now());
-    const answer = await api.token(id, proof, { version, platform });
+    const listed = projects?.();
+    const answer = await api.token(id, proof, { version, platform, ...(listed !== undefined && { projects: listed }) });
     if (signal.aborted) {
       break;
     }

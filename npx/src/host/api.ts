@@ -14,7 +14,9 @@ export type PairBody = { name: string; publicKey: string; platform: string; vers
 
 export type PairReply = { id: string; code: string } | { refused: string };
 
-export type TokenBody = { version: string; platform: string };
+export type HostProject = { key: string; name: string; open: boolean };
+
+export type TokenBody = { version: string; platform: string; projects?: HostProject[] };
 
 export type TokenReply = { reply: Reply.Token; token: string; origin: string } | { reply: Exclude<Reply, Reply.Token> };
 
