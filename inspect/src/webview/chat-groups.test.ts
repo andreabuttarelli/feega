@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChatState } from './project-menu';
 import { SceneRowKind, type SceneChat } from './scene-rows';
-import { ChatRailOp, RECENT_DAYS, RECENT_MS, applyChatRail, cleanRail, emptyRail, railRows, seedChatRail, splitRecent, type ChatRail } from './chat-groups';
+import { ChatRailOp, RECENT_DAYS, RECENT_MS, applyChatRail, cleanRail, emptyRail, railRows, splitRecent, type ChatRail } from './chat-groups';
 
 const newerIds = () => {
   let n = 0;
@@ -146,15 +146,6 @@ describe('chat rail rules', () => {
       ],
       pins: ['g1', 'single']
     });
-  });
-
-  it('seeds one group once from a reported scene', () => {
-    const ids = newerIds();
-    const seeded = seedChatRail(null, ['one', 'two', 'one'], ids);
-
-    expect(seeded).toEqual(rail([group('group-1', ['one', 'two'])]));
-    expect(seedChatRail(seeded, ['three', 'four'], ids)).toBeNull();
-    expect(seedChatRail(null, ['only'], ids)).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { workOf } from '../../webview/home/work-memory';
 import type { ChatRecord } from '../ai/ai-chat';
 import { storedAt } from '../node-platform';
 import { Stored } from '../platform';
@@ -52,3 +53,10 @@ export const keptMid = (root: string, chat: string, mid: string, env: NodeJS.Pro
     ?.items.some((item) => (item as { mids?: string[] }).mids?.includes(mid)) ?? false;
 
 export const working = (root: string, env: NodeJS.ProcessEnv = process.env): boolean => chatsAt(root, env).some((record) => record.working === true);
+
+export function keptScene(root: string, env: NodeJS.ProcessEnv): string[] {
+  const work = workOf(storedAt(root, env)[Stored.Work]);
+  const beside = work?.panels?.panels.map((panel) => panel.chat) ?? [];
+
+  return [...new Set([...(work?.chat ? [work.chat] : []), ...beside])];
+}
