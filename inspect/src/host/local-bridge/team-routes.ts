@@ -1,8 +1,10 @@
 import { ReplyTo, type Answer, type Sent } from '../ai/ai-chat';
 import type { Teammate } from '../../agents/team-roster';
+import type { Groupmate } from '../../agents/group-roster';
 
 export type TeamState = {
   list: () => Promise<Teammate[]>;
+  group?: (chat: string) => Promise<Groupmate[]>;
   message: (ask: { from: string; to: string; text: string; reply: ReplyTo }) => Promise<Sent>;
   reply: (handle: string, waitMs: number) => Promise<Answer>;
 };
@@ -18,7 +20,15 @@ const REPLY_OF: Record<string, ReplyTo> = { true: ReplyTo.Poll, false: ReplyTo.T
 const boundedWait = (query: URLSearchParams): number => Math.min(Math.max(Number(query.get('waitMs') ?? MAX_POLL_MS) || 0, 0), MAX_POLL_MS);
 
 export const teamRoutes = (team: TeamState | undefined): Record<string, (query: URLSearchParams, body: unknown) => Promise<unknown>> => ({
-  '/team': async () => (team ? { team: await team.list() } : { error: NO_TEAM }),
+  '/team': async (query) => {
+    if (!team) {
+      return { error: NO_TEAM };
+    }
+    const chat = query.get('chat');
+    const group = chat ? await team.group?.(chat) : undefined;
+
+    return { team: await team.list(), ...(group?.length && { group }) };
+  },
   '/team/message': async (_query, raw) => {
     const { from, to, text, wait } = (raw ?? {}) as Body;
     if (!team) {
