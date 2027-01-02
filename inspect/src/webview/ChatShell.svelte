@@ -83,8 +83,12 @@
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
-    left = shell?.getBoundingClientRect().left ?? 0;
     room = { w: shellPx - chatPx - outerPx, h: shellH - barPx };
+  });
+
+  $effect(() => {
+    shellPx;
+    left = shell?.getBoundingClientRect().left ?? 0;
   });
 
   function grab(event: PointerEvent) {
