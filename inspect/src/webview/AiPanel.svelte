@@ -1713,7 +1713,7 @@
       </div>
     {/if}
     {#if awayTo && (away.sending || away.note)}
-      <div class="refusals" role="status" data-testid="place-note"><p class="refusal">{away.sending ? `Sending to ${awayName}...` : away.note}</p></div>
+      <div class="refusals" role="status" data-testid="place-note"><p class="refusal" class:pending={away.sending} class:failed={!away.sending}>{away.sending ? `Sending to ${awayName}...` : away.note}</p></div>
     {/if}
     {#if feegaCredits?.notice}
       <div class="block low" role="status" data-testid="ai-credits-machines">
@@ -2931,6 +2931,14 @@
     margin: 0;
     color: var(--ui-orange);
     font-size: var(--ui-text-xs);
+  }
+
+  .refusal.pending {
+    color: var(--ui-muted);
+  }
+
+  .refusal.failed {
+    color: var(--ui-red);
   }
 
 

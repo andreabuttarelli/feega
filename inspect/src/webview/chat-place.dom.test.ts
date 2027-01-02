@@ -289,6 +289,7 @@ describe('a new chat on another computer', () => {
 
     expect(field()?.value).toBe('fix the header');
     expect(document.querySelector('[data-testid=place-note]')?.textContent).toContain('did not answer');
+    expect(document.querySelector('[data-testid=place-note] p')?.classList.contains('failed')).toBe(true);
     expect(chip()?.textContent).toContain('blog, Studio Mac');
   });
 
