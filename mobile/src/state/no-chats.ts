@@ -15,7 +15,36 @@ export enum CloudHome {
   Ready = 'ready'
 }
 
-type Reach = { connected: boolean; online: boolean; cloud: CloudHome; computer: Sought };
+type Reach = { connected: boolean; online: boolean; cloud: CloudHome; computer: Sought; late?: boolean };
+
+export const PAUSE_BEFORE_MS = 300;
+export const LOADING_LIMIT_MS = 12_000;
+
+export enum HomeShows {
+  Nothing = 'nothing',
+  Loading = 'loading',
+  Told = 'told'
+}
+
+type Loading = { signedIn: boolean; settled: boolean; listed: boolean; online: boolean; computer: Sought };
+
+export const isLoading = ({ signedIn, settled, listed, online, computer }: Loading): boolean => {
+  if (!signedIn) {
+    return false;
+  }
+
+  return online ? !listed : !settled || computer.state === Computer.Looking;
+};
+
+export const loadingLine = (online: boolean): string => (online ? 'Loading your chats' : 'Looking for your computer');
+
+export const homeShows = (loading: boolean, waitedMs: number): HomeShows => {
+  if (!loading || waitedMs >= LOADING_LIMIT_MS) {
+    return HomeShows.Told;
+  }
+
+  return waitedMs < PAUSE_BEFORE_MS ? HomeShows.Nothing : HomeShows.Loading;
+};
 
 type Missing = { note: (name: string) => string; line: (name: string) => string };
 
@@ -32,13 +61,18 @@ export const missingLine = ({ state, name }: Sought, online: boolean): string =>
 
 const NO_COMPUTER: NoChats = { title: 'No chats yet', note: 'Choose where Feega runs and your chats show up here.', action: NoChatsAction.ConnectComputer };
 const UNREACHABLE: NoChats = { title: "Can't reach your computer", note: 'Turn it on and keep Feega open. Your chats show here when it is back.', action: NoChatsAction.TryAgain };
+const SILENT: NoChats = { title: UNREACHABLE.title, note: 'Your computer did not answer. Update Feega on it, then try again.', action: NoChatsAction.TryAgain };
 const NO_CHATS: NoChats = { title: 'No chats yet', note: 'Start one and your agent answers here.', action: NoChatsAction.StartChat };
 
 const NO_PROJECT: NoChats = { title: 'No chats yet', note: 'Pick a project and your agent starts working on it.', action: NoChatsAction.OpenProject };
 
 const WITH_CLOUD: Record<CloudHome, NoChats | null> = { [CloudHome.Off]: null, [CloudHome.Empty]: NO_PROJECT, [CloudHome.Ready]: NO_CHATS };
 
-export const noChats = ({ connected, online, cloud, computer }: Reach): NoChats => {
+export const noChats = ({ connected, online, cloud, computer, late }: Reach): NoChats => {
+  if (late) {
+    return SILENT;
+  }
+
   if (online) {
     return NO_CHATS;
   }

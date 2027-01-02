@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react-native';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { KeptStatus, deleteKept, keptUuidOf } from '../cloud/kept-chats';
@@ -38,6 +38,7 @@ import { useWork, useWorkActions } from './use-work';
 const LIST_POLL_MS = 4000;
 const RAIL_WAIT_MS = 1500;
 const LIST_WATCH_POLL_MS = 30_000;
+const FADE_IN_MS = 250;
 const SETTLE_MS = 500;
 const DELETE_FAILED = 'Could not delete chat.';
 const FACE = 52;
@@ -69,6 +70,10 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   const [machine, setMachine] = useState<Thread[]>([]);
   const [rail, setRail] = useState<Rail | null>(null);
   const [railOverdue, setRailOverdue] = useState(false);
+  const [heard, setHeard] = useState(false);
+  const fade = useRef(new Animated.Value(1)).current;
+  const waveDrawn = useRef(false);
+  const drewWave = useCallback(() => void (waveDrawn.current = true), []);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const all = useMemo(() => mergeKept(machine, groups), [machine, groups]);
   const [typed, setTyped] = useState('');
@@ -89,6 +94,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
     known.current = threads;
     rememberVoices(threads);
     setMachine(threads);
+    setHeard(true);
     next && setRail(next);
     fresh && joined.current?.(fresh);
   }, []);
@@ -101,6 +107,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   }, [transport, refreshKept, apply]);
 
   useEffect(() => {
+    setHeard(false);
     const stop = transport.watchThreads?.((list) => apply(list.threads, list.rail));
 
     return () => stop?.();
@@ -113,7 +120,6 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   }, []);
 
   const watched = Boolean(transport.watchThreads) && rail !== null;
-  const awaitingRail = Boolean(transport.watchThreads) && rail === null && !railOverdue;
 
   useEffect(() => {
     void read();
@@ -130,6 +136,8 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   const { speak } = useTeam();
   const unstarted = useUnstarted(all, Boolean(onStart));
   const rows = useMemo(() => withUnstarted(homeOf(all, proposals, project, query), matching(unstarted, project, query)), [all, proposals, project, query, unstarted]);
+  const saved = rows.some((row) => row.thread.offline);
+  const awaitingRail = Boolean(transport.watchThreads) && rail === null && !railOverdue && !saved;
   const [olderShown, setOlderShown] = useState(false);
   const { entries, olderChats } = useMemo((): { entries: ListEntry[]; olderChats: number } => {
     if (awaitingRail) {
@@ -142,6 +150,16 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
 
     return olderShown ? { entries: [...split.recent, ...split.older], olderChats: 0 } : { entries: split.recent, olderChats: split.olderChats };
   }, [rows, rail, query, olderShown, awaitingRail]);
+  useLayoutEffect(() => {
+    if (!waveDrawn.current || entries.length === 0) {
+      return;
+    }
+
+    waveDrawn.current = false;
+    fade.setValue(0);
+    Animated.timing(fade, { toValue: 1, duration: FADE_IN_MS, useNativeDriver: true }).start();
+  }, [entries.length, fade]);
+
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -250,6 +268,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
 
   return (
     <>
+      <Animated.View style={[styles.fill, { opacity: fade }]}>
       <FlatList
         style={styles.fill}
         data={entries}
@@ -271,7 +290,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
             </Pressable>
           ) : undefined
         }
-        ListEmptyComponent={olderChats > 0 || awaitingRail ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
+        ListEmptyComponent={olderChats > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty listed={heard && !awaitingRail} onDrawn={drewWave} />}
         renderItem={({ item: entry, index }) => {
           const label = entry.pinned && index === 0 ? <Text style={styles.sectionLabel}>pinned</Text> : null;
           if (entry.kind === 'group') {
@@ -296,6 +315,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
           );
         }}
       />
+      </Animated.View>
       {flow.step === Step.Menu && target && <ChatMenuSheet title={target.title} onRename={() => setFlow(chosen(target.id, Step.Rename))} onDelete={() => setFlow(chosen(target.id, Step.Delete))} onClose={close} />}
       {flow.step === Step.Rename && target && <RenameSheet current={target.title} failure={failure} onSave={rename} onClose={close} />}
       {flow.step === Step.Delete && target && <DeleteSheet title={target.title} failure={failure} onDelete={remove} onClose={close} />}

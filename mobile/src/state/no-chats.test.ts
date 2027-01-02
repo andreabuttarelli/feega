@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Computer } from '../transport/auto-connect';
-import { CloudHome, NoChatsAction, missingLine, noChats } from './no-chats';
+import { CloudHome, HomeShows, LOADING_LIMIT_MS, NoChatsAction, PAUSE_BEFORE_MS, homeShows, isLoading, missingLine, noChats } from './no-chats';
 
 const NOBODY = { state: Computer.None, name: '', why: '' };
 
@@ -44,5 +44,39 @@ describe('noChats', () => {
     expect(missingLine(seeking(Computer.Silent), false)).toBe('MacBook did not answer. Update Feega on it');
     expect(missingLine(seeking(Computer.Off), true)).toBe('');
     expect(missingLine(seeking(Computer.None), false)).toBe('');
+  });
+});
+
+describe('what the empty home shows', () => {
+  const nobody = { state: Computer.None, name: '', why: '' };
+  const looking = { state: Computer.Looking, name: '', why: '' };
+  const off = { state: Computer.Off, name: 'MacBook', why: '' };
+  const signedIn = { signedIn: true, settled: true, listed: true, online: false, computer: nobody };
+
+  it('is loading while the computer is looked for, or its list has not come', () => {
+    expect(isLoading({ ...signedIn, computer: looking })).toBe(true);
+    expect(isLoading({ ...signedIn, settled: false })).toBe(true);
+    expect(isLoading({ ...signedIn, online: true, listed: false })).toBe(true);
+  });
+
+  it('is not loading once the answer is known', () => {
+    expect(isLoading({ ...signedIn, online: true })).toBe(false);
+    expect(isLoading({ ...signedIn, computer: off })).toBe(false);
+    expect(isLoading(signedIn)).toBe(false);
+    expect(isLoading({ ...signedIn, signedIn: false, settled: false, computer: looking })).toBe(false);
+  });
+
+  it('draws nothing for a quick load, the wave for a slow one, and words after the limit', () => {
+    expect(homeShows(true, 0)).toBe(HomeShows.Nothing);
+    expect(homeShows(true, PAUSE_BEFORE_MS)).toBe(HomeShows.Loading);
+    expect(homeShows(true, LOADING_LIMIT_MS)).toBe(HomeShows.Told);
+    expect(homeShows(false, 0)).toBe(HomeShows.Told);
+  });
+
+  it('after the limit says the computer did not answer, never to start a chat', () => {
+    const late = noChats({ connected: true, online: true, cloud: CloudHome.Ready, computer: looking, late: true });
+
+    expect(late.action).toBe(NoChatsAction.TryAgain);
+    expect(noChats({ connected: false, online: false, cloud: CloudHome.Off, computer: looking, late: true }).action).toBe(NoChatsAction.TryAgain);
   });
 });
