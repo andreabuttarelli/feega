@@ -3,16 +3,20 @@
   import FeegoMark from './FeegoMark.svelte';
   import { ai } from './ai-state.svelte';
   import { nameOf } from './chat-face';
+  import { chatLook } from './chat-look';
   import { faceSeed } from './chat-panels';
   import { acceptOffer, dismissOffer, goBack, view } from './view-actions.svelte';
 
   const FACE_PX = 20;
-  const asker = $derived(ai.chats.find((chat) => chat.id === view.offer?.request.chat)?.id ?? null);
+  const asker = $derived(ai.chats.find((chat) => chat.id === view.offer?.request.chat) ?? null);
+  const askerLook = $derived(asker ? chatLook({ chat: asker.id, face: asker.face ?? null }) : (view.offer?.request.face ?? null));
+  const askerName = $derived(asker ? nameOf(ai.chats, asker.id) : (view.offer?.request.name ?? null));
+  const askerSeed = $derived(asker ? faceSeed(asker.id) : view.offer?.request.chat ? faceSeed(view.offer.request.chat) : null);
 </script>
 
 {#snippet who()}
-  {#if asker}<FeegoMark size={FACE_PX} seed={faceSeed(asker)} />{:else}<FeegoMark size={FACE_PX} />{/if}
-  <span>{asker ? nameOf(ai.chats, asker) : 'Your agent'} wants to show you</span>
+  {#if askerLook}<FeegoMark size={FACE_PX} look={askerLook} />{:else if askerSeed}<FeegoMark size={FACE_PX} seed={askerSeed} />{:else}<FeegoMark size={FACE_PX} />{/if}
+  <span>{askerName ?? 'Your agent'} wants to show you</span>
 {/snippet}
 
 {#if view.offer}
