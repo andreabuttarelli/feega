@@ -195,7 +195,9 @@ Each card has an **Add to board** button. For an image or a Markdown note it lis
 
 ## Notifications
 
-When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The message names the agent and the project, never code or your prompt: "Claude Code finished in shop", "Claude Code needs permission to run a command". Stopping a turn yourself sends nothing.
+When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The title says who and what happened, with the name the agent has in its chat: "Ada finished", "Ada needs permission to run a command". Below it are the chat title and the project, never code. Stopping a turn yourself sends nothing.
+
+The Mac app and `npx feega` also show the agent's face. On macOS it sits beside the text, next to the Feega icon. VS Code messages, the Windows and Linux desktop apps and proposals from proactive agents show text only.
 
 You are not looking when the panel is hidden or the window is in the background. In the desktop app, another tab being active counts too.
 
