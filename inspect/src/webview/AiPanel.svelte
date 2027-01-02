@@ -649,10 +649,10 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) },
       { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
-      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
-      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
+      { kind: RowKind.Action, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) },
+      { kind: RowKind.Action, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }
     ];
 
     return [
@@ -667,8 +667,7 @@
     ];
   });
 
-  const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
-  const shortcuts = $derived(menuGroups.flat().filter((row): row is Extract<MenuRow, { kind: RowKind.Page }> => row.kind === RowKind.Page && LIST_PAGES.has(row.id)));
+  const shortcuts = $derived(feegoGroups.flat().filter((row): row is Extract<MenuRow, { kind: RowKind.Page }> => row.kind === RowKind.Page && LIST_PAGES.has(row.id)));
   const showShortcuts = $derived(feegoMenu && !addSheet && shortcuts.length > 0);
   const shortcutLabel = (row: Extract<MenuRow, { kind: RowKind.Page }>) => `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}: ${row.value ?? ''}`;
   const toggleShortcut = (id: string) => {
@@ -1419,7 +1418,7 @@
 
 {#snippet addRows()}
   <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-    <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
+    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
   </div>
 {/snippet}
 
@@ -1992,7 +1991,7 @@
       {:else if more && feegoMenu}
         <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
-          <MenuRows groups={menuGroups} bind:page={rowPage} onclose={() => undefined} />
+          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}

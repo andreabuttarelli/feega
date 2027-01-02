@@ -210,6 +210,24 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(rows.filter((row) => row !== 'photos' && row !== 'shot' && row !== 'selection')).toEqual(['files', 'apps', 'provider', 'model', 'reasoning', 'asks']);
   });
 
+  it('lists the same rows in the main chat and in the other chats', () => {
+    const listed = (home?: Record<string, unknown>) => {
+      Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Idle, images: false });
+      mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, home: home as never, tohost: vi.fn(), capture: async () => null } });
+      flushSync();
+      tapMore();
+      const ids = [...document.querySelectorAll('[data-testid="feego-menu"] [data-testid^="menu-row-"]')].map((row) => row.getAttribute('data-testid')!.replace('menu-row-', ''));
+      unmount(mounted);
+      mounted = null;
+      document.body.innerHTML = '';
+
+      return ids;
+    };
+
+    expect(listed()).toEqual(listed({ send: () => false, fresh: false, glows: false, face: null, rows: ['provider'], head: (() => undefined) as never, quiet: true, settling: false }));
+    expect(listed()).toEqual(expect.arrayContaining(['photos', 'files', 'shot', 'selection']));
+  });
+
   it('heads the models of each maker in the main menu', () => {
     const value = (id: string, group: string) => ({ id, name: id, description: '', group });
     Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, configsHeard: true, configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'opus', values: [value('opus', 'Anthropic'), value('glm', 'Z.ai')] }] });
