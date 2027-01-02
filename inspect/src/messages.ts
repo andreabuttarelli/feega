@@ -704,6 +704,7 @@ export enum ToHost {
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
+  SwipesReply = 'swipes-reply',
   SwipesChange = 'swipes-change',
   SwipesHush = 'swipes-hush',
   PhoneFile = 'phone-file',
@@ -1651,6 +1652,7 @@ export type HostMessage =
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.SwipesReply; card: DeckCard; text: string; rid: string }
   | { kind: ToHost.SwipesChange; card: DeckCard }
   | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind; chat?: string }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }

@@ -50,6 +50,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_flow_save: { actionClass: ActionClass.Edit, says: 'wants to save a flow', doing: 'Saving the flow' },
   feega_routines: { actionClass: ActionClass.Edit, says: 'wants to change a routine', doing: 'Setting up the routine' },
   feega_plugin: { actionClass: ActionClass.Edit, says: 'wants to build a tool for the editor', doing: 'Building the tool' },
+  feega_inbox: { actionClass: ActionClass.Show, says: 'wants to leave you a message in the Inbox', doing: 'Writing to your Inbox' },
   feega_outbox: { actionClass: ActionClass.Edit, says: 'wants to write a message for you to approve', doing: 'Writing a message for you' },
   feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory', doing: 'Using its memory' },
   feega_never_suggest: { actionClass: ActionClass.Memory, says: 'wants to note what never to suggest again', doing: 'Saving what not to suggest' },

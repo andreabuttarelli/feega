@@ -1,4 +1,5 @@
 import { guardedPath, protectedPath, Access } from '../../../../packages/share-protocol/src/file-path';
+import { Decision } from '../../../../packages/swipe-model/src';
 import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
@@ -174,6 +175,29 @@ const setting: Said = (message) => {
 
 const cardId: Said = (message) => (isShort(message.id, MAX_ID) && SAFE_ID.test(message.id) ? pick(message, ['kind', 'id']) : null);
 
+const NOTE_ID = /^note:[\w-]{1,100}$/;
+const MAX_REPLY = 4000;
+
+const isNote = (value: unknown): value is string => isText(value) && NOTE_ID.test(value);
+
+const noteCard = (message: Wire): Wire | null => {
+  const card = message.card as Wire | null | undefined;
+
+  return isNote(card?.id) && isId(message.rid) ? { kind: message.kind, rid: message.rid, card: { id: card.id, members: [card.id] } } : null;
+};
+
+const noteReply: Said = (message) => {
+  const kept = noteCard(message);
+
+  return kept && isShort(message.text, MAX_REPLY) && message.text.trim() !== '' ? { ...kept, text: message.text } : null;
+};
+
+const noteDismiss: Said = (message) => {
+  const kept = noteCard(message);
+
+  return kept && message.decision === Decision.No ? { ...kept, decision: Decision.No } : null;
+};
+
 const checkpointRef: Said = (message) => (isText(message.ref) && CHECKPOINT.test(message.ref) ? pick(message, ['kind', 'ref']) : null);
 
 const commentReply: Said = (message) => {
@@ -317,6 +341,9 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'never-again-add': neverAdd,
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
+    'swipes-list': passing,
+    'swipes-reply': noteReply,
+    'swipes-run': noteDismiss,
     'proposal-undo': cardId,
     'proposal-pictures': cardId,
     checkpoints: passing,
@@ -359,6 +386,10 @@ const versions: Heard = (message) => ({ ...pick(message, ['kind', 'possible', 's
 
 const comments: Heard = (message) => ({ ...pick(message, ['kind', 'enabled', 'error']), comments: asRows(message.comments).map((row) => pick(row, COMMENT_FIELDS)) });
 
+const NOTE_FIELDS = ['id', 'agent', 'title', 'at', 'chat', 'preview'];
+
+const notes: Heard = (message) => ({ kind: message.kind, cards: asRows(message.cards).filter((card) => isNote(card.id)).map((card) => pick(card, NOTE_FIELDS)) });
+
 const HEARS: Record<PhoneSet, Record<string, Heard>> = {
   [PhoneSet.Chats]: {
     'ai-chats': whole,
@@ -378,6 +409,8 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-upgrade': whole,
     'agent-defs': team,
     proposals: whole,
+    swipes: notes,
+    'swipes-outcome': whole,
     'proposal-picture': whole,
     checkpoints: versions,
     'checkpoint-back': whole,

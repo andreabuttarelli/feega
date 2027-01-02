@@ -128,6 +128,8 @@ import { scan } from './signals/scan';
 import { chatProposals } from './proposals/chat-route';
 import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
+import type { InboxPost, InboxReply } from './local-bridge/inbox-routes';
+import { noteStore } from './swipes/notes';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
@@ -1511,6 +1513,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     now: Date.now,
     newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
   });
+  const notes = noteStore({ root: () => root, now: Date.now, newId: () => randomUUID().slice(0, EDIT_ID_CHARS) });
   void outgoing.recover().catch(() => undefined);
   const swipesNow = swipesSession({
     root: () => root,
@@ -1550,6 +1553,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
     flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
     outgoing,
+    notes,
+    say: (chat, text) =>
+      new Promise((done) => {
+        ai.send(text, null, [], chat, undefined, [], undefined, () => done({ ok: true })).then(
+          (out) => done('error' in out ? { ok: false, reason: out.error } : { ok: true }),
+          (error: Error) => done({ ok: false, reason: error.message })
+        );
+      }),
     task: async (agent, text) => {
       const defs = await withTeam(root, firstProvider(), team);
       const def = defs.find((each) => each.slug === agent || each.name === agent) ?? defs[0];
@@ -1560,7 +1571,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     openChat: (card) => post({ kind: ToView.SwipesChange, card })
   });
-  const cardAllowed = (card: { chat?: string }, userId?: string): boolean => !card.chat || ai.owns(card.chat, userId);
+  const cardAllowed = async (card: DeckCard, userId?: string): Promise<boolean> => {
+    const chat = await swipesNow.chatOf(card);
+
+    return !chat || ai.owns(chat, userId);
+  };
   const runAllowed = (id: string, userId?: string): boolean => {
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
 
@@ -1583,7 +1598,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     void swipesShown();
 
-    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
+    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in the Inbox. It is not sent.' };
+  };
+  const inboxPosted = async (ask: InboxPost): Promise<InboxReply> => {
+    try {
+      await notes.post({ ...ask, agent: (await ai.nameOf(ask.chat)) ?? 'agent' });
+    } catch (error) {
+      return { outcome: 'refused', note: (error as Error).message };
+    }
+    void swipesShown();
+
+    return { outcome: 'posted', note: 'It waits in the Inbox. The answer comes back to this chat as a message: do not wait for it.' };
   };
   const routineSwitched = async (id: string, enabled: boolean) => {
     await routinesNow.setEnabled(id, enabled);
@@ -2401,6 +2426,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       },
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
+      inbox: { post: inboxPosted },
       worktree: { add: worktreeFor },
       otherProjects: otherProjectsNow,
       delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
@@ -3746,9 +3772,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
-    [ToHost.SwipesRun]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
-    [ToHost.SwipesRevert]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
-    [ToHost.SwipesChange]: (m) => cardAllowed(m.card, author?.userId) && swipesNow.change(m.card),
+    [ToHost.SwipesRun]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
+    [ToHost.SwipesRevert]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesReply]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.reply(m.card, m.text)),
+    [ToHost.SwipesChange]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesNow.change(m.card),
     [ToHost.SwipesHush]: async (m) => {
       const chat = m.chat ?? (m as { card?: { chat?: string } }).card?.chat;
       if (chat && !ai.owns(chat, author?.userId)) {
