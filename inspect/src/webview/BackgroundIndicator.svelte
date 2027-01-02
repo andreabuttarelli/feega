@@ -1,20 +1,20 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
   import WorkingDot from './WorkingDot.svelte';
-  import { elapsedText } from './background-agents';
+  import { elapsedText, ownedBy } from './background-agents';
   import { BACKGROUND_KINDS, Placement, workingLine } from './background-kinds';
   import { background, backgroundItems, backgroundPorts } from './background.svelte';
 
-  type Props = { placement: Placement };
+  type Props = { placement: Placement; chat?: string | null };
 
-  let { placement }: Props = $props();
+  let { placement, chat = null }: Props = $props();
 
   const TICK_MS = 1000;
 
   let open = $state(false);
   let now = $state(Date.now());
 
-  const items = $derived(backgroundItems());
+  const items = $derived(placement === Placement.Chat ? ownedBy(backgroundItems(), chat) : backgroundItems());
   const label = $derived(workingLine(items));
 
   $effect(() => {
@@ -145,6 +145,9 @@
   :global(.bg-menu) {
     min-width: 280px;
     max-width: 340px;
+    max-height: calc(var(--bits-popover-content-available-height) - 2 * 4px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .bg-head {

@@ -96,7 +96,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 1000;
+    z-index: 49;
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
     background: var(--ui-panel);

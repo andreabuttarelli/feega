@@ -28,6 +28,7 @@
   import PhonePanel from './PhonePanel.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
+  import { ringName, type UsageRing } from './usage-view';
   import ProjectDropdown from './ProjectDropdown.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import { bridge, desk } from './desk-state.svelte';
@@ -61,7 +62,8 @@
     currentProject?: string;
     account: string | null;
     team: string | null;
-    usage?: number | null;
+    ring?: UsageRing | null;
+    usageOpen?: boolean;
     onact: (act: DeskAct, key?: string, chat?: string) => void;
     filter?: ProjectFilterState;
     selections?: NamedSelection[];
@@ -99,7 +101,7 @@
 
   type DragTarget = { key: string | null; change: ChatRailChange | null; label: string | null; line: number | null };
 
-  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
@@ -256,25 +258,6 @@
     }
   };
   const inView = (chat: AllChat): boolean => chat.project === currentKey;
-  const usageTip = (): string => {
-    if (usage !== null) {
-      return `Usage ${usage}%`;
-    }
-    if (account) {
-      return 'No Feega AI credits';
-    }
-
-    return 'Sign in to see your usage';
-  };
-
-  function usageClick() {
-    if (usage === null && !account) {
-      onsignin();
-      return;
-    }
-    onusage?.();
-  }
-
   const menuSpot = (x: number, y: number) => ({
     x: Math.max(0, Math.min(x, (globalThis.innerWidth || MENU_W) - MENU_W)),
     y: Math.max(0, Math.min(y, (globalThis.innerHeight || MENU_H) - MENU_H))
@@ -525,7 +508,8 @@
     if (lead.project !== project) {
       return;
     }
-    let layout = chatPanels.layout;
+    const members = new Set(row.chats.map((chat) => chat.chat));
+    let layout = { ...chatPanels.layout, panels: chatPanels.layout.panels.filter((panel) => members.has(panel.chat)) };
     for (const chat of row.chats) {
       if (chat.chat === lead.chat || chat.project !== project || panelOpen(chat.chat)) {
         continue;
@@ -951,6 +935,9 @@
     if (source.kind === 'chat' && source.groupId) {
       return { key: 'out', change: { op: ChatRailOp.TakeOut, chat: source.id }, label: 'Take out of group', line: null };
     }
+    if (source.pinned) {
+      return { key: 'out', change: { op: ChatRailOp.Unpin, id: source.id }, label: 'Unpin', line: null };
+    }
 
     return { key: null, change: null, label: null, line: null };
   }
@@ -1153,11 +1140,13 @@
 <svelte:window bind:innerWidth={viewportW} onpointerdown={outside} onpointermove={rowPointerMove} onpointerup={windowUp} onpointercancel={windowCancel} onblur={windowCancel} onkeydown={windowKey} />
 
 {#snippet usageButton()}
-  <RailTip label={usageTip()}>
-    <button type="button" class="me" aria-label={usageTip()} data-testid="rail-usage" onclick={usageClick}>
-      <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
-    </button>
-  </RailTip>
+  {#if ring}
+    <RailTip label={ringName(ring)}>
+      <button type="button" class="me" aria-label={ringName(ring)} aria-haspopup="dialog" aria-expanded={usageOpen} data-testid="rail-usage" data-tone={ring.tone} onclick={() => onusage?.()}>
+        <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle class="fill" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray={ringArc(ring.percent)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
+      </button>
+    </RailTip>
+  {/if}
 {/snippet}
 
 {#snippet groupFaces(row: RailGroupRow<AllChat>, liveKey: string, size: number)}
@@ -1436,7 +1425,7 @@
               <button type="button" class="show-more" data-testid="rail-more" onclick={() => (limit += PAGE_ROWS)}>show more</button>
             {/if}
             {#if !searchActive && olderCount > 0}
-              <button type="button" class="show-more older-more" data-testid="rail-older" onclick={() => ((query = ''), (archivedOnly = true))}>{olderCount} older chats</button>
+              <button type="button" class="show-more older-more" data-testid="rail-older" onclick={() => ((query = ''), (archivedOnly = true))}>{olderCount} older {olderCount === 1 ? 'chat' : 'chats'}</button>
             {/if}
             {#if showOther && !searchElsewhere}<button type="button" class="show-more elsewhere" data-testid="rail-search-elsewhere" onclick={() => (searchElsewhere = true)}>{elsewhere.length} in other projects</button>{:else if liveChats.length === 0}<p class="list-empty">no chats match</p>{/if}
           {/if}
@@ -1715,14 +1704,14 @@
     width: 52px;
     height: 100%;
     box-sizing: border-box;
-    padding: 16px 0 12px;
-    --logo-top: 16px;
+    padding: var(--logo-top) 0 12px;
+    --logo-top: calc(var(--sh-gap, 8px) + (var(--sh-h32, 32px) - var(--sh-h36, 36px)) / 2);
   }
 
   .rail.open .inner {
     align-items: stretch;
     width: 100%;
-    padding: 16px 12px 12px;
+    padding: var(--logo-top) 12px 12px;
   }
 
   .rail-head {
@@ -1730,7 +1719,7 @@
     flex: none;
     align-items: center;
     gap: 2px;
-    height: 36px;
+    height: var(--sh-h36, 36px);
     margin-bottom: 10px;
   }
 
@@ -1905,6 +1894,7 @@
     padding: 0;
     border: 0;
     outline: 0;
+    box-shadow: none;
     background: none;
     color: var(--ui-text, #f1efe9);
     font: inherit;
@@ -1918,7 +1908,7 @@
   .rail.open .filter-menu {
     position: absolute;
     z-index: 90;
-    top: 56px;
+    top: calc(var(--logo-top, 16px) + var(--sh-h36, 36px) + 4px);
     left: 12px;
     width: min(220px, calc(100% - 24px));
     max-height: calc(100% - 64px);
@@ -2437,6 +2427,22 @@
   .ring {
     width: 20px;
     height: 20px;
+  }
+
+  .ring .fill {
+    stroke: #a09b92;
+  }
+
+  [data-tone='ok'] .fill {
+    stroke: var(--ui-accent);
+  }
+
+  [data-tone='warn'] .fill {
+    stroke: #f0a83a;
+  }
+
+  [data-tone='out'] .fill {
+    stroke: var(--ui-red, #ff453a);
   }
 
   .me {

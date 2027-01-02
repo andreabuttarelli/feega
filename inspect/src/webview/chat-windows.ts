@@ -1,4 +1,5 @@
 import { Action, DOCK_STATE, Frame, RailMark, WINDOW_STATES, WindowState } from './chat-window-states';
+import { floatingZ, ChatZ } from './chat-stack';
 import { DOCK_PX, Edge, OVERLAY_BELOW_PX, Side, cascade, clampDock, clampRect, dockedRect, moveBy, raise, resizeRect, type Rect } from './window-geometry';
 
 export { DOCK_PX };
@@ -48,6 +49,13 @@ export const frameOf = (one: ChatWindow, area: Rect): Rect | null => {
 export const expandedSlug = (windows: Windows): string | null => windows.list.find((one) => one.state === WindowState.Expanded)?.slug ?? null;
 
 export const frontSlug = (windows: Windows): string | null => windows.order.findLast((slug) => rowOf(find(windows, slug)!).frame !== Frame.Hidden) ?? null;
+
+export function stackOf(windows: Windows, slug: string): number {
+  const free = windows.order.filter((one) => rowOf(find(windows, one)!).frame === Frame.Free);
+  const rank = free.indexOf(slug);
+
+  return rank < 0 ? ChatZ.Window : floatingZ(1 + rank);
+}
 
 export const marks = (windows: Windows): Record<string, RailMark> => Object.fromEntries(windows.list.map((one) => [one.slug, rowOf(one).rail]));
 

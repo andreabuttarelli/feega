@@ -34,7 +34,6 @@ const show = (onact: (act: DeskAct, key?: string, chat?: string) => void) => {
     currentProject: 'shop',
     account: 'ada@x.test',
     team: null,
-    usage: null,
     onact,
     onnewchat: vi.fn(),
     waiting: false,

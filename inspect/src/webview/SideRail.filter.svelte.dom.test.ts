@@ -43,7 +43,6 @@ const show = (over: Props = {}) => {
     currentProject: 'shop',
     account: 'ada@x.test',
     team: null,
-    usage: null,
     onact,
     filter: over.filter,
     selections: over.selections ?? [],

@@ -4,7 +4,6 @@ import { openAgent, startAgent } from './agent-open';
 import { ai, chatState, claim, forget, isHeld, unclaim, type ChatState } from './ai-state.svelte';
 import { startingAgent } from './ai-view';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
-import { joinGroup } from './chat-rail.svelte';
 
 export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; cap?: () => number; changed?: () => void; first?: { slug: string; store: ChatState } };
 
@@ -37,7 +36,6 @@ export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, chang
 
   function bring(def: AgentDef, store: ChatState, chat: string | null) {
     if (chat) {
-      joinGroup(chat, store.chat);
       claimed(store)({ kind: ToHost.AiOpen, chat });
       return;
     }

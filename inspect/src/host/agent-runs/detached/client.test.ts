@@ -63,10 +63,11 @@ const harness = (lingerMs = 60_000, readyMs = WAIT_MS, runsAt?: (base: string) =
   return { dir, cwd, spawned, killed, dead, runs: detachedRuns(ports) };
 };
 
-const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask, flags: string[] = []) => {
+const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask, flags: string[] = [], meters: Pick<AgentDeps, 'onQuota' | 'onCost'> = {}) => {
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
   const deps: AgentDeps = {
+    ...meters,
     chat,
     from,
     cwd,
@@ -351,5 +352,41 @@ describe('opening never writes an error by itself', () => {
     const never = detachedRuns({ dir, now: Date.now, readyMs: 100, stopWaitMs: 100, alive: () => false, kill: () => undefined, spawn: () => undefined });
 
     await expect(open(never, cwd)).rejects.toThrow(AGENT_NOT_STARTED);
+  });
+});
+
+describe('what an agent says about its use, through a supervisor', () => {
+  it('asks for its limits and passes on what it sends by itself', async () => {
+    const { runs, cwd } = harness();
+    const heard: unknown[] = [];
+    const { session } = await open(runs, cwd, 'c1', 0, Policy.Ask, ['quota'], { onQuota: (quota) => heard.push(quota) });
+
+    expect(await session.quota?.()).toEqual({ windows: [{ window: 'PT5H', percent: 41 }] });
+    await session.send('limits');
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ windows: [{ window: 'PT5H', percent: 90 }] }]);
+  });
+
+  it('offers no limits when the agent has none to give', async () => {
+    const { runs, cwd } = harness();
+    const { session } = await open(runs, cwd);
+
+    expect(session.quota).toBeUndefined();
+  });
+
+  it('tells a host that comes back what a session cost while it was gone', async () => {
+    const { runs, cwd } = harness();
+    const { session } = await open(runs, cwd);
+    void session.send('priced 300');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    session.close();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const heard: unknown[] = [];
+    await open(runs, cwd, 'c1', 0, Policy.Ask, [], { onCost: (cost) => heard.push(cost) });
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ session: session.id, amount: 0.4, currency: 'USD', carried: false }]);
   });
 });

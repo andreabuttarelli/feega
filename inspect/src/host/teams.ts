@@ -7,6 +7,7 @@ import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
 import type { PageShareApi } from './data/page-share';
 import type { AiCredits } from '../messages';
+import type { UseGroup, UsePeriod } from './usage/credit-use';
 
 export const TEAM_PAGE_PATH = '/app/team';
 
@@ -21,6 +22,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   gatewayUrl?: string;
   saveEnv?: (project: string, vars: { key: string; value: string }[]) => Promise<unknown>;
   credits?: () => Promise<AiCredits>;
+  creditUse?: (by: UseGroup) => Promise<UsePeriod[]>;
   invite?: InviteApi;
   siteEdit?: TeamApi;
   figma?: FigmaApi;

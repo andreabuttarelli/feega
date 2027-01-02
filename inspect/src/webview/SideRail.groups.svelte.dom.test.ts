@@ -10,7 +10,7 @@ import SideRail from './SideRail.svelte';
 import { ChatState, DeskAct, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
 import { ChatRailOp, applyChatRail, railChangeOf, type ChatRail } from './chat-groups';
 import { chatPanels } from './chat-panels-state.svelte';
-import { EMPTY_PANELS } from './chat-panels';
+import { EMPTY_PANELS, openBeside } from './chat-panels';
 
 const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
 const project = (key: string, current: boolean): MenuProject => ({ key, kind: ProjectKind.Open, name: key, status: ProjectStatus.Ready, working: false, waiting: 0, current, at: 0, icon: null });
@@ -39,7 +39,6 @@ const show = (over: Over = {}) => {
     currentProject: over.currentProject ?? 'shop',
     account: 'ada@x.test',
     team: null,
-    usage: 25,
     onact: (act: DeskAct, key?: string) => {
       if (act !== DeskAct.ChatRail || !key) {
         return;
@@ -112,6 +111,18 @@ describe('saved groups in the sidebar', () => {
     expect(changes).toEqual([]);
   });
 
+  it('opens a group without the chats of others that were beside', () => {
+    show({
+      chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2), chat('shop', 'side', 'Side', 3)],
+      rail: { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: [] },
+      currentChat: 'a'
+    });
+    chatPanels.set(openBeside(EMPTY_PANELS, 'side'));
+
+    click(groupButton('g1'));
+    expect(chatPanels.layout.panels.map((panel) => panel.chat)).toEqual(['b']);
+  });
+
   it('a new chat is its own row above and never joins or splits a group', () => {
     const onnewchat = vi.fn();
     const { props, changes } = show({
@@ -165,6 +176,20 @@ describe('dragging chats with pointer events', () => {
     expect(document.querySelectorAll('[data-testid=rail-group-row]')).toHaveLength(1);
   });
 
+  it('unpins a chat dropped in the list below', () => {
+    const { props } = show({
+      chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2)],
+      rail: { groups: [], pins: ['a'] }
+    });
+    const list = document.querySelector('.chat-list')!;
+
+    pointer(row('a'), 'pointerdown', 10, 10);
+    pointer(list, 'pointermove', 80, 300);
+    pointer(list, 'pointerup', 80, 300);
+
+    expect(props.rail.pins).toEqual([]);
+  });
+
   it('cancels a drag with Escape and changes nothing on the following pointerup', () => {
     const { props, changes } = show({
       chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2)],
@@ -182,6 +207,7 @@ describe('dragging chats with pointer events', () => {
     expect(props.rail.groups).toEqual([]);
   });
 });
+
 describe('recent chats in the sidebar', () => {
   const DAY = 24 * 60 * 60;
 
@@ -198,7 +224,7 @@ describe('recent chats in the sidebar', () => {
     expect(document.querySelector('[data-testid=rail-pinned-label]')?.textContent).toBe('Pinned');
     expect(document.querySelector('[data-testid=rail-chats-label]')?.textContent).toBe('Chats');
     const older = document.querySelector<HTMLButtonElement>('[data-testid=rail-older]')!;
-    expect(older.textContent).toBe('1 older chats');
+    expect(older.textContent).toBe('1 older chat');
 
     click(older);
     expect(document.querySelector('[data-testid=rail-older-label]')?.textContent).toBe('Older');

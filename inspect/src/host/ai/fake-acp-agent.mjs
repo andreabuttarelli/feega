@@ -33,6 +33,8 @@ const configOptions = () => [
 const SESSION_MODELS = process.argv.includes('models');
 const UNCATEGORIZED = process.argv.includes('uncategorized');
 const NO_MODELS = process.argv.includes('no-models');
+const QUOTA = process.argv.includes('quota');
+const quotaPools = (usedPercent) => ({ pools: [{ poolId: 'plan', label: 'Plan usage', meters: [{ meterId: 'five_hour', window: 'PT5H', usedPercent }] }] });
 const uncategorizedOptions = () => [
   { id: 'model', name: 'Model', type: 'select', currentValue: chosen.model, options: MODELS },
   { id: 'reasoning_effort', name: 'Reasoning effort', type: 'select', currentValue: chosen.effort, options: EFFORTS },
@@ -348,6 +350,15 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } });
     return 'end_turn';
   },
+  limits: async (cx) => {
+    await cx.client.notify('quota/status_update', quotaPools(90));
+    return 'end_turn';
+  },
+  priced: async (cx, ms = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: 0.4, currency: 'USD' } } });
+    return 'end_turn';
+  },
   usage: async (cx) => {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 53000, size: 200000 } });
     return 'end_turn';
@@ -448,7 +459,7 @@ if (flagValue('received')) {
 }
 
 const app = agent({ name: 'fake' })
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { ...(TAKES_DIRS && { additionalDirectories: {} }), ...(CAN_FORK && { fork: {} }) }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { ...(QUOTA && { quota: {} }), loadSession: CAN_LOAD, sessionCapabilities: { ...(TAKES_DIRS && { additionalDirectories: {} }), ...(CAN_FORK && { fork: {} }) }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
   .onRequest('_session/steering', (params) => params, async (cx) => {
     if (running === 0 || REFUSES_STEER) {
       return { outcome: 'promptRequired', reason: 'noRunningTurn' };
@@ -495,6 +506,7 @@ const app = agent({ name: 'fake' })
     }
     return { modes: { currentModeId: 'plan', availableModes: MODES }, configOptions: configOptions() };
   })
+  .onRequest('quota/status', (params) => params, () => quotaPools(41))
   .onRequest('session/fork', (params) => params, async (cx) => {
     mcpServers = cx.params.mcpServers;
     directories = cx.params.additionalDirectories ?? [];

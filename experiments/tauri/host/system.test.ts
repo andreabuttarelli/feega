@@ -16,7 +16,7 @@ const service = () => {
   return { system, sent, reload };
 };
 
-const asked = { say: 'alert' as const, label: 'project-1', alert: { kind: AlertKind.Permission, chat: 'c1', text: 'Feego needs you' } };
+const asked = { say: 'alert' as const, label: 'project-1', alert: { kind: AlertKind.Permission, chat: 'c1', title: 'Ada needs you', text: 'Feego needs you' } };
 
 describe('systemService', () => {
   it('stays quiet while the shown project is focused', () => {
@@ -35,7 +35,7 @@ describe('systemService', () => {
     system.hear({ say: 'clicked', id: 'note-1' });
 
     expect(sent).toEqual([
-      { do: 'notify', id: 'note-1', text: 'Feego needs you' },
+      { do: 'notify', id: 'note-1', title: 'Ada needs you', text: 'Feego needs you' },
       { do: 'badge', count: 1 },
       { do: 'reveal', label: 'project-1' },
       { do: 'open-chat', label: 'project-1', chat: 'c1' }

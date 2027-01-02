@@ -96,6 +96,10 @@
   import ShareMenu from './ShareMenu.svelte';
   import { ShareItem, ShareLook } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
+  import UsagePanel from './UsagePanel.svelte';
+  import { EMPTY_REPORT, ringOf } from './usage-view';
+  import { UseGroup } from '../host/usage/credit-use';
+  import type { UsageReport } from '../host/usage/usage-desk';
   import { creditsOfferOf, creditsUsedPercent, sendBlock, startingAgent } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
@@ -162,6 +166,7 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import { openIn } from './chat-actions';
+  import { leadRedocked } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { front, type Panels } from './chat-panels';
   import { latestOf } from './agent-open';
@@ -630,6 +635,7 @@ import { canvasSurface } from './canvas-surface';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
+  import { alertPortrait } from './face-png';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, LOADING_LINE, Preview, previewOf, serverAfterLoad, stallCause, waitLimitRuns } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
@@ -1502,7 +1508,6 @@ import { canvasSurface } from './canvas-surface';
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
-  const STACKED_IN_CHAT = [CanvasNotice.MissingFont, CanvasNotice.CloudNewer];
   const presentNotices = $derived(
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
@@ -1512,7 +1517,7 @@ import { canvasSurface } from './canvas-surface';
       remoteWrite && CanvasNotice.RemoteWrite,
       cloudNewer && CanvasNotice.CloudNewer,
       (problem || saved || warning) && CanvasNotice.Status
-    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && (!chatLayout || STACKED_IN_CHAT.includes(id as CanvasNotice))) as CanvasNotice[]
+    ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && !chatLayout) as CanvasNotice[]
   );
   let arrived = $state<CanvasNotice[]>([]);
   let noticesExpanded = $state(false);
@@ -2731,13 +2736,24 @@ import { canvasSurface } from './canvas-surface';
   const CHATS_LABEL = 'chats';
   let chatListAnchor = $state<HTMLElement | null>(null);
   const headerLogo = $derived(railOn ? undefined : logoBlock);
-  const usedPercent = $derived(creditsUsedPercent(ai.credits));
+  let usageReport = $state<UsageReport>(EMPTY_REPORT);
+  let usageOpen = $state(false);
+  let usageBy = $state(UseGroup.Day);
+  const usageRing = $derived(ringOf(ai.credits, ai.agents, usageReport, Date.now()));
   function openUsage() {
+    usageOpen = true;
+    toHost({ kind: ToHost.UsageOpen, period: usageBy });
+  }
+  function usagePeriod(by: UseGroup) {
+    usageBy = by;
+    openUsage();
+  }
+  function buyCredits() {
     const credits = ai.credits;
-    const url = usedPercent !== null ? (credits?.buyUrl ?? PLAN_URL) : (creditsOfferOf(credits)?.url ?? PLAN_URL);
+    const url = creditsUsedPercent(credits) !== null ? (credits?.buyUrl ?? PLAN_URL) : (creditsOfferOf(credits)?.url ?? PLAN_URL);
     buyVia(inApp, url, (link) => external.link(link));
   }
-  $effect(() => desktopShell?.usage?.(usedPercent));
+  $effect(() => desktopShell?.usage?.(usageRing.percent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
   let phoneSummon = $state(0);
@@ -3100,6 +3116,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     wide = !wide;
+    !wide && chatPanels.set(leadRedocked(chatPanels.layout));
     const shell = document.querySelector('[data-testid=chat-shell]');
     if (!wide && shell) {
       chatWidth = dockedWidth(shell.clientWidth);
@@ -5580,7 +5597,7 @@ import { canvasSurface } from './canvas-surface';
   };
   backgroundPorts.send = (message) => toHost(message);
   backgroundPorts.show = (item) => BACKGROUND_OPENERS[BACKGROUND_KINDS[item.kind].open](item);
-  const pageAlerts = browserAlerts(showChat, desktopBridge());
+  const pageAlerts = browserAlerts(showChat, alertPortrait(() => ai.chats), desktopBridge());
 
   const fileAsks = fileAsker(toHost);
   type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.ProposalParts | ToView.PhoneFileData | ToView.Show | ToView.GitRefs | ToView.GitRefCard | ToView.GitRefSee | ToView.ViewEdited | ToView.ViewVersionList;
@@ -5820,6 +5837,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
     [ToView.AiCredits]: aiHeard,
+    [ToView.Usage]: (m) => (usageReport = { ...usageReport, ...m.report }),
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,
     [ToView.VoiceTalk]: voiceTalk.heard,
@@ -7078,6 +7096,8 @@ import { canvasSurface } from './canvas-surface';
 
   const translateMissingPrompt = (codes: string[]) => `Translate every missing text of this project into ${codes.join(', ')}. Write them in the translations file and keep the existing ones.`;
 
+  const cloudLine = (view: CloudNewerView) => cloudNewerLine(view, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) });
+
   const noticeLine = $derived.by(() => {
     if (problem && chatLayout && picked) {
       return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open it' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: (): void => void (problem = null), onhold: problemFade.onhold };
@@ -7097,8 +7117,11 @@ import { canvasSurface } from './canvas-surface';
     if (saved) {
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
+    if (cloudNewer && chatLayout) {
+      return cloudLine(cloudNewer);
+    }
     if (heavyPages && chatLayout && sideTab === SideTab.Page) {
-      return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false), other: { label: 'Keep full height', run: () => answerHeight(false) } };
+      return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false) };
     }
     return null;
   });
@@ -9140,11 +9163,8 @@ import { canvasSurface } from './canvas-surface';
             <CloseButton onclose={() => (telemetryNotice = null)} />
           </div>
         {/if}
-        {#if id === CanvasNotice.MissingFont && fontNotice}
-          <div class="notice missingfont" data-testid="font-notice">
-            <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
-            <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
-          </div>
+        {#if id === CanvasNotice.MissingFont}
+          {@render missingFont()}
         {/if}
         {#if id === CanvasNotice.RemoteWrite && remoteWrite}
           <div class="notice" data-testid="remote-write">
@@ -9154,7 +9174,7 @@ import { canvasSurface } from './canvas-surface';
           </div>
         {/if}
         {#if id === CanvasNotice.CloudNewer && cloudNewer}
-          <NoticeLine line={cloudNewerLine(cloudNewer, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) })} />
+          <NoticeLine line={cloudLine(cloudNewer)} />
         {/if}
         {#if id === CanvasNotice.Status}
           <div class="notice" class:bad={problem} data-testid="status" role="presentation" {...problemFade.holds}>
@@ -9351,7 +9371,8 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
 
@@ -9452,8 +9473,17 @@ import { canvasSurface } from './canvas-surface';
     {/if}
 {/snippet}
 
+{#snippet missingFont()}
+  {#if fontNotice}
+    <div class="notice missingfont" data-testid="font-notice">
+      <MissingFont missing={fontNotice} project={palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name))} onreplace={replaceFont} onload={loadFont} />
+      <CloseButton onclose={() => dismissedFonts.add(fontNotice!.family)} />
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet overViews()}
-    <div class="over-pill">{#if inUse && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
+    <div class="over-pill">{#if inUse && !pillMenu && !playNav.active}{#if noticeLine}<NoticeLine line={noticeLine} />{:else if chatLayout}{@render missingFont()}{/if}{/if}{#if !pillMenu}<ViewLine />{/if}</div>
 {/snippet}
 
 {#snippet pill()}
@@ -11075,6 +11105,15 @@ import { canvasSurface } from './canvas-surface';
 
   .notice :global(.close) {
     align-self: flex-end;
+  }
+
+  .over-pill > .notice {
+    max-width: min(380px, 94%);
+    padding: 12px 12px 12px 16px;
+    border-radius: 20px;
+    background: var(--sh-card);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
   }
 
   .notice.missingfont {

@@ -4,12 +4,13 @@ import { Reply, type HostApi } from './api';
 export enum LinkEnd {
   Stopped = 'stopped',
   Revoked = 'revoked',
-  Refused = 'refused'
+  Refused = 'refused',
+  Closed = 'closed'
 }
 
 export type Connection = { close: () => void };
 
-export type Opening = { token: string; origin: string; ticket: () => Promise<string | null>; onEnded: () => void };
+export type Opening = { token: string; origin: string; ticket: () => Promise<string | null>; onEnded: (refusedWith?: number) => void };
 
 export type KeepLinked = {
   id: string;
@@ -31,8 +32,13 @@ const LINE = {
   revoked: 'feega host: this host was revoked. Run npx feega host revoke to clear its key, then pair again.',
   refused: 'feega host: the account does not recognise this key. Run npx feega host revoke, then pair again.',
   linked: 'feega host: connected, your team can open this host.',
-  offline: 'feega host: cannot reach Feega, retrying.'
+  offline: 'feega host: cannot reach Feega, retrying.',
+  closed: 'feega host: this computer was closed for good to phones, it needs a new address.'
 } as const;
+
+const HTTP_GONE = 410;
+
+const turnedAway = (status: number) => `feega host: phones cannot reach this computer yet (the connection was refused with ${status}), retrying.`;
 
 export async function keepLinked({ id, privateKey, version, platform, heartbeatMs, signal, api, say, now, sleep, connect }: KeepLinked): Promise<LinkEnd> {
   let connection: Connection | null = null;
@@ -51,9 +57,35 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
     connection = null;
   };
 
+  let gone = false;
+  let refusedWith: number | undefined;
+  let wake: () => void = () => undefined;
+  const closed = new Promise<void>((resolve) => (wake = resolve));
+
+  const ended = (status?: number) => {
+    connection = null;
+    if (status === HTTP_GONE) {
+      gone = true;
+      wake();
+
+      return;
+    }
+
+    if (status !== undefined && status !== refusedWith) {
+      say(turnedAway(status));
+      refusedWith = status;
+    }
+  };
+
   signal.addEventListener('abort', drop);
 
   while (!signal.aborted) {
+    if (gone) {
+      tell('closed');
+
+      return LinkEnd.Closed;
+    }
+
     const proof = await proofHeader(privateKey, id, HostAction.Token, now());
     const answer = await api.token(id, proof, { version, platform });
     if (signal.aborted) {
@@ -69,7 +101,7 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
 
     if (answer.reply === Reply.Token) {
       latest = answer.token;
-      connection ??= connect({ token: answer.token, origin: answer.origin, ticket: async () => latest, onEnded: () => (connection = null) });
+      connection ??= connect({ token: answer.token, origin: answer.origin, ticket: async () => latest, onEnded: ended });
       tell('linked');
     }
     if (answer.reply === Reply.Waiting) {
@@ -83,7 +115,7 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
       tell('offline');
     }
 
-    await sleep(heartbeatMs);
+    await Promise.race([sleep(heartbeatMs), closed]);
   }
 
   drop();

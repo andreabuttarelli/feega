@@ -66,6 +66,8 @@ const jsonOf = async (reply: CloudReply): Promise<Record<string, unknown>> => {
   return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
 };
 
+const lacksPictures = (status: number, body: Record<string, unknown>): boolean => status === HTTP_NOT_FOUND && (body.error === undefined || body.error === 'not_offered');
+
 export async function uploadPicture(api: Pick<Api, 'base' | 'token'>, project: string, picture: SendPicture, send: CloudFetch = defaultFetch): Promise<UploadReply> {
   const bytes = decodeBase64(picture.data);
   if (bytes.length > CLOUD_PICTURE_BYTES) {
@@ -82,7 +84,7 @@ export async function uploadPicture(api: Pick<Api, 'base' | 'token'>, project: s
     if (reply.status === HTTP_OK && typeof body.id === 'string' && typeof body.mimeType === 'string') {
       return { status: PictureStatus.Ok, id: body.id, mimeType: body.mimeType };
     }
-    if (reply.status === HTTP_NOT_FOUND && body.error === 'not_offered') {
+    if (lacksPictures(reply.status, body)) {
       return { status: PictureStatus.NotOffered };
     }
     if (reply.status === HTTP_TOO_LARGE || body.error === 'invalid_picture' || body.error === 'too_large') {
@@ -143,7 +145,7 @@ export async function pictureSupport(api: Api, project: string): Promise<Picture
   if (reply.status === HTTP_OK && reply.body.pictures === true) {
     return PictureSupport.Yes;
   }
-  if (reply.status === HTTP_NOT_FOUND && reply.body.error === 'not_offered') {
+  if (lacksPictures(reply.status, reply.body)) {
     return PictureSupport.TextOnly;
   }
 

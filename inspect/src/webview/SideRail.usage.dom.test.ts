@@ -7,6 +7,7 @@ vi.mock('./desk-state.svelte', () => mockDesk);
 vi.mock('./host', () => ({ toHost: vi.fn() }));
 
 import SideRail from './SideRail.svelte';
+import { UsageTone, type UsageRing } from './usage-view';
 
 const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
@@ -18,7 +19,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-type Over = { open?: boolean; usage?: number | null; account?: string | null; onusage?: () => void; onsignin?: () => void };
+const NOTHING: UsageRing = { percent: null, tone: UsageTone.Neutral, shares: [] };
+const QUARTER: UsageRing = { percent: 25, tone: UsageTone.Ok, shares: [{ label: 'Feega', percent: 25 }] };
+
+type Over = { open?: boolean; ring?: UsageRing | null; account?: string | null; onusage?: () => void; onsignin?: () => void };
 
 const show = (over: Over = {}) => {
   mounted = mount(SideRail, {
@@ -31,7 +35,7 @@ const show = (over: Over = {}) => {
       currentProject: '',
       account: 'ada@x.test',
       team: null,
-      usage: 25,
+      ring: QUARTER,
       onact: vi.fn(),
       waiting: false,
       onsignin: vi.fn(),
@@ -56,39 +60,33 @@ const click = (element: Element) => {
 };
 
 describe('the usage button on the rail', () => {
-  it.each([true, false])('shows the filled ring and percent when credits are known (open: %s)', (open) => {
+  it.each([true, false])('fills the ring with the fullest share and names them (open: %s)', (open) => {
     const onusage = vi.fn();
-    const onsignin = vi.fn();
-    show({ open, usage: 25, onusage, onsignin });
+    show({ open, onusage });
 
-    expect(button().getAttribute('aria-label')).toBe('Usage 25%');
+    expect(button().getAttribute('aria-label')).toBe('Usage. Feega 25%');
+    expect(button().getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button().dataset.tone).toBe(UsageTone.Ok);
     expect(dash()).toBe('25 75');
     click(button());
     expect(onusage).toHaveBeenCalledOnce();
-    expect(onsignin).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])('shows an empty ring when signed in without credits (open: %s)', (open) => {
+  it.each([true, false])('stays when signed out and opens the panel, not sign in (open: %s)', (open) => {
     const onusage = vi.fn();
     const onsignin = vi.fn();
-    show({ open, usage: null, account: 'ada@x.test', onusage, onsignin });
+    show({ open, ring: NOTHING, account: null, onusage, onsignin });
 
-    expect(button().getAttribute('aria-label')).toBe('No Feega AI credits');
+    expect(button().getAttribute('aria-label')).toBe('Usage');
     expect(dash()).toBe('0 100');
     click(button());
     expect(onusage).toHaveBeenCalledOnce();
     expect(onsignin).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])('shows an empty ring and starts sign in with no account (open: %s)', (open) => {
-    const onusage = vi.fn();
-    const onsignin = vi.fn();
-    show({ open, usage: null, account: null, onusage, onsignin });
+  it('is not there for a visitor', () => {
+    show({ ring: null });
 
-    expect(button().getAttribute('aria-label')).toBe('Sign in to see your usage');
-    expect(dash()).toBe('0 100');
-    click(button());
-    expect(onsignin).toHaveBeenCalledOnce();
-    expect(onusage).not.toHaveBeenCalled();
+    expect(button()).toBeNull();
   });
 });

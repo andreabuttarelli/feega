@@ -25,7 +25,7 @@ const show = () => {
   const ondrag = vi.fn();
   mounted = mount(SideRail, {
     target: document.body,
-    props: { open: true, width: 288, onsave, ondrag, projects: [project('shop')], chats: [], currentChat: null, currentProject: 'shop', account: null, team: null, usage: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
+    props: { open: true, width: 288, onsave, ondrag, projects: [project('shop')], chats: [], currentChat: null, currentProject: 'shop', account: null, team: null, onact: vi.fn(), waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
   });
   flushSync();
 

@@ -3,7 +3,6 @@ import { ai } from './ai-state.svelte';
 import { arranged } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
 import { openChats } from './open-chats.svelte';
-import { joinGroup } from './chat-rail.svelte';
 import type { BarItem } from '../agents/top-bar';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
@@ -236,7 +235,6 @@ function arrangeChat(step: ShowStep): StepResult {
     return done(step.action, ALREADY_OPEN);
   }
   chatPanels.set(layout);
-  added && joinGroup(added.chat, chatPanels.main);
 
   return done(step.action);
 }
