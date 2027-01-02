@@ -36,6 +36,7 @@ import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mo
 import { openSocket } from '../../mobile/src/transport/socket-link';
 import { reachIn, reachedLine, secretLine } from '../../inspect/src/host/peer/desk-lines';
 import { folderLine } from '../../npx/src/folder-line';
+import { dirKey } from '../../inspect/src/host/chats/all-chats';
 import { Keeper } from '../../mobile/src/transport/reconnect';
 import { NO_PROJECT } from '../../mobile/src/transport/types';
 import { shareClient } from '../../inspect/src/host/share/client';
@@ -535,6 +536,78 @@ describe('the same account on computer and phone connects with no code', () => {
 
     expect(ms).toBeLessThan(BACK_WITHIN_MS);
     expect(await until(async () => (await phone!.listThreads()).length, WAIT_MS, 'the chats')).toBeGreaterThan(0);
+  }, 120_000);
+
+  const answeringWithNoProject = async (folder: string) => {
+    await restarted(['--wait-folder'], '');
+    rmSync(join(scratch, 'finish'), { force: true });
+    let heard = '';
+    cli!.stdout!.on('data', (chunk) => (heard += String(chunk)));
+    cli!.stdin!.write(secretLine('desk-secret'));
+    const id = await phone!.start('a long question', { provider: 'opencode', project: NO_PROJECT });
+    await says(id, 'half of the answer');
+    let dropped = false;
+    phone!.closed(() => (dropped = true));
+
+    cli!.stdin!.write(folderLine({ dir: folder, path: join(scratch, 'bin') + ':/usr/bin:/bin' }));
+    await sleep(8000);
+
+    return { id, heard: () => heard, dropped: () => dropped };
+  };
+
+  const chatOf = async (id: string) => (await phone!.listThreads()).find((thread) => thread.id.endsWith(id));
+
+  it('keeps answering a chat with no project when the home page turns into a project', async () => {
+    const chat = await answeringWithNoProject(join(scratch, 'site'));
+    const second = launch(join(scratch, 'site'), ['--wait-folder']);
+    others.push(second);
+    await sleep(4000);
+
+    expect(chat.heard()).toContain('feega: editing');
+    expect(chat.dropped()).toBe(false);
+    expect(await chatOf(chat.id)).toMatchObject({ running: true });
+    expect(JSON.stringify(await phone!.history(chat.id))).not.toContain('interrupted');
+    writeFileSync(join(scratch, 'finish'), '');
+    await says(chat.id, 'and the rest of it');
+    await until(() => chat.dropped(), WAIT_MS, 'the link to move to the project');
+    second.kill('SIGKILL');
+    const [host] = await listHosts(apiFor(OWNER));
+    await msUntilChats(host.id, '');
+    await until(() => chatOf(chat.id), WAIT_MS, 'the finished chat from the project');
+  }, 120_000);
+
+  it('writes into the new project from the home page while a chat with no project answers', async () => {
+    const site = join(scratch, 'site');
+    await restarted([site], '');
+    const made = await phone!.start('written in the project', { provider: 'opencode' });
+    await says(made, 'half of the answer');
+    const recents = join(scratch, 'recents.json');
+    const before = readFileSync(recents, 'utf8');
+    writeFileSync(recents, JSON.stringify({ recents: [site, join(scratch, 'studio')] }));
+    const from = cliLog.length;
+
+    const chat = await answeringWithNoProject(site);
+    const url = /editor up on (http\S+)/.exec(cliLog.slice(from).join(''))![1];
+    const key = dirKey(site)!;
+    cli!.stdout!.on('data', (chunk) => reachIn(String(chunk).trim()) === key && cli!.stdin!.write(reachedLine({ key, url, secret: 'desk-secret' })));
+    const theirs = await until(() => chatOf(made), WAIT_MS, 'the chat of the new project');
+    void phone!.send(theirs.id, 'sent while answering').catch(() => undefined);
+
+    const saved = join(site, `.feega/chats/${made}.jsonl`);
+    await until(() => readFileSync(saved, 'utf8').includes('sent while answering'), WAIT_MS, 'the message in the new project');
+    writeFileSync(join(scratch, 'finish'), '');
+    await says(chat.id, 'and the rest of it');
+    writeFileSync(recents, before);
+  }, 120_000);
+
+  it('waits for the answer before the home page opens the folder it answers in', async () => {
+    const chat = await answeringWithNoProject(join(home, 'Feega'));
+
+    expect(chat.heard()).not.toContain('feega: editing');
+    expect(chat.dropped()).toBe(false);
+    writeFileSync(join(scratch, 'finish'), '');
+    await says(chat.id, 'and the rest of it');
+    await until(() => chat.heard().includes('feega: editing'), WAIT_MS, 'the folder to open');
   }, 120_000);
 
   it('links while the site of the open project never starts', async () => {

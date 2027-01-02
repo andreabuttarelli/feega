@@ -86,6 +86,7 @@ import { autoLink, keepStepping } from './host/auto-link';
 import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
 import { pageAsked, siteWanted } from './site-later';
+import { homeEngine, type Engine } from './home-engine';
 import { SITE_ENV, Site } from '../../inspect/src/host/peer/site';
 import { freeFolder, makeFreeFolder } from '../../inspect/src/host/ai/free-folder';
 import type { PhonePort } from '../../inspect/src/host/phone-port';
@@ -121,7 +122,8 @@ import { Entry, Outcome as Entered, Route, detectedOf, entryOutcome, routeOf } f
 import { pickLine } from './menu';
 import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
 import { desktopSettingsText } from '../../inspect/src/host/home/recents';
-import { keptMid } from '../../inspect/src/host/peer/kept';
+import { keptMid, working } from '../../inspect/src/host/peer/kept';
+import { dirKey } from '../../inspect/src/host/chats/all-chats';
 import { homeRowSource } from '../../inspect/src/host/home/rows-source';
 import { nodeScanFs } from '../../inspect/src/host/home/scan';
 import { SCAN } from '../../inspect/src/host/home/scan-table';
@@ -593,26 +595,34 @@ async function main(): Promise<number> {
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
-  async function chatsFromHome(): Promise<() => Promise<void>> {
-    const root = makeFreeFolder(homedir());
+  let homeGone = Promise.resolve();
+
+  async function freeChats(root: string): Promise<Engine> {
     const own = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, computerChats(root, undefined, desk, deskSidebar));
     const chats = wiring.transport(own.transport);
     const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: chats, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
     const phone = editorPhone(root, { editorUrl: own.url, appUrl: () => undefined, post: (message: ViewMessage) => void chats.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv });
     if (!phone) {
-      await own.close();
-
-      return async () => undefined;
+      return { close: own.close };
     }
 
     const editing = inspectSession({ ...host, chooseApp: async () => null, chooseScript: async () => null, projectChoice: ProjectChoice.Switcher, phone: phone.port }, root, null);
     phone.connect();
 
-    return async () => {
-      phone.close();
-      await editing.stop();
-      await own.close();
+    return {
+      close: async () => {
+        phone.close();
+        await editing.stop();
+        await own.close();
+      }
     };
+  }
+
+  function chatsFromHome(root: string): () => Promise<void> {
+    const lease = linkLease(feegaHome());
+    const mayServe = async () => phoneQrOn(process.env[PHONE_QR_SWITCH]) && Boolean(await fileAccountStore().read()) && lease.tryClaim();
+
+    return homeEngine({ mayServe, start: () => freeChats(root), busy: () => working(root, hostEnv), sleep: pause }).retire;
   }
 
   async function edit(root: string): Promise<boolean> {
@@ -656,7 +666,7 @@ async function main(): Promise<number> {
       const started = await (opening ? opening.site : siteOf());
       appUrlNow = 'refused' in started ? undefined : started.url;
     };
-    phone?.connect();
+    void homeGone.then(() => phone?.connect());
     if (later) {
       say(readyLine(editor.url));
       void later.page.then(site);
@@ -742,10 +752,14 @@ async function main(): Promise<number> {
     const post = (message: ViewMessage) => void transport.send(message);
     const waiting = waitTransport(transport, waitingAi, homeApps({ api: accountApi.apps, signedIn: async () => Boolean(await account.read()), post, openExternal: openUrl, log: say }));
     say(upLine(editor.url));
-    const leaveHome = await chatsFromHome();
+    const free = makeFreeFolder(homedir());
+    const leaveHome = chatsFromHome(free);
     const ask = await folderFrom(process.stdin);
     process.env.PATH = ask.path;
-    await leaveHome();
+    homeGone = leaveHome();
+    if (dirKey(ask.dir) === dirKey(free)) {
+      await homeGone;
+    }
     activeTransport = await waiting.handoff();
     waitingAi = null;
     if (!(await edit(ask.dir))) {
