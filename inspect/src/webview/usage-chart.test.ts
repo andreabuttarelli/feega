@@ -66,8 +66,8 @@ describe('the graph of what each provider used', () => {
   it('says where a count is partial', () => {
     const tokens = { opencode: { '2027-01-09': used(5) } };
 
-    expect(chart('opencode', UseGroup.Day, { tokens }).notes).toContain('last step only: OpenCode');
-    expect(chart(CHART_ALL, UseGroup.Day, { tokens: { ...tokens, feega: tokens.opencode } }).notes).toContain('last step only: Feega models other than Claude, OpenCode');
+    expect(chart('opencode', UseGroup.Day, { tokens }).notes).toContain('counted only in part: OpenCode');
+    expect(chart(CHART_ALL, UseGroup.Day, { tokens: { ...tokens, feega: tokens.opencode } }).notes).toContain('counted only in part: Feega (non Claude models) and OpenCode');
   });
 
   it('shows the credits when no tokens are counted', () => {

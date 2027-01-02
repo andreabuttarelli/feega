@@ -49,7 +49,7 @@ const PERIODS: Record<UseGroup, { count: number; words: string; startOf: (day: D
 
 const PARTIAL: Record<string, string> = {
   opencode: 'OpenCode',
-  [FEEGA_ID]: 'Feega models other than Claude'
+  [FEEGA_ID]: 'Feega (non Claude models)'
 };
 
 const dayOf = (date: Date): string => date.toLocaleDateString('en-CA');
@@ -109,7 +109,7 @@ const spentSince = (days: Record<string, Money>, from: string): Money => {
 const partialNote = (providers: Provider[]): string[] => {
   const names = providers.flatMap(({ id }) => (PARTIAL[id] ? [PARTIAL[id]!] : []));
 
-  return names.length ? [`last step only: ${names.join(', ')}`] : [];
+  return names.length ? [`counted only in part: ${names.join(' and ')}`] : [];
 };
 
 const countingSince = (providers: Provider[]): string[] => {
