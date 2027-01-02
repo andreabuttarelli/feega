@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { InboxMark, type InboxMarks } from '../../messages';
-import { NOTES_DIR } from './notes';
+import { NOTES_DIR, privateDir } from './notes';
 
 export const MARKS_FILE = join(NOTES_DIR, 'marks.json');
 
@@ -31,7 +31,7 @@ export function inboxMarks(root: () => string) {
 
   async function write(ids: string[], mark: InboxMark): Promise<void> {
     const next = EDITS[mark](await load(), ids);
-    await mkdir(join(root(), NOTES_DIR), { recursive: true });
+    await privateDir(root());
     await writeFile(join(root(), MARKS_FILE), `${JSON.stringify(next, null, 2)}\n`);
   }
 

@@ -133,6 +133,7 @@ import { inboxMarks } from './swipes/inbox-marks';
 import { NOTES_DIR, noteStore } from './swipes/notes';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
+import { Decision, type DeckCard } from '../../../packages/swipe-model/src';
 import { faceStore } from './faces/face-store';
 import { lookForChat, nameOf as chatName, parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
@@ -411,6 +412,8 @@ const MEMORY_ID_CHARS = 8;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
 const PICK_TIMEOUT_MS = 3000;
 const DATE_CHARS = 10;
+const CHAT_GONE = 'The chat of this request was deleted. You can dismiss it.';
+const NOT_YOURS = 'This request belongs to the chat of someone else.';
 const CONTENT_AUTHOR = 'Feega client';
 const CONTENT_EMAIL = 'content@feega.app';
 const SHARE_ATTEMPTS = 4;
@@ -1576,7 +1579,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const cardAllowed = async (card: DeckCard, userId?: string): Promise<boolean> => {
     const chat = await swipesNow.chatOf(card);
 
-    return !chat || ai.owns(chat, userId);
+    return !chat || ai.present(chat, userId);
+  };
+  const chatGone = async (card: DeckCard): Promise<boolean> => {
+    const chat = await swipesNow.chatOf(card);
+
+    return chat !== undefined && !(await ai.exists(chat));
   };
   const runAllowed = (id: string, userId?: string): boolean => {
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
@@ -1598,6 +1606,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const out = await work();
     post({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
     await swipesShown();
+  };
+  const cardDecided = async (rid: string, card: DeckCard, userId: string | undefined, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const allowed = await cardAllowed(card, userId);
+
+    return swipesDecided(rid, allowed ? work : async () => ({ ok: false, reason: (await chatGone(card)) ? CHAT_GONE : NOT_YOURS }));
   };
   const outboxPrepared = async (ask: { chat: string; app: string; title: string; to: string; subject: string; body: string }) => {
     if (ask.app !== OutboxApp.Gmail) {
@@ -3797,9 +3810,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await marksNow.set(m.ids, m.mark);
       await swipesShown();
     },
-    [ToHost.SwipesRun]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
-    [ToHost.SwipesRevert]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
-    [ToHost.SwipesReply]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.reply(m.card, m.text)),
+    [ToHost.SwipesRun]: async (m) => {
+      const run = () => swipesNow.run(m.card, m.decision);
+
+      return m.decision === Decision.No && (await chatGone(m.card)) ? swipesDecided(m.rid, run) : cardDecided(m.rid, m.card, author?.userId, run);
+    },
+    [ToHost.SwipesRevert]: async (m) => cardDecided(m.rid, m.card, author?.userId, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesReply]: async (m) => cardDecided(m.rid, m.card, author?.userId, () => swipesNow.reply(m.card, m.text)),
     [ToHost.SwipesChange]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesNow.change(m.card),
     [ToHost.SwipesHush]: async (m) => {
       const chat = m.chat ?? (m as { card?: { chat?: string } }).card?.chat;

@@ -43,13 +43,17 @@ const faultOf = ({ title, body, answers }: NoteDraft): string | null => {
   return refusalOf(title);
 };
 
+export async function privateDir(root: string): Promise<void> {
+  await mkdir(join(root, NOTES_DIR), { recursive: true });
+  await writeFile(join(root, NOTES_DIR, '.gitignore'), IGNORE_ALL);
+}
+
 export function noteStore({ root, now, newId }: Deps) {
   const dir = () => join(root(), NOTES_DIR);
   const fileOf = (id: string) => join(dir(), `${plainName(id)}${JSON_END}`);
 
   async function save(note: Note): Promise<void> {
-    await mkdir(dir(), { recursive: true });
-    await writeFile(join(dir(), '.gitignore'), IGNORE_ALL);
+    await privateDir(root());
     await writeFile(fileOf(note.id), `${JSON.stringify(note, null, 2)}\n`);
   }
 

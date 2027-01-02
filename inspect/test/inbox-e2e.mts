@@ -154,6 +154,7 @@ await shot('08-narrow-list');
 await at('inbox-row').first().click();
 await shot('09-narrow-message');
 await page.setViewportSize({ width: 1440, height: 900 });
+await until('the list is back', async () => (await rows()) === 5);
 
 for (let left = await rows(); left > 0; left -= 1) {
   await at('inbox-row').first().click();

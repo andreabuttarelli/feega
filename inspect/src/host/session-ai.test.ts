@@ -745,6 +745,27 @@ describe('the inbox every device shares', () => {
   });
 });
 
+describe('a request whose chat was deleted', () => {
+  it('says why it cannot be answered, and can still be dismissed', async () => {
+    const t = setup();
+    mkdirSync(join(t.dir, '.feega/inbox'), { recursive: true });
+    const file = join(t.dir, '.feega/inbox/n1.json');
+    writeFileSync(file, JSON.stringify({ id: 'n1', agent: 'designer', chat: 'gone', title: 'Ready', body: 'Look', answers: ['Yes'], at: 1, state: 'waiting' }));
+    const card = { id: 'note:n1', members: ['note:n1'] };
+    const outcome = (rid: string) => t.sent.find((each) => each.kind === ToView.SwipesOutcome && each.rid === rid);
+
+    await t.send({ kind: ToHost.SwipesReply, card, text: 'Yes', rid: 'r1' } as unknown as HostMessage);
+    await eventually(() => outcome('r1') !== undefined);
+    expect(outcome('r1')).toMatchObject({ ok: false, reason: expect.stringContaining('deleted') });
+
+    await t.send({ kind: ToHost.SwipesRun, card, decision: 'no', rid: 'r2' } as unknown as HostMessage);
+    await eventually(() => outcome('r2') !== undefined);
+    expect(outcome('r2')).toMatchObject({ ok: true });
+    expect(readFileSync(file, 'utf8')).toContain('closed');
+    await t.session.stop();
+  });
+});
+
 describe('the face of one chat', () => {
   const look = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
   const kept = { id: 'c1', agent: AcpId.OpenCode, title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
