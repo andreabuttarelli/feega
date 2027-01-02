@@ -1,6 +1,6 @@
 import { Clock } from 'lucide-react-native';
-import { useCallback, useRef } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Decision } from '../../../packages/swipe-model/src';
 import { color } from '../../src/theme';
@@ -17,12 +17,22 @@ const MIN_TO_DEFER = 2;
 
 export default function Swipes() {
   const { connected } = useApp();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const deck = useDeck();
   const card = useRef<CardHandle>(null);
-  const { top, behind } = deck;
+  const { top, behind, show } = deck;
   const visit = useRef(deck.visit);
   visit.current = deck.visit;
   useFocusEffect(useCallback(() => () => visit.current(), []));
+
+  useEffect(() => {
+    if (!focus) {
+      return;
+    }
+
+    show(focus);
+    router.setParams({ focus: undefined });
+  }, [focus, show]);
 
   const actions = [
     <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>

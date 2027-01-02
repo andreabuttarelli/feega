@@ -91,6 +91,19 @@ export function sparkOf(values: number[], w: number, h: number): string {
   return values.map((value, i) => `${i ? 'L' : 'M'}${i * step},${high === low ? h / 2 : h - ((value - low) / (high - low)) * h}`).join(' ');
 }
 
+export enum ChartReading {
+  AsGiven = 'as-given',
+  Ranked = 'ranked'
+}
+
+export const rankedAt = <Each extends Seriesed>(series: Each[], index: number): Each[] => [...series].sort((a, b) => b.values[index]! - a.values[index]!);
+
+export function loneIndex(series: Seriesed[]): number | null {
+  const used = new Set(series.flatMap(({ values }) => values.flatMap((value, i) => (value ? [i] : []))));
+
+  return used.size === 1 ? [...used][0]! : null;
+}
+
 export function barsOf(series: Seriesed[], style: ChartStyle, frame: Frame): Bar[] {
   const count = series[0]?.values.length ?? 0;
   const bars: Bar[] = [];

@@ -48,6 +48,20 @@ The message goes to the latest chat of that agent in this project, or starts one
 
 The agent you message can answer, or message others the same way.
 
+## Chats of a group
+
+In the Feega desktop app, chats that share a group can message each other, with or without a role. You make a group in the sidebar: drag a chat on another, or use **add chat** in its menu. Opening a chat or starting a new one never changes a group. Closing a chat keeps it in the group, so the others can still reach it.
+
+- Each chat knows the others: name, project and provider. It hears about a change at its next turn.
+- It messages one of them and the reply comes back to its own chat, later. Both chats show who sent what, with that chat's name and face.
+- The other chat works in its own folder with its own permissions. A message never answers a permission question.
+- The other project must be open. When it is closed, the message is refused and says so.
+- Chats outside the group, chats on other computers and other people's chats in a shared project cannot be reached.
+
+The limits and **Stop** below apply here too, across projects.
+
+In the VS Code extension and `npx feega` there are no groups.
+
 ## What you see
 
 In each chat, a message from another agent is drawn apart from yours, with the sender's avatar and **From Designer**, or **Reply from Designer**.

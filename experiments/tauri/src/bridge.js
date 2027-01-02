@@ -47,7 +47,8 @@
       onChat: on('open-chat'),
       onShowTab: on('show-tab'),
       onCloseTab: on('close-tab'),
-      onProjectMenu: on('project-menu')
+      onProjectMenu: on('project-menu'),
+      onAddChat: on('add-chat')
     },
     place: {
       toHome: (draft) => placeCall('placeHome', draft),

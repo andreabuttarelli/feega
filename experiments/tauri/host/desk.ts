@@ -872,7 +872,8 @@ export function deskService({ store, platform, send, closed, start, home, access
   const TAB_EVENT: Record<DeskTabAsk['act'], string> = {
     [DeskAct.ShowTab]: 'show-tab',
     [DeskAct.CloseTab]: 'close-tab',
-    [DeskAct.ProjectMenu]: 'project-menu'
+    [DeskAct.ProjectMenu]: 'project-menu',
+    [DeskAct.AddChat]: 'add-chat'
   };
   const sendTabAsk = (project: Project, ask: DeskTabAsk) => send({ do: Order.Push, label: project.label, event: TAB_EVENT[ask.act], payload: ask.tab || null });
   const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
@@ -907,7 +908,29 @@ export function deskService({ store, platform, send, closed, start, home, access
       sendTabAsk(project, ask);
     }
   };
+  const routeAddChat = async (key: string, chat?: string) => {
+    const dir = byLabel(key)?.dir ?? key;
+    if (!chat) {
+      return;
+    }
+    if (!chatExists(dir, chat, home?.userId?.() ?? null)) {
+      forgetChat(key, chat);
+      return;
+    }
+    const known = projects.find((project) => project.dir === dir);
+    if (known) {
+      switchTo(known);
+    } else if (!store.get().recents.some((recent) => recent.dir === dir) || !existsSync(dir) || !(await open(dir)).ok) {
+      return;
+    }
+    const project = projects.find((one) => one.dir === dir);
+    const ask = project ? tabAsks.ask(project.label, DeskAct.AddChat, chat) : null;
+    if (project && ask) {
+      sendTabAsk(project, ask);
+    }
+  };
   const ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => void> = {
+    [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),

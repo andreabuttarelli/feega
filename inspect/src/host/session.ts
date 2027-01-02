@@ -304,6 +304,7 @@ import { editorMcp } from './ai/editor-mcp';
 import { memoryFor } from './memory/memory-files';
 import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
+import { desktopGroupLink } from './chats/group-link';
 import { memoryHost } from './memory/memory-host';
 import { neverAgainStore } from './never-again/never-again-store';
 import { goalsStore } from './goals/goals-store';
@@ -858,7 +859,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const costs = costStore();
+  const groupsOfDesk = desktopGroupLink(platform.keeper);
   const ai = aiChat({
+    ...(groupsOfDesk && { group: { link: groupsOfDesk, project: () => project } }),
     ...(platform.keeper && { keeper: platform.keeper }),
     confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
     idleMs: IDLE_AGENT_MS,
@@ -961,6 +964,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post: (message) => post(message),
     scope: () => (agentEnv().onlyFeega ? UsageScope.Credits : UsageScope.Own),
     costs: () => costs.totals(),
+    tokens: () => costs.tokens(),
     quotas: () => ai.quotas(),
     use: async (by) => {
       const periods = await platform.teams?.creditUse?.(by);
@@ -2382,7 +2386,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       designs: { run: (op, request) => designFiles.run(op, request) },
       boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
-      team: { list: ai.team, message: ai.message, reply: ai.reply },
+      team: { list: ai.team, message: ai.message, reply: ai.reply, group: ai.groupOf },
+      group: ai.group,
       memory: { write: agentMemory.write, list: agentMemory.list, search: (query, limit, chat) => chatsOnDisk.search(query, limit, chat) },
       neverAgain: {
         add: async (ask) => {

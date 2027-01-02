@@ -857,6 +857,7 @@ app.whenReady().then(() => {
   });
   const TAB_CHANNEL: Record<DeskAct.ProjectMenu | DeskTabAsk['act'], Channel> = {
     [DeskAct.ShowTab]: Channel.DeskShowTab,
+    [DeskAct.AddChat]: Channel.DeskAddChat,
     [DeskAct.CloseTab]: Channel.DeskCloseTab,
     [DeskAct.ProjectMenu]: Channel.DeskProjectMenu
   };
@@ -887,10 +888,31 @@ app.whenReady().then(() => {
       sendTabAsk(key, ask);
     }
   };
+  const routeAddChat = async (key: string, chat?: string) => {
+    const dir = tabs.list().find((one) => one.id === key)?.dir ?? key;
+    if (!chat) {
+      return;
+    }
+    if (!chatExists(dir, chat, account.userId())) {
+      forgetChat(key, chat);
+      return;
+    }
+    if (tabs.idOf(dir)) {
+      tabs.activate(key);
+    } else {
+      await openDir(dir);
+    }
+    const id = tabs.idOf(dir);
+    const ask = id ? tabAsks.ask(id, DeskAct.AddChat, chat) : null;
+    if (id && ask) {
+      sendTabAsk(id, ask);
+    }
+  };
   const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
+    [DeskAct.AddChat]: (key, chat) => routeAddChat(key, chat),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {

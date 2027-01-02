@@ -6,7 +6,9 @@ import { AiState, ToHost, ToView, type HostMessage } from '../messages';
 import { ItemKind } from '../host/ai/transcript';
 import { ai, aiHeard, chatState } from './ai-state.svelte';
 import { chatPanels } from './chat-panels-state.svelte';
-import { EMPTY_PANELS } from './chat-panels';
+import { EMPTY_PANELS, open, openBeside } from './chat-panels';
+import { localRail } from './chat-rail.svelte';
+import { openChats } from './open-chats.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -32,6 +34,72 @@ function openColumn(store: ReturnType<typeof chatState>, tohost: (message: HostM
   mounted = mount(ChatColumn, { target: document.body, props: { def: { name: 'Feego', slug: 'feego', role: 'lead', provider: 'claude' } as never, store, project: 'site', folders: [], panels: true, defs: [{ name: 'Feego', slug: 'feego', role: 'lead', provider: 'claude' } as never], ...shared } });
   flushSync();
 }
+
+function column() {
+  return mounted as unknown as { addChat: (chat: string) => void };
+}
+
+function add(chat: string, over: Record<string, unknown> = {}) {
+  Object.assign(ai, { agents: [{ id: 'claude', label: 'Claude Code', installed: true, adapter: false, install: '' }, { id: 'codex', label: 'Codex', installed: true, adapter: false, install: '' }], agentsHeard: true, chats: [row('c1'), row('c2'), { ...row('c3'), agent: 'codex' }], listed: true });
+  const store = chatState();
+  Object.assign(store, { chat: 'c1', agent: 'claude', state: AiState.Ready, items: [], ...over });
+  const sent: HostMessage[] = [];
+  openColumn(store, (message) => sent.push(message));
+  column().addChat(chat);
+  flushSync();
+
+  return { store, sent };
+}
+
+function born(sent: HostMessage[]) {
+  const start = sent.find(isNewChat)!;
+  aiHeard({ kind: ToView.AiChat, chat: 'new', request: start.request, agent: 'claude', state: AiState.Ready, items: [], modes: [], mode: null, configs: [] } as never);
+  aiHeard({ kind: ToView.AiChats, chats: [row('c1'), row('c2'), row('c3'), { ...row('new'), title: '' }], active: 'new' } as never);
+  flushSync();
+}
+
+const panelChats = () => chatPanels.layout.panels.map((panel) => panel.chat);
+
+describe('add chat from the sidebar', () => {
+  it('puts the new chat beside the clicked one, even before its first message', () => {
+    const { store, sent } = add('c1');
+    born(sent);
+
+    expect(store.chat).toBe('c1');
+    expect(panelChats()).toEqual(['new']);
+    expect(openChats.scene()).toEqual(['c1', 'new']);
+    expect(localRail().groups.map((group) => group.chats)).toEqual([['c1', 'new']]);
+  });
+
+  it('joins a group without closing or moving anything', () => {
+    chatPanels.set(openBeside(EMPTY_PANELS, 'c2'));
+    const before = chatPanels.layout.panels[0];
+    const { sent } = add('c2');
+    born(sent);
+
+    expect(chatPanels.layout.panels[0]).toEqual(before);
+    expect(panelChats()).toEqual(['c2', 'new']);
+  });
+
+  it('floats above the others when there is no room to dock', () => {
+    chatPanels.set(openBeside(EMPTY_PANELS, 'c2'));
+    const { sent } = add('c1');
+    born(sent);
+
+    expect(chatPanels.layout.panels.at(-1)).toMatchObject({ chat: 'new', mode: 'overlay' });
+  });
+
+  it('opens a chat that is not on screen alone with the new one', () => {
+    chatPanels.set(open(EMPTY_PANELS, 'c2'));
+    const { sent } = add('c3');
+
+    expect(sent.find(isOpenOf('c3'))).toBeDefined();
+    expect(panelChats()).not.toContain('c2');
+    expect(sent.find(isNewChat)!.agent).toBe('codex');
+    born(sent);
+    expect(panelChats()).toEqual(['new']);
+  });
+});
 
 function tap(selector: string) {
   const button = document.querySelector<HTMLButtonElement>(selector)!;

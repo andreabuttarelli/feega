@@ -1,4 +1,5 @@
 import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
+import { tally } from '../usage/cost-ledger';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
 import { identitiesOf, lookForChat, nameOf as shownName, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
@@ -25,7 +26,11 @@ import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models'
 export type { GatewayAccess };
 import type { Adapters } from './adapters';
 import { rolePrompt, type AgentDef } from '../../agents/agent-def';
-import { refusalText, vet, type Run } from '../../agents/team';
+import { refusalText, vet, type Run, type Turn } from '../../agents/team';
+import { groupRoster, groupUpdate } from '../../agents/group-roster';
+import { readAddress } from '../../../../packages/chat-address/src';
+import { groupMessages, type GroupCard, type GroupLink, type GroupNote, type GroupReply } from './group-messages';
+import { dirKey } from '../chats/all-chats';
 import { Reach, allows, refusalOf } from '../../agents/agent-state';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
@@ -41,6 +46,8 @@ import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
+import { LIMIT_NOTE, pauseAfter, pauseOf, resetOf, withPause } from './limit-pause';
+import { putBackEdits, writesIn } from './shared-folder';
 import { isStep, NOT_WRITING, writing, type Writing } from './step';
 import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
 import { handoffPrompt } from './handoff';
@@ -64,7 +71,7 @@ import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
 import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
-import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type Pause, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 import { versionFrom, versionLine } from '../../agent-version';
 
@@ -81,6 +88,7 @@ const HOST_RESTARTED_NOTE = 'This answer was interrupted: Feega restarted. Your 
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
+const NO_GROUPS = 'Chats have no groups here.';
 const STOPPED_TEXT = 'The user stopped this conversation.';
 const NO_REPLY_TEXT = '(the agent finished without a text reply)';
 const NO_SUCH_MESSAGE = 'No message with that handle. It may already have been answered.';
@@ -106,7 +114,9 @@ const NOT_SIGNED_IN = 'it did not start. Check that it is installed and signed i
 const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
+const LIMIT_TICK_MS = 15_000;
 const STOP_GRACE_MS = 3000;
+const SHARED_FOLDER_TAKEN = 'Another agent is changing files in this folder. Nothing was written.';
 const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
 const PERMIT_PREFIX = 'permit-';
 const PERMIT_YES = 'yes';
@@ -144,7 +154,7 @@ export enum ReplyTo {
   Thread = 'thread'
 }
 
-export type Sent = { ok: true; handle: string } | { ok: false; error: string };
+export type Sent = { ok: true; handle: string; later?: true } | { ok: false; error: string };
 
 export type Started = { ok: true } | { ok: false; error: string };
 
@@ -157,8 +167,6 @@ export type Choices = { ok: true; providers: Offer[] } | { ok: false; error: str
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
 type Outcome = { reply: string } | { error: string };
-
-type Turn = { run: Run; chain: string[] };
 
 type Peer = { from: PeerFrom; kind: PeerKind; turn: Turn };
 
@@ -191,7 +199,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; author?: string; archived?: boolean; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; sessionIn?: string; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; startsOn?: string; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; home?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; group?: string; author?: string; archived?: boolean; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; sessionIn?: string; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; startsOn?: string; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; home?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -224,6 +232,7 @@ const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record: withFa
 
 export type AiChatDeps = {
   keeper?: string;
+  group?: { link: GroupLink; project: () => string };
   settingUp?: (slug: string | null) => boolean;
   root: () => string;
   env: () => AgentEnv;
@@ -275,6 +284,7 @@ export type AiChatDeps = {
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
+  limitTickMs?: number;
   stall?: StallLimits;
   listed?: (agent: AcpId) => string[] | null;
   gateway?: () => Promise<GatewayAccess | null>;
@@ -284,7 +294,7 @@ export type AiChatDeps = {
   startMs?: number;
   compact?: { get: () => CompactSettings; set: (settings: CompactSettings) => void };
   models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
-  costs?: Pick<CostStore, 'add'>;
+  costs?: Pick<CostStore, 'add' | 'count'>;
   limitsHeard?: (readings: Record<string, QuotaReading>) => void;
   helpers?: { get: () => Record<string, boolean>; set: (provider: string, allowed: boolean) => void };
   turns?: TurnStore;
@@ -577,7 +587,7 @@ export function aiChat(deps: AiChatDeps) {
     if (excess <= 0) {
       return;
     }
-    const idle = all.filter((chat) => chat.record.id !== keep && !workingNow(chat)).sort((a, b) => a.record.updatedAt - b.record.updatedAt).slice(0, excess);
+    const idle = all.filter((chat) => chat.record.id !== keep && !workingNow(chat) && !pauseOf(chat.record.items)?.until).sort((a, b) => a.record.updatedAt - b.record.updatedAt).slice(0, excess);
     for (const chat of idle) {
       await archive.shelve([metaOf(chat.record)], { [chat.record.id]: chat.record.items }).catch(() => undefined);
       shelved.add(chat.record.id);
@@ -777,6 +787,9 @@ export function aiChat(deps: AiChatDeps) {
       if (!workdirOf(chat) && own && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
         return;
       }
+      if (own && !claimed(chat)) {
+        throw new Error(SHARED_FOLDER_TAKEN);
+      }
       if (workdirOf(chat) || elsewhere(chat) || !own) {
         await mkdir(dirname(join(root, rel)), { recursive: true });
         await writeFile(join(root, rel), content);
@@ -939,6 +952,9 @@ export function aiChat(deps: AiChatDeps) {
       deliver(chat, event, at, from);
       return;
     }
+    if (moving.has(chat)) {
+      return;
+    }
     chat.settling = recorded(chat).then(() => deliver(chat, event, at, from));
   };
 
@@ -977,6 +993,9 @@ export function aiChat(deps: AiChatDeps) {
 
   const guards = new Map<Chat, ReturnType<typeof stallGuard>>();
   const restarting = new Set<Chat>();
+  const claims = new Set<Chat>();
+  const exits = new Map<Chat, () => void>();
+  const moving = new Map<Chat, number>();
   let guardSpeaking = false;
 
   const hidden = (id: string, event: AgentEvent): AgentEvent | null => {
@@ -1045,6 +1064,7 @@ export function aiChat(deps: AiChatDeps) {
       void switchWhenIdle(chat);
     }
     chat.writing = writing(chat.writing, event);
+    chat.busy && writesIn(rootOf(chat), event) && claimed(chat);
     if (isStep(event)) {
       atStep(chat);
     }
@@ -1066,11 +1086,13 @@ export function aiChat(deps: AiChatDeps) {
       settledAll(record.id);
       deps.alerts.clear(record.id);
       chat.busy = false;
+      claims.delete(chat);
       chat.refused = false;
       chat.live = event.kind === AgentEventKind.Failed ? null : chat.live;
       if (usesGateway(record.agent as AcpId)) {
         announceCredits();
       }
+      pausedAtLimit(chat, raw);
       record.updatedAt = deps.now();
       persist();
       state(chat);
@@ -1085,6 +1107,65 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const limits = quotaBook(deps.now);
+  const limitTries = new Map<string, number>();
+  let limitTimer: ReturnType<typeof setInterval> | null = null;
+
+  const setPause = (chat: Chat, pause: Pause | null): void => {
+    chat.record.items = withPause(chat.record.items, pause);
+    snapshot(chat);
+    persist();
+  };
+
+  function pausedAtLimit(chat: Chat, ended: AgentEvent): void {
+    const { record } = chat;
+    const tries = limitTries.get(record.id) ?? 0;
+    limitTries.delete(record.id);
+    if (ended.kind !== AgentEventKind.Failed || agentErrorClass(ended.reason) !== AgentErrorClass.RateLimited || record.parent || chat.turn?.run.stopped) {
+      return;
+    }
+    const reset = resetOf(ended.reason, limits.all()[record.agent]?.quota?.windows ?? [], deps.now());
+    setPause(chat, pauseAfter(tries, reset, deps.now()));
+    watchLimits();
+  }
+
+  function watchLimits(): void {
+    if (limitTimer) {
+      return;
+    }
+    limitTimer = setInterval(resumeDue, deps.limitTickMs ?? LIMIT_TICK_MS);
+    limitTimer.unref();
+  }
+
+  function stopLimits(): void {
+    limitTimer && clearInterval(limitTimer);
+    limitTimer = null;
+  }
+
+  function resumeDue(): void {
+    const paused = [...chats.values()].filter((chat) => pauseOf(chat.record.items)?.until);
+    if (paused.length === 0) {
+      stopLimits();
+      return;
+    }
+    paused.filter((chat) => !chat.record.archived && pauseOf(chat.record.items)!.until! <= deps.now()).forEach((chat) => void resumeLimited(chat));
+  }
+
+  async function resumeLimited(chat: Chat): Promise<void> {
+    const pause = pauseOf(chat.record.items);
+    if (!pause || chat.busy || chat.opening || chat.draining) {
+      return;
+    }
+    const tries = pause.tries + 1;
+    limitTries.set(chat.record.id, tries);
+    try {
+      await sendIn(chat, { text: RESUME_TEXT, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: LIMIT_NOTE, fromQueue: true });
+    } catch (error) {
+      failed(messageOf(error), chat.record.id);
+    }
+    if (pauseOf(chat.record.items) === pause) {
+      setPause(chat, pauseAfter(tries, null, deps.now()));
+    }
+  }
 
   const quotas = async () => {
     const own = userLive().filter((chat) => !usesGateway(chat.record.agent));
@@ -1236,7 +1317,7 @@ export function aiChat(deps: AiChatDeps) {
       await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
-        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), ...(!usesGateway(record.agent) && { onQuota: (quota) => (limits.heard(record.agent, quota), deps.limitsHeard?.(limits.all())), onCost: (cost) => deps.costs?.add(record.agent, cost) }), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), ...(!usesGateway(record.agent) && { onQuota: (quota) => (limits.heard(record.agent, quota), deps.limitsHeard?.(limits.all())), onCost: (cost) => deps.costs?.add(record.agent, cost) }), onTokens: (turn) => tally(deps.costs, record.agent, elsewhere !== null, turn), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       if (starting.signal.aborted) {
         session.stop();
         return false;
@@ -1346,6 +1427,7 @@ export function aiChat(deps: AiChatDeps) {
       chats.set(record.id, chat);
     });
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
+    watchLimits();
     const shown = rows();
     active = (shown.find((row) => !row.archived) ?? shown[0])?.id ?? null;
     void deps.archive?.adopt?.(saved.map(metaOf), Object.fromEntries(saved.map((record) => [record.id, record.items]))).catch(() => undefined);
@@ -1796,7 +1878,7 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
-  const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id] });
+  const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id], chats: [chat.record.id] });
 
   async function remembered(record: ChatRecord, starting: boolean): Promise<string | null> {
     const memory = (await deps.memory?.(record.slug ?? null)) ?? null;
@@ -1815,6 +1897,10 @@ export function aiChat(deps: AiChatDeps) {
     record.team = roster;
 
     const starting = record.handoff || !introduced(record.items);
+    const mates = group ? groupRoster(await group.roster(record.id)) : '';
+    const regrouped = mates === (record.group ?? '') ? null : groupUpdate(mates);
+    const grouped = starting ? mates || null : regrouped;
+    record.group = mates;
     const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
     const note = starting && deps.workspace ? await artifactNoteOf(chat) : null;
     const skills = starting ? await deps.skills?.(record.agent, rootOf(chat)) : null;
@@ -1827,7 +1913,7 @@ export function aiChat(deps: AiChatDeps) {
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, memory, standing, workspace, note, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, standing, workspace, note, skills, update, grouped, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
@@ -1850,6 +1936,68 @@ export function aiChat(deps: AiChatDeps) {
 
     return failure?.kind === ItemKind.Error && agentErrorClass(failure.text) === AgentErrorClass.ContextLimit;
   };
+
+  async function movedOut(chat: Chat, body: string, images: Picture[], from: number): Promise<Outcome> {
+    const { record } = chat;
+    const shared = rootOf(chat);
+    const sentAt = moving.get(chat) ?? from;
+    restarting.add(chat);
+    try {
+      await halt(chat);
+      await chat.watch?.settle();
+      chat.watch = null;
+      await putBackEdits(shared, record.items.slice(sentAt));
+      const copied = await ownCopy(chat, lastAsk(chat)).catch(() => false);
+      copied ? deps.runs?.began(record.id) : claims.add(chat);
+      record.sessionId = null;
+      record.handoff = labelOf(record.agent);
+      moving.delete(chat);
+      if (chat.turn?.run.stopped || !(await connect(chat))) {
+        return await movedNowhere(chat);
+      }
+    } finally {
+      moving.delete(chat);
+      restarting.delete(chat);
+    }
+    const prompted = await framed(chat, body);
+    if (chat.turn?.run.stopped) {
+      return movedNowhere(chat);
+    }
+
+    return sentAnew(chat, body, prompted, images, from);
+  }
+
+  async function movedNowhere(chat: Chat): Promise<Outcome> {
+    idle(chat);
+    await runEnded(chat);
+
+    return { error: chat.turn?.run.stopped ? STOPPED_TEXT : `${labelOf(chat.record.agent)} could not start.` };
+  }
+
+  const lastAsk = (chat: Chat): string => {
+    const asked = chat.record.items.findLast((item) => item.kind === ItemKind.User);
+
+    return asked?.kind === ItemKind.User ? asked.text : chat.record.title;
+  };
+
+  async function sentAnew(chat: Chat, body: string, prompted: string, images: Picture[], from: number): Promise<Outcome> {
+    const session = chat.live;
+    if (!session) {
+      idle(chat);
+      return { error: `${labelOf(chat.record.agent)} was closed.` };
+    }
+
+    chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
+    await chat.watch?.begin();
+    await sendWatched(chat, session, prompted, images);
+    if (moving.has(chat)) {
+      return movedOut(chat, body, images, from);
+    }
+    await chat.settling;
+    await runEnded(chat);
+
+    return outcomeOf(chat, chat.record.items.slice(from));
+  }
 
   async function compactRetry(chat: Chat, body: string, images: Picture[], from: number): Promise<Outcome> {
     const { record } = chat;
@@ -1879,19 +2027,7 @@ export function aiChat(deps: AiChatDeps) {
     const retryFrom = record.items.length;
     deliver(chat, { kind: AgentEventKind.Tool, tool: { ...compactTool, status: ToolStatus.Done } });
 
-    const session = chat.live;
-    if (!session) {
-      idle(chat);
-      return { error: `${labelOf(record.agent)} was closed.` };
-    }
-
-    chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
-    await chat.watch?.begin();
-    await sendWatched(chat, session, prompted, images);
-    await chat.settling;
-    await runEnded(chat);
-
-    return outcomeOf(chat, record.items.slice(retryFrom));
+    return sentAnew(chat, body, prompted, images, retryFrom);
   }
 
   const movedNote = (chat: Chat): string | null => (chat.openedIn === null || chat.openedIn === rootOf(chat) ? null : `The person now looks at another version of the project, in ${rootOf(chat)}. Work there with full paths, and leave ${chat.openedIn} as it is.`);
@@ -1920,8 +2056,15 @@ export function aiChat(deps: AiChatDeps) {
       const end = (done: () => void) => {
         guards.get(chat)?.stop();
         guards.delete(chat);
+        exits.delete(chat);
         done();
       };
+      const sentAt = chat.record.items.length;
+      exits.set(chat, () => {
+        generation++;
+        moving.set(chat, sentAt);
+        end(resolve);
+      });
       const run = (next: AgentSession, text: string) => {
         const mine = ++generation;
         next.send(text, images).then(
@@ -2029,6 +2172,10 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
+    if (peer?.turn.run.stopped) {
+      state(chat);
+      return { error: STOPPED_TEXT };
+    }
     const { text, body } = await bodyOf(chat, { text: typed, context, images, files, peer, brief });
     const prompted = await framed(chat, body);
     const from = record.items.length;
@@ -2039,6 +2186,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;
     chat.busy = true;
+    claims.delete(chat);
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, ...(authorOf(chat) && { chat: chat.record.id }), data: images[i]!.data }));
     if (record.id === active && (resumedFresh || from === 0 || refs.length || peer || by || fromQueue)) {
@@ -2056,6 +2204,9 @@ export function aiChat(deps: AiChatDeps) {
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
     await sendWatched(chat, session, prompted, images);
+    if (moving.has(chat)) {
+      return movedOut(chat, body, images, from);
+    }
     await chat.settling;
 
     const turn = record.items.slice(from);
@@ -2147,6 +2298,10 @@ export function aiChat(deps: AiChatDeps) {
     if (!sender) {
       return refused(NOT_IN_CHAT);
     }
+    const address = readAddress(ask.to);
+    if (address) {
+      return group ? group.send(sender.record.id, (sender.turn ??= freshTurn(sender)), address, ask.text) : refused(NO_GROUPS);
+    }
     const agents = await deps.agents();
     const def = agents.find((each) => each.slug === ask.to);
     if (!def) {
@@ -2159,6 +2314,9 @@ export function aiChat(deps: AiChatDeps) {
     const turn = (sender.turn ??= freshTurn(sender));
     const home = latestOf(ask.to, authorOf(sender));
     const check = { chain: turn.chain, to: ask.to, run: turn.run, blocked: ask.reply === ReplyTo.Poll && home !== undefined && reaches(home.record.id, sender.record.id) };
+    if (!vet(check)) {
+      await group?.pay(turn.run);
+    }
     const refusal = vet(check);
     if (refusal) {
       return refused(refusalText(refusal, check));
@@ -2170,7 +2328,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const you: PeerFrom = { slug: sender.record.slug ?? sender.record.id, name: agents.find((each) => each.slug === sender.record.slug)?.name ?? labelOf(sender.record.agent), provider: sender.record.agent };
     const them: PeerFrom = { slug: def.slug, name: def.name, provider: def.provider };
-    const outcome = converse(target, { from: you, kind: PeerKind.Message, turn: { run: turn.run, chain: [...turn.chain, ask.to] } }, ask.text);
+    const outcome = converse(target, { from: you, kind: PeerKind.Message, turn: { run: turn.run, chain: [...turn.chain, ask.to], chats: [...turn.chats, target.record.id] } }, ask.text);
     const handle = deps.newId();
     if (ask.reply === ReplyTo.Poll) {
       waiting.set(sender.record.id, target.record.id);
@@ -2181,6 +2339,65 @@ export function aiChat(deps: AiChatDeps) {
 
     return { ok: true, handle };
   }
+
+  const ownedHere = (author: string | null | undefined): boolean => ownsChat(author, deps.keeper, deps.keeper);
+
+  async function card(id: string): Promise<GroupCard | null> {
+    load();
+    const project = deps.group?.project();
+    const key = project && dirKey(project);
+    const record = chats.get(id)?.record ?? (await diskRow(id));
+    if (!project || !key || !record || !ownedHere(record.author) || ('parent' in record && record.parent)) {
+      return null;
+    }
+    const rows = Object.values((await deps.archive?.index?.().catch(() => ({}) as Record<string, StoredChat>)) ?? {});
+    const loadedChats = [...chats.values()].filter((chat) => !chat.record.parent).map((chat) => chat.record);
+    const seats = [...new Map([...rows, ...loadedChats].map((seat) => [seat.id, seat])).values()];
+
+    return { chat: id, project: key, projectName: basename(project), name: shownName(seats, id) || labelOf(record.agent as AcpId), face: record.face ?? lookForChat(id), provider: record.agent };
+  }
+
+  async function held(id: string): Promise<Chat | null> {
+    const found = chats.get(id);
+    if (found) {
+      return found;
+    }
+    const chat = await diskChat(id, deps.keeper);
+    if (!chat) {
+      return null;
+    }
+    chats.set(id, chat);
+    await trimLive(id);
+    persist();
+
+    return chat;
+  }
+
+  const keptReply = (outcome: Promise<GroupReply>): string => {
+    const handle = deps.newId();
+    pending.set(handle, outcome);
+
+    return handle;
+  };
+
+  const ofRun = (run: Run): Chat[] => [...chats.values()].filter((chat) => chat.turn?.run === run && chat.busy);
+
+  const group =
+    deps.group &&
+    groupMessages({
+      link: deps.group.link,
+      card,
+      newId: () => randomUUID(),
+      hear: async (id, from, kind, turn, text) => {
+        const chat = await held(id);
+
+        return chat ? converse(chat, { from, kind, turn }, text) : { error: NOT_IN_CHAT };
+      },
+      keep: keptReply,
+      cancel: async (run) => {
+        await Promise.all(ofRun(run).map((chat) => chat.live?.cancel()));
+      }
+    });
 
   async function task(slug: string, text: string, connect: ConnectAction[] = [], card?: TaskCard, author?: string): Promise<Started> {
     load();
@@ -2251,6 +2468,23 @@ export function aiChat(deps: AiChatDeps) {
 
   const helperNear = ({ record: one }: Chat, { record: other }: Chat): boolean => one.parent === other.id || other.parent === one.id || (one.parent != null && one.parent === other.parent);
 
+  const sharesWith = (chat: Chat, other: Chat): boolean => other !== chat && other.busy && !workdirOf(other) && rootOf(other) === rootOf(chat) && !helperNear(chat, other) && !other.checking;
+
+  const movable = (chat: Chat): boolean => Boolean(deps.runs) && exits.has(chat) && !workdirOf(chat) && !chat.record.cwd && !chat.checking && delegatedBy(chat.record.id) === 0;
+
+  function claimed(chat: Chat): boolean {
+    if (moving.has(chat)) {
+      return false;
+    }
+    if (claims.has(chat) || !movable(chat) || ![...claims].some((other) => sharesWith(chat, other))) {
+      claims.add(chat);
+      return true;
+    }
+    exits.get(chat)!();
+
+    return false;
+  }
+
   const busyWriter = async (chat: Chat): Promise<boolean> => {
     const folder = deps.root();
     for (const other of chats.values()) {
@@ -2270,23 +2504,24 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     try {
-      if (!(await busyWriter(chat))) {
-        return false;
-      }
-      const run = await deps.runs.begin(chat.record.agent, task);
-      if (!run) {
-        return false;
-      }
-      deps.runs.attach(run.id, chat.record.id);
-      if (!workdirOf(chat)) {
-        return false;
-      }
-      noteIn(chat, SHARED_COPY_NOTE);
-
-      return true;
+      return (await busyWriter(chat)) && (await ownCopy(chat, task));
     } catch {
       return false;
     }
+  }
+
+  async function ownCopy(chat: Chat, task: string): Promise<boolean> {
+    const run = await deps.runs?.begin(chat.record.agent, task);
+    if (!run) {
+      return false;
+    }
+    deps.runs?.attach(run.id, chat.record.id);
+    if (!workdirOf(chat)) {
+      return false;
+    }
+    noteIn(chat, SHARED_COPY_NOTE);
+
+    return true;
   }
 
   const copiedForTurn = async (chat: Chat, task: string, check?: CheckAsk): Promise<boolean> => {
@@ -2713,14 +2948,18 @@ export function aiChat(deps: AiChatDeps) {
     if (!chat) {
       return;
     }
+    if (pauseOf(chat.record.items)) {
+      setPause(chat, null);
+    }
     const run = chat?.turn?.run;
     const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
     const helpers = chat ? workingBelow(chat.record.id) : [];
     helpers.filter((each) => delegating.has(each.record.id)).forEach((each) => stoppedOnPurpose.add(each.record.id));
     const chain = [...new Set([...own, ...helpers])];
     helpers.length && chat && noteIn(chat, stoppedHelpers(helpers.length));
-    if (run) {
+    if (run && !run.stopped) {
       run.stopped = true;
+      group?.halt(run);
     }
     await Promise.all(chain.map((c) => c.live?.cancel()));
     await Promise.all(chain.filter((c) => c.record.parent).map(endAgent));
@@ -2752,6 +2991,8 @@ export function aiChat(deps: AiChatDeps) {
     return (await deps.agents()).find((each) => each.slug === record.slug)?.name ?? labelOf(record.agent);
   }
 
+  const groupOf = async (chat: string) => (await group?.roster(chat)) ?? [];
+
   const team = async (): Promise<Teammate[]> => callable(await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
 
   async function sendAgain(chat: Chat, asked: NonNullable<ReturnType<typeof cutOffAsk>>) {
@@ -2764,6 +3005,10 @@ export function aiChat(deps: AiChatDeps) {
   async function retry(id?: string, author?: string) {
     const chat = ownChat(id, author);
     chat && !chat.busy && judged(chat, TurnVerdict.Retried);
+    if (chat && pauseOf(chat.record.items)) {
+      await resumeLimited(chat);
+      return;
+    }
     const asked = chat && cutOffAsk(chat.record.items);
     if (asked) {
       chat.busy || chat.draining || chat.opening || (await sendAgain(chat, asked));
@@ -3305,6 +3550,13 @@ export function aiChat(deps: AiChatDeps) {
     usageOf: (slug: string): number[] => [...chats.values()].filter((chat) => chat.record.slug === slug).flatMap((chat) => (chat.record.usage ? [chat.record.usage.used] : [])),
     reply,
     team,
+    groupOf,
+    group: {
+      card,
+      receive: async (note: GroupNote) => group?.receive(note) ?? refused(NO_GROUPS),
+      spend: (run: string) => group?.spent(run) ?? null,
+      stop: async (run: string) => group?.stopped(run)
+    },
     transcripts: {
       of: (id: string) => {
         load();
@@ -3328,6 +3580,6 @@ export function aiChat(deps: AiChatDeps) {
           return item.kind === ItemKind.Permission && one ? [approvalRow({ chat: chat.record.id, agent: chat.record.agent, project: chat.record.slug ?? '', item, openedAt: one.openedAt, ttlMs: deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS })] : [];
         })
       ),
-    close: () => (relay.close(), [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null))))
+    close: () => (relay.close(), stopLimits(), [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null))))
   };
 }

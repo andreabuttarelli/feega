@@ -17,7 +17,7 @@ export type DeskTab = { id: string; title: string; closable: boolean; kind?: str
 
 export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null; mainBranch?: string | null };
 
-export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu; tab: string };
+export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu | DeskAct.AddChat; tab: string };
 
 export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
 
@@ -63,6 +63,7 @@ export type DeskState = {
 
 export enum DeskAct {
   Switch = 'switch',
+  AddChat = 'add-chat',
   PickFolder = 'pick-folder',
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
@@ -112,6 +113,7 @@ export type DeskBridge = {
   onCloseTab?: (handle: (tab: string) => void) => void;
   onProjectMenu?: (handle: (part: string | null) => void) => void;
   takeTab?: () => Promise<DeskTabAsk[]>;
+  onAddChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;

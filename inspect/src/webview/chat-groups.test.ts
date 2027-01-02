@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChatState } from './project-menu';
 import { SceneRowKind, type SceneChat } from './scene-rows';
-import { ChatRailOp, applyChatRail, cleanRail, emptyRail, railRows, seedChatRail, type ChatRail } from './chat-groups';
+import { ChatRailOp, RECENT_DAYS, RECENT_MS, applyChatRail, cleanRail, emptyRail, railRows, seedChatRail, splitRecent, type ChatRail } from './chat-groups';
 
 const newerIds = () => {
   let n = 0;
@@ -204,5 +204,42 @@ describe('rail rows', () => {
     expect(one.name).toBe('team');
     expect(one.order).toBe(1);
     expect(rows.rest.find((row) => row.kind === SceneRowKind.Chat && row.chat.chat === 'b')).toBeUndefined();
+  });
+});
+
+describe('the recent rule', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 10 * DAY;
+  const at = (id: string, days: number, over: Partial<SceneChat> = {}): SceneChat => chat(id, { updatedAt: now - days * DAY, ...over });
+
+  it('keeps chats from the last 7 days and old working, waiting or current chats', () => {
+    const chats = [
+      at('fresh', 6.9),
+      at('old', 7.1),
+      at('working', 30, { state: ChatState.Working }),
+      at('waiting', 30, { state: ChatState.Waiting }),
+      at('current', 30)
+    ];
+    const rows = railRows(chats, rail([], []), 'current', 'shop').rest;
+    const split = splitRecent(rows, now, 'current', 'shop');
+
+    expect(split.recent.map((row) => (row.kind === SceneRowKind.Chat ? row.chat.chat : ''))).toEqual(['fresh', 'working', 'waiting', 'current']);
+    expect(split.older.map((row) => (row.kind === SceneRowKind.Chat ? row.chat.chat : ''))).toEqual(['old']);
+  });
+
+  it('moves a whole group on its newest chat and keeps pinned groups out of older', () => {
+    const chats = [chat('a', { project: 'shop', updatedAt: now - 20 * DAY }), chat('b', { project: 'blog', updatedAt: now - 2 * DAY }), chat('c', { project: 'shop', updatedAt: now - 30 * DAY }), chat('d', { project: 'shop', updatedAt: now - 30 * DAY }), at('fresh', 1)];
+    const saved = rail([group('g1', ['a', 'b'], 'mixed'), group('g2', ['c', 'd'])], []);
+    const rows = railRows(chats, saved, null, 'shop');
+    const split = splitRecent(rows.rest, now, null, 'shop');
+
+    expect(split.recent.filter((row) => row.kind === SceneRowKind.Scene).map((row) => row.kind === SceneRowKind.Scene && row.groupId)).toEqual(['g1']);
+    expect(split.older.map((row) => (row.kind === SceneRowKind.Scene ? row.groupId : row.chat.chat))).toEqual(['g2']);
+    expect(railRows(chats, rail(saved.groups, ['g2']), null, 'shop').pinned.map((row) => row.kind === SceneRowKind.Scene && row.groupId)).toEqual(['g2']);
+  });
+
+  it('has one constant for the seven days', () => {
+    expect(RECENT_DAYS).toBe(7);
+    expect(RECENT_MS).toBe(7 * DAY);
   });
 });

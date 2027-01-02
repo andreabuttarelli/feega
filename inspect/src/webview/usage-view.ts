@@ -1,6 +1,7 @@
 import type { AiCredits } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import type { AgentCost } from '../host/usage/cost-ledger';
+import type { Pause } from '../host/ai/transcript';
 import type { QuotaReading } from '../host/usage/quota-book';
 import type { QuotaWindow } from '../host/usage/quota';
 import { UsageScope, type UsageReport } from '../host/usage/usage-desk';
@@ -17,6 +18,8 @@ export enum UsageTone {
 export enum RowNote {
   AfterChat = 'after-chat',
   AfterAnswer = 'after-answer',
+  TokensOnly = 'tokens-only',
+  TokensAfterAnswer = 'tokens-after-answer',
   NotShared = 'not-shared',
   NoLimits = 'no-limits',
   SignedOut = 'signed-out'
@@ -30,7 +33,7 @@ export type Share = { label: string; percent: number };
 
 export type UsageRing = { percent: number | null; tone: UsageTone; shares: Share[] };
 
-export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, use: null };
+export const EMPTY_REPORT: UsageReport = { scope: UsageScope.Own, costs: {}, agents: {}, tokens: {}, use: null };
 
 export const FEEGA_ID = 'feega';
 
@@ -38,7 +41,8 @@ const FEEGA_LABEL = 'Feega';
 const WARN_AT = 80;
 const FULL = 100;
 
-const SILENT_UNTIL: Record<string, RowNote> = { claude: RowNote.AfterChat, codex: RowNote.AfterChat, opencode: RowNote.AfterAnswer };
+const SILENT_UNTIL: Record<string, RowNote> = { claude: RowNote.AfterChat, codex: RowNote.AfterChat, opencode: RowNote.AfterAnswer, gemini: RowNote.TokensAfterAnswer };
+const GIVES_NO_LIMITS = [RowNote.NotShared, RowNote.TokensAfterAnswer];
 
 const WINDOW_WORDS: [RegExp, (count: string) => string][] = [
   [/^PT(\d+)H$/, (hours) => `${hours}-hour limit`],
@@ -77,7 +81,7 @@ const meterOf = ({ window, group, percent, resetsAt }: QuotaWindow): Meter => {
 
 const current = (windows: QuotaWindow[], now: number): QuotaWindow[] => windows.filter(({ resetsAt }) => !resetsAt || Date.parse(resetsAt) > now);
 
-const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], cost: AgentCost | undefined): RowNote | undefined => {
+const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], cost: AgentCost | undefined, counted: boolean): RowNote | undefined => {
   if (reading?.signedOut) {
     return RowNote.SignedOut;
   }
@@ -88,14 +92,16 @@ const noteOf = (id: string, reading: QuotaReading | undefined, meters: Meter[], 
     return RowNote.NoLimits;
   }
 
-  return SILENT_UNTIL[id] ?? RowNote.NotShared;
+  const silent = SILENT_UNTIL[id] ?? RowNote.NotShared;
+
+  return counted && GIVES_NO_LIMITS.includes(silent) ? RowNote.TokensOnly : silent;
 };
 
-const rowOf = ({ id, label }: AcpAgent, { agents, costs }: UsageReport, now: number): ProviderRow => {
+const rowOf = ({ id, label }: AcpAgent, { agents, costs, tokens }: UsageReport, now: number): ProviderRow => {
   const reading = agents[id];
   const meters = current(reading?.quota?.windows ?? [], now).map(meterOf);
   const cost = costs[id];
-  const note = noteOf(id, reading, meters, cost);
+  const note = noteOf(id, reading, meters, cost, Boolean(tokens[id]));
 
   return { id, label, meters, ...(meters.length && { at: reading!.at }), ...(cost && { cost }), ...(note && { note }) };
 };
@@ -135,11 +141,22 @@ export const periodText = (start: string, by: UseGroup): string => (by === UseGr
 
 export const clockText = (at: number): string => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-export const resetText = (iso: string, now: number): string => {
-  const at = new Date(iso);
+export const momentText = (ms: number, now: number): string => {
+  const at = new Date(ms);
   if (at.toDateString() === new Date(now).toDateString()) {
-    return `resets ${clockText(at.getTime())}`;
+    return clockText(ms);
   }
 
-  return `resets ${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clockText(at.getTime())}`;
+  return `${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clockText(ms)}`;
 };
+
+export const resetText = (iso: string, now: number): string => `resets ${momentText(Date.parse(iso), now)}`;
+
+export function pauseText({ until, known }: Pause, now: number): string {
+  if (until === null) {
+    return 'Still at the limit. Feega will not try again by itself.';
+  }
+  const when = momentText(until, now);
+
+  return known ? `Paused until ${when}. It continues by itself.` : `Paused. No reset time given, next try at ${when}.`;
+}

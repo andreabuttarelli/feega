@@ -40,6 +40,24 @@ describe('the providers in the panel', () => {
     expect(rowsOf({}).map(({ label, note }) => [label, note])).toEqual([['Claude Code', RowNote.AfterChat], ['Codex', RowNote.AfterChat], ['OpenCode', RowNote.AfterAnswer], ['Cursor Agent', RowNote.NotShared]]);
   });
 
+  it('does not call usage unshared for a provider whose tokens are counted', () => {
+    const tokens = { cursor: { '2027-01-02': { input: 1, output: 1, cachedRead: 0, cachedWrite: 0 } } };
+
+    expect(rowsOf({ tokens }).find(({ id }) => id === 'cursor')!.note).toBe(RowNote.TokensOnly);
+  });
+
+  it('says Gemini will show its tokens, never that it shares nothing', () => {
+    const gemini = agent('gemini', 'Gemini CLI') as (typeof AGENTS)[number];
+
+    expect(providerRows([gemini], report({}), NOW)[0]!.note).toBe(RowNote.TokensAfterAnswer);
+  });
+
+  it('still promises the limits of an agent that shares them once counted', () => {
+    const day = { '2027-01-02': { input: 1, output: 1, cachedRead: 0, cachedWrite: 0 } };
+
+    expect(rowsOf({ tokens: { codex: day } }).find(({ id }) => id === 'codex')!.note).toBe(RowNote.AfterChat);
+  });
+
   it('says signed out and no limits only when the agent said so', () => {
     const rows = rowsOf({ agents: { claude: { quota: { windows: [] }, at: NOW }, codex: { signedOut: true, at: NOW } } });
 
