@@ -1365,11 +1365,6 @@
     line-height: 1;
   }
 
-  .scene-faces .face-app img {
-    width: 10px;
-    height: 10px;
-  }
-
   .scene-members {
     display: flex;
     flex-direction: column;

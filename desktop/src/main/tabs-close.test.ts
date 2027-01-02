@@ -20,6 +20,7 @@ vi.mock('./cli-electron', () => ({ electronShell: () => ({}) }));
 vi.mock('./app-tree', () => ({ projectRootAt: async (dir: string) => dir }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '' },
+  powerSaveBlocker: {},
   session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined }, on: () => undefined, setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined } },
   webFrameMain: undefined,
   WebContentsView: class {
