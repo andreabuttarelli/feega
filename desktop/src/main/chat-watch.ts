@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, watch, type FSWatcher } from 'n
 import { join } from 'node:path';
 
 const SETTLE_MS = 500;
+const WARM_UP_MS = 3000;
 const FEEGA_DIR = '.feega';
 const CHATS_DIR = join(FEEGA_DIR, 'chats');
 const INDEX_FILE = 'index.json';
@@ -41,6 +42,7 @@ const targetOf = (root: string): Target => {
 export function chatWatch(onChange: () => void) {
   const watchers = new Map<string, Watching>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let warmUp: ReturnType<typeof setTimeout> | undefined;
   let dirs: string[] = [];
 
   const settle = () => {
@@ -64,6 +66,13 @@ export function chatWatch(onChange: () => void) {
       }
     }, SETTLE_MS);
     timer.unref?.();
+  };
+
+  const lookAgain = () => {
+    settle();
+    clearTimeout(warmUp);
+    warmUp = setTimeout(settle, WARM_UP_MS);
+    warmUp.unref?.();
   };
 
   const close = (watching: Watching) => {
@@ -105,6 +114,7 @@ export function chatWatch(onChange: () => void) {
         });
         watcher.unref?.();
         watchers.set(target.path, watching);
+        lookAgain();
       } catch {
         continue;
       }
@@ -112,6 +122,7 @@ export function chatWatch(onChange: () => void) {
   }
 
   const stop = () => {
+    clearTimeout(warmUp);
     for (const watching of [...watchers.values()]) {
       close(watching);
     }
