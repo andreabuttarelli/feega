@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ViewMessage } from '../../messages';
 import { DictationState, ToView } from '../../messages';
-import { bloodBindingOf, bloodBuildOf, bloodDirOf, bloodFilesOf, bloodModelsFor, hostCpuFlags, type BloodBinding, type BloodBuild } from './blood-stt';
-import type { SpeechPack } from './speech-packs';
+import { bloodBindingOf, bloodBuildOf, bloodDirOf, bloodFilesOf, bloodModelsFor, hostCpuFlags, type BloodBinding, type BloodBuild, type BloodModel } from './blood-stt';
 import { macSupported, type MacPort } from './dictation-macos';
 import { MIC_PACKAGE, micInstallArgsOf, micSourceOf } from './engine';
 import { captureSpawn, type LiveTakes } from './capture';
@@ -132,7 +131,7 @@ export function machineBinding(whisper: WhisperPort) {
 
 export type MachineBlood = { build: BloodBuild; binding: BloodBinding; setup: BloodSetup };
 
-export function machineBlood(whisper: WhisperPort, locales: readonly string[], onMissingPack?: (pack: SpeechPack, language: string) => void): MachineBlood | null {
+export function machineBlood(whisper: WhisperPort, locales: readonly string[], onMissing?: (model: BloodModel) => void): MachineBlood | null {
   const build = bloodBuildOf({ platform: process.platform, arch: process.arch, release: release(), cpuFlags: hostCpuFlags(process.platform) });
   if (!build) {
     return null;
@@ -140,7 +139,7 @@ export function machineBlood(whisper: WhisperPort, locales: readonly string[], o
   const [locale] = locales;
   const dir = bloodDirOf(whisper);
   const files = bloodFilesOf(dir, build);
-  const binding = bloodBindingOf({ files, locale, spoken: locales, exists: whisper.exists, onMissingPack });
+  const binding = bloodBindingOf({ files, locale, spoken: locales, exists: whisper.exists, onMissing });
   const prefix = prefixOf(modelDirOf(whisper));
   const micArgs = micInstallArgsOf(prefix, process.platform);
   const micSource = micSourceOf(process.platform);
