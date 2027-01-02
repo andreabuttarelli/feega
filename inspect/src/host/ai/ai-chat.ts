@@ -207,7 +207,7 @@ export enum StartKind { Opening = 'opening', NewChat = 'new-chat' }
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
-export type ChatMeta = { id: string; agent: string; slug: string | null; author?: string; title: string; createdAt: number; updatedAt: number; face?: FeegoLook; name?: string; named?: boolean; role?: string | null; team?: string; model?: string; effort?: string; asked?: string[] };
+export type ChatMeta = { id: string; agent: string; slug: string | null; author?: string; title: string; createdAt: number; updatedAt: number; face?: FeegoLook; name?: string; named?: boolean; role?: string | null; team?: string; model?: string; effort?: string; asked?: string[]; cwd?: string; free?: true };
 
 export type StoredChat = ChatMeta & { archived?: boolean; archiveReason?: ArchiveReason };
 
@@ -424,6 +424,15 @@ export function aiChat(deps: AiChatDeps) {
 
   const authorOf = (chat: Chat): string | undefined => chat.record.author ?? deps.keeper;
 
+  const folderOf = (record: ChatRecord): string => record.cwd ?? record.home ?? deps.root();
+
+  const metaFor = (record: ChatRecord): ChatMeta => {
+    const cwd = folderOf(record);
+    const free = deps.free?.(cwd) === true;
+
+    return { ...metaOf(record), ...(free && { cwd, free: true as const }) };
+  };
+
   const owned = (chat: Chat | undefined, author?: string): chat is Chat => chat !== undefined && (author === undefined || authorOf(chat) === author);
 
   const latestOwn = (author: string): Chat | undefined => [...chats.values()].filter((chat) => authorOf(chat) === author).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
@@ -512,7 +521,7 @@ export function aiChat(deps: AiChatDeps) {
     moving.forEach((record) => shelved.add(record.id));
     const changed = all.filter((record) => filed.get(record.id) !== signatureOf(record) && !moving.includes(record));
     changed.forEach((record) => filed.set(record.id, signatureOf(record)));
-    const work = [...changed.map((record) => archive.save(metaOf(record), record.items)), ...(moving.length ? [archive.shelve(moving.map(metaOf), Object.fromEntries(moving.map((record) => [record.id, record.items])))] : [])];
+    const work = [...changed.map((record) => archive.save(metaFor(record), record.items)), ...(moving.length ? [archive.shelve(moving.map(metaFor), Object.fromEntries(moving.map((record) => [record.id, record.items])))] : [])];
     void Promise.all(work).catch(() => undefined);
   }
 
@@ -550,6 +559,7 @@ export function aiChat(deps: AiChatDeps) {
     configs: [],
     chosen: {},
     home: deps.root(),
+    ...(row.cwd && { cwd: row.cwd }),
     items,
     ...(items.length && { handoff: labelOf(row.agent as AcpId) })
   });
@@ -589,7 +599,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const idle = all.filter((chat) => chat.record.id !== keep && !workingNow(chat) && !pauseOf(chat.record.items)?.until).sort((a, b) => a.record.updatedAt - b.record.updatedAt).slice(0, excess);
     for (const chat of idle) {
-      await archive.shelve([metaOf(chat.record)], { [chat.record.id]: chat.record.items }).catch(() => undefined);
+      await archive.shelve([metaFor(chat.record)], { [chat.record.id]: chat.record.items }).catch(() => undefined);
       shelved.add(chat.record.id);
       unrest(chat);
       chat.live?.close();
@@ -1430,7 +1440,7 @@ export function aiChat(deps: AiChatDeps) {
     watchLimits();
     const shown = rows();
     active = (shown.find((row) => !row.archived) ?? shown[0])?.id ?? null;
-    void deps.archive?.adopt?.(saved.map(metaOf), Object.fromEntries(saved.map((record) => [record.id, record.items]))).catch(() => undefined);
+    void deps.archive?.adopt?.(saved.map(metaFor), Object.fromEntries(saved.map((record) => [record.id, record.items]))).catch(() => undefined);
   }
 
   const lastChosen = (agent: AcpId): Record<string, string> =>
@@ -1447,7 +1457,7 @@ export function aiChat(deps: AiChatDeps) {
     const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, ...(keeper && { author: keeper }), title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [], ...(cwd && { cwd }) }, true);
     chats.set(chat.record.id, chat);
     if (keeper) {
-      void deps.archive?.save(metaOf(chat.record), []).catch(() => undefined);
+      void deps.archive?.save(metaFor(chat.record), []).catch(() => undefined);
     }
 
     return chat;
@@ -1679,7 +1689,7 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     delete chat.record.archived;
-    await deps.archive?.archive(metaOf(chat.record), false).catch(() => undefined);
+    await deps.archive?.archive(metaFor(chat.record), false).catch(() => undefined);
 
     return true;
   };
@@ -1905,7 +1915,7 @@ export function aiChat(deps: AiChatDeps) {
     const note = starting && deps.workspace ? await artifactNoteOf(chat) : null;
     const skills = starting ? await deps.skills?.(record.agent, rootOf(chat)) : null;
     if (record.handoff) {
-      await deps.archive?.save(metaOf(record), record.items).catch(() => undefined);
+      await deps.archive?.save(metaFor(record), record.items).catch(() => undefined);
     }
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items, deps.archive?.pathOf(record.id) ?? null) : null;
     const memory = await remembered(record, Boolean(starting));
@@ -3231,7 +3241,7 @@ export function aiChat(deps: AiChatDeps) {
         delete chat.record.archived;
       }
     }
-    const meta = chat ? metaOf(chat.record) : row!;
+    const meta = chat ? metaFor(chat.record) : row!;
     await deps.archive?.archive(meta, archived, chat?.record.items).catch(() => undefined);
     persist();
     postChats();

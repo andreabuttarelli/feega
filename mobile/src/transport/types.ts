@@ -192,6 +192,10 @@ export type ThreadEvent =
 
 export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean; free?: true };
 
+export type RailGroup = { id: string; name: string | null; chats: string[] };
+
+export type Rail = { groups: RailGroup[]; pins: string[] };
+
 export enum ConfigCategory {
   Model = 'model',
   Effort = 'thought_level'
@@ -263,6 +267,7 @@ export interface Transport {
   setRoutine(threadId: string, routineId: string, enabled: boolean, project?: string): Promise<Routine[]>;
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
+  watchThreads?(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): () => void;
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;

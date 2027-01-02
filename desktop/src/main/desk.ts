@@ -1,4 +1,6 @@
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
 import { mergeRecents, type EditorRecent } from './editor-recents';
 import { emptyRail, type ChatRail } from '../../../inspect/src/webview/chat-groups';
 import { emptyFilter, type NamedSelection, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
@@ -88,6 +90,8 @@ const resolvedOf = (dir: string): ResolvedProject => {
 
 export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, viewer?: string | null): AllChat[] => {
   const open = new Set(state.tabs.map((tab) => tab.dir));
+  const home = freeFolder(homedir());
+  const homeFound = chatsProject(home);
   const projects: AllChatsProject[] = [
     ...state.tabs.map((tab) => {
       const found = resolvedOf(tab.dir);
@@ -111,7 +115,8 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
         const found = resolvedOf(recent.dir);
 
         return { key: recent.dir, dir: found.dir, name: recent.name ?? basename(recent.dir), icon: found.icon, state: ChatState.Idle, indexed: found.indexed };
-      })
+      }),
+    ...(homeFound ? [{ key: home, dir: homeFound.dir, name: '', icon: null, state: ChatState.Idle, indexed: homeFound }] : [])
   ];
 
   return allChats({ projects, viewer });

@@ -31,6 +31,7 @@ export enum ChatState {
 
 export type DeskChat = {
   project: string;
+  projectKey?: string;
   projectName: string;
   icon: string | null;
   chat: string;
@@ -39,9 +40,11 @@ export type DeskChat = {
   agent: string;
   slug: string | null;
   face: { shape: string; color: string; face: string } | null;
+  name?: string;
   author?: string;
   archived?: boolean;
   open?: boolean;
+  free?: true;
   updatedAt: number;
   state: ChatState;
 };

@@ -45,6 +45,7 @@ import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
 import { railDesk } from './desk-rail';
+import { sidebarNews } from './sidebar-news';
 import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
 import { stateChanged, stateText, tabRequests } from './desk-tabs';
@@ -65,6 +66,7 @@ import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState } from './types';
 import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir, shippedDictation } from './cli-electron';
@@ -282,11 +284,12 @@ app.whenReady().then(() => {
   const watcher = chatWatch(refreshChats);
 
   function watchOpen(): void {
-    watcher.sync(tabs.list().map((tab) => tab.dir).filter(Boolean));
+    watcher.sync([...tabs.list().map((tab) => tab.dir).filter(Boolean), freeFolder(homedir())]);
   }
 
   const pushDesk = (now: ReturnType<typeof state>) => {
     const chatRail = settings.get().chatRail ?? emptyRail();
+    tabs.sidebar(sidebarNews(chatRows, chatRail));
     const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
     if (!stateChanged(lastDesk, desk)) {
       return;

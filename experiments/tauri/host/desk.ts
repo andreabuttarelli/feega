@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
@@ -7,14 +8,16 @@ import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home
 import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { idleWatch, roomFor } from '../../../desktop/src/main/behind';
 import { working } from '../../../inspect/src/host/peer/kept';
-import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import type { ReachAt, Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskChats, deskState } from '../../../desktop/src/main/desk';
+import { sidebarNews } from '../../../desktop/src/main/sidebar-news';
 import { placeService } from '../../../desktop/src/main/place';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import { chatWatch } from '../../../desktop/src/main/chat-watch';
 import { chatExists, dirKey, type AllChat } from '../../../inspect/src/host/chats/all-chats';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
@@ -161,7 +164,7 @@ export type HomePorts = {
   flush: (label: string, limitMs?: number) => Promise<void>;
 };
 
-type Line = { secret: string; reached: (at: ReachAt) => void };
+type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void };
 
 type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry; tabs: DeskTab[]; activeTab: string; branch: string | null; mainBranch: string | null };
 
@@ -215,6 +218,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastSidebar: Sidebar | null = null;
 
   const seated = () => [...projects, ...behinds, ...(spare ? [spare] : [])];
   const byLabel = (label: string) => seated().find((project) => project.label === label);
@@ -348,6 +352,9 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const tell = () => {
     const built = shape(current);
+    const news = sidebarNews(chatRows, store.get().chatRail ?? emptyRail());
+    lastSidebar = news;
+    seated().forEach((project) => project.line?.sidebar?.(news));
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
       const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, store.get().chatRail ?? emptyRail());
@@ -391,7 +398,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const watcher = chatWatch(refreshChats);
 
   function watchOpen(): void {
-    watcher.sync(projects.map((project) => project.dir).filter(Boolean));
+    watcher.sync([...projects.map((project) => project.dir).filter(Boolean), freeFolder(homedir())]);
   }
 
   const remember = () => {
@@ -552,7 +559,10 @@ export function deskService({ store, platform, send, closed, start, home, access
         project.pid = host.pid;
         project.stop = host.stop;
         project.give = host.give;
-        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached } : undefined;
+        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached, ...(host.sidebar && { sidebar: host.sidebar }) } : undefined;
+        if (lastSidebar) {
+          project.line?.sidebar?.(lastSidebar);
+        }
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
