@@ -23,7 +23,7 @@ const REFUSED = 'message-refused';
 const OUTGOING = new Set<string>([OPEN, SEND, 'ai-cancel', 'ai-answer', 'ai-image-get', 'ai-queue-edit', 'ai-queue-remove', 'ai-mode', 'ai-config', 'ai-retry', 'ai-rename', 'ai-delete', RELEASE]);
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
-type Wire = { kind?: unknown; chat?: unknown; request?: unknown; cid?: unknown; hash?: unknown; [field: string]: unknown };
+type Wire = { kind?: string; chat?: unknown; request?: unknown; cid?: unknown; hash?: unknown; [field: string]: unknown };
 
 type Chat = {
   id: string;
