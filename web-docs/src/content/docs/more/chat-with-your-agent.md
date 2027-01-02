@@ -29,7 +29,9 @@ The same findings are not asked again. Feega waits 7 days after asking, a day af
 
 ## See what works in the background
 
-A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents and commands the current agent runs, runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
+A line above the message box, such as **2 subagents working**, appears while a chat has work in the background. Each chat counts only its own: the subagents and commands its agent runs, its run in a worktree, and the agents it delegated to. It is hidden when there is none.
+
+The agent rail, where it is shown, has a green dot with the count of the whole project. That one also includes running routines and team agents working in a chat you are not looking at.
 
 Every agent gets command rows from the standard tool calls: a command still running in a turn appears after 15 seconds, and a command that keeps running after its tool call returns (on macOS and Linux) stays listed while its process is alive. Background subagents stay listed after the turn ends until the agent reports they ended. Agents that send their own task updates give the task's own title and exact end. Claude Code's async task stream is not enabled because it changes how the chat draws tool calls, so its background commands are found by their process.
 
