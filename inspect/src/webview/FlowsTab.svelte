@@ -23,11 +23,13 @@
 
 <div class="flows-tab" data-testid="flows-tab">
   <header class="bar">
-    <div class="switch" role="group" aria-label="View">
-      {#each OFFERED as one (one.view)}
-        <button type="button" class:on={picked.view === one.view} aria-pressed={picked.view === one.view} data-testid="flows-view" data-view={one.view} onclick={() => (picked.view = one.view)}>{one.label}</button>
-      {/each}
-    </div>
+    {#if OFFERED.length > 1}
+      <div class="switch" role="group" aria-label="View">
+        {#each OFFERED as one (one.view)}
+          <button type="button" class:on={picked.view === one.view} aria-pressed={picked.view === one.view} data-testid="flows-view" data-view={one.view} onclick={() => (picked.view = one.view)}>{one.label}</button>
+        {/each}
+      </div>
+    {/if}
     {#if current.tools}<current.tools />{/if}
   </header>
   <div class="body">

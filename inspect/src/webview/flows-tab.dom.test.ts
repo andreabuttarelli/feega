@@ -3,13 +3,12 @@ import { flushSync, mount, unmount } from 'svelte';
 import { expect, it } from 'vitest';
 import FlowsTab from './FlowsTab.svelte';
 
-it('offers only the views that are ready and opens on journeys', () => {
+it('opens on journeys, with no switch while only one view is ready', () => {
   const tab = mount(FlowsTab, { target: document.body });
   flushSync();
 
-  const views = [...document.querySelectorAll<HTMLElement>('[data-testid=flows-view]')];
-  expect(views.map((one) => one.dataset.view)).toEqual(['journeys']);
-  expect(views[0].getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelectorAll('[data-testid=flows-view]')).toHaveLength(0);
+  expect(document.querySelector('[data-testid=flows-tab] .body')!.childElementCount).toBeGreaterThan(0);
 
   unmount(tab);
 });
