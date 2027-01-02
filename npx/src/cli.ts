@@ -87,7 +87,7 @@ import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
 import { pageAsked, siteWanted } from './site-later';
 import { SITE_ENV, Site } from '../../inspect/src/host/peer/site';
-import { makeFreeFolder } from '../../inspect/src/host/ai/free-folder';
+import { freeFolder, makeFreeFolder } from '../../inspect/src/host/ai/free-folder';
 import type { PhonePort } from '../../inspect/src/host/phone-port';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
@@ -367,7 +367,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        projects: () => computerProjects(root),
+        projects: () => computerProjects(root === freeFolder(homedir()) ? '' : root),
         connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appNow: () => editor.appUrl() ?? null, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), reach: desk, attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
       })
   });
