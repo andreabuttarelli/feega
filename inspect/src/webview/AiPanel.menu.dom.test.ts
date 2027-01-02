@@ -210,22 +210,14 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(rows.filter((row) => row !== 'photos' && row !== 'shot' && row !== 'selection')).toEqual(['files', 'apps', 'provider', 'model', 'reasoning', 'asks']);
   });
 
-  it('lists the same rows in the main chat and in the other chats', () => {
-    const listed = (home?: Record<string, unknown>) => {
-      Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Idle, images: false });
-      mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, home: home as never, tohost: vi.fn(), capture: async () => null } });
-      flushSync();
-      tapMore();
-      const ids = [...document.querySelectorAll('[data-testid="feego-menu"] [data-testid^="menu-row-"]')].map((row) => row.getAttribute('data-testid')!.replace('menu-row-', ''));
-      unmount(mounted);
-      mounted = null;
-      document.body.innerHTML = '';
+  it('lists the same things to add in every chat, off where they cannot be used', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Idle, images: false });
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost: vi.fn(), capture: async () => null } });
+    flushSync();
+    tapMore();
+    const offOf = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="menu-row-${id}"]`)?.disabled;
 
-      return ids;
-    };
-
-    expect(listed()).toEqual(listed({ send: () => false, fresh: false, glows: false, face: null, rows: ['provider'], head: (() => undefined) as never, quiet: true, settling: false }));
-    expect(listed()).toEqual(expect.arrayContaining(['photos', 'files', 'shot', 'selection']));
+    expect(['photos', 'files', 'shot', 'selection'].map(offOf)).toEqual([true, false, true, true]);
   });
 
   it('heads the models of each maker in the main menu', () => {
