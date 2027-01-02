@@ -188,3 +188,19 @@ describe('all chats', () => {
     expect(rows.find((row) => row.chat === 'two')?.open).toBeUndefined();
   });
 });
+
+describe('a chat with nothing in it yet', () => {
+  it('is listed while it is on screen with another', () => {
+    const shop = project('shop', { scene: ['said', 'empty'] });
+    writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
+
+    expect(allChats([shop]).map((row) => row.chat)).toEqual(['empty', 'said']);
+  });
+
+  it('is not listed when it is alone on screen', () => {
+    const shop = project('shop', { scene: ['empty'] });
+    writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
+
+    expect(allChats([shop]).map((row) => row.chat)).toEqual(['said']);
+  });
+});
