@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrgRole } from '$lib/org-roles';
 import { mayManageHost } from './host-access';
+import { storedHostProjects, type HostProject } from './host-projects';
 import type { HostMemberRow, HostRow } from './host-registry';
 import { peopleOf } from './sessions';
 import type { VisitorRole } from './sessions';
@@ -25,6 +26,7 @@ export type Machine = {
   isOwner: boolean;
   paired: boolean;
   remote: boolean;
+  projects?: HostProject[];
 };
 
 export type Viewer = { orgId: string; userId: string; orgRole: OrgRole | null };
@@ -77,20 +79,28 @@ export async function listMachines(db: SupabaseClient, viewer: Viewer, now: Date
   const people = await peopleOf(db, [...new Set([...hosts.map((host) => host.owner_user_id), ...members.map((member) => member.user_id)])]);
   const person = (userId: string) => ({ userId, ...(people.get(userId) ?? UNKNOWN_PERSON) });
 
-  return hosts.map((host) => ({
-    id: host.id,
-    name: host.name,
-    kind: host.kind,
-    owner: person(host.owner_user_id),
-    online: host.last_seen_at !== null && now.getTime() - Date.parse(host.last_seen_at) <= ONLINE_WINDOW_MS,
-    lastSeenAt: host.last_seen_at,
-    platform: host.platform ?? null,
-    version: host.version ?? null,
-    projectId: host.project_id ?? null,
-    people: members.filter((member) => member.host_id === host.id).map((member) => ({ ...person(member.user_id), role: member.role })),
-    canManage: mayManageHost(host, viewer.userId, viewer.orgRole),
-    isOwner: host.owner_user_id === viewer.userId,
-    paired: host.paired_at !== null,
-    remote: host.remote_enabled !== false
-  }));
+  return hosts.map((host) => {
+    const isOwner = host.owner_user_id === viewer.userId;
+    const machine: Machine = {
+      id: host.id,
+      name: host.name,
+      kind: host.kind,
+      owner: person(host.owner_user_id),
+      online: host.last_seen_at !== null && now.getTime() - Date.parse(host.last_seen_at) <= ONLINE_WINDOW_MS,
+      lastSeenAt: host.last_seen_at,
+      platform: host.platform ?? null,
+      version: host.version ?? null,
+      projectId: host.project_id ?? null,
+      people: members.filter((member) => member.host_id === host.id).map((member) => ({ ...person(member.user_id), role: member.role })),
+      canManage: mayManageHost(host, viewer.userId, viewer.orgRole),
+      isOwner,
+      paired: host.paired_at !== null,
+      remote: host.remote_enabled !== false
+    };
+    if (isOwner) {
+      machine.projects = storedHostProjects(host.projects);
+    }
+
+    return machine;
+  });
 }

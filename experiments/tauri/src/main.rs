@@ -111,6 +111,17 @@ fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
 }
 
 #[cfg(target_os = "macos")]
+fn store_for(dir: &Path, label: &str) -> [u8; 16] {
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    label.hash(&mut hasher);
+    let mut id = EXPERIMENT_STORE;
+    id[8..].copy_from_slice(&hasher.finish().to_le_bytes());
+
+    id
+}
+
+#[cfg(target_os = "macos")]
 fn native_pages() -> bool {
     #[cfg(feature = "bench")]
     if std::env::var_os("PROTO_IFRAMES").is_some() {
@@ -166,9 +177,11 @@ pub fn build_remote(app: &AppHandle, label: &str, url: &Url, editor: &Url, site:
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
         .title(&app.package_info().name)
         .inner_size(1440.0, 900.0)
-        .data_directory(data.join("remote"))
+        .data_directory(data.join(format!("remote-{label}")))
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(store_for(data, label));
     #[cfg(not(target_os = "macos"))]
     let window = web::guarded_remote(builder, &editor_origin, &site_origin).build()?;
     #[cfg(target_os = "macos")]

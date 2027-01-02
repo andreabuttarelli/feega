@@ -237,6 +237,33 @@ describe('the other computers of the account', () => {
     expect(sent.some((order) => (order as { do: string }).do === 'remote')).toBe(false);
   });
 
+  it('opens two projects of one computer in windows of their own', async () => {
+    const asked: [string, string | undefined][] = [];
+    const projects = [
+      { key: '0123456789abcdef', name: 'Shop', open: true },
+      { key: 'fedcba9876543210', name: 'Blog', open: false }
+    ];
+    const home = await signedIn({
+      computers: async () => [{ ...ONE, projects }],
+      openComputer: async (id, project) => {
+        asked.push([id, project]);
+        return { ok: true, url: `${webUrl}/mobile/enter?code=c1`, editorOrigin: 'https://other.feega.cloud' };
+      }
+    });
+    await expect.poll(async () => (await home.view()).computers).toHaveLength(1);
+
+    await call(home, 'openComputer', ['other', projects[0].key]);
+    await call(home, 'openComputer', ['other', projects[1].key]);
+
+    expect(asked).toEqual([
+      ['other', projects[0].key],
+      ['other', projects[1].key]
+    ]);
+    const labels = sent.filter((order) => (order as { do: string }).do === 'remote').map((order) => (order as { label: string }).label);
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels).size).toBe(2);
+  });
+
   it('says what to do when the other computer refuses, and retries when it does not answer', async () => {
     let attempts = 0;
     const home = await signedIn({

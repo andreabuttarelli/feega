@@ -31,7 +31,7 @@ export type HomeDeps = {
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
   computers: () => Promise<HomeComputer[] | null>;
-  openComputer: (id: string) => Promise<ComputerLink>;
+  openComputer: (id: string, project?: string) => Promise<ComputerLink>;
   editors: () => EditorRecent[];
   documents: string;
   web: string;
@@ -123,28 +123,30 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
 
   account.follow(() => void refresh());
 
-  const openRemote = async (id: string): Promise<OpenAnswer> => {
+  const openRemote = async (id: string, project?: string): Promise<OpenAnswer> => {
     const computer = computers.find((one) => one.id === id);
     if (!computer || !computer.online) {
       return { ok: false, reason: COMPUTER_HINT };
     }
-    const waiting = opening.get(id);
+    const slot = project ? `${id}:${project}` : id;
+    const waiting = opening.get(slot);
     if (waiting) {
       return waiting;
     }
 
-    const run = linkComputer(id)
+    const label = project ? `${REMOTE_PREFIX}${id}-${project}` : `${REMOTE_PREFIX}${id}`;
+    const run = linkComputer(id, project)
       .then((link): OpenAnswer => {
         if (!link.ok) {
           return { ok: false, reason: link.reason === ComputerOpen.Refused ? COMPUTER_HINT : COMPUTER_RETRY };
         }
-        send({ do: Order.Remote, label: `${REMOTE_PREFIX}${id}`, url: link.url, editor: link.editorOrigin, web: new URL(web).origin });
+        send({ do: Order.Remote, label, url: link.url, editor: link.editorOrigin, web: new URL(web).origin });
 
         return { ok: true };
       })
       .catch((): OpenAnswer => ({ ok: false, reason: COMPUTER_RETRY }))
-      .finally(() => opening.delete(id));
-    opening.set(id, run);
+      .finally(() => opening.delete(slot));
+    opening.set(slot, run);
 
     return run;
   };
@@ -191,7 +193,7 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
 
       return dir ? openWith(dir, lines) : null;
     },
-    openComputer: (_label, id: string) => openRemote(id),
+    openComputer: (_label, id: string, project?: string) => openRemote(id, project || undefined),
     pickParent: () => choose(documents),
     switchTo: (label, key: string, follow: string) => {
       queueAsk(key, follow);

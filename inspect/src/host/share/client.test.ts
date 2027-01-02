@@ -10,6 +10,9 @@ import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { Approver, ToHost, ToView } from '../../messages';
 import { AskKind, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
+import type { OwnerCheck } from './owner-device';
+import { OwnerReply } from './owner-device';
+import type { Reach } from '../peer/away-lines';
 import { Standing, standingOf } from './visitor-registry';
 import type { HostAnswers } from './host-answers';
 import { BIND_KEY, HOST_FP, VISITOR_FP, fakeRuntime, hello, sdpOf } from './p2p/fakes';
@@ -95,11 +98,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; appNow?: () => string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; appNow?: () => string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void; owner?: OwnerCheck; reach?: Reach } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), appNow: options.appNow, projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), appNow: options.appNow, projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport, owner: options.owner, reach: options.reach });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -237,6 +240,38 @@ describe('shareClient', () => {
       await expect(connect(relay, async () => 'ticket-1')).rejects.toThrow(/401/);
       expect(relay.tokens).toEqual([]);
     });
+  });
+
+  it('sends the owner to the editor of the project of the key, and keeps others on the shared project', async () => {
+    const key = '0123456789abcdef';
+    const second = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>second ${request.url}</h1>`));
+    cleanup.push(second.close);
+    const owner: OwnerCheck = async (ask) => ('userId' in ask && ask.userId === ada.userId ? { reply: OwnerReply.Owner, userId: ask.userId } : { reply: OwnerReply.Refused });
+    const reach: Reach = { present: () => true, reach: async (asked) => (asked === key ? { key, url: second.url, secret: '' } : { key: asked, url: null, secret: '' }) };
+    const { relay, editor } = await rig({ owner, reach });
+
+    const mine = await fetchVia(relay, 20, `/?project=${key}`, { 'sec-fetch-dest': 'document' });
+    const stale = await fetchVia(relay, 21, '/panel.js', { cookie: `feega_project=${key}` });
+    expect(mine.body).toContain('second');
+    expect(stale.body).toContain('second');
+    expect(editor.seen).toEqual([]);
+
+    const theirs = await fetchVia(relay, 22, `/?project=${key}`, { 'x-feega-visitor': encodeVisitor(vera), 'sec-fetch-dest': 'document' });
+    expect(theirs.body).toContain('editor');
+    expect(editor.seen).toHaveLength(1);
+  });
+
+  it('refuses a project the computer does not know', async () => {
+    const key = '0123456789abcdef';
+    const owner: OwnerCheck = async (ask) => ('userId' in ask && ask.userId === ada.userId ? { reply: OwnerReply.Owner, userId: ask.userId } : { reply: OwnerReply.Refused });
+    const reach: Reach = { present: () => true, reach: async (asked) => ({ key: asked, url: null, secret: '' }) };
+    const { relay } = await rig({ owner, reach });
+
+    await relay.send(reqHead(23, `/?project=${key}`));
+    await relay.send(emptyFrame(23, FrameType.ReqEnd));
+
+    const error = await relay.next((frame) => frame.type === FrameType.Error && frame.streamId === 23);
+    expect(jsonOf<{ message: string }>(error)?.message).toContain('not open');
   });
 
   it('serves the editor page for a top level visit and the app for everything else', async () => {

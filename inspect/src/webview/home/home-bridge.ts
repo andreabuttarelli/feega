@@ -22,7 +22,9 @@ export type HomeRecent = { dir: string; name: string; at: number; exists: boolea
 
 export type HomeAgent = { id: string; label: string };
 
-export type HomeComputer = { id: string; name: string; online: boolean };
+export type HomeComputerProject = { key: string; name: string; open: boolean };
+
+export type HomeComputer = { id: string; name: string; online: boolean; projects?: HomeComputerProject[] };
 
 export type HomeView = {
   recents: HomeRecent[];
@@ -52,7 +54,7 @@ export type HomeBridge = {
   state: () => Promise<HomeView>;
   onState: (handle: (state: HomeView) => void) => void;
   open: (dir: string, lines: Line[], follow: string) => Promise<OpenAnswer | null>;
-  openComputer?: (id: string) => Promise<OpenAnswer | null>;
+  openComputer?: (id: string, project?: string) => Promise<OpenAnswer | null>;
   pickFolder: (lines: Line[]) => Promise<OpenAnswer | null>;
   switchTo: (key: string, follow: string) => void;
   forget: (dir: string) => void;

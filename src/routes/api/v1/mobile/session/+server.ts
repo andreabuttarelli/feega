@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openHostCall } from '$lib/server/cloud/host-call';
+import { isHostProjectKey } from '$lib/server/cloud/host-projects';
 import { HostLinkFailure, openHostLink } from '$lib/server/cloud/host-session';
 import { relayKey } from '$lib/server/cloud/relay-key';
 import { VisitKind } from '$lib/server/cloud/visit';
@@ -52,14 +53,22 @@ async function ofShare(request: Request, sid: string, origin: string): Promise<R
   return outcome.kind === VisitKind.NotFound ? reject('session_not_found', Http.NotFound) : reject('session_forbidden', Http.Forbidden);
 }
 
-async function ofHost(request: Request, hostId: string, origin: string): Promise<Response> {
+async function ofHost(request: Request, hostId: string, origin: string, wanted: unknown): Promise<Response> {
   const opened = await openHostCall(request, hostId);
   if (opened instanceof Response) {
     return opened;
   }
 
   const { call, host, role } = opened;
-  const link = await openHostLink(call.supabase, { host, userId: call.user.id, orgId: call.orgId, role, origin });
+  const asked = wanted !== undefined && wanted !== null;
+  if (asked && host.owner_user_id !== call.user.id) {
+    return reject('owner_only', Http.Forbidden);
+  }
+  if (asked && !isHostProjectKey(wanted)) {
+    return reject('invalid_project', Http.BadRequest);
+  }
+
+  const link = await openHostLink(call.supabase, { host, userId: call.user.id, orgId: call.orgId, role, origin, ...(asked && { project: wanted as string }) });
   if (!link.ok) {
     if (link.failure === HostLinkFailure.EditorNotAllowed) {
       return reject('editor_not_allowed', Http.Forbidden);
@@ -72,10 +81,10 @@ async function ofHost(request: Request, hostId: string, origin: string): Promise
 }
 
 export const POST: RequestHandler = async ({ request, url }) => {
-  const body = (await request.clone().json().catch(() => null)) as { host?: unknown; sid?: unknown } | null;
+  const body = (await request.clone().json().catch(() => null)) as { host?: unknown; sid?: unknown; project?: unknown } | null;
   if (typeof body?.sid === 'string') {
     return ofShare(request, body.sid, url.origin);
   }
 
-  return ofHost(request, typeof body?.host === 'string' ? body.host : '', url.origin);
+  return ofHost(request, typeof body?.host === 'string' ? body.host : '', url.origin, body?.project);
 };

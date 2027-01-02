@@ -25,7 +25,9 @@ In the Feega app on iPad, a window wider than 600 px opens the desktop editor wi
 
 ## Your other computers
 
-On the home screen of the Feega app, **your computers** lists the other computers on your account, with **online** or **offline**. Click an online one to open its editor in a new window on this computer. The project, dev server and agents stay on that computer.
+On the home screen of the Feega app, each other computer on your account has its own section, named after the computer, with **online** or **offline** on the right. Under it are its recent projects, and the first six show first with **all projects** below. A project that is open there says **open**. Click a project to open its editor in a new window on this computer; a project that is closed there is opened there first when Feega is running, and a second click brings its window forward. The project, dev server and agents stay on that computer. An offline computer shows its last projects dimmed and not clickable.
+
+A computer with an older Feega shows one row, **open what is running there**.
 
 If you close a project or quit Feega on a Mac while other devices are connected to it, Feega asks first, because closing disconnects them.
 

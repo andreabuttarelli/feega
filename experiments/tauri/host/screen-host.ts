@@ -59,7 +59,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
     computers: httpAccountComputers({ base: webUrl, token: account.token, ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null }),
-    openComputer: (id) => openComputerSession({ base: webUrl, token: account.token, hostId: id }),
+    openComputer: (id, project) => openComputerSession({ base: webUrl, token: account.token, hostId: id, ...(project && { project }) }),
     documents,
     web: webUrl,
     agent: agentHere,

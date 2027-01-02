@@ -25,6 +25,7 @@ const seed = (): FakeDb =>
   fakeDb({
     orgs_members: [
       { org_id: ORG, user_id: ADA, role: 'owner' },
+      { org_id: ORG, user_id: 'dev', role: 'developer' },
       { org_id: 'org-2', user_id: 'mallory', role: 'owner' }
     ],
     hosts: [{ id: HID, org_id: ORG, owner_user_id: ADA, name: 'Studio', kind: 'cloud', shared: true, revoked_at: null }],
@@ -126,6 +127,31 @@ describe('POST /api/v1/mobile/session', () => {
 
     expect(reply.status).toBe(503);
     expect(await reply.json()).toEqual({ error: 'host_offline' });
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('carries the project key of the owner on the link', async () => {
+    const db = seed();
+    as(ADA, db);
+    const project = '0123456789abcdef';
+
+    const reply = await post({ host: HID, project });
+    const body = (await reply.json()) as { url: string };
+    const [row] = db.tables.mobile_session_codes as { target: string }[];
+
+    expect(reply.status).toBe(200);
+    expect(new URL(body.url).searchParams.get('project')).toBe(project);
+    expect(new URL(row.target).searchParams.get('next')).toBe(`/?project=${project}`);
+  });
+
+  it('refuses a colleague who names a project of the computer', async () => {
+    const db = seed();
+    as('dev', db);
+
+    const reply = await post({ host: HID, project: '0123456789abcdef' });
+
+    expect(reply.status).toBe(403);
+    expect(await reply.json()).toEqual({ error: 'owner_only' });
     expect(db.tables.mobile_session_codes).toEqual([]);
   });
 });

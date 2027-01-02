@@ -36,6 +36,18 @@ describe('the computers of my account', () => {
     const silent = httpAccountComputers({ base: BASE, token: async () => 'jwt', timeoutMs: 5, fetch: (_url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('slow')))) });
     expect(await silent()).toBeNull();
   });
+
+  it('carries the projects of a computer when the server sends them', async () => {
+    const projects = [{ key: '0123456789abcdef', name: 'Shop', open: true }];
+    const list = httpAccountComputers({
+      base: BASE,
+      token: async () => 'jwt',
+      ownId: async () => 'mine',
+      fetch: async () => json({ machines: [{ ...machines[1], projects }] })
+    });
+
+    expect(await list()).toEqual([{ id: 'other', name: 'Studio Mac', online: true, projects }]);
+  });
 });
 
 describe('opening the editor of another computer', () => {
@@ -67,6 +79,23 @@ describe('opening the editor of another computer', () => {
     const answer = await open((_url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('slow')))), 5);
 
     expect(answer).toEqual({ ok: false, reason: ComputerOpen.Unavailable });
+  });
+
+  it('asks the server for the project of the computer', async () => {
+    let body: unknown = null;
+    const answer = await openComputerSession({
+      base: BASE,
+      token: async () => 'jwt',
+      hostId: 'other',
+      project: '0123456789abcdef',
+      fetch: (async (_url: string, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body));
+        return json({ url: `${BASE}/mobile/enter?code=c1`, editorOrigin: 'https://other.feega.cloud' });
+      }) as typeof fetch
+    });
+
+    expect(answer).toMatchObject({ ok: true });
+    expect(body).toEqual({ host: 'other', project: '0123456789abcdef' });
   });
 
   it('shows a computer without the ending its network adds', async () => {
