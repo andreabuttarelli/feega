@@ -7,26 +7,7 @@ const SEPARATOR = ':';
 
 export const isFarId = (id: string | null | undefined): id is string => typeof id === 'string' && id.startsWith(PREFIX);
 
-type FarPlace = { id: string; remote?: string };
-type FarSource = { computer?: FarPlace; chat: string };
-
-export const farIdOf = (computer: string | FarPlace | FarSource, chat = ''): string => {
-  if (typeof computer === 'string') {
-    return chat.startsWith(PREFIX) ? chat : `${PREFIX}${computer}:${chat}`;
-  }
-  if ('computer' in computer) {
-    const own = computer.computer;
-    if (!own) {
-      return computer.chat;
-    }
-    const target = own.remote ?? computer.chat;
-
-    return target.startsWith(PREFIX) ? target : `${PREFIX}${own.id}:${target}`;
-  }
-  const target = computer.remote ?? chat;
-
-  return target.startsWith(PREFIX) ? target : `${PREFIX}${computer.id}:${target}`;
-};
+export const farIdOf = (computer: string, chat: string): string => (chat.startsWith(PREFIX) ? chat : `${PREFIX}${computer}:${chat}`);
 
 export const farRowId = (row: DeskChat): string | null => {
   if (row.computer) {

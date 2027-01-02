@@ -1,4 +1,5 @@
 import type { FeegoLook } from '../../../packages/faces/src';
+import { merged, railOf, syncedOf, type SyncedRail } from '../../../packages/rail-sync/src';
 import type { Run } from '../state/runs';
 import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Rail, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { AWAY_NOTICE, isAway, rawIdOf, withoutCopies } from './away';
@@ -78,22 +79,45 @@ const mergeRails = (sources: Source[], latest: Map<string, { threads: Thread[]; 
     }
   }
   const resolve = (id: string): string => allIds.get(id) ?? id;
-  const groupIds = new Set<string>();
+  const syncedRails: SyncedRail[] = [];
+  const legacyRails: Rail[] = [];
   for (const rail of rails) {
-    for (const group of rail.groups) {
-      groupIds.add(group.id);
+    const one = rail.synced === undefined ? null : syncedOf(rail.synced);
+    if (one) {
+      syncedRails.push(one);
+      continue;
     }
+    legacyRails.push(rail);
   }
   const groups: Rail['groups'] = [];
   const byId = new Map<string, Rail['groups'][number]>();
   const pins: string[] = [];
-  let synced: unknown;
-  let hasSynced = false;
-  for (const rail of rails) {
-    if (rail.synced !== undefined) {
-      hasSynced = true;
-      synced = rail.synced;
+  let whole: SyncedRail | null = null;
+
+  if (syncedRails.length > 0) {
+    whole = syncedRails.reduce((acc, one) => merged(acc, one));
+    const read = railOf(whole);
+    const syncedGroupIds = new Set(whole.groups.map((group) => group.id));
+    for (const group of read.groups) {
+      const made = { id: group.id, name: group.name, chats: group.chats.map(resolve) };
+      byId.set(group.id, made);
+      groups.push(made);
     }
+    for (const pin of read.pins) {
+      const kept = syncedGroupIds.has(pin) ? pin : resolve(pin);
+      if (!pins.includes(kept)) {
+        pins.push(kept);
+      }
+    }
+  }
+
+  const allGroupIds = new Set(byId.keys());
+  for (const rail of legacyRails) {
+    for (const group of rail.groups) {
+      allGroupIds.add(group.id);
+    }
+  }
+  for (const rail of legacyRails) {
     for (const group of rail.groups) {
       const chats = group.chats.map(resolve);
       const known = byId.get(group.id);
@@ -113,14 +137,14 @@ const mergeRails = (sources: Source[], latest: Map<string, { threads: Thread[]; 
       groups.push(made);
     }
     for (const pin of rail.pins) {
-      const kept = groupIds.has(pin) ? pin : resolve(pin);
+      const kept = allGroupIds.has(pin) ? pin : resolve(pin);
       if (!pins.includes(kept)) {
         pins.push(kept);
       }
     }
   }
 
-  return { groups, pins, ...(hasSynced && { synced }) };
+  return { groups, pins, ...(whole && { synced: whole }) };
 };
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));

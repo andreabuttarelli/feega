@@ -9,6 +9,7 @@ import { feegaHome } from '../feega-home';
 import { VIA_PHONE } from '../phone/phone-standing';
 import type { Transport } from '../platform';
 import { openComputerLine, type ComputerLine } from './computer-link';
+import { PHONE_PING, watchLine, type LineWatch } from './line-watch';
 
 const FAR = 'far';
 const SEPARATOR = ':';
@@ -35,7 +36,6 @@ type Pending = {
   wire: Wire;
   cid: string;
   at: number;
-  resent: boolean;
   stop: () => void;
 };
 
@@ -62,6 +62,7 @@ type Box = {
   down: boolean;
   retryIndex: number;
   retry: (() => void) | null;
+  watch: LineWatch | null;
   chats: Map<string, Chat>;
   acks: Map<string, Chat>;
   pending: Map<string, Pending>;
@@ -76,6 +77,7 @@ export type FarDeps = {
   fetch?: typeof fetch;
   open?: (computer: string) => Promise<ComputerLine>;
   retry?: number[];
+  now?: () => number;
   later?: (ms: number, run: () => void) => () => void;
   waitMs?: number;
 };
@@ -107,6 +109,7 @@ const defaultLater = (ms: number, run: () => void) => {
 };
 
 export function farChats(transport: Transport, deps: FarDeps): FarChats {
+  const now = deps.now ?? Date.now;
   const later = deps.later ?? defaultLater;
   const delays = deps.retry ?? RETRY_MS;
   const boxes = new Map<string, Box>();
@@ -134,7 +137,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     if (known) {
       return known;
     }
-    const box: Box = { computer, line: null, opening: false, online: false, opened: false, down: false, retryIndex: 0, retry: null, chats: new Map(), acks: new Map(), pending: new Map(), images: new Map() };
+    const box: Box = { computer, line: null, opening: false, online: false, opened: false, down: false, retryIndex: 0, retry: null, watch: null, chats: new Map(), acks: new Map(), pending: new Map(), images: new Map() };
     boxes.set(computer, box);
 
     return box;
@@ -179,6 +182,8 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
       return true;
     } catch {
       box.line = null;
+      box.watch?.stop();
+      box.watch = null;
       box.online = false;
       box.down = true;
       line.close();
@@ -233,6 +238,8 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
       return;
     }
     box.line = null;
+    box.watch?.stop();
+    box.watch = null;
     box.down = true;
     offBox(box);
     scheduleRetry(box);
@@ -267,6 +274,8 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
   const closeBox = (box: Box) => {
     box.retry?.();
     box.retry = null;
+    box.watch?.stop();
+    box.watch = null;
     const line = box.line;
     box.line = null;
     box.online = false;
@@ -295,10 +304,24 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
           box.opened = true;
           box.down = false;
           box.retryIndex = 0;
-          line.heard((message) => {
-            if (box.line === line) {
-              heard(box, message as Wire);
+          box.watch = watchLine({
+            now,
+            later,
+            say: () => sendLine(box, { kind: PHONE_PING }),
+            lost: () => {
+              if (box.line !== line) {
+                return;
+              }
+              line.close();
+              ended(box, line);
             }
+          });
+          line.heard((message) => {
+            if (box.line !== line) {
+              return;
+            }
+            box.watch?.heard();
+            heard(box, message as Wire);
           });
           void line.ended.then(() => ended(box, line), () => ended(box, line));
           resumeAll(box, line);
@@ -485,7 +508,7 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
 
   const keepPending = (chat: Chat, wire: Wire, cid: string) => {
     const box = chat.box;
-    const pending: Pending = { chat, wire, cid, at: Date.now(), resent: false, stop: () => undefined };
+    const pending: Pending = { chat, wire, cid, at: now(), stop: () => undefined };
     box.pending.set(cid, pending);
     pending.stop = later(SEND_TTL_MS, () => expirePending(box, cid));
   };
@@ -504,14 +527,10 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
       if (box.line !== line) {
         return;
       }
-      if (!pending.chat.shown || Date.now() - pending.at > SEND_TTL_MS) {
+      if (!pending.chat.shown || now() - pending.at > SEND_TTL_MS) {
         expirePending(box, pending.cid);
         return;
       }
-      if (pending.resent) {
-        return;
-      }
-      pending.resent = true;
       sendLine(box, pending.wire);
     });
   };
@@ -675,6 +694,8 @@ export function farChats(transport: Transport, deps: FarDeps): FarChats {
     boxes.forEach((box) => {
       box.retry?.();
       box.retry = null;
+      box.watch?.stop();
+      box.watch = null;
       box.pending.forEach((pending) => pending.stop());
       box.pending.clear();
       const line = box.line;

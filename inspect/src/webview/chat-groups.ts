@@ -1,9 +1,8 @@
+import { GROUP_NAME_MAX, cleanRail, nameOf, textOf, type ChatGroup, type ChatRail } from '../../../packages/rail-sync/src';
 import { ChatState } from './project-menu';
 import { SceneRowKind, titleOf, type GroupSceneRow, type SceneChat, type SingleSceneRow } from './scene-rows';
 
-export type ChatGroup = { id: string; name: string | null; chats: string[]; open?: true };
-
-export type ChatRail = { groups: ChatGroup[]; pins: string[] };
+export { GROUP_NAME_MAX, cleanRail, type ChatGroup, type ChatRail };
 
 export enum ChatRailOp {
   Put = 'put',
@@ -39,31 +38,11 @@ export type RailRow<T extends SceneChat> = SingleSceneRow<T> | RailGroupRow<T>;
 
 export type RailRows<T extends SceneChat> = { pinned: RailRow<T>[]; rest: RailRow<T>[] };
 
-export const GROUP_NAME_MAX = 40;
 export const RECENT_DAYS = 7;
 export const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
 const MAX_FACES = 3;
 
 export const emptyRail = (): ChatRail => ({ groups: [], pins: [] });
-
-const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null);
-
-const nameOf = (value: unknown): string | null => {
-  if (typeof value !== 'string') {
-    return null;
-  }
-  const clean = value.trim().slice(0, GROUP_NAME_MAX);
-
-  return clean ? clean : null;
-};
-
-const listOf = (value: unknown): string[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return [...new Set(value.filter((one): one is string => typeof one === 'string' && one.trim() !== ''))];
-};
 
 const strictIds = (value: unknown): string[] | null => {
   if (!Array.isArray(value)) {
@@ -86,67 +65,6 @@ const indexOf = (value: unknown): number | undefined | null => {
   }
 
   return Math.trunc(value);
-};
-
-export const cleanRail = (value: unknown): ChatRail => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return emptyRail();
-  }
-  const raw = value as { groups?: unknown; pins?: unknown };
-  const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
-  const seenIds = new Set<string>();
-  const parsed: ChatGroup[] = [];
-  const dissolved = new Map<string, string>();
-
-  for (const entry of rawGroups) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      continue;
-    }
-    const item = entry as { id?: unknown; name?: unknown; chats?: unknown; open?: unknown };
-    const id = textOf(item.id);
-    if (!id || seenIds.has(id)) {
-      continue;
-    }
-    seenIds.add(id);
-    const chats = listOf(item.chats);
-    if (chats.length < 2) {
-      if (chats.length === 1) {
-        dissolved.set(id, chats[0]!);
-      }
-      continue;
-    }
-    parsed.push({ id, name: nameOf(item.name), chats, ...(item.open === true && { open: true }) });
-  }
-
-  const seenChats = new Set<string>();
-  const groups: ChatGroup[] = [];
-
-  for (const item of parsed) {
-    const chats = item.chats.filter((one) => !seenChats.has(one));
-    if (chats.length < 2) {
-      if (chats.length === 1) {
-        dissolved.set(item.id, chats[0]!);
-      }
-      continue;
-    }
-    chats.forEach((one) => seenChats.add(one));
-    groups.push({ ...item, chats });
-  }
-
-  const groupIds = new Set(groups.map((one) => one.id));
-  const pins: string[] = [];
-
-  for (const pin of listOf(raw.pins)) {
-    const next = groupIds.has(pin) ? pin : dissolved.get(pin) ?? pin;
-    if (!groupIds.has(next) && seenChats.has(next)) {
-      continue;
-    }
-    if (!pins.includes(next)) {
-      pins.push(next);
-    }
-  }
-
-  return { groups, pins };
 };
 
 const sameRail = (a: ChatRail, b: ChatRail): boolean => JSON.stringify(a) === JSON.stringify(b);

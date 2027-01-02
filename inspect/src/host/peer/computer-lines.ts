@@ -1,5 +1,8 @@
 import { LinkFailure, type ComputerLine } from './computer-link';
+import { LineLoss, PHONE_PING, watchLine, type LineWatch } from './line-watch';
 import type { SyncedRail } from '../../webview/rail-sync';
+
+export { HEARTBEAT_MS, SILENT_DROP_MS } from './line-watch';
 
 export type ComputerWire = { kind?: string; [field: string]: unknown };
 
@@ -29,8 +32,7 @@ type Entry = {
   known: ComputerList | null;
   retryIndex: number;
   retry: (() => void) | null;
-  beat: (() => void) | null;
-  heardAt: number;
+  watch: LineWatch | null;
   refused: boolean;
 };
 
@@ -39,13 +41,10 @@ enum Retry {
   AfterDelay = 'after-delay'
 }
 
-export const HEARTBEAT_MS = 15_000;
-export const SILENT_DROP_MS = 45_000;
 const CLOCK_JUMP_MS = 60_000;
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 const AI_LIST = 'ai-list';
 const AI_CHATS = 'ai-chats';
-const PHONE_PING = 'phone-ping';
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -77,8 +76,8 @@ export function computerLines({ computers, open, now, later, changed }: Computer
   };
 
   const stopBeat = (entry: Entry) => {
-    entry.beat?.();
-    entry.beat = null;
+    entry.watch?.stop();
+    entry.watch = null;
   };
 
   const stopRetry = (entry: Entry) => {
@@ -119,31 +118,36 @@ export function computerLines({ computers, open, now, later, changed }: Computer
       return;
     }
     const { at } = readNow();
-    entry.heardAt = at;
+    entry.watch?.heard();
     tell(entry, message);
     if (message.kind === AI_CHATS) {
       takeList(entry, message, at);
     }
   };
 
-  const beatNext = (entry: Entry, line: ComputerLine) => {
-    const dueAt = readNow().at + HEARTBEAT_MS;
-    entry.beat = later(HEARTBEAT_MS, () => {
-      entry.beat = null;
-      if (entry.line !== line || stopped) {
-        return;
-      }
-      const { at, jumped: clockJumped } = readNow();
-      const jumped = clockJumped || at - dueAt >= CLOCK_JUMP_MS;
-      if (jumped || at - entry.heardAt >= SILENT_DROP_MS) {
-        dropLine(entry, line, null, jumped ? Retry.AtOnce : Retry.AfterDelay);
-        return;
-      }
-      if (!sayOn(line, { kind: PHONE_PING })) {
+  const watchNext = (entry: Entry, line: ComputerLine) => {
+    stopBeat(entry);
+    if (stopped || entry.line !== line) {
+      return;
+    }
+    entry.watch = watchLine({
+      now,
+      later,
+      say: () => sayOn(line, { kind: PHONE_PING }),
+      lost: (loss) => {
+        if (entry.line !== line) {
+          return;
+        }
+        if (loss === LineLoss.Jumped) {
+          dropLine(entry, line, null, Retry.AtOnce);
+          return;
+        }
+        if (loss === LineLoss.Silent) {
+          dropLine(entry, line, null, Retry.AfterDelay);
+          return;
+        }
         dropLine(entry, line, LinkFailure.Unreachable, Retry.AfterDelay);
-        return;
       }
-      beatNext(entry, line);
     });
   };
 
@@ -210,7 +214,7 @@ export function computerLines({ computers, open, now, later, changed }: Computer
     entry.line = line;
     entry.retryIndex = 0;
     entry.refused = false;
-    entry.heardAt = readNow().at;
+    readNow();
     line.heard((message) => heardOn(entry, line, message));
     void line.ended.then(
       () => lineEnded(entry, line),
@@ -220,7 +224,7 @@ export function computerLines({ computers, open, now, later, changed }: Computer
       dropLine(entry, line, LinkFailure.Unreachable, Retry.AfterDelay);
       return;
     }
-    beatNext(entry, line);
+    watchNext(entry, line);
   };
 
   const openLine = (entry: Entry) => {
@@ -310,7 +314,7 @@ export function computerLines({ computers, open, now, later, changed }: Computer
       }
     });
     byId.forEach((each) => {
-      const entry: Entry = { computer: each.id, name: each.name, wanted: true, wasListed: true, line: null, opening: false, known: null, retryIndex: 0, retry: null, beat: null, heardAt: 0, refused: false };
+      const entry: Entry = { computer: each.id, name: each.name, wanted: true, wasListed: true, line: null, opening: false, known: null, retryIndex: 0, retry: null, watch: null, refused: false };
       entries.set(each.id, entry);
       openLine(entry);
     });

@@ -4,6 +4,7 @@ import { GroupCall, type GroupAway, type GroupCard, type GroupNote, type GroupRe
 import { awayGroup, GROUP_OFFLINE } from './away-group';
 import type { ComputerLine } from './computer-link';
 import { groupCalls, type GroupCalls } from './group-calls';
+import { HEARTBEAT_MS, SILENT_DROP_MS } from './line-watch';
 
 type Wire = { kind?: string; [field: string]: unknown };
 
@@ -114,6 +115,11 @@ const hosts = (machines: unknown[]) => fakeSend(() => ({ machines }));
 
 const wireLine = (port: GroupCalls, line = new FakeLine()) => {
   line.onSay = (message) => {
+    if (message.kind === 'phone-ping') {
+      line.push({ kind: 'phone-pong' });
+
+      return;
+    }
     if (message.kind !== 'group-call') {
       return;
     }
@@ -466,6 +472,79 @@ describe('a group link across computers', () => {
     away.close();
 
     await expect(pending).resolves.toBeNull();
+  });
+
+  it('keeps a long answer alive with pings and does not cut it', async () => {
+    const clock = new FakeClock();
+    let started = () => undefined as void;
+    let resolveReply = (_reply: GroupReply) => undefined as void;
+    const asked = new Promise<void>((resolve) => (started = resolve));
+    const there = localB({
+      reply: () => {
+        started();
+
+        return new Promise<GroupReply>((resolve) => (resolveReply = resolve));
+      }
+    });
+    const opened: FakeLine[] = [];
+    const open = async () => {
+      const line = wireLine(there.port);
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    const here = groupLink({ settings: () => null, editors: () => [], away });
+    const pending = here.answer(CARD.chat, 'h1');
+    await asked;
+    await eventually(() => opened.length === 1);
+
+    for (let step = 0; step < 4; step += 1) {
+      clock.advance(HEARTBEAT_MS);
+      await flush();
+    }
+
+    expect(opened[0]!.closed).toBe(false);
+    expect(opened[0]!.sent.filter((message) => message.kind === 'phone-ping')).toHaveLength(4);
+    resolveReply({ reply: 'Still here' });
+    await expect(pending).resolves.toEqual({ reply: 'Still here' });
+  });
+
+  it('ends a call on a silent line as lost, closes the line and reports the computer off', async () => {
+    const clock = new FakeClock();
+    const there = localB();
+    const opened: FakeLine[] = [];
+    let reachable = true;
+    const open = async () => {
+      if (!reachable) {
+        throw new Error('off');
+      }
+      const line = wireLine(there.port);
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    opened[0]!.onSay = () => undefined;
+    const pending = away.ask(CARD.chat, GroupCall.Spend, { chat: CARD.chat, run: 'run-1' });
+    await flush();
+
+    clock.advance(HEARTBEAT_MS);
+    await flush();
+    expect(opened[0]!.closed).toBe(false);
+    expect(opened[0]!.sent.some((message) => message.kind === 'phone-ping')).toBe(true);
+
+    clock.advance(SILENT_DROP_MS - HEARTBEAT_MS);
+    await flush();
+    expect(opened[0]!.closed).toBe(true);
+    reachable = false;
+    for (let step = 0; step < 62; step += 1) {
+      clock.advance(1000);
+      await flush();
+    }
+
+    await expect(pending).resolves.toEqual({ error: GROUP_OFFLINE });
   });
 
   it('forgets a remembered computer that no longer has the chat and asks the others', async () => {

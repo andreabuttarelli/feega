@@ -81,6 +81,32 @@ describe('the synced chat rail', () => {
     expect(railOf(merged(clipped, local)).groups[0]?.name).toBe('Local');
   });
 
+  it('keeps a group in place when it is renamed, ordered by when it was made', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const first = stamped(null, { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: [] }, NOW);
+    const both = stamped(first, { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }, { id: 'g2', name: null, chats: ['c', 'd'] }], pins: [] }, NOW + 1000);
+    const renamed = stamped(both, { groups: [{ id: 'g1', name: 'Renamed', chats: ['a', 'b'] }, { id: 'g2', name: null, chats: ['c', 'd'] }], pins: [] }, NOW + 2000);
+
+    expect(renamed.groups.find((group) => group.id === 'g1')?.at).toBe(NOW + 2000);
+    expect(merged(renamed, both).groups.map((group) => group.id)).toEqual(['g1', 'g2']);
+    expect(railOf(merged(renamed, both)).groups[0]?.name).toBe('Renamed');
+  });
+
+  it('falls back to at for saved groups without a creation value, the same on every computer', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const older: SyncedRail = { groups: [{ id: 'g1', name: null, chats: ['a', 'b'], at: 100 }], pins: [] };
+    const newer: SyncedRail = { groups: [{ id: 'g2', name: null, chats: ['c', 'd'], at: 200 }], pins: [] };
+
+    expect(merged(older, newer).groups.map((group) => group.id)).toEqual(['g1', 'g2']);
+    expect(merged(newer, older).groups.map((group) => group.id)).toEqual(['g1', 'g2']);
+    expect(merged(older, newer)).toEqual(merged(newer, older));
+
+    const renamed = stamped(older, { groups: [{ id: 'g1', name: 'Renamed', chats: ['a', 'b'] }], pins: [] }, 300);
+    expect(merged(renamed, newer).groups.map((group) => group.id)).toEqual(['g1', 'g2']);
+  });
+
   it('passes the rail through cleanRail and validates synced rails strictly', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

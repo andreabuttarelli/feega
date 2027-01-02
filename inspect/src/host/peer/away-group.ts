@@ -5,6 +5,7 @@ import { feegaHome } from '../feega-home';
 import { GroupCall, type GroupAway, type Member } from '../ai/group-messages';
 import { openComputerLine, type ComputerLine } from './computer-link';
 import { GROUP_ANSWER, GROUP_CALL, GROUP_REFUSED } from './group-calls';
+import { PHONE_PING, watchLine, type LineWatch } from './line-watch';
 
 export const GROUP_OFFLINE = 'its computer is off';
 export const AWAY_LIST_MS = 15_000;
@@ -37,7 +38,7 @@ export type AwayGroupDeps = {
 
 type Machine = { id?: unknown; name?: unknown; kind?: unknown; online?: unknown; isOwner?: unknown; paired?: unknown };
 
-type Box = { computer: string; line: ComputerLine | null; opening: Promise<ComputerLine> | null; idle: (() => void) | null; active: number };
+type Box = { computer: string; line: ComputerLine | null; opening: Promise<ComputerLine> | null; watch: LineWatch | null; idle: (() => void) | null; active: number };
 
 enum Round {
   Answer = 'answer',
@@ -146,7 +147,7 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
     if (known) {
       return known;
     }
-    const made: Box = { computer, line: null, opening: null, idle: null, active: 0 };
+    const made: Box = { computer, line: null, opening: null, watch: null, idle: null, active: 0 };
     boxes.set(computer, made);
 
     return made;
@@ -158,6 +159,8 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
   };
 
   const closeLine = (box: Box) => {
+    box.watch?.stop();
+    box.watch = null;
     clearIdle(box);
     const line = box.line;
     box.line = null;
@@ -213,10 +216,36 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
       }
       box.opening = null;
       box.line = line;
+      box.watch = watchLine({
+        now,
+        later,
+        say: () => {
+          try {
+            line.say({ kind: PHONE_PING });
+
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        lost: () => {
+          if (box.line !== line) {
+            return;
+          }
+          closeLine(box);
+        }
+      });
+      line.heard(() => {
+        if (box.line === line) {
+          box.watch?.heard();
+        }
+      });
       void line.ended.then(() => {
         if (box.line !== line) {
           return;
         }
+        box.watch?.stop();
+        box.watch = null;
         box.line = null;
         clearIdle(box);
       });

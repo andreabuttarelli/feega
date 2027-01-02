@@ -8,6 +8,7 @@ import { Place } from '../share/standing';
 import { CONTEXT_HEADER, enroll } from '../share/visitor-registry';
 import type { ComputerLine } from './computer-link';
 import { farChats, type FarDeps } from './far-chats';
+import { HEARTBEAT_MS, SILENT_DROP_MS } from './line-watch';
 
 type Message = { kind?: string; [field: string]: unknown };
 
@@ -50,6 +51,34 @@ class FakeLine {
 
   push(message: Message) {
     this.listeners.forEach((listener) => listener(message));
+  }
+}
+
+class FakeClock {
+  time = 0;
+  private timers: { at: number; run: () => void; cancelled: boolean }[] = [];
+
+  now = () => this.time;
+
+  later = (ms: number, run: () => void) => {
+    const timer = { at: this.time + ms, run, cancelled: false };
+    this.timers.push(timer);
+
+    return () => void (timer.cancelled = true);
+  };
+
+  advance(ms: number) {
+    const target = this.time + ms;
+    for (;;) {
+      const due = this.timers.filter((timer) => !timer.cancelled && timer.at <= target).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      this.timers = this.timers.filter((timer) => timer !== due);
+      this.time = Math.max(this.time, due.at);
+      due.run();
+    }
+    this.time = target;
   }
 }
 
@@ -165,6 +194,23 @@ describe('a chat of another computer', () => {
     line.push({ kind: 'phone-ack', cid: 'm1' });
     expect(h.panel).toContainEqual(expect.objectContaining({ kind: 'phone-ack', chat: 'far:h1:c1', cid: 'm1' }));
     expect(h.local).toEqual([]);
+    h.stop();
+  });
+
+  it('pings an open line and drops it after the silence time when nothing answers', async () => {
+    const clock = new FakeClock();
+    const line = new FakeLine();
+    const h = start([line], { now: clock.now, later: clock.later });
+    h.fromPanel(open('far:h1:c1'));
+    await until(() => line.sent.some((message) => message.kind === 'ai-open'));
+
+    clock.advance(HEARTBEAT_MS);
+    expect(line.sent.filter((message) => message.kind === 'phone-ping')).toHaveLength(1);
+
+    clock.advance(SILENT_DROP_MS - HEARTBEAT_MS);
+    expect(line.closed).toBe(true);
+    expect(h.panel).toContainEqual(expect.objectContaining({ kind: ToView.AiState, chat: 'far:h1:c1', state: AiState.Idle }));
+    expect(h.panel).toContainEqual(expect.objectContaining({ kind: ToView.AiEvent, chat: 'far:h1:c1', event: { kind: AgentEventKind.Notice, text: 'That computer is off.' } }));
     h.stop();
   });
 
@@ -355,6 +401,58 @@ describe('a far message that lost its answer', () => {
 
     timers.find((timer) => timer.ms === 120_000 && !timer.stop)!.run();
     expect(h.panel).toContainEqual(expect.objectContaining({ kind: ToView.MessageRefused, of: 'ai-send', chat: 'far:h1:c1', cid: 'm1' }));
+    h.stop();
+  });
+
+  it('sends again after each drop until the acknowledgement, and one message arrives', async () => {
+    const clock = new FakeClock();
+    const first = new FakeLine();
+    const second = new FakeLine();
+    const third = new FakeLine();
+    const arrived: Message[] = [];
+    const seen = new Set<string>();
+    const receive = (line: FakeLine) => {
+      const say = line.say.bind(line);
+      line.say = (message) => {
+        say(message);
+        if (message.kind !== 'ai-send') {
+          return;
+        }
+        const id = String(message.mid);
+        if (seen.has(id)) {
+          return;
+        }
+        seen.add(id);
+        arrived.push(message);
+      };
+    };
+    [first, second, third].forEach(receive);
+    const h = start([first, second, third], { now: clock.now, later: clock.later });
+    h.fromPanel(open('far:h1:c1'));
+    await until(() => first.sent.some((message) => message.kind === 'ai-open'));
+    h.fromPanel(send('far:h1:c1'));
+    expect(first.sent.filter((message) => message.kind === 'ai-send')).toHaveLength(1);
+
+    first.lost();
+    await new Promise((resolve) => setTimeout(resolve));
+    clock.advance(10);
+    await until(() => second.sent.filter((message) => message.kind === 'ai-send').length === 1);
+
+    second.lost();
+    await new Promise((resolve) => setTimeout(resolve));
+    clock.advance(10);
+    await until(() => third.sent.filter((message) => message.kind === 'ai-send').length === 1);
+
+    const sends = [first, second, third].flatMap((line) => line.sent.filter((message) => message.kind === 'ai-send'));
+    expect(sends.map((message) => [message.mid, message.cid])).toEqual([
+      ['m1', 'm1'],
+      ['m1', 'm1'],
+      ['m1', 'm1']
+    ]);
+    expect(arrived).toHaveLength(1);
+    expect(seen.size).toBe(1);
+    third.push({ kind: 'phone-ack', cid: 'm1' });
+    expect(h.panel).toContainEqual(expect.objectContaining({ kind: 'phone-ack', chat: 'far:h1:c1', cid: 'm1' }));
     h.stop();
   });
 
