@@ -9,7 +9,7 @@ import { listMemberships } from '$lib/server/repos/orgs';
 import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
 import { loginPathFor } from '$lib/return-path';
 import { NEW_PROJECT, repoOfSlug } from '$lib/projects/paths';
-import { DASHBOARD_PATH } from '$lib/settings/paths';
+import { PROJECTS_PATH } from '$lib/settings/paths';
 
 const SEE_OTHER = 303;
 const FORCE_PARAM = 'runtime';
@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, request, loca
 
   const repo = repoOfSlug(params.project);
   if (params.project !== NEW_PROJECT && !repo) {
-    throw redirect(SEE_OTHER, DASHBOARD_PATH);
+    throw redirect(SEE_OTHER, PROJECTS_PATH);
   }
 
   const chosen = cookies.get(ORG_COOKIE) ?? null;

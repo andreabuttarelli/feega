@@ -78,7 +78,7 @@ const SERVER_ERROR_FROM = 500;
 const CLIENT_ERROR_FROM = 400;
 const REFUSED = 'refused';
 const ERROR_ID = /^[0-9a-f]{16}$/;
-const DASHBOARD_PATH = '/app';
+const PROJECTS_PATH = '/app/projects';
 const VARIABLE_TOKEN = '{variable}';
 const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const ANONYMOUS_VARIABLE = 'A variable';
@@ -207,7 +207,7 @@ export function viewOf(input: ViewInput): View {
 function blockedView(entry: Entry, projectId: string, detail = ''): View {
   const hrefOf: Partial<Record<Action, string>> = {
     [Action.ConnectGithub]: `${GITHUB_CONNECT_ENDPOINT}?next=${encodeURIComponent(sandboxPathOf(projectId))}`,
-    [Action.Dashboard]: DASHBOARD_PATH,
+    [Action.Dashboard]: PROJECTS_PATH,
     [Action.EnvVars]: envPathOf(projectId),
     [Action.Upgrade]: BILLING_PATH,
     [Action.BuyCredits]: BILLING_PATH

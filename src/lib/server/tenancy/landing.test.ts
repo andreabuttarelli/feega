@@ -14,18 +14,16 @@ const deps = {
   acceptInvite: vi.fn(),
   homePathFor: vi.fn(async () => '/app'),
   track: vi.fn(),
-  onboardingPathFor: vi.fn(async () => null as string | null),
   setActiveOrg: vi.fn(),
   sendWelcome: vi.fn(async () => undefined)
 };
 
-const cookies = { get: vi.fn(() => undefined), set: vi.fn() };
+const cookies = { get: vi.fn(() => undefined), set: vi.fn(), delete: vi.fn() };
 
 const land = (token: string | null) => landingPath(DB, USER, cookies as never, token, deps as never);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  deps.onboardingPathFor.mockResolvedValue(null);
 });
 
 describe('landing after an invite link', () => {
@@ -51,12 +49,12 @@ describe('landing after an invite link', () => {
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
-  it('asks a new account for its name first, then comes back to the team page', async () => {
+  it('asks an invited new account nothing on the way', async () => {
+    deps.ensureProfile.mockResolvedValueOnce({ termsAcceptedAt: null as never });
     deps.acceptInvite.mockResolvedValue({ outcome: 'accepted', orgId: 'o1', role: 'viewer', already: false });
-    deps.onboardingPathFor.mockResolvedValue('/onboarding?next=%2Fapp%2Fteam%3Fjoined%3Dnew');
 
-    expect(await land('tok')).toBe('/onboarding?next=%2Fapp%2Fteam%3Fjoined%3Dnew');
-    expect(deps.onboardingPathFor).toHaveBeenCalledWith(DB, USER, 'o1', '/app/team?joined=new');
+    expect(await land('tok')).toBe('/app/team?joined=new');
+    expect(deps.recordTermsAcceptance).toHaveBeenCalled();
   });
 });
 
@@ -65,17 +63,23 @@ describe('landing after the first sign-in', () => {
     deps.ensureProfile.mockResolvedValueOnce({ termsAcceptedAt: null as never });
   });
 
-  it('sends the welcome email once and opens the tour', async () => {
-    expect(await land(null)).toBe('/welcome');
+  it('goes straight to the download page and sends the welcome email once', async () => {
+    expect(await land(null)).toBe('/app');
     expect(deps.sendWelcome).toHaveBeenCalledTimes(1);
     expect(deps.sendWelcome).toHaveBeenCalledWith(USER);
-    expect(deps.onboardingPathFor).toHaveBeenCalledWith(DB, USER, null, '/welcome');
+  });
+
+  it('goes back to the shared link that asked for sign-in, not to the download page', async () => {
+    cookies.get.mockImplementation(((name: string) => (name === 'feega_return' ? '/s/abc' : undefined)) as never);
+
+    expect(await land(null)).toBe('/s/abc');
+    cookies.get.mockImplementation(() => undefined);
   });
 
   it('still lands when the email fails', async () => {
     deps.sendWelcome.mockRejectedValueOnce(new Error('Resend 500'));
 
-    expect(await land(null)).toBe('/welcome');
+    expect(await land(null)).toBe('/app');
   });
 
   it('sends nothing to someone who signed in before', async () => {
