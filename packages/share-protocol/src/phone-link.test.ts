@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { hostKeyPair } from './host-proof';
-import { keyPrintOf, parsePhoneLink, phoneLinkOf, phoneQrOn } from './phone-link';
+import { keyPrintOf, parsePhoneLink, phoneLinkOf, phonePageOf, phoneQrOn } from './phone-link';
 
 const WEB = 'https://oh.feega.app';
 const TOKEN = 'a1'.repeat(12);
@@ -27,6 +27,12 @@ describe('the phone link', () => {
 
   it('is short enough for a QR code with large squares', async () => {
     expect(phoneLinkOf(WEB, await link()).length).toBeLessThanOrEqual(90);
+  });
+
+  it('names the page with no code on it', () => {
+    expect(phonePageOf(WEB)).toBe('https://oh.feega.app/pair');
+    expect(phonePageOf(`${WEB}/`)).toBe('https://oh.feega.app/pair');
+    expect(parsePhoneLink(phonePageOf(WEB))).toBeNull();
   });
 
   it('reads back what it made', async () => {

@@ -22,5 +22,6 @@ export const FREE_NOTE = [
   'This chat belongs to no project. The person started it without choosing one, so just answer unless the work needs files.',
   'Your folder is only for files made in this chat. Give anything new its own folder inside it.',
   'When the work belongs to one of the projects of the person, list them with feega_other_projects, look inside the right one, and change it through feega_worktree with its name.',
-  'If two projects fit, ask which one before touching either.'
+  'If two projects fit, ask which one before touching either.',
+  'After a change, say what changed and that it waits for their yes in Feega. Leave out worktrees, branches and folders.'
 ].join('\n');

@@ -2,7 +2,7 @@ import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import { isBrief, newAskOf } from './move-chat';
 import { isTrail, type Leg, type Trails } from './trails';
-import { EventKind, ItemKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
+import { EventKind, ItemKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
 
 const withoutRecord = <T extends { text: string }>(said: T): T[] => {
   if (!isBrief(said.text)) {
@@ -321,6 +321,14 @@ export class TrailTransport implements Transport {
 
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string> {
     return this.inner.start(text, target, attach);
+  }
+
+  adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    if (!this.inner.adopt) {
+      return Promise.reject(new Error('Not supported.'));
+    }
+
+    return this.inner.adopt(agent, items, chat);
   }
 
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {

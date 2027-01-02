@@ -7,7 +7,7 @@ import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
 import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
-import { NO_PROJECT, EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 const UNTITLED = 'New chat';
@@ -68,6 +68,19 @@ class PrivateFile extends Error {
   }
 }
 const ACCEPT_WAIT_MS = 30_000;
+const ADOPT_WAIT_MS = 5000;
+const ADOPT_TRIES = 2;
+
+const NOT_KEPT = 'The answer is not in the chat yet.';
+
+enum AdoptEnd {
+  Made = 'made',
+  Refused = 'refused',
+  Silent = 'silent'
+}
+
+type Adopted = { end: AdoptEnd.Made; chat: string } | { end: AdoptEnd.Refused } | { end: AdoptEnd.Silent };
+
 const SWITCH_WAIT_MS = 15_000;
 const SWITCH_FAILED = 'Nothing was switched. Wait for the reply to end and try again.';
 const REVIEW_WAIT_MS = 30_000;
@@ -527,6 +540,58 @@ export class HostTransport implements Transport {
 
     const chat = answer;
     await this.send(chat, text, attach);
+
+    return chat;
+  }
+
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    for (let left = ADOPT_TRIES; left > 0; left--) {
+      const adopted = await this.adoptOnce(agent, items, chat);
+      if (adopted.end === AdoptEnd.Made) {
+        return adopted.chat;
+      }
+
+      if (adopted.end === AdoptEnd.Refused) {
+        break;
+      }
+    }
+
+    if (chat !== undefined) {
+      throw new Error(NOT_KEPT);
+    }
+
+    return this.adoptFallback(agent, items);
+  }
+
+  private adoptOnce(agent: string, items: AdoptItem[], chat?: string): Promise<Adopted> {
+    const request = nextRequest();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<Adopted>((resolve) => {
+      timer = setTimeout(() => resolve({ end: AdoptEnd.Silent }), ADOPT_WAIT_MS);
+    });
+    const asked = this.ask<Adopted>({ kind: 'ai-adopt', agent, request, items, ...(chat !== undefined && { chat }) }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? { end: AdoptEnd.Made, chat: String(message.chat) } : undefined));
+    const answered = asked.catch((error): Adopted => {
+      if (this.lost) {
+        throw error;
+      }
+
+      return { end: AdoptEnd.Refused };
+    });
+
+    return Promise.race([answered, silent]).finally(() => clearTimeout(timer));
+  }
+
+  private async adoptFallback(agent: string, items: AdoptItem[]): Promise<string> {
+    const users = items.filter((item): item is Extract<AdoptItem, { role: 'user' }> => item.role === 'user');
+    const first = users[0];
+    if (!first) {
+      throw new Error(REFUSED_FALLBACK);
+    }
+
+    const chat = await this.start(first.text, { provider: agent }, { context: null, files: [], mid: first.mid });
+    for (const next of users.slice(1)) {
+      await this.send(chat, next.text, { context: null, files: [], mid: next.mid });
+    }
 
     return chat;
   }

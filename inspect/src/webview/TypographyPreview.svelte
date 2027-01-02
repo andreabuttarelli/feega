@@ -9,6 +9,7 @@
   import DriftList from './DriftList.svelte';
   import Paged from './Paged.svelte';
   import { Section } from './design-groups';
+  import { quotedFont } from './font-css';
 
   type Props = { rows: TypeRow[]; palette: Palette; onopen: (at: Source) => void; drift?: TextDriftView | null; onlink?: (token: string, at?: DriftPlace) => void; onexcept?: (token: string, at: DriftPlace) => void; onrestore?: (token: string, at: DriftPlace) => void; onagent?: (prompt: string) => void };
 
@@ -81,10 +82,10 @@
           <ul class="families">
             {#each visible as family (family)}
               <li data-testid="type-family">
-                <span class="family" style:font-family={`'${family}'`}>{family}</span>
+                <span class="family" style:font-family={quotedFont(family)}>{family}</span>
                 <span class="ramp" data-testid="type-ramp">
                   {#each rampOf(family, palette.faces ?? [], rows) as weight (weight)}
-                    <span class="stop"><span class="aa" style:font-family={`'${family}'`} style:font-weight={weight}>Aa</span><span class="weight">{weight}</span></span>
+                    <span class="stop"><span class="aa" style:font-family={quotedFont(family)} style:font-weight={weight}>Aa</span><span class="weight">{weight}</span></span>
                   {/each}
                 </span>
               </li>

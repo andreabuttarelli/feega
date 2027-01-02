@@ -5,7 +5,7 @@ const PNG_DATA = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).t
 const PICTURE = { mimeType: 'image/png', data: PNG_DATA };
 const HASH = 'a'.repeat(64);
 
-const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete', 'ai-image-get'];
+const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-adopt', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete', 'ai-image-get'];
 const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused', 'ai-image-data'];
 
 describe('what the phone chat screens may send and receive', () => {
@@ -350,6 +350,47 @@ describe('versions and comments on the phone', () => {
     const heard = JSON.parse(phoneHears(JSON.stringify({ kind: 'comments', enabled: true, comments: [{ id: 'k1', authorId: 'u1', authorName: 'Vera', body: 'Tighter' }], review: { status: 'open' } }))!);
 
     expect(heard).toEqual({ kind: 'comments', enabled: true, comments: [{ id: 'k1', authorName: 'Vera', body: 'Tighter' }] });
+  });
+});
+
+describe('a conversation the phone hands to the host', () => {
+  const ITEMS = [
+    { role: 'user', text: 'Shrink the hero', mid: 'm1' },
+    { role: 'agent', text: 'Done.', mid: 'drop-me' }
+  ];
+  const adopted = (extra: Record<string, unknown> = {}) => phoneSays({ kind: 'ai-adopt', agent: 'opencode', request: 'phone-1', items: ITEMS, ...extra });
+
+  it('keeps the agent, request and items, dropping what it does not define', () => {
+    expect(adopted({ extra: true })).toEqual({ kind: 'ai-adopt', agent: 'opencode', request: 'phone-1', items: [{ role: 'user', text: 'Shrink the hero', mid: 'm1' }, { role: 'agent', text: 'Done.' }] });
+  });
+
+  it('keeps a valid optional chat and refuses an invalid one', () => {
+    expect(adopted({ chat: 'chat-1' })).toEqual({ kind: 'ai-adopt', agent: 'opencode', request: 'phone-1', chat: 'chat-1', items: [{ role: 'user', text: 'Shrink the hero', mid: 'm1' }, { role: 'agent', text: 'Done.' }] });
+    expect(adopted({ chat: 'bad id' })).toBeNull();
+    expect(adopted({ chat: '' })).toBeNull();
+    expect(adopted({ chat: null })).toBeNull();
+    expect(adopted({ chat: 'x'.repeat(201) })).toBeNull();
+  });
+
+  it.each(['rm -rf', 5, null])('refuses the agent %j', (agent) => {
+    expect(adopted({ agent })).toBeNull();
+  });
+
+  it.each([undefined, 5, 'x'.repeat(201)])('refuses the request %j', (request) => {
+    expect(adopted({ request })).toBeNull();
+  });
+
+  it.each([undefined, 'nope', [], [{ role: 'user', text: 'x', mid: 'm1' }, ...Array.from({ length: 40 }, () => ({ role: 'agent', text: 'y' }))]])('refuses the items %j', (items) => {
+    expect(adopted({ items })).toBeNull();
+  });
+
+  it('refuses an item it does not know, a bad role, a bad mid, a long text, an agent first or too much text', () => {
+    expect(adopted({ items: [null] })).toBeNull();
+    expect(adopted({ items: [{ role: 'tool', text: 'x' }] })).toBeNull();
+    expect(adopted({ items: [{ role: 'user', text: 'x', mid: 'a b' }] })).toBeNull();
+    expect(adopted({ items: [{ role: 'user', text: 'x'.repeat(100_001), mid: 'm1' }] })).toBeNull();
+    expect(adopted({ items: [{ role: 'agent', text: 'x' }, { role: 'user', text: 'y', mid: 'm1' }] })).toBeNull();
+    expect(adopted({ items: Array.from({ length: 3 }, () => ({ role: 'user', text: 'x'.repeat(100_000), mid: 'm1' })) })).toBeNull();
   });
 });
 

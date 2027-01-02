@@ -8,6 +8,7 @@ import { memoryRoutes } from '../local-bridge/memory-routes';
 import { chatFacts, type Transcripts } from './chat-facts';
 import { memoryFor } from './memory-files';
 import { memoryHost } from './memory-host';
+import { chatFilesOf } from '../chats/chat-files';
 
 const read = (items: Item[]): Transcripts => ({ of: () => ({ slug: 'designer', items }), ofSlug: () => [items] });
 
@@ -39,5 +40,17 @@ describe('from the tool call to the next prompt', () => {
     await yes.routes['/memory/write'](new URLSearchParams(), { chat: 'c1', scope: 'shared', action: 'remember', text: 'ships on Fridays' });
     expect(await memoryFor(yes.root, 'designer')).toContain('- ships on Fridays');
     expect(readFileSync(join(yes.root, '.feega/memory-log.jsonl'), 'utf8').trim().split('\n')).toHaveLength(2);
+  });
+
+  it('/memory/search asks only for the chats of the calling chat author', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'memory-search-'));
+    const files = chatFilesOf(() => project, 'ada');
+    await files.save({ id: 'ada-chat', agent: 'opencode', slug: 'designer', author: 'ada', title: 'Ada', createdAt: 1, updatedAt: 1 }, [{ kind: ItemKind.Note, text: 'blue secret' }]);
+    await files.save({ id: 'bo-chat', agent: 'opencode', slug: 'designer', author: 'bo', title: 'Bo', createdAt: 1, updatedAt: 1 }, [{ kind: ItemKind.Note, text: 'blue plan' }]);
+    const routes = memoryRoutes({ write: async () => ({ outcome: 'applied', note: '' }) as never, list: async () => ({ file: '', notes: [] }), search: files.search });
+
+    expect(await routes['/memory/search'](new URLSearchParams({ q: 'blue', chat: 'ada-chat' }), null)).toEqual({ chats: [expect.objectContaining({ id: 'ada-chat' })] });
+    expect(await routes['/memory/search'](new URLSearchParams({ q: 'blue', chat: 'bo-chat' }), null)).toEqual({ chats: [expect.objectContaining({ id: 'bo-chat' })] });
+    expect(await routes['/memory/search'](new URLSearchParams({ q: 'blue' }), null)).toEqual({ chats: [] });
   });
 });

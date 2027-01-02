@@ -1,52 +1,72 @@
-import { Check, Plus } from 'lucide-react-native';
+import { Check, ChevronDown, Plus } from 'lucide-react-native';
+import { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { API_BASE } from '../config';
-import { CLOUD_CHATS } from '../state/cloud-chats';
-import { projectChoices } from '../state/project-choices';
-import { canAnswer } from '../state/start-project';
+import { CLOUD_PLACE, placesOf, shownOf, type PlaceRow } from '../state/project-places';
 import { useThreads } from './use-crew';
 import { color, space, type } from '../theme';
-import { Sheet } from './Sheet';
-import { SheetRow } from './SheetRow';
+import { Sheet, SheetSize } from './Sheet';
+import { SheetGroup, SheetLabel, SheetRow } from './SheetRow';
 import { useProjects } from './use-projects';
 
 const ICON = 20;
 const NEW_PROJECT_PATH = '/app/new';
-const READY_NOTE = 'Ready';
-const OFF_NOTE = 'Computer off';
+const OWN_NOTE = 'Your own agent, on this computer';
+const OWN_OFF_NOTE = 'Your own agent, when this computer is on';
+const CLOUD_NOTE = "Feega's AI, answers at once";
 const NEEDS_COMPUTER = 'Connect your computer to chat without a project. In Feega Cloud, pick one.';
 
 export const NO_PROJECT_LABEL = 'No project';
 
-export enum Free {
-  Offered = 'offered',
-  InCloud = 'in-cloud',
-  NeedsComputer = 'needs-computer'
-}
+type Props = { project?: string; place?: string | null; cloud: boolean; onPick: (project: string | undefined, place: string | null) => void; onClose: () => void };
 
-const FREE_LINES: Record<Exclude<Free, Free.NeedsComputer>, string> = {
-  [Free.Offered]: 'Just chat. It can look in your projects if you say yes',
-  [Free.InCloud]: 'Just chat, in Feega Cloud'
-};
-
-type Props = { project?: string; free: Free; onPick: (project: string | undefined) => void; onClose: () => void };
-
-export function ProjectSheet({ project, free, onPick, onClose }: Props) {
+export function ProjectSheet({ project, place = null, cloud, onPick, onClose }: Props) {
   const { linked } = useApp();
   const projects = useProjects();
-  const input = { chats: useThreads(), projects, linked, cloud: CLOUD_CHATS };
+  const chats = useThreads();
+  const sections = placesOf({ chats, projects, linked, cloud });
+  const [whole, setWhole] = useState<string[]>([]);
+
+  const noteOf = (row: PlaceRow): string | undefined => {
+    if (row.project !== undefined) {
+      return undefined;
+    }
+
+    if (row.place === CLOUD_PLACE) {
+      return CLOUD_NOTE;
+    }
+
+    return linked.some((one) => one.label === row.place && !one.online) ? OWN_OFF_NOTE : OWN_NOTE;
+  };
 
   return (
-    <Sheet title="Project" onClose={onClose}>
-      {free !== Free.NeedsComputer ? (
-        <SheetRow title={NO_PROJECT_LABEL} note={FREE_LINES[free]} lead={project ? <View style={styles.gap} /> : <Check size={ICON} color={color.text2} />} onPress={() => (onClose(), onPick(undefined))} />
-      ) : (
-        <Text style={styles.note}>{NEEDS_COMPUTER}</Text>
-      )}
-      {projectChoices(input).map((name) => (
-        <SheetRow key={name} title={name} note={canAnswer(name, input) ? READY_NOTE : OFF_NOTE} lead={name === project ? <Check size={ICON} color={color.text2} /> : <View style={styles.gap} />} onPress={() => (onClose(), onPick(name))} />
-      ))}
+    <Sheet title="Where" size={SheetSize.Tall} onClose={onClose}>
+      {linked.length === 0 && !cloud ? <Text style={styles.note}>{NEEDS_COMPUTER}</Text> : null}
+      {sections.map((section) => {
+        const rows = whole.includes(section.label) ? section.rows : shownOf(section.rows, project);
+
+        return (
+          <SheetGroup key={section.label}>
+            <SheetLabel text={section.label} />
+            {rows.map((row) => {
+              const name = row.project ?? NO_PROJECT_LABEL;
+              const chosen = row.project === project && row.place === place;
+
+              return (
+                <SheetRow
+                  key={`${name}|${row.place ?? ''}`}
+                  title={name}
+                  note={noteOf(row)}
+                  lead={chosen ? <Check size={ICON} color={color.text2} /> : <View style={styles.gap} />}
+                  onPress={() => (onClose(), onPick(row.project, row.place))}
+                />
+              );
+            })}
+            {rows.length < section.rows.length ? <SheetRow title={`Show all ${section.rows.filter((row) => row.project !== undefined).length}`} lead={<ChevronDown size={ICON} color={color.text2} />} label={`Show all projects, ${section.label}`} onPress={() => setWhole((open) => [...open, section.label])} /> : null}
+          </SheetGroup>
+        );
+      })}
       <SheetRow title="New project" lead={<Plus size={ICON} color={color.text2} />} onPress={() => (onClose(), void Linking.openURL(`${API_BASE}${NEW_PROJECT_PATH}`))} />
     </Sheet>
   );

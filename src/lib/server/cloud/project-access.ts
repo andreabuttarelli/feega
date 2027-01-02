@@ -2,16 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { openOrg, type Signed } from '$lib/server/cli-auth';
 import { asBearer } from '$lib/server/projects/handlers';
+import { isHidden } from '$lib/server/projects/hidden';
 import { isProjectId } from '$lib/server/projects/validate';
 import { Http, orgRoleOf, reject } from './access';
 
-export type TeamProject = { id: string; orgId: string; name: string; repo: string | null; branch: string | null };
+export type TeamProject = { id: string; orgId: string; name: string; repo: string | null; branch: string | null; personalOf?: string | null };
 
 export type OpenedProject = { supabase: SupabaseClient; user: Signed; project: TeamProject; canEdit: boolean; role: OrgRole };
 
 type Row = { id: string; org_id: string; name: string; repo: string | null; branch: string | null; personal_of?: string | null };
-
-const isHidden = (row: Row, userId: string): boolean => Boolean(row.personal_of) && row.personal_of !== userId;
 
 export async function openProject(sessionToken: string, id: unknown, action: OrgAction): Promise<OpenedProject | Response> {
   if (typeof id !== 'string' || !isProjectId(id)) {
@@ -35,5 +34,5 @@ export async function openProject(sessionToken: string, id: unknown, action: Org
     return reject('view_only', Http.Forbidden);
   }
 
-  return { supabase, user, role, canEdit: can(role, OrgAction.Edit), project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch } };
+  return { supabase, user, role, canEdit: can(role, OrgAction.Edit), project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch, personalOf: row.personal_of ?? null } };
 }

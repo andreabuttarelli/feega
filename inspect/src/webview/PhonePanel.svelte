@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -6,24 +7,27 @@
   import RailTip from './RailTip.svelte';
   import { copyToClipboard } from './external';
   import { toHost } from './host';
-  import { ToHost } from '../messages';
+  import { PhoneState } from '../host/phone-port';
+  import { AccountState, ToHost } from '../messages';
   import { COPIED_MS } from './phone-menu';
   import { qrOf } from './share-qr';
   import { CODE_LIFE_MS } from './phone-view';
   import { railConnected, railLinkOf, type Pairing } from './rail-phone';
-  import { SWITCH_WORDS } from './share-panel';
+  import { PhoneStage, SWITCH_WORDS, phoneStageOf } from './share-panel';
 
   const ANDROID_APP_URL = '';
 
   type Props = {
     pairing: Pairing | null;
+    account: AccountState;
     onpair: () => void;
+    onsignin: () => void;
     summon?: number;
     bare?: boolean;
     onopen?: () => void;
   };
 
-  let { pairing, onpair, summon = 0, bare = false, onopen }: Props = $props();
+  let { pairing, account, onpair, onsignin, summon = 0, bare = false, onopen }: Props = $props();
 
   let open = $state(false);
   let phoneTab = $state<'ios' | 'android'>('ios');
@@ -31,9 +35,13 @@
   let phoneButton = $state<HTMLButtonElement | null>(null);
   let phonesBefore = $state<number | null>(null);
   let lastSummon = 0;
+  let lastAccount = untrack(() => account);
 
   const joinLink = $derived(railLinkOf(pairing));
   const joinQr = $derived(qrOf(joinLink));
+  const pageLink = $derived(railLinkOf(null));
+  const pageQr = $derived(qrOf(pageLink));
+  const stage = $derived(phoneStageOf(pairing));
   const connected = $derived(phoneTab === 'ios' && railConnected(pairing, phonesBefore));
   const androidQr = ANDROID_APP_URL ? qrOf(ANDROID_APP_URL) : null;
   const activeLink = $derived(phoneTab === 'ios' ? joinLink : ANDROID_APP_URL || null);
@@ -57,7 +65,11 @@
   }
 
   function copyJoin() {
-    copyToClipboard(activeLink ?? '');
+    if (!activeLink) {
+      return;
+    }
+
+    copyToClipboard(activeLink);
     copied = true;
     setTimeout(() => (copied = false), COPIED_MS);
   }
@@ -72,6 +84,14 @@
   $effect(() => {
     if (open && pairing?.link && phonesBefore === null) {
       phonesBefore = pairing.phones.length;
+    }
+  });
+
+  $effect(() => {
+    const signedInNow = account === AccountState.SignedIn && lastAccount !== AccountState.SignedIn;
+    lastAccount = account;
+    if (open && signedInNow) {
+      untrack(onpair);
     }
   });
 
@@ -104,29 +124,49 @@
   </RailTip>
 {/if}
 
-{#if open && joinLink && joinQr}
+{#if open}
   <div class="phone-panel fmenu" class:bare role="menu" data-testid="phone-panel">
     <div class="fm-group">
       <div class="phone-tabs" role="tablist" aria-label="Platform" data-testid="phone-tabs">
         <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'ios'} aria-selected={phoneTab === 'ios'} data-testid="phone-tab-ios" onclick={() => ((phoneTab = 'ios'), (copied = false))}>iOS</button>
         <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'android'} aria-selected={phoneTab === 'android'} data-testid="phone-tab-android" onclick={() => ((phoneTab = 'android'), (copied = false))}>Android</button>
       </div>
-      {#if connected}
-        <div class="phone-empty" data-testid="phone-connected">
-          <div class="phone-empty-icon" aria-hidden="true"><Check size={20} /></div>
-          <p class="phone-empty-title">iPhone connected</p>
-        </div>
-      {:else if activeLink && activeQr}
-        <div class="fm-row"><span class="fm-name">{phoneTab === 'ios' ? 'Feega on your iPhone' : 'Feega on Android'}</span></div>
-        <figure class="qr" data-testid="phone-qr">
-          <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneTab === 'ios' ? 'QR code of the iPhone link' : 'QR code of the Android link'}><path d={activeQr.path} /></svg>
-          <figcaption>{phoneTab === 'ios' ? 'Scan with your iPhone camera' : 'Scan with your Android camera'}</figcaption>
-        </figure>
-        {#if phoneTab === 'ios'}<p class="phone-who">{SWITCH_WORDS.phone}</p>{/if}
-        <div class="phone-actions">
-          <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: activeLink }), close())}><ExternalLink size={15} /><span>open the link</span></button>
-          <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
-        </div>
+      {#if phoneTab === 'ios'}
+        {#if connected}
+          <div class="phone-empty" data-testid="phone-connected">
+            <div class="phone-empty-icon" aria-hidden="true"><Check size={20} /></div>
+            <p class="phone-empty-title">iPhone connected</p>
+          </div>
+        {:else if stage === PhoneStage.Wait}
+          <div class="qr off" data-testid="phone-qr-off"><span>{SWITCH_WORDS.waiting}</span></div>
+        {:else if stage === PhoneStage.Code && activeLink && activeQr}
+          <div class="fm-row"><span class="fm-name">Feega on your iPhone</span></div>
+          <figure class="qr" data-testid="phone-qr">
+            <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={activeQr.path} /></svg>
+            <figcaption>Scan with your iPhone camera</figcaption>
+          </figure>
+          <p class="phone-who">{SWITCH_WORDS.phone}</p>
+          <div class="phone-actions">
+            <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: activeLink }), close())}><ExternalLink size={15} /><span>open the link</span></button>
+            <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
+          </div>
+        {:else}
+          <figure class="qr" data-testid="phone-qr">
+            <svg viewBox="0 0 {pageQr.size} {pageQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={pageQr.path} /></svg>
+            <figcaption>Scan with your iPhone camera</figcaption>
+          </figure>
+          {#if account !== AccountState.SignedIn || stage === PhoneStage.SignIn}
+            <p class="phone-who" data-testid="phone-signin-line">{SWITCH_WORDS.phoneSignIn}</p>
+            <div class="phone-actions">
+              <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-signin" disabled={account === AccountState.Waiting} onclick={onsignin}>{account === AccountState.Waiting ? 'waiting for the browser' : 'sign in'}</button>
+            </div>
+          {:else if stage === PhoneStage.TurnOn}
+            <p class="phone-who" data-testid="phone-turn-on-line">{pairing?.state === PhoneState.Unavailable ? SWITCH_WORDS.unreachable : SWITCH_WORDS.phoneTurnOn}</p>
+            <div class="phone-actions">
+              <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-on" onclick={onpair}>turn on</button>
+            </div>
+          {/if}
+        {/if}
       {:else}
         <div class="phone-empty" data-testid="phone-android-soon">
           <div class="phone-empty-icon" aria-hidden="true"><Smartphone size={20} /></div>
@@ -279,6 +319,17 @@
     margin: auto 0;
   }
 
+  .qr.off {
+    place-items: center;
+    width: 188px;
+    height: 188px;
+    margin: auto;
+    border-radius: 16px;
+    background: var(--ui-input);
+    color: var(--ui-text-3);
+    text-align: center;
+  }
+
   .qr svg {
     width: 168px;
     height: 168px;
@@ -331,6 +382,11 @@
     flex: none;
     width: var(--sh-icon-s);
     height: var(--sh-icon-s);
+  }
+
+  .phone-cta:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .phone-cta.primary {

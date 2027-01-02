@@ -33,4 +33,17 @@ describe('machine credential', () => {
   it('is not a token the other routes could take for a session', async () => {
     expect((await mintCredential(claims, SECRET, NOW)).split('.')).toHaveLength(2);
   });
+
+  it('round trips an optional project claim', async () => {
+    const withProject = { ...claims, prj: 'proj-1' };
+    const token = await mintCredential(withProject, SECRET, NOW);
+
+    expect(await verifyCredential(token, SECRET, NOW + 1000)).toEqual({ ...withProject, exp: NOW + CREDENTIAL_TTL_MS });
+  });
+
+  it.each([123, null, true, { id: 'proj-1' }, ['proj-1']])('refuses a token whose project claim is not a string: %j', async (bad) => {
+    const token = await mintCredential({ ...claims, prj: bad as unknown as string }, SECRET, NOW);
+
+    expect(await verifyCredential(token, SECRET, NOW)).toBeNull();
+  });
 });

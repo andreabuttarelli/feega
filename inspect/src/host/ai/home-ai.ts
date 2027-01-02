@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ToHost, ToView, type AiCredits, type HostMessage, type ViewMessage } from '../../messages';
+import { ToHost, ToView, type AiCredits, type Authored, type HostMessage, type ViewMessage } from '../../messages';
 import { machineEnv, type AgentEnv } from '../agents';
 import type { Transport } from '../platform';
 import { acpAgents, AcpId, billingOf } from './acp-agents';
@@ -46,6 +46,7 @@ export type HomeAccount = {
 };
 
 export type HomeAiDeps = {
+  keeper?: string;
   account?: HomeAccount;
   adapterDir?: string;
   root?: string;
@@ -69,7 +70,7 @@ const NO_IMAGES = {
   trim: async () => undefined
 };
 
-const REFUSABLE_KINDS = new Set<ToHost>([ToHost.AiStart, ToHost.AiSend]);
+const REFUSABLE_KINDS = new Set<ToHost>([ToHost.AiStart, ToHost.AiAdopt, ToHost.AiSend]);
 
 function listOnlyAi(env: () => AgentEnv, post: (message: ViewMessage) => unknown): HomeAi {
   let stopped = false;
@@ -127,6 +128,7 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
   });
 
   const ai = aiChat({
+    ...(deps.keeper && { keeper: deps.keeper }),
     idleMs: IDLE_MS,
     root: () => root,
     env: homeEnv,
@@ -177,17 +179,18 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
       return;
     }
     if (message.kind === ToHost.AiStart) {
-      ai.hold(message.agent, null, message.request, undefined, message.newChat ? StartKind.NewChat : StartKind.Opening);
+      const author = (message as Authored).by?.userId;
+      ai.hold(message.agent, null, message.request, undefined, message.newChat ? StartKind.NewChat : StartKind.Opening, author);
       return;
     }
     if (message.kind === ToHost.AiWake) {
-      return feegaReady().then(() => ai.wake(message.chat));
+      return feegaReady().then(() => ai.wake(message.chat, (message as Authored).by?.userId));
     }
     if (message.kind === ToHost.AiSwitch) {
-      return feegaReady().then(() => ai.switchAgent(message.agent, message.chat));
+      return feegaReady().then(() => ai.switchAgent(message.agent, message.chat, null, (message as Authored).by?.userId));
     }
     if (message.kind === ToHost.AiConfig) {
-      return ai.setConfig(message.id, message.value, message.chat);
+      return ai.setConfig(message.id, message.value, message.chat, (message as Authored).by?.userId);
     }
   };
 

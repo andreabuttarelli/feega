@@ -528,6 +528,7 @@ import { canvasSurface } from './canvas-surface';
   import NewPage from './NewPage.svelte';
   import { PageSheet } from './page-sheet';
   import { serverLook } from './server-look';
+  import { markHostReady, opening as boot, startOpening } from './opening.svelte';
   import { serverRow } from './server-rows';
   import { logoRows } from './logo-rows';
   import NewPageCta from './NewPageCta.svelte';
@@ -550,6 +551,8 @@ import { canvasSurface } from './canvas-surface';
   import type { Consent, Keep } from '../../../packages/carry-on/src/choice';
   import { CarryPlace, asksSheet, carryPlaceOf, carryTitle, notNowOf } from './carry-phone';
   import type { CarryView } from '../host/carry-session';
+  import type { CloudNewerView } from '../host/cloud-newer';
+  import { cloudNewerLine } from './cloud-newer';
   import { SvelteSet } from 'svelte/reactivity';
   import { hiddenAfterToggle, layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
   import { ClassFamily } from '@feega/live-edit/live-fields';
@@ -1404,6 +1407,7 @@ import { canvasSurface } from './canvas-surface';
     ondismiss: () => toHost({ kind: ToHost.CarryDismiss })
   };
   const carryShown = $derived(carry !== null && Boolean(carry.ask || carry.offer || carry.brought || carry.notice));
+  let cloudNewer = $state<CloudNewerView | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
   let editorMode = $state<EditorMode>(seed.place);
@@ -1482,7 +1486,7 @@ import { canvasSurface } from './canvas-surface';
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
   const dismissedFonts = new SvelteSet<string>();
   const fontNotice = $derived(palette.missing.find((m) => !dismissedFonts.has(m.family)) ?? null);
-  const STACKED_IN_CHAT = [CanvasNotice.MissingFont];
+  const STACKED_IN_CHAT = [CanvasNotice.MissingFont, CanvasNotice.CloudNewer];
   const presentNotices = $derived(
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
@@ -1490,6 +1494,7 @@ import { canvasSurface } from './canvas-surface';
       telemetryNotice && CanvasNotice.TelemetryNotice,
       fontNotice && CanvasNotice.MissingFont,
       remoteWrite && CanvasNotice.RemoteWrite,
+      cloudNewer && CanvasNotice.CloudNewer,
       (problem || saved || warning) && CanvasNotice.Status
     ].filter((id) => id !== null && id !== false && id !== '' && id !== undefined && (!chatLayout || STACKED_IN_CHAT.includes(id as CanvasNotice))) as CanvasNotice[]
   );
@@ -1771,10 +1776,12 @@ import { canvasSurface } from './canvas-surface';
   }
 
   let workTabs = $state<WorkTab[]>(SHELL.tabs.map((kind) => newTab(kind, null, TABS[kind].label)));
-  let workTab = $state(workTabs[0].id);
+  let workTab = $state(workTabs[0]?.id ?? '');
   let closedTabs = $state<WorkTab[]>([]);
+  let closedAll = $state(false);
   let layout = $state.raw<ViewLayout>(freshLayout(workTab));
   let viewRoom = $state.raw<Room>({ w: window.innerWidth, h: window.innerHeight });
+  const noTabs = $derived(closedAll && workTabs.length === 0);
   const tabIds = $derived(workTabs.map((tab) => tab.id));
   const fullLayout = $derived(settled(layout, tabIds, workTab));
   const groupNow = $derived(openGroup(fullLayout));
@@ -2072,12 +2079,17 @@ import { canvasSurface } from './canvas-surface';
     if (gone.length === 0) {
       return;
     }
-    const fallback = pagesShown() ? SideTab.Page : SideTab.Boards;
-    const left = rest.length > 0 ? rest : [newTab(fallback, null, fallback)];
-    const next = left[Math.min(workTabs.indexOf(gone[0]), left.length - 1)].id;
-    layout = ids.reduce((now, id) => closedTab(now, id, next), fullLayout);
-    workTabs = left;
+    const next = rest.length > 0 ? rest[Math.min(workTabs.indexOf(gone[0]), rest.length - 1)].id : '';
+    const remaining = ids.reduce((now, id) => closedTab(now, id, next), fullLayout);
+    layout = rest.length > 0 ? remaining : { ...remaining, shown: '' };
+    workTabs = rest;
     closedTabs = gone.reduce(tabRemembered, closedTabs);
+    if (rest.length === 0) {
+      workTab = '';
+      closedAll = true;
+      sideTab = SideTab.Page;
+      openBoard(null);
+    }
     followLead(layout.shown);
   }
 
@@ -2128,7 +2140,11 @@ import { canvasSurface } from './canvas-surface';
       workBack = null;
       closedTabs = closedTabs.filter((tab) => !lostTab(tab));
       const kept = workTabs.filter((tab) => !lostTab(tab));
-      workTabs = kept.length > 0 ? kept : fromRequest ? [] : [boardTabOf(blankBoard())];
+      workTabs = kept.length > 0 ? kept : fromRequest || closedAll ? [] : [boardTabOf(blankBoard())];
+      if (workTabs.length === 0) {
+        workTab = '';
+        return;
+      }
       sideTab = SideTab.Boards;
       const next = workTabs.find((tab) => tab.id === workTab) ?? workTabs.at(-1);
       next && activateWork(next);
@@ -2138,7 +2154,7 @@ import { canvasSurface } from './canvas-surface';
   let firstBoardShown = false;
 
   $effect(() => {
-    if (!fromRequest || !chatLayout || pagesShown() || firstBoardShown) {
+    if (!fromRequest || !chatLayout || pagesShown() || firstBoardShown || closedAll) {
       return;
     }
     if (workTabs.some((tab) => tab.kind === SideTab.Boards && tab.arg !== null && !lostTab(tab))) {
@@ -2166,6 +2182,9 @@ import { canvasSurface } from './canvas-surface';
     const home = newTab(SideTab.Page, '/', labelOfRoute('/').toLowerCase());
     const kept = workTabs.filter((tab) => tab.id !== blank);
     if (kept.length === 0) {
+      if (closedAll) {
+        return;
+      }
       workTabs = [home];
       activateWork(home);
       return;
@@ -2258,6 +2277,12 @@ import { canvasSurface } from './canvas-surface';
       workTab = saved.active;
       layout = savedLayout(saved.layout) ?? layout;
       restoreBar(saved.bar);
+      if (saved.tabs.length === 0) {
+        closedAll = true;
+        firstBoardShown = true;
+        return;
+      }
+      closedAll = false;
       const here = saved.tabs.find((tab) => tab.id === saved.active);
       if (here?.kind === SideTab.Boards) {
         sideTab = here.kind;
@@ -2283,6 +2308,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function placedHere(route: string | undefined): boolean {
+    if (noTabs || !tabOf(workTab)) {
+      return false;
+    }
     const live = paneNow.state?.live ?? [workTab, ...framed];
     const pages = live.map((id) => tabOf(id)).filter((tab) => tab?.kind === SideTab.Page) as WorkTab[];
 
@@ -2647,7 +2675,10 @@ import { canvasSurface } from './canvas-surface';
   $effect(startDesk);
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
-  const projectName = $derived(project || home.arrival?.name || currentProject?.name || 'project');
+  const waitingForHost = $derived(boot.active && !boot.ready);
+  const openingProblem = $derived(waitingForHost ? boot.problem : null);
+  const projectName = $derived(project || boot.name || home.arrival?.name || currentProject?.name || 'project');
+  $effect(() => startOpening());
   const widthKey = $derived(currentKey ?? (project || home.arrival?.name || currentProject?.name || null));
 
   let asksTaken = false;
@@ -2676,23 +2707,40 @@ import { canvasSurface } from './canvas-surface';
   function resumeWork(work: WorkMemory | null) {
     resumedWidth = work?.chatWidth ?? null;
     if (!work) {
+      if (workTabs.length > 0) {
+        return;
+      }
+      const fresh = SHELL.tabs.map((kind) => newTab(kind, null, TABS[kind].label));
+      workTabs = fresh;
+      workTab = fresh[0].id;
+      layout = freshLayout(workTab, fullLayout.chat);
+      closedAll = false;
       return;
     }
     wide = work.wide;
     chatWidth = work.chatWidth ?? chatWidth;
     shownLocale = work.locale;
     seedCameras(work.cameras);
-    const here = work.tabs?.tabs.find((tab) => tab.id === work.tabs!.active);
-    if (!work.tabs || !here) {
+    if (!work.tabs) {
       return;
     }
     workTabs = work.tabs.tabs;
     closedTabs = work.tabs.closed;
-    workTab = here.id;
+    workTab = work.tabs.active;
     keptTitles = Object.fromEntries(workTabs.flatMap((tab) => (tab.kind === SideTab.Page && tab.arg ? [[tab.arg, tab.title]] : [])));
     layout = work.layout ?? layout;
     restoreBar(work.bar);
+    const here = workTabs.find((tab) => tab.id === workTab) ?? null;
     workBack = here;
+    if (!here) {
+      closedAll = workTabs.length === 0;
+      if (closedAll) {
+        firstBoardShown = true;
+        sideTab = SideTab.Page;
+      }
+      return;
+    }
+    closedAll = false;
     if (here.kind === SideTab.Page) {
       pageFocus = here.arg ?? pageFocus;
       route = here.arg ?? route;
@@ -3068,6 +3116,7 @@ import { canvasSurface } from './canvas-surface';
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
   const chatAlone = $derived(atHome && home.talked && !product.flow);
+  const chatSolo = $derived(chatAlone || noTabs);
   const projectDrawn = $derived(drawsProject(home.place));
 
   $effect(() => {
@@ -5431,7 +5480,6 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
-    [ToView.Plans]: aiHeard,
     [ToView.AiCredits]: aiHeard,
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,
@@ -5503,6 +5551,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
     [ToView.Carry]: (m) => (carry = m.view),
+    [ToView.CloudNewer]: (m) => (cloudNewer = m.view),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
@@ -5550,7 +5599,7 @@ import { canvasSurface } from './canvas-surface';
 
   const heard = (m: ViewMessage) => m.kind in handlers && (handlers[m.kind as keyof typeof handlers] as (m: ViewMessage) => void)(m);
 
-  fromHost((m) => (waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
+  fromHost((m) => (markHostReady(), waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
   desktopShell?.home?.onVoice(heard);
   setPendingErrorSink((text) => (problem = { text }));
   toHost({ kind: ToHost.Ready });
@@ -7415,7 +7464,7 @@ import { canvasSurface } from './canvas-surface';
   });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
-  const boardUp = $derived(boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
+  const boardUp = $derived(!noTabs && boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
   $effect.pre(() => {
     pageHeightShown = shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas;
   });
@@ -7428,7 +7477,7 @@ import { canvasSurface } from './canvas-surface';
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
   const slim = $derived(row.topBar === TopBar.Git || (bare && shown !== ViewKind.PagesCanvas));
   const beside = $derived(besideOf(shown));
-  const canvasUp = $derived(shown === ViewKind.PagesCanvas && !boardUp && active !== SwitchMode.Boards);
+  const canvasUp = $derived(!noTabs && shown === ViewKind.PagesCanvas && !boardUp && active !== SwitchMode.Boards);
   let heldFocus = $state<string | null>(null);
   let heldProject = '';
   $effect.pre(() => {
@@ -8467,7 +8516,7 @@ import { canvasSurface } from './canvas-surface';
     {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} onhandoff={account.visitor ? undefined : () => handoffPopover?.reveal()} {...sharePanel} />{/if}
     {@render handoffBlock()}
   {:else}
-    <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+    <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} disabled={waitingForHost} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {@render handoffBlock()}
@@ -8508,7 +8557,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet publishBlock()}
-  {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
+  {#if !account.visitor}<PublishButton publish={publishing} disabled={waitingForHost} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
 {/snippet}
 
 {#snippet layersList()}
@@ -8662,7 +8711,7 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
 
-      {#if !url && !chatLayout}<StageWait line="" picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}
+      {#if !url && !chatLayout}{#if openingProblem}{@render openingStopped(openingProblem)}{:else}<StageWait line={waitingForHost ? boot.stepLine : ''} picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}{/if}
       {#if shown !== ViewKind.PagesCanvas}{@render structureMenu()}{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
@@ -8735,6 +8784,9 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class="link" data-testid="remote-write-undo" onclick={undoRemoteWrite}>Undo</button>
             <CloseButton onclose={() => (remoteWrite = null)} />
           </div>
+        {/if}
+        {#if id === CanvasNotice.CloudNewer && cloudNewer}
+          <NoticeLine line={cloudNewerLine(cloudNewer, { onopen: (url) => external.link(url), ondismiss: () => ((cloudNewer = null), toHost({ kind: ToHost.CloudNewerDismiss })) })} />
         {/if}
         {#if id === CanvasNotice.Status}
           <div class="notice" class:bad={problem} data-testid="status" role="presentation" {...problemFade.holds}>
@@ -8874,7 +8926,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null}
-  <ChatColumn {barred} alone={chatAlone} floating={wide && !chatAlone} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn {barred} alone={chatSolo} floating={wide && !chatSolo} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
@@ -8929,6 +8981,10 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
+{#snippet openingStopped(problem: { message: string })}
+  <StageWait><EmptyState testid="opening-problem" line={problem.message} action={boot.back ? 'See what it needs' : undefined} onaction={() => boot.back && location.assign(boot.back)} /></StageWait>
+{/snippet}
+
 {#snippet notLoaded()}
   {#if url && previewState === Preview.PageNotLoaded}
     <div class="not-loaded" data-testid="preview-not-loaded" role="alert"><EmptyState line={emptyText(previewState)} action={TRY_AGAIN.label} onaction={retryPage} /></div>
@@ -8942,10 +8998,10 @@ import { canvasSurface } from './canvas-surface';
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : true)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}>{#if openingProblem}{@render openingStopped(openingProblem)}{:else}<StageWait line={url ? LOADING_LINE.toLowerCase() : waitingForHost ? boot.stepLine : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}</div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
-    {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
+    {#if workTabs.length === 0 && !noTabs}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
     {#if sideTab === SideTab.Studio && !studio.editing}
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><AreaBoundary><TabView /></AreaBoundary></div>
@@ -9032,8 +9088,8 @@ import { canvasSurface } from './canvas-surface';
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
-{#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} summon={phoneSummon} bare={true} />{/if}
-<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatAlone} alone={chatAlone} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
+{#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} account={account.state} onpair={() => toHost({ kind: ToHost.PairShow })} onsignin={() => toHost({ kind: ToHost.SignIn })} summon={phoneSummon} bare={true} />{/if}
+<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatSolo} alone={chatSolo} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
   {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}
@@ -9047,7 +9103,7 @@ import { canvasSurface } from './canvas-surface';
   <RailTip label="Feega menu: settings and account">{@render feegaBlock()}</RailTip>
   {/snippet}
   <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
-  <ConnectorsButton />
+  <ConnectorsButton disabled={waitingForHost} />
 </ModeRail></AreaBoundary>
 <div class="win-gap" style:width="{phone ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>

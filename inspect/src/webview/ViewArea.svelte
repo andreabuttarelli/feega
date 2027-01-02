@@ -21,11 +21,12 @@
     onfocus: (tab: string) => void;
     onplace: (tab: string, beside: string, drop: Drop) => void;
     canplace: (tab: string, beside: string, drop: Drop) => boolean;
+    inert?: boolean;
   };
 
   type Edge = { tab: string; stacked: boolean; x: number; y: number; length: number; from: number; span: number };
 
-  let { layout, views, keeps, lead, headed, holds, strip, head, stage, body, over, onlayout, onfocus, onplace, canplace }: Props = $props();
+  let { layout, views, keeps, lead, headed, holds, strip, head, stage, body, over, onlayout, onfocus, onplace, canplace, inert = false }: Props = $props();
 
   const KEY_STEP = 0.05;
   const KEY_MOVES: Record<string, number> = { ArrowLeft: -KEY_STEP, ArrowUp: -KEY_STEP, ArrowRight: KEY_STEP, ArrowDown: KEY_STEP };
@@ -144,7 +145,7 @@
   const focus = (tab: string) => split && views.focus !== tab && onfocus(tab);
 </script>
 
-<section style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" class="view-area" data-testid="view-area">
+<section style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" class="view-area" data-testid="view-area" inert={inert ? true : undefined}>
   <div class="strip" data-testid="view-strip">{@render strip()}</div>
   <div class="frames" class:headed bind:this={frames} style="--over-x:{leadRect.x + leadRect.w / 2};--over-y:{1 - leadRect.y - leadRect.h}">
     {#if headed}

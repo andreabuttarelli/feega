@@ -226,7 +226,9 @@ export type Roster = { team: TeamAgent[]; providers: Provider[] };
 
 export const NO_PROJECT = '~none';
 
-export type StartTarget = { provider: string; slug?: string; project?: string };
+export type StartTarget = { provider: string; slug?: string; project?: string; computer?: string };
+
+export type AdoptItem = { role: 'user'; text: string; mid: string } | { role: 'agent'; text: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 
@@ -263,6 +265,7 @@ export interface Transport {
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
+  adopt?(agent: string, items: AdoptItem[], chat?: string): Promise<string>;
   proposals(): Promise<Proposal[]>;
   reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe;
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;

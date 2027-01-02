@@ -12,16 +12,16 @@ const SHOP: ProjectInfo = { id: 'p1', orgId: ORG, name: 'Shop', repo: 'acme/shop
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 const NOW = new Date().toISOString();
 
-const session = (teamProjectId: string | null) => ({ id: 'abcdefghij', org_id: ORG, team_project_id: teamProjectId, status: 'live', expires_at: FUTURE, last_seen_at: NOW });
+const session = (teamProjectId: string | null, over = {}) => ({ id: 'abcdefghij', org_id: ORG, team_project_id: teamProjectId, status: 'live', expires_at: FUTURE, last_seen_at: NOW, visibility: 'org', host_user_id: 'u2', ...over });
 
-async function editThrough(teamProjectId: string | null) {
-  const db = fakeDb({ share_sessions: [session(teamProjectId)], project_presence: [] });
+async function editThrough(teamProjectId: string | null, over = {}) {
+  const db = fakeDb({ share_sessions: [session(teamProjectId, over)], project_presence: [] });
   const relay: Asker = vi.fn(async () => ({ text: 'written', png: null }));
   const repo = { read: vi.fn(async () => ''), edit: vi.fn(async () => ({ commitUrl: 'https://github.com/acme/shop/commit/abc' })) };
   const ports = {
     projects: { list: async () => [{ ...SHOP, sandbox: ProjectSandbox.NeverOpened, attached: false, viewers: 0 }], find: async () => SHOP, presence: async () => [] },
     repo,
-    live: liveOf({ places: (project) => placesIn(db, project), askers: { [Surface.Relay]: relay, [Surface.Cloud]: vi.fn() as unknown as Asker } }),
+    live: liveOf({ places: (project, caller) => placesIn(db, project, caller), askers: { [Surface.Relay]: relay, [Surface.Cloud]: vi.fn() as unknown as Asker } }),
     cloud: { link: async () => ({ ok: false as const, reason: 'none' }), liveLink: (id: string) => `https://oh.feega.app/s/${id}` },
     apps: { search: vi.fn(), run: vi.fn() },
     sandbox: { status: vi.fn(), open: vi.fn(), chooseApp: vi.fn() },
@@ -44,6 +44,14 @@ describe('edit_file routing', () => {
 
     expect(relay).toHaveBeenCalledTimes(1);
     expect(repo.edit).not.toHaveBeenCalled();
+  });
+
+  it('reaches a private session only for the person who hosts it', async () => {
+    const colleague = await editThrough(SHOP.id, { visibility: 'own' });
+    const host = await editThrough(SHOP.id, { visibility: 'own', host_user_id: 'u1' });
+
+    expect(colleague.relay).not.toHaveBeenCalled();
+    expect(host.relay).toHaveBeenCalledTimes(1);
   });
 
   it('skips a live session that is not bound and commits to GitHub instead', async () => {

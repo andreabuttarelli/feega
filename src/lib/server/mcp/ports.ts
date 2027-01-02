@@ -25,9 +25,9 @@ export type ProjectListing = ProjectInfo & ProjectStatus;
 export type Presence = { name: string; surface: 'local' | 'cloud'; device: string | null; since: string };
 
 export type ProjectsPort = {
-  list: (orgIds: string[]) => Promise<ProjectListing[]>;
-  find: (orgIds: string[], ref: string) => Promise<ProjectInfo | null>;
-  presence: (project: ProjectInfo) => Promise<Presence[]>;
+  list: (caller: Caller) => Promise<ProjectListing[]>;
+  find: (caller: Caller, ref: string) => Promise<ProjectInfo | null>;
+  presence: (project: ProjectInfo, caller: Caller) => Promise<Presence[]>;
 };
 
 export type RepoTarget = { repo: string; branch: string; orgId: string };
@@ -76,7 +76,7 @@ export type Landed = Answered & { place: Place };
 
 export type LivePort = {
   ask: (project: ProjectInfo, caller: Caller, kind: AskKind, args?: AskArgs) => Promise<Landed | null>;
-  places: (project: ProjectInfo) => Promise<Place[]>;
+  places: (project: ProjectInfo, caller: Caller) => Promise<Place[]>;
 };
 
 export type CloudLink = { ok: true; url: string } | { ok: false; reason: string };

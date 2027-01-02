@@ -10,6 +10,7 @@ import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { Approver, ToHost, ToView } from '../../messages';
 import { AskKind, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
+import { Place } from './standing';
 import { Standing, standingOf } from './visitor-registry';
 import type { HostAnswers } from './host-answers';
 import { BIND_KEY, HOST_FP, VISITOR_FP, fakeRuntime, hello, sdpOf } from './p2p/fakes';
@@ -95,11 +96,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; appNow?: () => string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; appNow?: () => string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void; place?: Place; machineOwner?: string } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), appNow: options.appNow, projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), appNow: options.appNow, projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport, place: options.place, machineOwner: options.machineOwner });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -819,6 +820,33 @@ describe('shareClient', () => {
 
     await waitFor(() => seen.at(-1)?.length, 'the agent');
     expect(seen.at(-1)).toEqual([{ userId: 'u1', name: 'Claude' }]);
+  });
+
+  it('shows a Cloud chat event only to its author and refuses writing another owner chat', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'feega-cloud-chats-'));
+    mkdirSync(join(root, '.feega/chats'), { recursive: true });
+    writeFileSync(join(root, '.feega/chats/index.json'), JSON.stringify({ c1: { id: 'c1', author: 'ada' }, c2: { id: 'c2', author: 'bo' } }));
+    const { relay, editor } = await rig({ place: Place.CloudMachine, projectRoot: root, machineOwner: 'ada' });
+    const bo = { userId: 'bo', name: 'Bo', role: 'editor' as const };
+    await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(bo) }, protocols: [] }));
+    await waitFor(() => editor.sockets.length === 2, 'two local editor sockets');
+
+    const event = JSON.stringify({ kind: ToView.AiEvent, chat: 'c1', event: { kind: 'text', text: 'secret' } });
+    editor.sockets.forEach((socket) => socket.socket.send(event));
+    const mine = await relay.next((f) => f.type === FrameType.WsText && f.streamId === 3);
+    expect(JSON.parse(textOf(mine.payload)!)).toMatchObject({ kind: ToView.AiEvent, chat: 'c1' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(relay.frames.filter((f) => f.type === FrameType.WsText && f.streamId === 4)).toEqual([]);
+
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.AiRename, chat: 'c2', title: 'Stolen' })));
+    const refusal = await relay.next((f) => f.type === FrameType.WsText && f.streamId === 3);
+    expect(JSON.parse(textOf(refusal.payload)!)).toMatchObject({ kind: ToView.Edited, ok: false });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(editor.sockets.every((socket) => socket.messages.every((message) => !message.includes('Stolen')))).toBe(true);
+
+    await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.AiRename, chat: 'c1', title: 'Mine' })));
+    await waitFor(() => editor.sockets.some((socket) => socket.messages.some((message) => message.includes('Mine'))), 'own chat rename');
   });
 });
 

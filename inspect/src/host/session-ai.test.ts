@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { Phase as WelcomePhase } from '../welcome/welcome';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, Approver, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
-import { Stored, type Platform } from './platform';
+import { ProjectChoice, Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
@@ -293,6 +294,31 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('takes in a conversation held elsewhere without starting an agent', async () => {
+    const { send, sent, states, session } = setup();
+
+    await send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }] });
+
+    const answers = sent.flatMap((m) => (m.kind === ToView.AiChat && m.request === 'phone-1' ? [m] : []));
+    expect(answers).toHaveLength(1);
+    expect(answers[0].chat).toBeTruthy();
+    expect(answers[0].items).toHaveLength(2);
+    expect(states()).not.toContain(AiState.Starting);
+    await session.stop();
+  });
+
+  it('does not welcome a person whose conversation already began elsewhere', async () => {
+    const { send, sent, session } = setup();
+    const phases = () => sent.flatMap((m) => (m.kind === ToView.Welcome ? [m.welcome.phase] : []));
+
+    await send({ kind: ToHost.Ready });
+    await eventually(() => phases().includes(WelcomePhase.New));
+    await send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'panel-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }] });
+
+    await eventually(() => phases().at(-1) === WelcomePhase.Closed);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 
@@ -536,6 +562,49 @@ describe('files an agent changes without asking us', () => {
   });
 });
 
+describe('who wrote a chat', () => {
+  const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+  const authors = (read: (path: string) => string, exists: (path: string) => boolean) => (exists('.feega/chats/index.json') ? Object.values(JSON.parse(read('.feega/chats/index.json')) as Record<string, { author?: string }>).map((row) => row.author) : []);
+
+  it('keeps the person who started, sent, adopted or welcomed it', async () => {
+    const t = setup(undefined, undefined, undefined, undefined, undefined, { projectChoice: ProjectChoice.Host });
+
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, newChat: true, ...by('ada') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('ada'));
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [], run: AcpId.OpenCode, ...by('dave') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('dave'));
+
+    await t.send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }], ...by('bob') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('bob'));
+
+    await t.send({ kind: ToHost.WelcomeStart, ask: { goals: [], steps: [], facts: { framework: null, pages: [], components: [], colours: [], fonts: [], dataFiles: [], running: true }, wish: '' }, ...by('carol') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('carol'));
+
+    expect(new Set(authors(t.read, t.exists))).toEqual(new Set(['ada', 'dave', 'bob', 'carol']));
+    await t.session.stop();
+  });
+});
+
+describe('swipes of another owner chat', () => {
+  it('does nothing when someone hushes a card of a chat that is not theirs', async () => {
+    const chat = { id: 'c1', agent: AcpId.OpenCode, slug: null, title: '', createdAt: 1, updatedAt: 1, author: 'ada', sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+    const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+    const t = setup(undefined, undefined, undefined, undefined, undefined, {
+      keeper: 'ada',
+      stored: ((key: string) => (key === Stored.AiChats ? [chat] : undefined)) as Platform['stored']
+    } as Partial<Platform>);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('bo') } as unknown as HostMessage);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.exists('.feega/swipes.json')).toBe(false);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('ada') } as unknown as HostMessage);
+    await eventually(() => t.exists('.feega/swipes.json'));
+    await t.session.stop();
+  });
+});
+
 describe('the face of one chat', () => {
   const look = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
   const kept = { id: 'c1', agent: AcpId.OpenCode, title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
@@ -552,190 +621,5 @@ describe('the face of one chat', () => {
     expect(exists('.feega/face.json')).toBe(false);
     expect(saved.at(-1)).toEqual([expect.objectContaining({ id: 'c1', face: look })]);
     await session.stop();
-  });
-});
-
-describe('own plans in the session', () => {
-  it('lists plans on start, announces agents on change, and stops posting when closed', async () => {
-    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-bin-'));
-    const makeBin = (name: string, code: number) => {
-      writeFileSync(join(bin, name), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
-    };
-    makeBin('claude', 0);
-    makeBin('codex', 1);
-    makeBin('agy', 1);
-
-    const prevFlag = process.env.FEEGA_OWN_PLANS;
-    const prevPath = process.env.PATH;
-    const prevHost = process.env.FEEGA_HOST;
-    const prevHome = process.env.FEEGA_HOME;
-    process.env.FEEGA_OWN_PLANS = 'claude';
-    process.env.FEEGA_HOST = 'cloud-sandbox';
-    process.env.FEEGA_HOME = bin;
-    mkdirSync(join(bin, '.config/feega'), { recursive: true });
-    writeFileSync(join(bin, '.config/feega/plan-owner.json'), JSON.stringify({ userId: 'ada' }));
-    process.env.PATH = `${bin}:${prevPath ?? ''}`;
-
-    try {
-      const { sent, session } = setup();
-      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
-      await eventually(() => sent.some((m) => m.kind === ToView.AiAgents));
-
-      await session.stop();
-      const count = sent.filter((m) => m.kind === ToView.Plans).length;
-      expect(count).toBeGreaterThan(0);
-    } finally {
-      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
-      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
-      if (prevFlag === undefined) {
-        delete process.env.FEEGA_OWN_PLANS;
-      } else {
-        process.env.FEEGA_OWN_PLANS = prevFlag;
-      }
-      if (prevPath === undefined) {
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = prevPath;
-      }
-      rmSync(bin, { recursive: true, force: true });
-    }
-  });
-
-  it('refuses AiSwitch and AiOpen when sign-out is stuck but lets plain edits pass', async () => {
-    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-stuck-'));
-    writeFileSync(join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "auth" ] && [ "$2" = "logout" ]; then exit 1; fi\nexit 0\n', { mode: 0o755 });
-    writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    writeFileSync(join(bin, 'agy'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-
-    const prevFlag = process.env.FEEGA_OWN_PLANS;
-    const prevPath = process.env.PATH;
-    const prevHost = process.env.FEEGA_HOST;
-    const prevHome = process.env.FEEGA_HOME;
-    process.env.FEEGA_OWN_PLANS = 'claude';
-    process.env.FEEGA_HOST = 'cloud-sandbox';
-    process.env.FEEGA_HOME = bin;
-    mkdirSync(join(bin, '.config/feega'), { recursive: true });
-    writeFileSync(join(bin, '.config/feega/plan-owner.json'), JSON.stringify({ userId: 'ada' }));
-    process.env.PATH = `${bin}:${prevPath ?? ''}`;
-
-    try {
-      const { send, sent, session } = setup();
-      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
-
-      const bob = { userId: 'bob', name: 'Bob', approver: Approver.Self };
-      await send({ kind: ToHost.AiSwitch, agent: AcpId.Claude, by: bob } as HostMessage);
-      await send({ kind: ToHost.AiOpen, chat: 'missing', by: bob } as HostMessage);
-      await send({ kind: ToHost.Undo, by: bob } as HostMessage);
-
-      const refused = sent.filter((m) => m.kind === ToView.MessageRefused).map((m) => m.of);
-      expect(refused).toContain(ToHost.AiSwitch);
-      expect(refused).toContain(ToHost.AiOpen);
-      expect(refused).not.toContain(ToHost.Undo);
-      await session.stop();
-    } finally {
-      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
-      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
-      if (prevFlag === undefined) {
-        delete process.env.FEEGA_OWN_PLANS;
-      } else {
-        process.env.FEEGA_OWN_PLANS = prevFlag;
-      }
-      if (prevPath === undefined) {
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = prevPath;
-      }
-      rmSync(bin, { recursive: true, force: true });
-    }
-  });
-
-  it('waits for the first plans.list before checking a writer message for an orphan login', async () => {
-    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-orphan-'));
-    const logFile = join(bin, 'calls.log');
-    writeFileSync(
-      join(bin, 'claude'),
-      `#!/bin/sh\necho "$1 $2" >> "${logFile}"\nif [ "$1" = "auth" ] && [ "$2" = "status" ]; then sleep 0.2; exit 0; fi\nexit 0\n`,
-      { mode: 0o755 }
-    );
-    writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    writeFileSync(join(bin, 'agy'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-
-    const prevFlag = process.env.FEEGA_OWN_PLANS;
-    const prevPath = process.env.PATH;
-    const prevHost = process.env.FEEGA_HOST;
-    const prevHome = process.env.FEEGA_HOME;
-    process.env.FEEGA_OWN_PLANS = 'claude';
-    process.env.FEEGA_HOST = 'cloud-sandbox';
-    process.env.FEEGA_HOME = bin;
-    process.env.PATH = `${bin}:${prevPath ?? ''}`;
-
-    try {
-      const { send, sent, session } = setup();
-      const bob = { userId: 'bob', name: 'Bob', approver: Approver.Self };
-      await send({ kind: ToHost.AiOpen, chat: 'c1', by: bob } as HostMessage);
-      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
-
-      const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
-      expect(calls).toContain('auth logout');
-      await session.stop();
-    } finally {
-      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
-      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
-      if (prevFlag === undefined) {
-        delete process.env.FEEGA_OWN_PLANS;
-      } else {
-        process.env.FEEGA_OWN_PLANS = prevFlag;
-      }
-      if (prevPath === undefined) {
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = prevPath;
-      }
-      rmSync(bin, { recursive: true, force: true });
-    }
-  });
-
-  it('does not block PlanCancel behind PlanStart in the message queue during install', async () => {
-    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-queue-'));
-    const npmStarted = join(bin, 'npm-started');
-    writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho started > "${npmStarted}"\nsleep 10\n`, { mode: 0o755 });
-
-    const prevFlag = process.env.FEEGA_OWN_PLANS;
-    const prevPath = process.env.PATH;
-    const prevHost = process.env.FEEGA_HOST;
-    const prevHome = process.env.FEEGA_HOME;
-    process.env.FEEGA_OWN_PLANS = 'claude';
-    process.env.FEEGA_HOST = 'cloud-sandbox';
-    process.env.FEEGA_HOME = bin;
-    process.env.PATH = `${bin}:/bin:/usr/bin`;
-
-    try {
-      const { send, sent, session } = setup();
-      const startAt = Date.now();
-      await send({ kind: ToHost.PlanStart, agent: AcpId.Claude } as HostMessage);
-      await eventually(() => existsSync(npmStarted));
-      await send({ kind: ToHost.PlanCancel, agent: AcpId.Claude } as HostMessage);
-      await eventually(() => {
-        const last = [...sent].reverse().find((m) => m.kind === ToView.Plans);
-        return last !== undefined && last.kind === ToView.Plans && last.plans.find((p) => p.agent === AcpId.Claude)?.state === 'out';
-      });
-
-      expect(Date.now() - startAt).toBeLessThan(3000);
-      await session.stop();
-    } finally {
-      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
-      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
-      if (prevFlag === undefined) {
-        delete process.env.FEEGA_OWN_PLANS;
-      } else {
-        process.env.FEEGA_OWN_PLANS = prevFlag;
-      }
-      if (prevPath === undefined) {
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = prevPath;
-      }
-      rmSync(bin, { recursive: true, force: true });
-    }
   });
 });

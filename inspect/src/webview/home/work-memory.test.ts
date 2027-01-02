@@ -11,9 +11,15 @@ it('comes back as it was saved', () => {
 });
 
 it('drops broken fields and keeps the good ones', () => {
-  const work = workOf({ v: WORK_VERSION, tabs: { tabs: [], active: 'x' }, scroll: 'far', cameras: { '/': { scale: 0, x: 1, y: 1 }, '/ok': { scale: 1, x: 1, y: 1 } }, draft: 'hi' });
+  const work = workOf({ v: WORK_VERSION, tabs: { tabs: 'nope' }, scroll: 'far', cameras: { '/': { scale: 0, x: 1, y: 1 }, '/ok': { scale: 1, x: 1, y: 1 } }, draft: 'hi' });
 
   expect(work).toEqual({ ...EMPTY_WORK, draft: 'hi', cameras: { '/ok': { scale: 1, x: 1, y: 1 } } });
+});
+
+it('keeps a project where every tab was closed with zero tabs', () => {
+  const work = workOf({ v: WORK_VERSION, tabs: { tabs: [], active: '', closed: [] } });
+
+  expect(work?.tabs).toEqual({ tabs: [], active: '', closed: [] });
 });
 
 it('ignores another version', () => {

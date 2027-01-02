@@ -1,10 +1,11 @@
 import type { ChatRow } from '../messages';
 import { RunStatus, type RunView } from '../host/agent-runs/run-view';
 import type { RoutineRow } from '../host/routines/rows';
-import type { SubagentView } from '../host/ai/subagents';
+import type { CommandView, SubagentView } from '../host/ai/subagents';
 
 export enum BackgroundKind {
   Subagent = 'subagent',
+  Command = 'command',
   Run = 'run',
   Delegate = 'delegate',
   Routine = 'routine',
@@ -13,7 +14,7 @@ export enum BackgroundKind {
 
 export type BackgroundItem = { id: string; kind: BackgroundKind; title: string; parent: string; chat: string | null; startedAt: number; status: string; ref: string };
 
-export type Sources = { subagents: SubagentView[]; runs: RunView[]; routines: RoutineRow[]; chats: ChatRow[]; activeChat: string | null; names: Record<string, string> };
+export type Sources = { subagents: SubagentView[]; commands: CommandView[]; runs: RunView[]; routines: RoutineRow[]; chats: ChatRow[]; activeChat: string | null; names: Record<string, string> };
 
 type Candidate = Omit<BackgroundItem, 'startedAt'> & { startedAt?: number };
 
@@ -30,6 +31,9 @@ const delegatedIds = (chats: ChatRow[]): Set<string | null> => new Set(chats.fil
 const COLLECTORS: Record<BackgroundKind, (sources: Sources) => Candidate[]> = {
   [BackgroundKind.Subagent]: ({ subagents, chats }) =>
     subagents.map((one) => ({ id: `${BackgroundKind.Subagent}:${one.chat}:${one.id}`, kind: BackgroundKind.Subagent, title: one.name, parent: titleOf(chats, one.chat), chat: one.chat, startedAt: one.startedAt, status: one.status, ref: one.id })),
+
+  [BackgroundKind.Command]: ({ commands, chats }) =>
+    commands.map((one) => ({ id: `${BackgroundKind.Command}:${one.chat}:${one.id}`, kind: BackgroundKind.Command, title: one.title, parent: titleOf(chats, one.chat), chat: one.chat, startedAt: one.startedAt, status: firstLine(one.command), ref: one.id })),
 
   [BackgroundKind.Run]: ({ runs, chats, names }) =>
     runs

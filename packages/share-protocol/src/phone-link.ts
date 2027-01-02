@@ -20,8 +20,10 @@ export const phoneQrOn = (value: string | undefined): boolean => value !== PHONE
 
 export const keyPrintOf = (hostKey: string, sha256: (data: Uint8Array) => Uint8Array): string => b64url(sha256(encoder.encode(hostKey)).subarray(0, KEY_PRINT_BYTES));
 
+export const phonePageOf = (web: string): string => `${web.replace(/\/+$/, '')}${PHONE_LINK_PATH}`;
+
 export function phoneLinkOf(web: string, { hostId, keyPrint, token }: PhoneLink): string {
-  return `${web.replace(/\/+$/, '')}${PHONE_LINK_PATH}#${[hostId, keyPrint, token].join(SEPARATOR)}`;
+  return `${phonePageOf(web)}#${[hostId, keyPrint, token].join(SEPARATOR)}`;
 }
 
 const secureOrLocal = (url: URL): boolean => url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));

@@ -10,13 +10,14 @@ import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type Chat
 import { AcpId } from './acp-agents';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { WriteRoute } from '../proposals/chat-route';
-import { chatFiles, type ChatFiles } from '../chats/chat-files';
+import { chatAuthorReader, chatFiles, type ChatFiles } from '../chats/chat-files';
+import { chatLedger } from '../share/chat-ledger';
 import { aiChat, LIVE_CHATS, MAX_LIVE, StartKind, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
-import { AgentEventKind, ConfigCategory, type Launch, type OpenAgent } from './agent-session';
+import { AgentEventKind, ConfigCategory, TaskKind, TaskState, ToolStatus, type AgentEvent, type Launch, type OpenAgent } from './agent-session';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
 import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
@@ -46,11 +47,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; ownPlans?: AcpId[]; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean; open?: OpenAgent; policy?: Policy; keeper?: string };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, ownPlans, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, open: customOpen, policy = Policy.Ask, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images'), keeper }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -89,13 +90,14 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const open: OpenAgent = async (launch, deps) => {
     opened.push(deps.fork ?? deps.resume);
     launched.push(launch);
-    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags], ...(launch.cleanEnv && { cleanEnv: true }) }, deps);
+    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
     const close = session.close;
     return { ...session, close: () => (closedSessions.push(session.id), close()) };
   };
   const chat = aiChat({
+    ...(keeper && { keeper }),
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }), ...(ownPlans && { ownPlans }) }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }) }),
     open: customOpen ?? open,
     settingUp,
     confirm: async () => confirmed,
@@ -1736,6 +1738,44 @@ describe('connecting in the background', () => {
     await sending;
     t.chat.close();
   });
+
+  it('does not close a chat while a background task is live, and closes it after the task ends', async () => {
+    let emit: (event: AgentEvent) => void = () => undefined;
+    let closed = 0;
+    const t = setup({
+      idleMs: 100,
+      open: async (_launch, deps) => {
+        emit = (event) => deps.emit(event);
+        return {
+          id: 's1',
+          resumed: false,
+          images: false,
+          working: false,
+          seen: () => 0,
+          send: async () => {
+            deps.emit({ kind: AgentEventKind.Tool, tool: { id: 'bg-1', title: 'sleep 30', kind: 'execute', status: ToolStatus.Done, diffs: [], command: 'sleep 30', background: true } });
+            deps.emit({ kind: AgentEventKind.Done, reason: 'end_turn' });
+          },
+          cancel: async () => undefined,
+          setMode: async () => undefined,
+          setConfig: async () => undefined,
+          answer: () => undefined,
+          close: () => (closed += 1),
+          stop: () => undefined
+        };
+      }
+    });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('start', null);
+    await done(t, 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(closed).toBe(0);
+
+    emit({ kind: AgentEventKind.Task, task: { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 30', status: 'sleep 30', command: 'sleep 30', state: TaskState.Done } });
+    await eventually(() => closed === 1);
+    t.chat.close();
+  });
 });
 
 describe('a pick made while the agent is warming', () => {
@@ -2003,6 +2043,144 @@ describe('importing a conversation', () => {
   });
 });
 
+describe('adopting a conversation from the phone', () => {
+  const ITEMS = [
+    { role: 'user' as const, text: 'Shrink the hero', mid: 'm1' },
+    { role: 'agent' as const, text: 'Done.' }
+  ];
+
+  it('makes one chat with the items and runs no prompt', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+
+    expect(t.rows()).toHaveLength(1);
+    expect(t.rows()[0]).toMatchObject({ id, title: 'Shrink the hero' });
+    expect(t.snapshot()?.items).toMatchObject([
+      { kind: ItemKind.User, text: 'Shrink the hero', mids: ['m1'] },
+      { kind: ItemKind.Agent, text: 'Done.' }
+    ]);
+    expect(existsSync(log)).toBe(false);
+    expect(t.events().some((e) => e.kind === AgentEventKind.Text)).toBe(false);
+    t.chat.close();
+  });
+
+  it('leaves the chat open on screen as it is', async () => {
+    const t = setup();
+    const open = await t.chat.start(AcpId.OpenCode);
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'req-1');
+
+    expect(id).not.toBe(open);
+    expect(t.chat.activeId()).toBe(open);
+    t.chat.close();
+  });
+
+  it('returns the same chat when adopted again with the same mid', async () => {
+    const t = setup();
+
+    const first = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+    const second = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-2');
+
+    expect(second).toBe(first);
+    expect(t.rows()).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('keeps what came after when the first delivery was repeated without its chat', async () => {
+    const t = setup();
+    const later = [...ITEMS, { role: 'user' as const, text: 'Now the footer', mid: 'm2' }, { role: 'agent' as const, text: 'Footer done.' }];
+
+    const first = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    const second = t.chat.adopt(AcpId.Feega, later, 'phone-2');
+
+    expect(second).toBe(first);
+    expect(t.snapshot()?.items.map((item) => (item as { text: string }).text)).toEqual(['Shrink the hero', 'Done.', 'Now the footer', 'Footer done.']);
+    t.chat.close();
+  });
+
+  it('hands the earlier conversation to the agent on the next send', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+
+    const id = t.chat.adopt(AcpId.OpenCode, ITEMS, 'phone-1');
+    await t.chat.send('keep going', null, [], id);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('Shrink the hero');
+    expect(last).toContain('keep going');
+    t.chat.close();
+  });
+
+  it('appends to an existing Feega chat, skips held mids, and hands turns on next send', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`], ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+    const existing = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    const more = [
+      ...ITEMS,
+      { role: 'user' as const, text: 'Make it green', mid: 'm2' },
+      { role: 'agent' as const, text: 'Green now.' }
+    ];
+
+    const returned = t.chat.adopt(AcpId.Feega, more, 'phone-2', undefined, existing);
+
+    expect(returned).toBe(existing);
+    expect(t.rows()).toHaveLength(1);
+    expect(t.snapshot()?.items).toMatchObject([
+      { kind: ItemKind.User, text: 'Shrink the hero', mids: ['m1'] },
+      { kind: ItemKind.Agent, text: 'Done.' },
+      { kind: ItemKind.User, text: 'Make it green', mids: ['m2'] },
+      { kind: ItemKind.Agent, text: 'Green now.' }
+    ]);
+
+    const repeated = t.chat.adopt(AcpId.Feega, more, 'phone-3', undefined, existing);
+    expect(repeated).toBe(existing);
+    expect(t.snapshot()?.items).toHaveLength(4);
+
+    await t.chat.send('now add border', null, [], existing);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('Make it green');
+    expect(last).toContain('now add border');
+    t.chat.close();
+  });
+
+  it('adds the answers after the turn that is running, not in the middle of it', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+    const id = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1');
+    void t.chat.send('slow 300', null, [], id);
+    await vi.waitFor(() => expect(t.rows()[0].running).toBe(true));
+
+    t.chat.adopt(AcpId.Feega, [{ role: 'user', text: 'Late', mid: 'm9' }, { role: 'agent', text: 'Late answer.' }], 'phone-2', undefined, id);
+    expect(JSON.stringify(t.snapshot()?.items)).not.toContain('Late');
+
+    await vi.waitFor(() => expect(t.snapshot()?.items.slice(-2)).toMatchObject([{ kind: ItemKind.User, text: 'Late' }, { kind: ItemKind.Agent, text: 'Late answer.' }]), { timeout: 5000 });
+    t.chat.close();
+  });
+
+  it('falls back to a new chat when target chat is unknown or not Feega', async () => {
+    const t = setup();
+    const other = (await t.chat.start(AcpId.OpenCode))!;
+
+    const fromUnknown = t.chat.adopt(AcpId.Feega, ITEMS, 'phone-1', undefined, 'missing-chat');
+    const fromOther = t.chat.adopt(
+      AcpId.Feega,
+      [{ role: 'user', text: 'Next', mid: 'm2' }, { role: 'agent', text: 'Sure.' }],
+      'phone-2',
+      undefined,
+      other ?? undefined
+    );
+
+    expect(fromUnknown).not.toBe('missing-chat');
+    expect(fromOther).not.toBe(other);
+    expect(t.rows()).toHaveLength(3);
+    t.chat.close();
+  });
+});
+
 describe('loading models for held and switched providers', () => {
   it('installs and connects an adapted agent on wake so its models arrive', async () => {
     const t = setup();
@@ -2243,103 +2421,63 @@ describe('the record of a turn', () => {
   });
 });
 
-describe('own plan agent environment', () => {
-  it('drops ANTHROPIC_API_KEY in Cloud and keeps it on a computer', async () => {
-    const cloudDump = join(mkdtempSync(join(tmpdir(), 'acp-env-cloud-')), 'env.json');
-    const localDump = join(mkdtempSync(join(tmpdir(), 'acp-env-local-')), 'env.json');
-    const previous = process.env.ANTHROPIC_API_KEY;
-    process.env.ANTHROPIC_API_KEY = 'sk-ant-site';
+describe('old Cloud chats started with an own account', () => {
+  const GATEWAY = { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' };
 
-    try {
-      const cloud = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude], flags: [`envfile=${cloudDump}`] });
-      await cloud.chat.start(AcpId.Claude);
-      await eventually(() => existsSync(cloudDump));
-      const cloudEnv = JSON.parse(readFileSync(cloudDump, 'utf8'));
+  it.each([AcpId.Claude, AcpId.Codex, AcpId.OpenCode])('opens a %s chat with its history and continues on Feega with no error', async (savedAgent) => {
+    const saved: ChatRecord = {
+      id: `old-${savedAgent}`,
+      agent: savedAgent,
+      title: 'Old chat',
+      createdAt: 1,
+      updatedAt: 2,
+      sessionId: `sess-${savedAgent}`,
+      mode: null,
+      modes: [],
+      configs: [],
+      chosen: {},
+      items: [
+        { kind: ItemKind.User, text: 'hello before', context: null },
+        { kind: ItemKind.Agent, text: 'hi before' }
+      ]
+    };
+    const t = setup({ cloud: true, signedIn: true, gateway: GATEWAY, ready: [AcpId.Feega], credits: { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true }, saved: [saved] });
 
-      expect(cloud.launched[0]?.cleanEnv).toBe(true);
-      expect(cloudEnv).not.toHaveProperty('ANTHROPIC_API_KEY');
-      cloud.chat.close();
+    t.chat.list();
+    t.chat.open(saved.id);
 
-      const local = setup({ cloud: false, ready: [AcpId.Claude], flags: [`envfile=${localDump}`] });
-      await local.chat.start(AcpId.Claude);
-      await eventually(() => existsSync(localDump));
-      const localEnv = JSON.parse(readFileSync(localDump, 'utf8'));
+    const opened = [...t.sent].reverse().find((m) => m.kind === ToView.AiChat && m.chat === saved.id);
+    expect(opened && opened.kind === ToView.AiChat ? opened.items.map((item) => item.kind === ItemKind.User || item.kind === ItemKind.Agent ? item.text : '') : []).toEqual(['hello before', 'hi before']);
+    expect(opened && opened.kind === ToView.AiChat ? opened.agent : null).toBe(AcpId.Feega);
 
-      expect(local.launched[0]?.cleanEnv).toBeUndefined();
-      expect(localEnv.ANTHROPIC_API_KEY).toBe('sk-ant-site');
-      local.chat.close();
-    } finally {
-      if (previous === undefined) {
-        delete process.env.ANTHROPIC_API_KEY;
-      } else {
-        process.env.ANTHROPIC_API_KEY = previous;
-      }
-    }
-  });
+    await t.chat.send('continue now', null);
+    await done(t, 1);
 
-  it('closes a chat on the own plan and carries it on with Feega', async () => {
-    const t = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude] });
-    await t.chat.start(AcpId.Claude);
-    await eventually(() => t.launched.length === 1);
-
-    await t.chat.endPlanAgents([AcpId.Claude]);
-
-    expect(t.chat.rows().map((row) => row.agent)).toEqual([AcpId.Feega]);
+    expect(t.chat.rows().find((row) => row.id === saved.id)?.agent).toBe(AcpId.Feega);
+    const errors = t.sent.filter((m) => m.kind === ToView.AiEvent && m.chat === saved.id && m.event.kind === AgentEventKind.Failed);
+    expect(errors).toEqual([]);
+    const asks = t.sent.filter((m) => m.kind === ToView.AiEvent && m.chat === saved.id && m.event.kind === AgentEventKind.Permission);
+    expect(asks).toEqual([]);
     t.chat.close();
   });
 
-  it('aborts an opening chat in endPlanAgents and stops a session that opens after abort', async () => {
-    const stopped = vi.fn();
-    let aborted = false;
-    let opens = 0;
-    let resolveOpen: () => void = () => undefined;
-    const t = setup({
-      cloud: true,
-      ownPlans: [AcpId.Claude],
-      ready: [AcpId.Claude],
-      open: async (_launch, deps) => {
-        opens += 1;
-        deps.abort?.addEventListener('abort', () => {
-          aborted = true;
-        });
-        await new Promise<void>((resolve) => {
-          resolveOpen = resolve;
-        });
-        return {
-          id: 'late-session',
-          resumed: false,
-          images: false,
-          working: false,
-          seen: () => 0,
-          modes: [],
-          mode: null,
-          configs: [],
-          send: async () => undefined,
-          cancel: async () => undefined,
-          setMode: async () => undefined,
-          setConfig: async () => undefined,
-          answer: () => undefined,
-          close: () => undefined,
-          stop: stopped
-        };
-      }
-    });
+  it('imports a computer chat with an external session onto Feega without forking it', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const history = [
+      { kind: ItemKind.User as const, text: 'Shrink the hero', context: null },
+      { kind: ItemKind.Agent as const, text: 'Done.' }
+    ];
+    const t = setup({ flags: ['fork', `log=${log}`], cloud: true, signedIn: true, gateway: GATEWAY, ready: [AcpId.Feega], credits: { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true } });
 
-    const starting = t.chat.start(AcpId.Claude);
-    await eventually(() => opens === 1);
+    await t.chat.importChat({ agent: AcpId.Claude, title: 'Hero', items: history, session: 'old-session', from: null });
+    await t.chat.send('keep going', null);
+    await done(t, 1);
 
-    let endDone = false;
-    const ending = t.chat.endPlanAgents([AcpId.Claude]).then(() => {
-      endDone = true;
-    });
-    await eventually(() => aborted);
-    expect(endDone).toBe(false);
-
-    resolveOpen();
-    await Promise.all([ending, starting]);
-
-    expect(stopped).toHaveBeenCalledTimes(1);
-    expect(t.chat.rows().map((row) => row.agent)).not.toContain(AcpId.Claude);
+    expect(t.opened).toEqual([null]);
+    expect(t.rows()[0]?.agent).toBe(AcpId.Feega);
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('User: Shrink the hero');
+    expect(last).toContain('keep going');
     t.chat.close();
   });
 });
@@ -2467,6 +2605,143 @@ describe('permit', () => {
   it('returns false for an unknown chat', async () => {
     const t = setup();
     expect(await t.chat.permit('missing-chat', 'Look in other?')).toBe(false);
+    t.chat.close();
+  });
+});
+
+describe('two owners on one machine', () => {
+  it('sends a message with no chat to the sender own new chat, never to the active chat of another owner', async () => {
+    const t = setup();
+    const ada = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'ada'))!;
+    await t.chat.send('echo from ada', null, [], ada);
+    await done(t, 1);
+
+    await t.chat.send('echo from bo', null, [], undefined, undefined, undefined, undefined, undefined, 'bo');
+    await done(t, 2);
+
+    const bo = t.rows().find((row) => row.author === 'bo');
+    expect(bo?.id).toBeTruthy();
+    expect(bo?.id).not.toBe(ada);
+    expect(JSON.stringify(t.chat.transcripts.of(ada)?.items)).not.toContain('echo from bo');
+    expect(t.chat.transcripts.of(bo!.id)?.items).toMatchObject([{ kind: ItemKind.User, text: 'echo from bo' }, { kind: ItemKind.Agent }]);
+    t.chat.close();
+  });
+
+  it('sends a message with no chat to the sender own latest chat when another owner chat was active', async () => {
+    const t = setup();
+    const ada = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'ada'))!;
+    const bo = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'bo'))!;
+    await t.chat.send('echo from bo', null, [], bo);
+    await done(t, 1);
+    t.chat.open(ada);
+
+    await t.chat.send('echo more from bo', null, [], undefined, undefined, undefined, undefined, undefined, 'bo');
+    await done(t, 2);
+
+    expect(JSON.stringify(t.chat.transcripts.of(ada)?.items)).not.toContain('echo more from bo');
+    expect(JSON.stringify(t.chat.transcripts.of(bo)?.items)).toContain('echo more from bo');
+    expect(t.rows().filter((row) => row.author === 'bo')).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('does nothing when someone with no chat cancels or answers', async () => {
+    const t = setup();
+    const ada = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'ada'))!;
+    void t.chat.send('wait', null, [], ada);
+    await eventually(() => t.rows().find((row) => row.id === ada)?.running === true);
+
+    await t.chat.cancel(undefined, 'bo');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(t.rows().find((row) => row.id === ada)?.running).toBe(true);
+    await t.chat.cancel(ada);
+    await done(t, 1);
+    t.chat.close();
+
+    const asked = setup();
+    const own = (await asked.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'ada'))!;
+    void asked.chat.send(`write ${asked.root}/a.txt`, null, [], own);
+    await eventually(() => asked.events().some((event) => event.kind === AgentEventKind.Permission));
+    const ask = asked.events().find((event) => event.kind === AgentEventKind.Permission)!;
+    const id = ask.kind === AgentEventKind.Permission ? ask.id : '';
+
+    asked.chat.answer(id, 'allow', undefined, 'bo');
+    asked.chat.answer(id, 'allow', own, 'bo');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(asked.rows()[0]).toMatchObject({ waiting: true });
+    expect(asked.chat.approvals()).toMatchObject([{ chat: own }]);
+
+    asked.chat.answer(id, 'allow', undefined, 'ada');
+    await done(asked, 1);
+    expect(asked.rows()[0]).toMatchObject({ waiting: false });
+    asked.chat.close();
+  });
+
+  it('keeps a chat picture to its author and answers a lookup only for the chat author', async () => {
+    const t = setup({ flags: ['images'], keeper: 'ada' });
+    const ada = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'ada'))!;
+    const bo = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'bo'))!;
+    await t.chat.send('hello', null, [PNG], ada);
+    await done(t, 1);
+    const ref = userOf(t.chat.transcripts.of(ada)!.items)!.images![0]!;
+    expect(t.sent.find((message) => message.kind === ToView.AiImageData && message.chat === ada)).toMatchObject({ kind: ToView.AiImageData, chat: ada, data: PNG.data });
+    expect(t.sent.find((message) => message.kind === ToView.AiImageData && message.chat === bo)).toBeUndefined();
+
+    t.sent.length = 0;
+    await t.chat.image(ref, 'bo');
+    expect(t.sent.find((message) => message.kind === ToView.AiImageData)).toBeUndefined();
+    expect(t.sent.find((message) => message.kind === ToView.AiImageMissing)).toEqual({ kind: ToView.AiImageMissing, hash: ref.hash, for: 'bo' });
+
+    t.sent.length = 0;
+    await t.chat.image(ref, 'ada');
+    expect(t.sent.find((message) => message.kind === ToView.AiImageData)).toMatchObject({ chat: ada, data: PNG.data });
+    t.chat.close();
+  });
+
+  it('never reuses the phone draft of another owner', () => {
+    const t = setup();
+    const ada = t.chat.hold(AcpId.OpenCode, null, 'phone-1', undefined, StartKind.Opening, 'ada');
+    const bo = t.chat.hold(AcpId.OpenCode, null, 'phone-2', undefined, StartKind.Opening, 'bo');
+
+    expect(bo).not.toBe(ada);
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-3', undefined, StartKind.Opening, 'bo')).toBe(bo);
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-4', undefined, StartKind.Opening, 'ada')).toBe(ada);
+    t.chat.close();
+  });
+
+  it('records the author before the first event of a new chat', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ai-chat-first-event-'));
+    const t = setup({ root, archive: chatFiles(root) });
+    const ledger = chatLedger({ authorOf: chatAuthorReader(() => root), fallbackOwner: 'ada' });
+
+    const bo = (await t.chat.start(AcpId.OpenCode, null, undefined, undefined, undefined, 'bo'))!;
+    const first = t.sent.find((message) => message.kind === ToView.AiChat && message.chat === bo)!;
+
+    expect(ledger.hears('bo', JSON.stringify(first)!)).not.toBeNull();
+    expect(ledger.hears('ada', JSON.stringify(first)!)).toBeNull();
+    t.chat.close();
+  });
+
+  it('lets the keeper open, write, rename and delete an old chat with no author, and nobody else', async () => {
+    const old = { id: 'old', agent: AcpId.OpenCode, title: 'Old', createdAt: 1, updatedAt: 2, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] } satisfies ChatRecord;
+    const t = setup({ keeper: 'ada', saved: [old] });
+
+    t.chat.open('old', undefined, undefined, 'bo');
+    expect(t.snapshot()).toBeUndefined();
+    await t.chat.send('from bo', null, [], 'old', undefined, undefined, undefined, undefined, 'bo');
+    t.chat.rename('old', 'Stolen', 'bo');
+    await t.chat.remove('old', 'bo');
+    expect(t.chat.rows()).toMatchObject([{ id: 'old', title: 'Old', author: 'ada' }]);
+    expect(t.chat.transcripts.of('old')?.items).toEqual([]);
+
+    t.chat.open('old', undefined, undefined, 'ada');
+    expect(t.snapshot()?.chat).toBe('old');
+    t.chat.rename('old', 'Mine', 'ada');
+    expect(t.chat.rows().find((row) => row.id === 'old')?.title).toBe('Mine');
+    await t.chat.send('echo', null, [], 'old', undefined, undefined, undefined, undefined, 'ada');
+    await done(t, 1);
+    expect(JSON.stringify(t.chat.transcripts.of('old')?.items)).toContain('echo');
+    await t.chat.remove('old', 'ada');
+    expect(t.chat.rows().some((row) => row.id === 'old')).toBe(false);
     t.chat.close();
   });
 });

@@ -64,17 +64,9 @@ After a plan change, a project moves to the new size the next time it wakes up, 
 
 Feega Teams, which some workspaces still have from before, does not include credits. Credits come only from a monthly plan.
 
-## Your own Claude or Codex plan in Cloud
+## Where agents answer
 
-If you work alone in your workspace, you can use your own Claude or Codex subscription in a Cloud project instead of credits.
-
-1. In the chat, open the **+** menu, then **provider**, then **use your own plan**.
-2. Pick Claude or Codex and follow the link to sign in on their own page.
-3. Claude gives you a code to paste back into Feega. Codex shows a code to type on its page.
-
-You sign in once per project. The sign-in stays on that project's machine in the Cloud and Feega does not save it. The logins on your own computer are never copied there. **Sign out** in the same window removes it.
-
-Messages sent this way use your plan's limits, not Feega credits. The machine itself still uses credits while it runs. As soon as someone else who can edit joins the project, Feega signs your plan out before their first message, and agents go back to Feega credits.
+The agent works where the project is. On your computer, your own Claude Code, Codex or OpenCode answers; in Feega Cloud, only Feega AI answers, paid with your workspace's credits.
 
 ## How requests are sent and limited
 

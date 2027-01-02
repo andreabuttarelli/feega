@@ -1,9 +1,9 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ItemKind } from '../ai/transcript';
-import { chatFilesOf } from './chat-files';
+import { chatAuthorReader, chatFilesOf } from './chat-files';
 
 const meta = { id: 'one', agent: 'opencode', slug: null, title: 'Blue button', createdAt: 1, updatedAt: 1 };
 const items = [{ kind: ItemKind.Note as const, text: 'make it blue' }];
@@ -19,4 +19,44 @@ it('names a transcript by its full path, so an agent in any worktree can read it
   expect(await files.read('one')).toEqual(items);
   expect(path).toBe(join(project, '.feega/chats/one.jsonl'));
   expect(hit.file).toBe(path);
+});
+
+it('keeps the author of a chat in the index', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-author-'));
+  const files = chatFilesOf(() => project);
+
+  await files.save({ ...meta, author: 'ada' }, items);
+  const index = JSON.parse(readFileSync(join(project, '.feega/chats/index.json'), 'utf8')) as Record<string, { author?: string }>;
+
+  expect(index.one.author).toBe('ada');
+});
+
+it('reads the author of a chat from the index again after a restart', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-restart-'));
+  const files = chatFilesOf(() => project);
+
+  await files.save({ ...meta, author: 'ada' }, items);
+  expect(chatAuthorReader(() => project)('one')).toBe('ada');
+  expect(chatAuthorReader(() => project)('two')).toBeUndefined();
+});
+
+it('searches only the chats of the calling chat author, and none when the caller is unknown on a kept machine', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-search-'));
+  const files = chatFilesOf(() => project, 'ada');
+
+  await files.save({ ...meta, id: 'ada-chat', author: 'ada', title: 'Ada' }, [{ kind: ItemKind.Note as const, text: 'blue secret' }]);
+  await files.save({ ...meta, id: 'bo-chat', author: 'bo', title: 'Bo' }, [{ kind: ItemKind.Note as const, text: 'blue plan' }]);
+
+  expect((await files.search('blue', 10, 'ada-chat')).map((hit) => hit.id)).toEqual(['ada-chat']);
+  expect((await files.search('blue', 10, 'bo-chat')).map((hit) => hit.id)).toEqual(['bo-chat']);
+  expect(await files.search('blue', 10)).toEqual([]);
+  expect((await chatFilesOf(() => project).search('blue', 10)).map((hit) => hit.id).sort()).toEqual(['ada-chat', 'bo-chat']);
+});
+
+it('knows the author of a chat when the app lives in a folder of the project', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-monorepo-'));
+
+  await chatFilesOf(() => join(project, 'apps/web')).save({ ...meta, id: 'in-sub-app', author: 'bo' }, items);
+
+  expect(chatAuthorReader(() => project)('in-sub-app')).toBe('bo');
 });

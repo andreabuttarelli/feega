@@ -310,7 +310,7 @@
 
   const hush = (agent?: string, cardKind?: CardKind) => {
     menuAt = null;
-    toHost({ kind: ToHost.SwipesHush, agent, cardKind });
+    toHost({ kind: ToHost.SwipesHush, agent, cardKind, ...(top?.chat && { chat: top.chat }) });
   };
 
   function keydown(event: KeyboardEvent) {

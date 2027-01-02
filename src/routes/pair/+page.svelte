@@ -158,6 +158,16 @@
     screen = Screen.Intro;
   };
 
+  const leaveApp = () => {
+    if (scanned) {
+      void begin(scanned);
+
+      return;
+    }
+
+    screen = Screen.Intro;
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(COMMAND);
@@ -175,7 +185,7 @@
     history.replaceState(null, '', location.pathname);
     const arrival = arrivalOf({ device, scanned: fromFragment, pending: stash.pending(), last: stash.last(), signedIn: data.signedIn });
     stash.keepPending(null);
-    if (arrival?.screen === Screen.Busy) {
+    if (arrival?.screen === Screen.Busy && arrival.computer) {
       void begin(arrival.computer);
     } else if (arrival) {
       scanned = arrival.computer;
@@ -208,11 +218,11 @@
   </a>
 
   <section class="bottom">
-    {#if screen === Screen.GetApp && scanned}
+    {#if screen === Screen.GetApp}
       <h1>get the app</h1>
       <p class="lead">Install Feega on your iPhone, then scan the code on your computer again. Android is coming.</p>
       <a class="go" href={IPHONE_APP_LINK} rel="noreferrer">get it on TestFlight</a>
-      <button class="quiet" type="button" onclick={() => scanned && begin(scanned)}>continue in this browser</button>
+      <button class="quiet" type="button" onclick={leaveApp}>continue in this browser</button>
     {:else if screen === Screen.ScanWithPhone && scanned}
       <h1>scan this with your iPhone</h1>
       <p class="lead">Use the camera. No app yet? The page it opens has TestFlight.</p>

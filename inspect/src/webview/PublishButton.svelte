@@ -8,9 +8,9 @@
   import { pending } from './pending';
   import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean; disabled?: boolean };
 
-  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false, disabled = false }: Props = $props();
   let more = $state(false);
   let second = $state(false);
 
@@ -41,7 +41,7 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" {disabled} onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
   {#if open}
     <div class="panel" data-testid="publish-panel" bind:this={panelEl}>

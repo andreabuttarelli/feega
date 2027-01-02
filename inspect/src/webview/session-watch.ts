@@ -39,12 +39,13 @@ type Ports = {
   hurry: () => void;
   reopen: () => void;
   mayReopen: () => boolean;
+  opening?: () => boolean;
   show: (cut: Cut) => void;
   now: () => number;
   after: (run: () => void, ms: number) => void;
 };
 
-export function sessionWatch({ probe, end, hurry, reopen, mayReopen, show, now, after }: Ports) {
+export function sessionWatch({ probe, end, hurry, reopen, mayReopen, opening, show, now, after }: Ports) {
   let cut = Cut.None;
   let closedAt: number | null = null;
   let personAt = -Infinity;
@@ -99,6 +100,10 @@ export function sessionWatch({ probe, end, hurry, reopen, mayReopen, show, now, 
       over || set(Cut.None);
     },
     closed() {
+      if (opening?.()) {
+        return;
+      }
+
       if (closedAt === null) {
         const at = now();
         closedAt = at;

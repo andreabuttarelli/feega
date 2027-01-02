@@ -49,6 +49,6 @@ describe('the personal space of a person', () => {
     as(db, 'ada');
     await POST(ask());
 
-    expect((await projectsOf(ORG, db)).map((entry) => entry.id)).toEqual(['shop']);
+    expect((await projectsOf(ORG, 'ada', db)).map((entry) => entry.id)).toEqual(['shop']);
   });
 });

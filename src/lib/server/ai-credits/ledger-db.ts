@@ -1,11 +1,42 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { ledgerOf, type Ledger, type LedgerRpc } from './ledger';
 import { planLedgerOf, type PlanLedger } from './plan-ledger';
+import type { HoldMeta } from './usage-by-person';
 
 const USE_PATH = 'src/lib/server/ai-credits/ledger-db.ts';
+const MISSING_COLUMN_CODES: readonly string[] = ['42703', 'PGRST204'];
 
-const rpc = (): LedgerRpc => createServiceRoleDb(SERVICE_ROLE_USES.find((use) => use.path.startsWith(USE_PATH))!) as unknown as LedgerRpc;
+const serviceDb = (): SupabaseClient => createServiceRoleDb(SERVICE_ROLE_USES.find((use) => use.path.startsWith(USE_PATH))!);
+
+const rpc = (): LedgerRpc => serviceDb() as unknown as LedgerRpc;
+
+export const usageDb = (): LedgerRpc => rpc();
+
+export async function tagHolds(db: SupabaseClient, requestIds: string[], meta: HoldMeta): Promise<void> {
+  const patch: Record<string, string> = {};
+  if (meta.projectId) {
+    patch.project_id = meta.projectId;
+  }
+  if (meta.spentBy) {
+    patch.spent_by = meta.spentBy;
+  }
+  if (Object.keys(patch).length === 0) {
+    return;
+  }
+
+  try {
+    const { error } = await db.from('ai_request_holds').update(patch).in('request_id', requestIds);
+    if (error && !MISSING_COLUMN_CODES.includes(error.code ?? '')) {
+      console.error(JSON.stringify({ event: 'hold_tag_failed', requestIds, code: error.code, message: error.message }));
+    }
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'hold_tag_failed', requestIds, error: String(error) }));
+  }
+}
+
+export const tagHoldFor = (requestId: string, meta: HoldMeta): Promise<void> => tagHolds(serviceDb(), [requestId], meta);
 
 export const creditLedger = (): Ledger => ledgerOf(rpc());
 

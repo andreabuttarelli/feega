@@ -5,6 +5,9 @@ import { EDITOR_FIRST, OPENS_EARLY, OPENS_NO_FILES, SHARE_FAILED, SHARE_LIVE, SI
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 import { isOwnRepo } from './own-files';
+import { LEGACY_PLACE, pathsOf, type Place, type ProjectPaths, makeRoot } from './places';
+
+const LEGACY_PATHS = pathsOf(LEGACY_PLACE);
 
 export enum Stage {
   Installing = 'installing',
@@ -16,12 +19,23 @@ export enum Stage {
 
 export const ADAPTER_DIR = '/vercel/feega-adapters';
 
-export const CREDENTIAL_FILE = '/vercel/.feega-credential';
+export const CREDENTIAL_FILE = LEGACY_PATHS.credential;
+export const CREDENTIAL_BODY_ENV = 'FEEGA_CREDENTIAL_BODY';
 
-export const STAGE_FILE = '/vercel/.feega-stage';
-export const BASELINE_FILE = '/vercel/.feega-baseline';
-export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
-const FILES_FILE = '/vercel/.feega-files';
+export function credentialWriteLines(place: Place = LEGACY_PLACE): string[] {
+  const p = pathsOf(place);
+
+  return [
+    `if [ -n "\${${CREDENTIAL_BODY_ENV}:-}" ]; then`,
+    `  (umask 077 && printf '%s' "$${CREDENTIAL_BODY_ENV}" > ${p.credential} && chmod 600 ${p.credential})`,
+    'fi',
+    `unset ${CREDENTIAL_BODY_ENV}`
+  ];
+}
+
+export const STAGE_FILE = LEGACY_PATHS.stage;
+export const BASELINE_FILE = LEGACY_PATHS.baseline;
+export const MACHINE_MADE_FILE = LEGACY_PATHS.machineMade;
 export const FILES_MARK_ENV = 'FEEGA_FILES_MARK';
 
 export enum FilesWait {
@@ -29,24 +43,21 @@ export enum FilesWait {
   Mark = 'mark'
 }
 export const NOT_FETCHED = 'none';
-export const PRIVATE_FILE = '/vercel/.feega-private.tgz';
-export const PRIVATE_LIST = '/vercel/.feega-private.list';
-export const CHATS_FILE = '/vercel/.feega-chats.json';
+export const PRIVATE_FILE = LEGACY_PATHS.private;
+export const PRIVATE_LIST = LEGACY_PATHS.privateList;
+export const CHATS_FILE = LEGACY_PATHS.chats;
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
-export const APP_DIR = '/vercel/app';
+export const APP_DIR = LEGACY_PATHS.app;
 const HOST_DIR = '/vercel/feegahost';
 const HOST_MARK = `${HOST_DIR}/.package`;
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
-const HOST_PID = '/vercel/feega.pid';
-const HOST_LOG = '/vercel/feega.log';
-export const MARKS_FILE = '/vercel/.feega-marks';
-const USUAL_FILE = '/vercel/.feega-usual';
+export const MARKS_FILE = LEGACY_PATHS.marks;
 const USUAL_KEPT = 5;
 const MARKS_ENV = 'FEEGA_MARKS_FILE';
 const REJOIN_ENV = 'FEEGA_REJOIN_KEY_FILE';
-export const REJOIN_FILE = '/vercel/.feega-rejoin';
+export const REJOIN_FILE = LEGACY_PATHS.rejoin;
 export const REJOIN_BODY_ENV = 'FEEGA_REJOIN_BODY';
 export const REJOIN_TIMEOUT_SECONDS = 2;
 const REJOIN_PATH = '/__feega/rejoin';
@@ -57,26 +68,22 @@ const ASSIGN_PATH = '/__feega/assign';
 const WAIT_PROBE_POLLS = 50;
 const WAIT_PROBE_SLEEP_SECONDS = 0.2;
 export const ENV_PRINT_ENV = 'FEEGA_ENV_PRINT';
-export const ENV_PRINT_FILE = '/vercel/.feega-env-print';
-export const SITE_LINE_FILE = '/vercel/.feega-site-line';
-const MARK_FN = `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${MARKS_FILE}; }`;
+export const ENV_PRINT_FILE = LEGACY_PATHS.envPrint;
+export const SITE_LINE_FILE = LEGACY_PATHS.siteLine;
+const markFn = (p: ProjectPaths): string => `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${p.marks}; }`;
 
 export enum OpenKind {
   First = 'first',
   Reopen = 'reopen'
 }
-const BOOT_LOG = '/vercel/boot.log';
-const REPO_ARCHIVE = '/vercel/repo.tgz';
-export const OLD_ARCHIVE = '/vercel/old-base.tgz';
-export const RESTORED_FILE = '/vercel/.feega-restored';
-const RESTORE_DIR = '/vercel/restore';
+const REPO_ARCHIVE = LEGACY_PATHS.repoArchive;
+export const OLD_ARCHIVE = LEGACY_PATHS.oldArchive;
+export const RESTORED_FILE = LEGACY_PATHS.restored;
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
 const APP_FILE_ENV = 'FEEGA_CHOICE_FILE';
 const APP_HINT_ENV = 'FEEGA_APP_HINT';
-const APP_FILE = '/vercel/.feega-app';
-const ENV_REPORT = '/vercel/.feega-env';
 export const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
 const MAX_ENV_REPORT_BYTES = 400;
 const ENV_SEARCH_DEPTH = 5;
@@ -86,7 +93,6 @@ const BROWSERS_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const PLAYWRIGHT = 'playwright-core@1.65.2';
 const BROWSER_PACKAGES = ['libglib2.0-0t64', 'libnspr4', 'libnss3', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libdbus-1-3', 'libx11-6', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libgbm1', 'libxcb1', 'libxkbcommon0', 'libasound2t64', 'libatspi2.0-0t64', 'fontconfig', 'fonts-liberation', 'fonts-noto-color-emoji'];
 const NATIVE_BUILD_PACKAGES = ['python3', 'make', 'g++'];
-const EDITOR_PORT = 4701;
 const READY_POLL_SECONDS = 0.2;
 const READY_WAIT_POLLS = 1500;
 const LOCKFILE_NAMES = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
@@ -183,73 +189,88 @@ export function appHintOf(projectName: string): string | null {
   return appFolderOf(projectName.trim().toLowerCase().replace(/\s+/g, '-'));
 }
 
-function remembered(hint: string | null): string {
+function remembered(hint: string | null, p: ProjectPaths): string {
   const named = hint ? ` elif [ -f ${hint}/package.json ]; then export ${APP_ENV}=${hint};` : '';
 
-  return `if [ -s ${APP_FILE} ]; then export ${APP_ENV}="$(cat ${APP_FILE})";${named} fi`;
+  return `if [ -s ${p.appFile} ]; then export ${APP_ENV}="$(cat ${p.appFile})";${named} fi`;
 }
 
-function appExport(appDir: string | null, hint: string | null): string[] {
+function appExport(appDir: string | null, hint: string | null, p: ProjectPaths): string[] {
   if (appDir === null) {
-    return [remembered(hint)];
+    return [remembered(hint, p)];
   }
   if (appDir === '') {
-    return [`: > ${APP_FILE}`, `unset ${APP_ENV}`];
+    return [`: > ${p.appFile}`, `unset ${APP_ENV}`];
   }
   const folder = appFolderOf(appDir);
   if (!folder || folder !== appDir) {
     throw new Error(`bootstrap: app folder is not plain: ${appDir}`);
   }
 
-  return [`echo ${folder} > ${APP_FILE}`, `export ${APP_ENV}=${folder}`];
+  return [`echo ${folder} > ${p.appFile}`, `export ${APP_ENV}=${folder}`];
 }
 
 const APP_SET = 'set:';
 
-export const appFileProbe = (): string => `if [ -f ${APP_FILE} ]; then echo "${APP_SET}$(cat ${APP_FILE})"; fi`;
+export const appFileProbe = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return `if [ -f ${p.appFile} ]; then echo "${APP_SET}$(cat ${p.appFile})"; fi`;
+};
 
 export const appFileSays = (output: string, appDir: string): boolean => output.trim() === `${APP_SET}${appDir}`;
 
-export function hostScript(appDir: string | null = null, hint: string | null = null, wait: FilesWait = FilesWait.None): string {
-  const dir = wait === FilesWait.Mark ? HOST_DIR : APP_DIR;
-  const mark = wait === FilesWait.Mark ? [`export ${FILES_MARK_ENV}=${FILES_FILE}`, ...(hint ? [`export ${APP_HINT_ENV}=${hint}`] : [])] : [];
+export function hostScript(appDir: string | null = null, hint: string | null = null, wait: FilesWait = FilesWait.None, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+  const dir = wait === FilesWait.Mark ? HOST_DIR : p.app;
+  const mark = wait === FilesWait.Mark ? [`export ${FILES_MARK_ENV}=${p.files}`, ...(hint ? [`export ${APP_HINT_ENV}=${hint}`] : [])] : [];
 
   return [
-    `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
+    `if [ -f ${p.pid} ] && kill -0 "$(cat ${p.pid})" 2>/dev/null; then exit 0; fi`,
     `cd ${dir}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
-    `export ${MARKS_ENV}=${MARKS_FILE}`,
-    `export ${REJOIN_ENV}=${REJOIN_FILE}`,
-    `export ${APP_FILE_ENV}=${APP_FILE}`,
+    `export ${MARKS_ENV}=${p.marks}`,
+    `export ${REJOIN_ENV}=${p.rejoin}`,
+    `export ${APP_FILE_ENV}=${p.appFile}`,
     ...mark,
-    ...appExport(appDir, hint),
-    `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
-    `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
-    `echo $! > ${HOST_PID}`
+    ...appExport(appDir, hint, p),
+    `echo "$${ENV_PRINT_ENV}" > ${p.envPrint}`,
+    `nohup node ${HOST_ENTRY} ${p.app} --no-open --port ${place.port} > ${p.log} 2>&1 &`,
+    `echo $! > ${p.pid}`
   ].join('\n');
 }
 
-export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
+export const lastRunWipe = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
 
-export const sleptRunWipe = (): string => [
-  `line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
-  `if [ -n "$line" ]; then printf '%s\\n' "$line" > ${SITE_LINE_FILE}; else rm -f ${SITE_LINE_FILE}; fi`,
-  `rm -f ${STAGE_FILE} ${HOST_LOG}`
-].join('\n');
+  return `rm -f ${p.stage} ${p.log} ${p.pid}`;
+};
 
-export function rejoinScript(): string {
+export const sleptRunWipe = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
   return [
-    MARK_FN,
-    `[ -s ${REJOIN_FILE} ] || exit 11`,
-    `[ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null || exit 12`,
-    `[ "$(cat ${ENV_PRINT_FILE} 2>/dev/null)" = "$${ENV_PRINT_ENV}" ] || exit 13`,
-    `port=$(grep -o 'app on http://[^ ]*' ${SITE_LINE_FILE} 2>/dev/null | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)`,
+    `line=$(${NO_COLOR} ${p.log} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
+    `if [ -n "$line" ]; then printf '%s\\n' "$line" > ${p.siteLine}; else rm -f ${p.siteLine}; fi`,
+    `rm -f ${p.stage} ${p.log}`
+  ].join('\n');
+};
+
+export function rejoinScript(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
+  return [
+    markFn(p),
+    `[ -s ${p.rejoin} ] || exit 11`,
+    `[ -f ${p.pid} ] && kill -0 "$(cat ${p.pid})" 2>/dev/null || exit 12`,
+    `[ "$(cat ${p.envPrint} 2>/dev/null)" = "$${ENV_PRINT_ENV}" ] || exit 13`,
+    `port=$(grep -o 'app on http://[^ ]*' ${p.siteLine} 2>/dev/null | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)`,
     `if [ -n "$port" ]; then curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null "http://127.0.0.1:$port/" || exit 15; fi`,
-    `code=$(curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${REJOIN_FILE})" --data "$${REJOIN_BODY_ENV}" http://127.0.0.1:${EDITOR_PORT}${REJOIN_PATH})`,
+    `code=$(curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${p.rejoin})" --data "$${REJOIN_BODY_ENV}" http://127.0.0.1:${place.port}${REJOIN_PATH})`,
     '[ "$code" = 200 ] || exit 14',
-    `{ [ -s ${SITE_LINE_FILE} ] && cat ${SITE_LINE_FILE}; echo '${SHARE_LIVE}'; } >> ${HOST_LOG}`,
-    `rm -f ${MARKS_FILE}`,
+    `{ [ -s ${p.siteLine} ] && cat ${p.siteLine}; echo '${SHARE_LIVE}'; } >> ${p.log}`,
+    `rm -f ${p.marks}`,
     'mark begin',
     `mark ${OpenKind.Reopen}`,
     'mark host',
@@ -257,30 +278,33 @@ export function rejoinScript(): string {
   ].join('\n');
 }
 
-export function hostRestart(appDir: string | null, hint: string | null = null): string {
+export function hostRestart(appDir: string | null, hint: string | null = null, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    MARK_FN,
-    `rm -f ${HOST_LOG} ${MARKS_FILE}`,
+    markFn(p),
+    `rm -f ${p.log} ${p.marks}`,
     'mark begin',
     `mark ${OpenKind.Reopen}`,
-    `if [ -f ${HOST_PID} ]; then`,
-    `  kill "$(cat ${HOST_PID})" 2>/dev/null || true`,
-    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 0.5; done`,
-    `  kill -9 "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    `if [ -f ${p.pid} ]; then`,
+    `  kill "$(cat ${p.pid})" 2>/dev/null || true`,
+    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${p.pid})" 2>/dev/null || break; sleep 0.5; done`,
+    `  kill -9 "$(cat ${p.pid})" 2>/dev/null || true`,
     '  true',
     'fi',
-    `rm -f ${HOST_PID}`,
-    hostScript(appDir, hint),
-    `( trap '' HUP; ${usualScript(OpenKind.Reopen)} ) > /dev/null 2>&1 &`
+    `rm -f ${p.pid}`,
+    hostScript(appDir, hint, FilesWait.None, place),
+    `( trap '' HUP; ${usualScript(OpenKind.Reopen, place)} ) > /dev/null 2>&1 &`
   ].join('\n');
 }
 
-export function seedEnv(): string {
+export function seedEnv(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const names = ENV_EXAMPLES.map((name) => `-name '${name}'`).join(' -o ');
-  const empty = "grep -E \"^[A-Za-z_][A-Za-z0-9_]*=(\\\"\\\"|'')?[[:space:]]*(#.*)?\\$\" \"$dir/.env\" | cut -d= -f1 >> " + ENV_REPORT + ' || true';
+  const empty = "grep -E \"^[A-Za-z_][A-Za-z0-9_]*=(\\\"\\\"|'')?[[:space:]]*(#.*)?\\$\" \"$dir/.env\" | cut -d= -f1 >> " + p.envReport + ' || true';
 
   return [
-    `: > ${ENV_REPORT}`,
+    `: > ${p.envReport}`,
     `find . -maxdepth ${ENV_SEARCH_DEPTH} -type f \\( ${names} \\) -not -path '*/node_modules/*' -not -path './.git/*' | while read -r file; do`,
     '  dir=$(dirname "$file")',
     '  if [ ! -e "$dir/.env" ] && [ ! -e "$dir/.env.local" ]; then',
@@ -288,7 +312,7 @@ export function seedEnv(): string {
     `    ${empty}`,
     '  fi',
     'done',
-    `sort -u ${ENV_REPORT} -o ${ENV_REPORT}`
+    `sort -u ${p.envReport} -o ${p.envReport}`
   ].join('\n');
 }
 
@@ -356,31 +380,34 @@ for (const [key, { chats, images }] of Object.entries(JSON.parse(fs.readFileSync
   for (const [name, base64] of Object.entries(images)) fs.writeFileSync(path.join(dir, "chat-images", path.basename(name)), Buffer.from(base64, "base64"));
   fs.writeFileSync(file, JSON.stringify({ ...state, ["${CHATS_KEY}"]: [...have, ...added] }, null, 2));
 }
-fs.rmSync(carried);
 `;
 
 const KEPT_NAME = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
 
-const unpackFiles = (): string[] => {
-  const staging = `${PRIVATE_FILE}.d`;
+const unpackFiles = (p: ProjectPaths): string[] => {
+  const staging = `${p.private}.d`;
 
   return [
-    `if [ -f ${PRIVATE_FILE} ]; then`,
+    `if [ -f ${p.private} ]; then`,
     `  rm -rf ${staging}; mkdir -p ${staging}`,
-    `  tar xzf ${PRIVATE_FILE} -C ${staging} || true`,
+    `  tar xzf ${p.private} -C ${staging} || true`,
     `  ( cd ${staging} && find . -type f | sed 's|^\\./||' ) | while IFS= read -r f; do`,
-    `    cur="${APP_DIR}/$f"`,
-    `    if [ -f "$cur" ] && ! cmp -s "${staging}/$f" "$cur"; then ${KEPT_NAME}; mv "$cur" "${APP_DIR}/$kept"; fi`,
+    `    cur="${p.app}/$f"`,
+    `    if [ -f "$cur" ] && ! cmp -s "${staging}/$f" "$cur"; then ${KEPT_NAME}; mv "$cur" "${p.app}/$kept"; fi`,
     `    mkdir -p "$(dirname "$cur")" && cp -p "${staging}/$f" "$cur"`,
     '  done',
-    `  rm -rf ${staging} ${PRIVATE_FILE}`,
+    `  rm -rf ${staging}`,
     'fi'
   ];
 };
 
-const mergeChats = (): string => `if [ -f ${CHATS_FILE} ]; then node -e '${MERGE_CHATS}' ${CHATS_FILE} ${APP_DIR} || true; fi`;
+const mergeChats = (p: ProjectPaths): string => `if [ -f ${p.chats} ]; then node -e '${MERGE_CHATS}' ${p.chats} ${p.app} || true; fi`;
 
-export const unpackPrivate = (): string => [...unpackFiles(), mergeChats()].join('\n');
+export const unpackPrivate = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return [...unpackFiles(p), mergeChats(p)].join('\n');
+};
 
 export function dropLoopLinks(dir: string): string {
   const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
@@ -425,181 +452,198 @@ for (const p of copy.deleted) {
 fs.writeFileSync(list, done.join("\n") + "\n");
 `;
 
-type Restoring = { url: string; old: string };
+type Restoring = { url: string; old: string; p: ProjectPaths };
 
-const RESTORE_BODY: Record<CopyKind, ({ url, old }: Restoring) => string[]> = {
-  [CopyKind.Tree]: ({ url, old }) => {
+const RESTORE_BODY: Record<CopyKind, ({ url, old, p }: Restoring) => string[]> = {
+  [CopyKind.Tree]: ({ url, old, p }) => {
     const clash = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
 
     return [
-      `curl -fsSL "${url}" | tar xzf - -C ${RESTORE_DIR}/new`,
-      `: > ${RESTORED_FILE}`,
-      `( cd ${RESTORE_DIR}/new && find . -type f | sed 's|^\./||' ) | while IFS= read -r f; do`,
-      `  new="${RESTORE_DIR}/new/$f"; cur="${APP_DIR}/$f"; old="${old}/$f"`,
+      `curl -fsSL "${url}" | tar xzf - -C ${p.restoreDir}/new`,
+      `: > ${p.restored}`,
+      `( cd ${p.restoreDir}/new && find . -type f | sed 's|^\./||' ) | while IFS= read -r f; do`,
+      `  new="${p.restoreDir}/new/$f"; cur="${p.app}/$f"; old="${old}/$f"`,
       '  if [ -f "$old" ] && cmp -s "$new" "$old"; then continue; fi',
       '  if [ -f "$cur" ] && cmp -s "$new" "$cur"; then continue; fi',
       '  if [ -f "$cur" ] && { [ ! -f "$old" ] || ! cmp -s "$cur" "$old"; }; then',
       `    ${clash}`,
-      `    mv "$cur" "${APP_DIR}/$kept"`,
+      `    mv "$cur" "${p.app}/$kept"`,
       '  fi',
       '  mkdir -p "$(dirname "$cur")"',
       '  cp "$new" "$cur"',
-      `  echo "$f" >> ${RESTORED_FILE}`,
+      `  echo "$f" >> ${p.restored}`,
       'done'
     ];
   },
-  [CopyKind.Delta]: ({ url, old }) => [`curl -fsSL "${url}" -o ${RESTORE_DIR}/copy.json.gz`, `node -e '${APPLY_DELTA}' ${RESTORE_DIR}/copy.json.gz ${APP_DIR} ${old} ${RESTORED_FILE}`]
+  [CopyKind.Delta]: ({ url, old, p }) => [`curl -fsSL "${url}" -o ${p.restoreDir}/copy.json.gz`, `node -e '${APPLY_DELTA}' ${p.restoreDir}/copy.json.gz ${p.app} ${old} ${p.restored}`]
 };
 
-export function restoreScript(link: string, fetchOld: string | null, kind: CopyKind = CopyKind.Tree): string {
+export function restoreScript(link: string, fetchOld: string | null, kind: CopyKind = CopyKind.Tree, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const url = plain(COPY_LINK, link, 'copy link');
-  const old = fetchOld ? `${RESTORE_DIR}/old` : APP_DIR;
+  const old = fetchOld ? `${p.restoreDir}/old` : p.app;
 
   return [
-    `rm -rf ${RESTORE_DIR}`,
-    `mkdir -p ${RESTORE_DIR}/new ${RESTORE_DIR}/old`,
-    ...(fetchOld ? [fetchOld, `tar xzf ${OLD_ARCHIVE} --strip-components=1 -C ${RESTORE_DIR}/old`, `rm -f ${OLD_ARCHIVE}`] : []),
-    ...RESTORE_BODY[kind]({ url, old }),
-    `rm -rf ${RESTORE_DIR}`
+    `rm -rf ${p.restoreDir}`,
+    `mkdir -p ${p.restoreDir}/new ${p.restoreDir}/old`,
+    ...(fetchOld ? [fetchOld, `tar xzf ${p.oldArchive} --strip-components=1 -C ${p.restoreDir}/old`, `rm -f ${p.oldArchive}`] : []),
+    ...RESTORE_BODY[kind]({ url, old, p }),
+    `rm -rf ${p.restoreDir}`
   ].join('\n');
 }
 
-function restoreOf(repo: string, restore: Restore | null | undefined): string[] {
+function restoreOf(repo: string, restore: Restore | null | undefined, place: Place): string[] {
   if (!restore) {
     return [];
   }
 
-  const fetchOld = !isOwnRepo(repo) && restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, OLD_ARCHIVE) : null;
+  const p = pathsOf(place);
+  const fetchOld = !isOwnRepo(repo) && restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, p.oldArchive) : null;
 
-  return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld, restore.kind)];
+  return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld, restore.kind, place)];
 }
 
-export function waitingHostScript(hostPackage: string): string {
+export function waitingHostScript(hostPackage: string, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
 
   return [
     'set -e',
-    `mkdir -p ${APP_DIR} ${HOST_DIR}`,
+    `mkdir -p ${p.app} ${HOST_DIR}`,
     hostInstall(pack),
-    `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
+    `if [ -f ${p.pid} ] && kill -0 "$(cat ${p.pid})" 2>/dev/null; then exit 0; fi`,
     `cd ${HOST_DIR}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
-    `export ${MARKS_ENV}=${MARKS_FILE}`,
-    `export ${REJOIN_ENV}=${REJOIN_FILE}`,
-    `export ${APP_FILE_ENV}=${APP_FILE}`,
-    `export ${FILES_MARK_ENV}=${FILES_FILE}`,
+    `export ${MARKS_ENV}=${p.marks}`,
+    `export ${REJOIN_ENV}=${p.rejoin}`,
+    `export ${APP_FILE_ENV}=${p.appFile}`,
+    `export ${FILES_MARK_ENV}=${p.files}`,
     `export ${WAIT_ASSIGN_ENV}=1`,
-    `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
-    `echo $! > ${HOST_PID}`
+    `nohup node ${HOST_ENTRY} ${p.app} --no-open --port ${place.port} > ${p.log} 2>&1 &`,
+    `echo $! > ${p.pid}`
   ].join('\n');
 }
 
-export function waitingProbeScript(): string {
+export function waitingProbeScript(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
     `for i in $(seq 1 ${WAIT_PROBE_POLLS}); do`,
-    `  [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null || exit 1`,
-    `  if [ -s ${REJOIN_FILE} ] && curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null http://127.0.0.1:${EDITOR_PORT}/; then exit 0; fi`,
+    `  [ -f ${p.pid} ] && kill -0 "$(cat ${p.pid})" 2>/dev/null || exit 1`,
+    `  if [ -s ${p.rejoin} ] && curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null http://127.0.0.1:${place.port}/; then exit 0; fi`,
     `  sleep ${WAIT_PROBE_SLEEP_SECONDS}`,
     'done',
     'exit 1'
   ].join('\n');
 }
 
-function stopWaitingLines(): string[] {
+function stopWaitingLines(p: ProjectPaths): string[] {
   return [
-    `if [ -f ${HOST_PID} ]; then`,
-    `  kill "$(cat ${HOST_PID})" 2>/dev/null || true`,
-    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 0.5; done`,
-    `  kill -9 "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    `if [ -f ${p.pid} ]; then`,
+    `  kill "$(cat ${p.pid})" 2>/dev/null || true`,
+    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${p.pid})" 2>/dev/null || break; sleep 0.5; done`,
+    `  kill -9 "$(cat ${p.pid})" 2>/dev/null || true`,
     'fi',
-    `rm -f ${HOST_PID}`
+    `rm -f ${p.pid}`
   ];
 }
 
-export function assignOrFallbackScript(pack: string, appDir: string | null = null, hint: string | null = null): string {
+export function assignOrFallbackScript(pack: string, appDir: string | null = null, hint: string | null = null, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const checkedPack = plain(HOST_PACKAGE, pack, 'host package');
   const sendAssign = [
     `[ "$(cat ${HOST_MARK} 2>/dev/null)" = "${checkedPack}" ]`,
-    `[ -s ${REJOIN_FILE} ]`,
-    `[ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null`,
-    `code=$(printf '%s' "$${ASSIGN_BODY_ENV}" | curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${REJOIN_FILE})" -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${EDITOR_PORT}${ASSIGN_PATH})`,
+    `[ -s ${p.rejoin} ]`,
+    `[ -f ${p.pid} ] && kill -0 "$(cat ${p.pid})" 2>/dev/null`,
+    `code=$(printf '%s' "$${ASSIGN_BODY_ENV}" | curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${p.rejoin})" -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${place.port}${ASSIGN_PATH})`,
     '[ "$code" = 200 ]'
   ].join(' && ');
 
   return [
-    ...appExport(appDir, hint),
-    `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
+    ...appExport(appDir, hint, p),
+    `echo "$${ENV_PRINT_ENV}" > ${p.envPrint}`,
     `SENT=1; { ${sendAssign}; } || SENT=0`,
     `unset ${ASSIGN_BODY_ENV}`,
     'if [ "$SENT" = 0 ]; then',
-    ...stopWaitingLines().map((line) => `  ${line}`),
+    ...stopWaitingLines(p).map((line) => `  ${line}`),
     `  ${hostInstall(checkedPack)}`,
-    `  ${hostScript(appDir, hint, FilesWait.Mark)}`,
+    `  ${hostScript(appDir, hint, FilesWait.Mark, place)}`,
     'fi'
   ].join('\n');
 }
 
-function repoLines(name: string, commit: string, archive: Archive | null): string[] {
+function repoLines(name: string, commit: string, archive: Archive | null, place: Place): string[] {
+  const p = pathsOf(place);
   if (isOwnRepo(name)) {
-    return [`cd ${APP_DIR}`, unpackPrivate(), dropLoopLinks(APP_DIR), seedEnv(), 'git init -q'];
+    return [`cd ${p.app}`, unpackPrivate(place), dropLoopLinks(p.app), seedEnv(place), 'git init -q'];
   }
 
   return [
     `step ${Step.Tarball}`,
-    `cd ${APP_DIR}`,
-    fetchLine(name, commit, archive),
-    `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
-    `rm -f ${REPO_ARCHIVE}`,
-    unpackPrivate(),
-    dropLoopLinks(APP_DIR),
-    seedEnv(),
+    `cd ${p.app}`,
+    fetchLine(name, commit, archive, p.repoArchive),
+    `tar xzf ${p.repoArchive} --strip-components=1`,
+    `rm -f ${p.repoArchive}`,
+    unpackPrivate(place),
+    dropLoopLinks(p.app),
+    seedEnv(place),
     'git init -q',
     `git remote add origin https://github.com/${name}.git`
   ];
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null, useSpare = false }: Bootstrap): string {
+export const dropPrivate = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+
+  return `rm -f ${p.private} ${p.chats}`;
+};
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null, useSpare = false }: Bootstrap, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
-  const hostJob = useSpare ? assignOrFallbackScript(pack, appDir, appHint) : `${hostInstall(pack)}; ${hostScript(appDir, appHint, FilesWait.Mark)}`;
+  const hostJob = useSpare ? assignOrFallbackScript(pack, appDir, appHint, place) : `${hostInstall(pack)}; ${hostScript(appDir, appHint, FilesWait.Mark, place)}`;
 
   return [
     'set -e',
-    `exec >> ${BOOT_LOG} 2>&1`,
-    `last_error() { grep -v '^[[:space:]]*$' ${BOOT_LOG} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
-    `host_line() { { grep -h 'feega:' ${HOST_LOG} || tail -n 3 ${HOST_LOG}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
+    ...makeRoot(place),
+    ...credentialWriteLines(place),
+    `exec >> ${p.bootLog} 2>&1`,
+    `last_error() { grep -v '^[[:space:]]*$' ${p.bootLog} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
+    `host_line() { { grep -h 'feega:' ${p.log} || tail -n 3 ${p.log}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     'step() { STEP=$1; echo "boot: $1"; }',
-    `stop_host() { if [ -n "\${HOST_JOB:-}" ]; then kill $HOST_JOB 2>/dev/null || true; wait $HOST_JOB 2>/dev/null || true; fi; if [ -f ${HOST_PID} ]; then kill "$(cat ${HOST_PID})" 2>/dev/null || true; fi; }`,
-    `opened() { grep -q '${SHARE_LIVE}' ${HOST_LOG} && { ! grep -q '${OPENS_NO_FILES}' ${HOST_LOG} || grep -q '${EDITOR_FIRST}' ${HOST_LOG}; }; }`,
-    MARK_FN,
-    `rm -f ${MARKS_FILE}`,
+    `stop_host() { if [ -n "\${HOST_JOB:-}" ]; then kill $HOST_JOB 2>/dev/null || true; wait $HOST_JOB 2>/dev/null || true; fi; if [ -f ${p.pid} ]; then kill "$(cat ${p.pid})" 2>/dev/null || true; fi; }`,
+    `opened() { grep -q '${SHARE_LIVE}' ${p.log} && { ! grep -q '${OPENS_NO_FILES}' ${p.log} || grep -q '${EDITOR_FIRST}' ${p.log}; }; }`,
+    markFn(p),
+    `rm -f ${p.marks}`,
     'mark begin',
     `mark ${OpenKind.First}`,
-    `trap 'WHY=$(last_error); stop_host; echo "${FAILED_PREFIX}$STEP:$WHY" > ${STAGE_FILE}' ERR`,
-    `echo ${Stage.Installing} > ${STAGE_FILE}`,
-    `mkdir -p ${APP_DIR} ${HOST_DIR}`,
+    `trap 'WHY=$(last_error); stop_host; echo "${FAILED_PREFIX}$STEP:$WHY" > ${p.stage}' ERR`,
+    `echo ${Stage.Installing} > ${p.stage}`,
+    `mkdir -p ${p.app} ${HOST_DIR}`,
     `( set -e; ${hostJob} ) &`,
     'HOST_JOB=$!',
     ...(useSpare ? [`unset ${ASSIGN_BODY_ENV}`] : []),
-    ...repoLines(name, commit, archive),
+    ...repoLines(name, commit, archive, place),
     `step ${Step.Host}`,
     'wait $HOST_JOB',
     'corepack enable',
     bunInstall(),
-    `touch ${BASELINE_FILE}`,
-    ...restoreOf(name, restore),
-    `touch ${FILES_FILE}`,
-    `echo ${Stage.Starting} > ${STAGE_FILE}`,
+    `touch ${p.baseline}`,
+    ...restoreOf(name, restore, place),
+    `touch ${p.files}`,
+    dropPrivate(place),
+    `echo ${Stage.Starting} > ${p.stage}`,
     `step ${Step.Start}`,
-    `( ${hostScript(appDir, appHint)} )`,
-    `for i in $(seq 1 ${READY_WAIT_POLLS}); do opened && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep ${READY_POLL_SECONDS}; done`,
-    `if ! opened; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; LINE=$(host_line); stop_host; echo "${FAILED_PREFIX}$WHY:$LINE" > ${STAGE_FILE}; exit 1; fi`,
-    `( ${machineMadeScript()} )`,
-    `${readyStage()} > ${STAGE_FILE}`,
-    `( trap '' HUP; ${lockfilesMadeScript()} ) > /dev/null 2>&1 &`,
-    `( trap '' HUP; ${usualScript(OpenKind.First)} ) > /dev/null 2>&1 &`
+    `( ${hostScript(appDir, appHint, FilesWait.None, place)} )`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do opened && break; kill -0 "$(cat ${p.pid})" 2>/dev/null || break; sleep ${READY_POLL_SECONDS}; done`,
+    `if ! opened; then if kill -0 "$(cat ${p.pid})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; LINE=$(host_line); stop_host; echo "${FAILED_PREFIX}$WHY:$LINE" > ${p.stage}; exit 1; fi`,
+    `( ${machineMadeScript(place)} )`,
+    `${readyStage(place)} > ${p.stage}`,
+    `( trap '' HUP; ${lockfilesMadeScript(place)} ) > /dev/null 2>&1 &`,
+    `( trap '' HUP; ${usualScript(OpenKind.First, place)} ) > /dev/null 2>&1 &`
   ].join('\n');
 }
 
@@ -620,21 +664,22 @@ const APP_STARTED = 'feega: started the dev server|feega: attached to a dev serv
 const NO_APP_REASON = 'The app did not start';
 const NOT_ANSWERING = 'The app is not answering';
 
-export function appProbe(): string {
+export function appProbe(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const skipped = NOT_A_REASON.map((line) => `-e '${line}'`).join(' ');
-  const sayEarly = `if ! [ -f ${HOST_PID} ] || kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then echo ${EARLY}; fi`;
+  const sayEarly = `if ! [ -f ${p.pid} ] || kill -0 "$(cat ${p.pid})" 2>/dev/null; then echo ${EARLY}; fi`;
 
   return [
     `${APP_PROBE}() {`,
-    `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
-    `  if grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; ${sayEarly}; return; fi`,
-    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${HOST_LOG}; then ${sayEarly}; fi; return; fi`,
-    `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
-    `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
-    `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  if ! grep -q '${SHARE_LIVE}' ${p.log} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  if grep -q '${OPENS_NO_FILES}' ${p.log} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${p.log} 2>/dev/null; then echo ${STARTING}; ${sayEarly}; return; fi`,
+    `  if grep -q '${EDITOR_FIRST}' ${p.log} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${p.log} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${p.log}; then ${sayEarly}; fi; return; fi`,
+    `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${p.envReport} 2>/dev/null)`,
+    `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${p.log} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${p.log} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local env=$(echo "$named,$others" | sed 's/^,//; s/,$//; s/,,/,/')`,
-    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' '${OUTPUT_LINE_BREAK}' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
-    `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
+    `  local out=$(${NO_COLOR} ${p.log} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' '${OUTPUT_LINE_BREAK}' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
+    `  local line=$(${NO_COLOR} ${p.log} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
     '    if [ -n "$port" ] && ! (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then',
@@ -647,8 +692,8 @@ export function appProbe(): string {
     `    echo "${ANSWER_PREFIX}$(curl -s -o /dev/null -w '%{http_code}' --max-time ${ANSWER_TIMEOUT_S} http://127.0.0.1:$port/ 2>/dev/null)"`,
     '    return',
     '  fi',
-    `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
-    `  local apps=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
+    `  local why=$(${NO_COLOR} ${p.log} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
+    `  local apps=$(${NO_COLOR} ${p.log} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
     `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
     `  if [ -n "$apps" ]; then echo "${APPS_PREFIX}$apps"; fi`,
     `  if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
@@ -659,12 +704,14 @@ export function appProbe(): string {
   ].join('\n');
 }
 
-function readyStage(): string {
-  return `if [ "$(${appProbe()} | head -n 1)" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+function readyStage(place: Place = LEGACY_PLACE): string {
+  return `if [ "$(${appProbe(place)} | head -n 1)" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
 }
 
-export function stageProbe(): string {
-  return [`stage=$(cat ${STAGE_FILE} 2>/dev/null)`, `case "$stage" in ${Stage.Ready}|${Stage.ReadyNoApp}) ${readyStage()};; *) echo "$stage";; esac`].join('\n');
+export function stageProbe(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
+  return [`stage=$(cat ${p.stage} 2>/dev/null)`, `case "$stage" in ${Stage.Ready}|${Stage.ReadyNoApp}) ${readyStage(place)};; *) echo "$stage";; esac`].join('\n');
 }
 
 export function appOf(output: string): AppStatus | null {
@@ -687,41 +734,51 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
-const WORKING_PATHS = [APP_DIR, HOST_DIR, '/vercel/boot.log', '/vercel/feega.log', STAGE_FILE];
 const BUSY_WINDOW_MINUTES = 2;
 
-export const busyProbe = (): string => `boot_silence() { if [ -n "$(find ${WORKING_PATHS.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
+export const busyProbe = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
+  const paths = [p.app, HOST_DIR, p.bootLog, p.log, p.stage];
 
-export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || { grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null && ! grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null; }; }`;
+  return `boot_silence() { if [ -n "$(find ${paths.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
+};
 
-export const filesProbe = (): string => `${filesGuard()} || echo ${NOT_FETCHED}`;
+export const filesGuard = (place: Place = LEGACY_PLACE): string => {
+  const p = pathsOf(place);
 
-export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
+  return `{ [ -f ${p.files} ] || [ -f ${p.machineMade} ] || grep -q '^boot: ${Step.Start}$' ${p.bootLog} 2>/dev/null || { grep -q '${SHARE_LIVE}' ${p.log} 2>/dev/null && ! grep -q '${OPENS_NO_FILES}' ${p.log} 2>/dev/null; }; }`;
+};
 
-export function changesProbe(): string {
-  const pruned = findPrunes(APP_DIR);
+export const filesProbe = (place: Place = LEGACY_PLACE): string => `${filesGuard(place)} || echo ${NOT_FETCHED}`;
+
+export const holdsWorkProbe = (place: Place = LEGACY_PLACE): string => `git -C ${pathsOf(place).app} rev-parse --is-inside-work-tree`;
+
+export function changesProbe(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+  const pruned = findPrunes(p.app);
 
   return [
-    `${filesGuard()} || { echo 0; exit 0; }`,
-    `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
-    `cd ${APP_DIR}`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
-    `  grep -qxF "$(git hash-object "$file") \${file#${APP_DIR}/}" ${MACHINE_MADE_FILE} 2>/dev/null || echo changed`,
+    `${filesGuard(place)} || { echo 0; exit 0; }`,
+    `[ -f ${p.baseline} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
+    `cd ${p.app}`,
+    `find ${p.app} \\( ${pruned} \\) -prune -o -type f -newer ${p.baseline} -print | while read -r file; do`,
+    `  grep -qxF "$(git hash-object "$file") \${file#${p.app}/}" ${p.machineMade} 2>/dev/null || echo changed`,
     'done | wc -l'
   ].join('\n');
 }
 
-export function machineMadeScript(): string {
-  const pruned = findPrunes(APP_DIR);
+export function machineMadeScript(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+  const pruned = findPrunes(p.app);
 
   return [
-    `[ -f ${MACHINE_MADE_FILE} ] && exit 0`,
-    `[ -f ${BASELINE_FILE} ] || exit 0`,
-    `cd ${APP_DIR}`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
-    `  rel="\${file#${APP_DIR}/}"`,
-    `  grep -qxF "$rel" ${RESTORED_FILE} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
-    `done > ${MACHINE_MADE_FILE}`
+    `[ -f ${p.machineMade} ] && exit 0`,
+    `[ -f ${p.baseline} ] || exit 0`,
+    `cd ${p.app}`,
+    `find ${p.app} \\( ${pruned} \\) -prune -o -type f -newer ${p.baseline} -print | while read -r file; do`,
+    `  rel="\${file#${p.app}/}"`,
+    `  grep -qxF "$rel" ${p.restored} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
+    `done > ${p.machineMade}`
   ].join('\n');
 }
 
@@ -747,62 +804,69 @@ if (mode === "record") {
 }
 `;
 
-export function recordScript(kind: OpenKind): string {
+export function recordScript(kind: OpenKind, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const script = OPEN_FACTS.replace('USUAL_KEPT', String(USUAL_KEPT));
 
-  return `node -e '${script}' ${MARKS_FILE} ${USUAL_FILE}-${kind} ${kind} record`;
+  return `node -e '${script}' ${p.marks} ${p.usual}-${kind} ${kind} record`;
 }
 
-export function usualScript(kind: OpenKind): string {
+export function usualScript(kind: OpenKind, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null && break; sleep ${READY_POLL_SECONDS}; done`,
-    `grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null || exit 0`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${p.log} 2>/dev/null && break; sleep ${READY_POLL_SECONDS}; done`,
+    `grep -q '${SITE_SETTLED}' ${p.log} 2>/dev/null || exit 0`,
     'sleep 0.2',
-    recordScript(kind)
+    recordScript(kind, place)
   ].join('\n');
 }
 
-export function openingProbe(): string {
+export function openingProbe(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `if grep -q '^${OpenKind.First} ' ${MARKS_FILE} 2>/dev/null; then KIND=${OpenKind.First}; else KIND=${OpenKind.Reopen}; fi`,
-    `if grep -q 'feega: editing' ${HOST_LOG} 2>/dev/null; then echo host=1; else echo host=0; fi`,
-    `if grep -q 'feega: dependencies installed' ${HOST_LOG} 2>/dev/null; then echo install=done; elif grep -q 'Installing dependencies' ${HOST_LOG} 2>/dev/null; then echo install=active; else echo install=none; fi`,
-    `if grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo site=1; else echo site=0; fi`,
-    `grep -E '^(begin|first|reopen|host|install|installed|site) ' ${MARKS_FILE} 2>/dev/null | sed 's/^/mark /'`,
-    `tail -n ${USUAL_KEPT} ${USUAL_FILE}-$KIND 2>/dev/null | sed 's/^/usual /'`,
+    `if grep -q '^${OpenKind.First} ' ${p.marks} 2>/dev/null; then KIND=${OpenKind.First}; else KIND=${OpenKind.Reopen}; fi`,
+    `if grep -q 'feega: editing' ${p.log} 2>/dev/null; then echo host=1; else echo host=0; fi`,
+    `if grep -q 'feega: dependencies installed' ${p.log} 2>/dev/null; then echo install=done; elif grep -q 'Installing dependencies' ${p.log} 2>/dev/null; then echo install=active; else echo install=none; fi`,
+    `if grep -q '${SITE_SETTLED}' ${p.log} 2>/dev/null; then echo site=1; else echo site=0; fi`,
+    `grep -E '^(begin|first|reopen|host|install|installed|site) ' ${p.marks} 2>/dev/null | sed 's/^/mark /'`,
+    `tail -n ${USUAL_KEPT} ${p.usual}-$KIND 2>/dev/null | sed 's/^/usual /'`,
     'true'
   ].join('\n');
 }
 
-export function lockfilesMadeScript(): string {
-  const pruned = findPrunes(APP_DIR);
+export function lockfilesMadeScript(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+  const pruned = findPrunes(p.app);
   const names = LOCKFILE_NAMES.map((name) => `-name '${name}'`).join(' -o ');
 
   return [
-    `grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null || exit 0`,
-    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${HOST_LOG} && break; sleep ${READY_POLL_SECONDS}; done`,
-    `cd ${APP_DIR}`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f \\( ${names} \\) -newer ${BASELINE_FILE} -print | while read -r file; do`,
-    `  echo "$(git hash-object "$file") \${file#${APP_DIR}/}" >> ${MACHINE_MADE_FILE}`,
+    `grep -q '${EDITOR_FIRST}' ${p.log} 2>/dev/null || exit 0`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${p.log} && break; sleep ${READY_POLL_SECONDS}; done`,
+    `cd ${p.app}`,
+    `find ${p.app} \\( ${pruned} \\) -prune -o -type f \\( ${names} \\) -newer ${p.baseline} -print | while read -r file; do`,
+    `  echo "$(git hash-object "$file") \${file#${p.app}/}" >> ${p.machineMade}`,
     'done'
   ].join('\n');
 }
 
-export function wakeProbe(): string {
+export function wakeProbe(place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
   const failed = `${FAILED_PREFIX}${Step.Share}:`;
 
   return [
-    `if grep -q '${SHARE_LIVE}' ${HOST_LOG} && kill -0 "$(cat ${HOST_PID} 2>/dev/null)" 2>/dev/null; then ${readyStage()}`,
-    `elif grep -q '${SHARE_FAILED}' ${HOST_LOG}; then echo "${failed}$(grep -h '${SHARE_FAILED}' ${HOST_LOG} | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})"`,
+    `if grep -q '${SHARE_LIVE}' ${p.log} && kill -0 "$(cat ${p.pid} 2>/dev/null)" 2>/dev/null; then ${readyStage(place)}`,
+    `elif grep -q '${SHARE_FAILED}' ${p.log}; then echo "${failed}$(grep -h '${SHARE_FAILED}' ${p.log} | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})"`,
     `else echo ${Stage.Starting}; fi`
   ].join('\n');
 }
 
-export const REBUILD_MARK = '/vercel/.feega-rebuild-of';
+export const REBUILD_MARK = LEGACY_PATHS.rebuildMark;
 
-export const rebuildMarkProbe = (): string => `cat ${REBUILD_MARK} 2>/dev/null || true`;
+export const rebuildMarkProbe = (place: Place = LEGACY_PLACE): string => `cat ${pathsOf(place).rebuildMark} 2>/dev/null || true`;
 
-export const clearRebuildMark = (): string => `rm -f ${REBUILD_MARK}`;
+export const clearRebuildMark = (place: Place = LEGACY_PLACE): string => `rm -f ${pathsOf(place).rebuildMark}`;
 
 export const HOST_FILE_MISSING = 42;
 
@@ -830,8 +894,8 @@ export const REOPEN_FILES_PREFIX = 'feega-reopen-files:';
 export const REOPEN_HOST_PREFIX = 'feega-reopen-host:';
 const REOPEN_FILES_OK = 'ok';
 
-export function reopenQuickScript({ slept, hostPackage }: { slept: boolean; hostPackage: string | null }): string {
-  const wipe = slept ? sleptRunWipe() : lastRunWipe();
+export function reopenQuickScript({ slept, hostPackage }: { slept: boolean; hostPackage: string | null }, place: Place = LEGACY_PLACE): string {
+  const wipe = slept ? sleptRunWipe(place) : lastRunWipe(place);
   const upgrade = hostPackage === null
     ? [`echo ${REOPEN_HOST_PREFIX}${ReopenHost.Ok}`]
     : [
@@ -849,7 +913,7 @@ export function reopenQuickScript({ slept, hostPackage }: { slept: boolean; host
       ];
 
   return [
-    `${filesGuard()} || { echo ${REOPEN_FILES_PREFIX}${NOT_FETCHED}; exit 0; }`,
+    `${filesGuard(place)} || { echo ${REOPEN_FILES_PREFIX}${NOT_FETCHED}; exit 0; }`,
     `echo ${REOPEN_FILES_PREFIX}${REOPEN_FILES_OK}`,
     wipe,
     ...upgrade,
@@ -884,8 +948,8 @@ export function hostFetchScript(target: string, version: string): string {
   ].join('\n');
 }
 
-export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
-  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, FEEGA_MACHINE_CREDENTIAL: CREDENTIAL_FILE, FEEGA_ADAPTER_DIR: ADAPTER_DIR, [HOST_ENV]: CLOUD_SANDBOX_HOST };
+export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare, place: Place = LEGACY_PLACE): Record<string, string> {
+  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, FEEGA_MACHINE_CREDENTIAL: pathsOf(place).credential, FEEGA_ADAPTER_DIR: ADAPTER_DIR, [HOST_ENV]: CLOUD_SANDBOX_HOST };
 }
 
 export function failureOf(output: string): Failure | null {

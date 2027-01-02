@@ -91,8 +91,8 @@ function setup(reply: () => Response | Promise<Response> = upstreamReply) {
 
 const body = (extra: object = {}) => ({ model: SONNET, max_tokens: 64, messages: [{ role: 'user', content: 'hi' }], ...extra });
 
-const messages = (payload: unknown = body(), headers: Record<string, string> = {}) =>
-  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(payload) });
+const messages = (payload: unknown = body(), headers: Record<string, string> = {}, signal?: AbortSignal) =>
+  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(payload), signal });
 
 const drained = async (response: Response) => (await response.text(), response);
 
@@ -265,6 +265,41 @@ describe('reserve before, settle after', () => {
     expect(response.status).toBe(502);
     expect(ledger.open.size).toBe(0);
     expect(ledger.settled.size).toBe(0);
+  });
+
+  it('passes the signal of the request to the upstream, so a reader who leaves stops the model', async () => {
+    const { deps, send } = setup();
+    const stop = new AbortController();
+    const request = messages(body(), {}, stop.signal);
+
+    await drained(await forwardMessages(request, ORG, deps));
+
+    const [, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.signal).toBe(request.signal);
+  });
+
+  it('releases the hold when the reader leaves before the model answers', async () => {
+    const { deps, ledger } = setup();
+    const stop = new AbortController();
+    const started = new Promise<void>((resolve) => {
+      deps.send = vi.fn((_url: string, init: RequestInit) => {
+        ledger.calls.push('send');
+
+        return new Promise<Response>((_done, fail) => {
+          init.signal?.addEventListener('abort', () => fail(new Error('aborted')), { once: true });
+          resolve();
+        });
+      }) as unknown as typeof fetch;
+    });
+
+    const pending = forwardMessages(messages(body(), {}, stop.signal), ORG, deps);
+    await started;
+    stop.abort();
+    const response = await pending;
+
+    expect(response.status).toBe(502);
+    expect(ledger.open.size).toBe(0);
+    expect(ledger.calls).toContain('release');
   });
 });
 
@@ -482,5 +517,23 @@ describe('through the Vercel AI Gateway', () => {
 
     expect((await forwardMessages(messages(), ORG, deps)).status).toBe(503);
     expect(ledger.calls).not.toContain('reserve');
+  });
+});
+
+describe('hold attribution on messages', () => {
+  it('tags the reserved hold with the project without failing if tagging rejects', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { deps } = setup();
+    const tagHold = vi.fn(async () => {
+      throw new Error('write failed');
+    });
+    deps.projectId = 'proj-1';
+    deps.tagHold = tagHold;
+
+    const response = await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect(response.status).toBe(200);
+    expect(tagHold).toHaveBeenCalledWith('req-1', { projectId: 'proj-1' });
+    logged.mockRestore();
   });
 });

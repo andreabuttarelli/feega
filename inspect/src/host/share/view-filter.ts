@@ -187,6 +187,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Profile]: Show.Nobody,
   [ToView.TeamInvited]: Show.Nobody,
   [ToView.CloudState]: Show.Nobody,
+  [ToView.CloudNewer]: Show.Nobody,
   [ToView.Share]: Show.Nobody,
   [ToView.Pair]: Show.Nobody,
   [ToView.DataList]: toClientList,
@@ -271,6 +272,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.FilesFound]: Show.Nobody,
   [ToView.MessageRefused]: Show.Nobody,
   [ToView.ArtifactData]: Show.Nobody,
+  [ToView.FileSaved]: Show.Nobody,
   [ToView.PreviewFresh]: Show.Nobody,
   [ToView.AiChats]: Show.Nobody,
   [ToView.ImportSessions]: Show.Nobody,
@@ -299,8 +301,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Personas]: Show.Nobody,
   [ToView.Reviews]: Show.Nobody,
   [ToView.RemoteWrite]: Show.Nobody,
-  [ToView.KeysSaved]: Show.Nobody,
-  [ToView.Plans]: Show.Nobody
+  [ToView.KeysSaved]: Show.Nobody
 };
 
 const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing): Filtered => {

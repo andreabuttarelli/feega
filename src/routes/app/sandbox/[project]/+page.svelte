@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { newest } from '$lib/cloud/client/newest';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
   import { leaveOnPageHide } from '$lib/cloud/leave-beacon';
@@ -13,13 +14,15 @@
   import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, startsByItself, staysAsleep } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
-  import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Ask, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
   type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; capStopsAtMs?: number | null; stoppedByCap?: boolean; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
+  const STATUS_GIVE_UP_MS = 10_000;
+  const RUNNING = 'running';
   const JOINED = 'joined';
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
 
@@ -184,7 +187,7 @@
   });
 
   $effect(() => {
-    if (status.state === 'running' && settled) {
+    if (status.state === RUNNING && settled) {
       untrack(() => ((startedHere = false), (spent = NONE_SPENT), (reopens = 0)));
     }
   });
@@ -199,6 +202,7 @@
     return () => clearTimeout(timer);
   });
 
+  let staysForProblem = $state(typeof location !== 'undefined' && new URLSearchParams(location.search).get('problem') === '1');
   let previousState: string | null = null;
 
   $effect(() => {
@@ -206,6 +210,9 @@
     untrack(() => {
       if (reopensAfterStop({ was: previousState, now, member: data.member })) {
         void open();
+      }
+      if (previousState && previousState !== RUNNING && now === RUNNING) {
+        staysForProblem = false;
       }
       previousState = now;
     });
@@ -219,27 +226,49 @@
   }
 
   $effect(() => {
-    if (dialogOpen) {
+    if (dialogOpen || staysForProblem) {
+      return;
+    }
+    if (data.member && status.sid && status.state && SERVER_STAGES.has(status.state)) {
+      enter(`/s/${status.sid}`);
       return;
     }
     enterEditor({ view, sid: status.sid, replace: enter });
   });
 
-  async function poll() {
-    const response = await fetch(`/api/cloud/sandbox/status?project=${data.project}`).catch(() => null);
+  type Answer = { status: Status } | { refusal: Reply } | null;
+
+  async function askStatus(): Promise<Answer> {
+    const response = await fetch(`/api/cloud/sandbox/status?project=${data.project}`, { signal: AbortSignal.timeout(STATUS_GIVE_UP_MS) }).catch(() => null);
     if (!response) {
+      return null;
+    }
+    if (!response.ok) {
+      return { refusal: await replyOf(response) };
+    }
+
+    const heard = await response.json().catch(() => null);
+
+    return heard && { status: heard };
+  }
+
+  function hearStatus(answer: Answer) {
+    if (!answer) {
       return;
     }
-    if (response.ok) {
-      status = await response.json();
+    if ('status' in answer) {
+      status = answer.status;
       return;
     }
 
-    const found = problemOf(await replyOf(response), data.project, data.name);
+    const found = problemOf(answer.refusal, data.project, data.name);
     if (found && found.action !== Action.Retry) {
       problem = found;
     }
   }
+
+  const answers = newest<Answer>(hearStatus);
+  const poll = () => answers.take(askStatus);
 
   async function open() {
     startedHere = true;
@@ -248,6 +277,7 @@
     const response = await post('open').catch(() => null);
     const reply = response ? await replyOf(response) : null;
     const found = problemOf(reply, data.project, data.name);
+    answers.outdate();
     problem = found;
     if (found?.action === Action.Retry) {
       retryAt = Date.now() + backoffMs(failures);
@@ -268,6 +298,7 @@
   }
 
   async function choose(app: string) {
+    staysForProblem = false;
     const response = await post('app', data.project, { app }).catch(() => null);
     if (response?.ok) {
       status = { ...status, app: { state: 'starting', reason: null } };
@@ -276,12 +307,14 @@
   }
 
   async function stopThenOpen(projectId: string) {
+    staysForProblem = false;
     await post('stop', projectId);
     await open();
     await poll();
   }
 
   async function act(action: Action) {
+    staysForProblem = false;
     if (action === Action.Swap && view.swap) {
       await post('stop', view.swap.projectId);
       await open();
@@ -309,11 +342,11 @@
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
     const stopLeaving = leaveOnPageHide(() => data.project, (url, blob) => navigator.sendBeacon(url, blob));
 
-    return () => (clearInterval(ticker), stopLeaving());
+    return () => (clearInterval(ticker), retryTimer && clearTimeout(retryTimer), stopLeaving());
   });
 
   $effect(() => {
-    const timer = setInterval(poll, pollMsOf(status.state));
+    const timer = setInterval(() => void answers.tick(askStatus), pollMsOf(status.state, opening ? Ask.Opening : Ask.Steady));
 
     return () => clearInterval(timer);
   });

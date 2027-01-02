@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { blankComponent, parseComponent, serializeComponent, withArea, withVariants, type ComponentSpec, type Variant } from '../../../packages/boards/src/component';
+import { Route, Side, parseConnector } from '../../../packages/boards/src/connector';
 import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
+import { FillId, ShapeId, parseShape } from '../../../packages/boards/src/shape';
 import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
 import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
 import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
@@ -30,7 +32,7 @@ const HUG_SIDE = 0;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item: a frame, image, app view or component opens alone in its own tab, any other item opens selected on its board. When you made or changed one graphic and want to show it, open it with feega_show: action open, kind board, target the board id, frame the item id. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. The layers inside a frame or a page take their name from the data-name attribute of the element: name the main ones, for example data-name="Headline", and change that attribute to rename a layer. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "area": {"w": 320}, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON. A post made by feega_board_start is a frame with a canvas that carries data-feega-shader (orb, sun, wave, bloom, ribbon, mosaic), data-colour-1 (ground) to data-colour-4 (light), data-speed and data-scale. To recolour it change those attributes and the root background. To make another one copy the source of a post into a new frame, change its title and picture, and put it beside the others.';
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs, graphic frames, shapes and connectors, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item: a frame, image, app view or component opens alone in its own tab, any other item opens selected on its board. When you made or changed one graphic and want to show it, open it with feega_show: action open, kind board, target the board id, frame the item id. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. The layers inside a frame or a page take their name from the data-name attribute of the element: name the main ones, for example data-name="Headline", and change that attribute to rename a layer. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "area": {"w": 320}, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON. A post made by feega_board_start is a frame with a canvas that carries data-feega-shader (orb, sun, wave, bloom, ribbon, mosaic), data-colour-1 (ground) to data-colour-4 (light), data-speed and data-scale. To recolour it change those attributes and the root background. To make another one copy the source of a post into a new frame, change its title and picture, and put it beside the others.';
 
 const LOOKS = 'orb: a glowing planet. sun: a dithered sunset. wave: contour lines. bloom: a halftone flower on the brand colour. ribbon: folded ribbons on paper. mosaic: geometric tiles on paper. Use each once, or leave them all out and Feega chooses';
 
@@ -42,7 +44,37 @@ const beat = () => new Promise((done) => setTimeout(done, BEAT_MS));
 
 const STARTER_COMPONENT = z.object({ file: z.string().describe('Source file, relative to the project'), export: z.string().describe('Name of the export; empty for the default export'), name: z.string().describe('Name to show'), props: z.record(z.string(), z.unknown()).describe('Real props') });
 
-const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, or plain .html when there is no app, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content), frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, or plain .html when there is no app, with a fixed pixel size), component (content is the component item JSON; prefer feega_board_component_add), shape (content is the shape item JSON: shape, title, text, fill, plus rows for a table) or connector (content is the connector item JSON: from and to ends with item id, side and x, y; route elbow or straight; label; startArrow and endArrow)');
+
+const SHAPE_HINT = `Shape content is JSON with shape (${Object.values(ShapeId).join(', ')}), title and text strings and fill (${Object.values(FillId).join(', ')}); a table adds rows as an array of string arrays`;
+const CONNECTOR_HINT = `Connector content is JSON with from and to ends ({ item: item id or null, side: ${Object.values(Side).join('|')}|null, x, y }), route (${Object.values(Route).join(' or ')}), label and startArrow and endArrow booleans`;
+
+const shapeBody = (content: string): string => {
+  if (!parseShape(content)) {
+    throw new Error(SHAPE_HINT);
+  }
+
+  return content;
+};
+
+const connectorBody = (content: string): string => {
+  if (!parseConnector(content)) {
+    throw new Error(CONNECTOR_HINT);
+  }
+
+  return content;
+};
+
+const bodyOf = (kind: ItemKind, content: string): string => {
+  if (kind === ItemKind.Shape) {
+    return shapeBody(content);
+  }
+  if (kind === ItemKind.Connector) {
+    return connectorBody(content);
+  }
+
+  return content;
+};
 
 const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.string(), z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
 
@@ -209,7 +241,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       input: {
         board: BOARD,
         kind: KIND,
-        content: z.string().optional().describe('Text, markdown, the https address of a link, or the source of a frame in the framework of the project'),
+        content: z.string().optional().describe('Text, markdown, the https address of a link, the source of a frame in the framework of the project, the shape item JSON (shape, title, text, fill, rows for a table) or the connector item JSON (from and to ends with item id, side, x, y; route; label; arrows)'),
         file: z.string().optional().describe('For an image: a path inside the project'),
         x: z.number().optional(),
         y: z.number().optional(),
@@ -225,7 +257,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         if (!image && !content) {
           throw new Error(`A ${kind} needs content`);
         }
-        const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
+        const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : bodyOf(kind, content!));
         const stated = kind === ItemKind.Frame ? sizeOfFrameSource(body) : null;
         const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, nextTo, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
@@ -259,9 +291,15 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       }
     },
     feega_board_item_update: {
-      description: 'Change the content or the position of an item. Give only what changes.',
+      description: 'Change the content or the position of an item. Give only what changes. Shape and connector content must be valid JSON for their kind.',
       input: { board: BOARD, id: ITEM, name: z.string().optional().describe('Rename the item'), content: z.string().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), project: PROJECT },
       run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; name?: string; x?: number; y?: number; w?: number; h?: number }) => {
+        if (patch.content !== undefined) {
+          const found = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board)?.items.find((one) => one.id === id);
+          if (found) {
+            patch.content = bodyOf(found.kind, patch.content);
+          }
+        }
         const saved = summary((await ask(project, { op: 'update', board, id, patch })).item!);
 
         return linked(board, patch.content === undefined ? saved : await withFacts(project, board, saved));

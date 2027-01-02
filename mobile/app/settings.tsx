@@ -1,13 +1,14 @@
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
 import { PaywallView, showsEntry } from '../src/purchases/paywall';
+import { useSpace } from '../src/cloud/use-space';
 import { agentNameOf } from '../src/state/ai-consent';
 import { color, space, type } from '../src/theme';
 import { LinkState, STATE_LINE } from '../src/transport/reconnect';
@@ -47,6 +48,7 @@ export default function Settings() {
   const { session, account, linked, drop, signOut } = useApp();
   const router = useRouter();
   const { view } = useBilling();
+  const { space } = useSpace();
   const update = useUpdate();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);

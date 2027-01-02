@@ -2,7 +2,7 @@ import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, i
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
-import { savePng } from './save-png';
+import { saveFile, savePng } from './save-png';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -333,6 +333,21 @@ app.whenReady().then(() => {
     file && saved.add(file);
 
     return file;
+  });
+  ipcMain.handle(Channel.SaveFile, async (event, raw: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const result = await saveFile(raw, {
+      downloads: () => app.getPath('downloads'),
+      choose: async (suggested) => {
+        const picked = await (parent ? dialog.showSaveDialog(parent, { defaultPath: suggested }) : dialog.showSaveDialog({ defaultPath: suggested }));
+
+        return picked.canceled ? null : (picked.filePath ?? null);
+      },
+      write: (path, bytes) => writeFile(path, bytes)
+    });
+    result.ok && saved.add(result.file);
+
+    return result;
   });
   ipcMain.handle(Channel.RevealFile, (_event, file: unknown) => typeof file === 'string' && saved.has(file) && shell.showItemInFolder(file));
   ipcMain.handle(Channel.CapturePageSnap, (_event, raw: unknown) => {

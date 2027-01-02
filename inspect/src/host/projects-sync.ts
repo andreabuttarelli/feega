@@ -6,6 +6,8 @@ import { repoOf, type Git } from './review-link';
 export type ProjectsApi = {
   projectSeen: (facts: ProjectFacts) => Promise<{ id: string }>;
   projectPresence: (id: string, body: PresenceBody) => Promise<unknown>;
+  cloudNewer?: (id: string) => Promise<{ newer: boolean; rev: string | null; path?: string }>;
+  sandboxUrl?: (id: string) => string;
 };
 
 export type ProjectsSyncDeps = {
@@ -14,6 +16,7 @@ export type ProjectsSyncDeps = {
   facts: () => Promise<ProjectFacts | null>;
   device: string;
   intervalMs?: number;
+  onSeen?: (id: string) => void;
 };
 
 const HTTP_NOT_FOUND = 404;
@@ -34,5 +37,20 @@ export async function factsOf(git: Git, workspace: string, framework: string | n
 
 const isGone = (failure: unknown): boolean => failure instanceof CloudError && failure.status === HTTP_NOT_FOUND;
 
-export const projectsSync = ({ api, ...rest }: ProjectsSyncDeps) =>
-  projectSync({ ...rest, api: api && { seen: api.projectSeen, presence: api.projectPresence }, surface: SyncSurface.Local, isGone });
+export const projectsSync = ({ api, onSeen, ...rest }: ProjectsSyncDeps) =>
+  projectSync({
+    ...rest,
+    api: api && {
+      seen: async (facts) => {
+        const result = await api.projectSeen(facts);
+        if (facts.repo) {
+          onSeen?.(result.id);
+        }
+
+        return result;
+      },
+      presence: api.projectPresence
+    },
+    surface: SyncSurface.Local,
+    isGone
+  });

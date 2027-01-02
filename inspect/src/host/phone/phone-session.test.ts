@@ -30,6 +30,7 @@ async function setup() {
   let closed = 0;
 
   const away = {
+    authorOf: () => undefined,
     hears: (text: string | null) => {
       const message = JSON.parse(text ?? 'null');
 

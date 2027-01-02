@@ -210,6 +210,45 @@ describe('board tools', () => {
     await expect(tools.feega_board_component_set.run({ board: board.id, id: note.id, width: 100 })).rejects.toThrow('not a component');
   });
 
+  describe('shapes and connectors', () => {
+    const shape = (kind: string, title: string, fill: string) => JSON.stringify({ shape: kind, title, text: '', fill });
+    const line = (from: string, to: string) => JSON.stringify({ from: { item: from, side: 'e' }, to: { item: to, side: 'w' }, route: 'elbow', label: 'flow', startArrow: false, endArrow: true });
+
+    it('adds a shape and a connector through the real handler', async () => {
+      const { root, tools } = await rig();
+      const { board } = (await tools.feega_board_create.run({ title: 'Diagram' })) as { board: { id: string } };
+      const start = (await tools.feega_board_item_add.run({ board: board.id, kind: 'shape', content: shape('rect', 'Start', 'blue') })) as { id: string; kind: string; file: string };
+      const end = (await tools.feega_board_item_add.run({ board: board.id, kind: 'shape', content: shape('ellipse', 'End', 'orange') })) as { id: string };
+      const connector = (await tools.feega_board_item_add.run({ board: board.id, kind: 'connector', content: line(start.id, end.id) })) as { id: string; kind: string; file: string };
+
+      expect(start).toMatchObject({ kind: 'shape', file: `${start.id}.json` });
+      expect(connector).toMatchObject({ kind: 'connector', file: `${connector.id}.json` });
+      const read = (await tools.feega_board_read.run({ board: board.id })) as { items: { id: string; kind: string; content: string }[] };
+      expect(read.items.map((one) => one.kind).sort()).toEqual(['connector', 'shape', 'shape']);
+      expect(JSON.parse(read.items.find((one) => one.id === connector.id)!.content).from.item).toBe(start.id);
+      expect(JSON.parse(await readFile(join(root, '.feega/boards', board.id, `${connector.id}.json`), 'utf8')).to.item).toBe(end.id);
+
+      await tools.feega_board_item_update.run({ board: board.id, id: start.id, content: shape('pill', 'Start', 'green') });
+      await tools.feega_board_item_update.run({ board: board.id, id: connector.id, content: line(end.id, start.id) });
+
+      const updated = (await tools.feega_board_read.run({ board: board.id })) as { items: { id: string; content: string }[] };
+      expect(JSON.parse(updated.items.find((one) => one.id === start.id)!.content)).toMatchObject({ shape: 'pill', fill: 'green' });
+      expect(JSON.parse(updated.items.find((one) => one.id === connector.id)!.content).from.item).toBe(end.id);
+    });
+
+    it('answers bad shape and connector content with what to fix', async () => {
+      const { tools } = await rig();
+      const { board } = (await tools.feega_board_create.run({ title: 'Diagram' })) as { board: { id: string } };
+      const start = (await tools.feega_board_item_add.run({ board: board.id, kind: 'shape', content: shape('rect', 'Start', 'grey') })) as { id: string };
+
+      await expect(tools.feega_board_item_add.run({ board: board.id, kind: 'shape', content: '{"shape":"blob"}' })).rejects.toThrow(/rect/);
+      await expect(tools.feega_board_item_add.run({ board: board.id, kind: 'shape', content: '{"shape":"rect","fill":"pink"}' })).rejects.toThrow(/grey/);
+      await expect(tools.feega_board_item_add.run({ board: board.id, kind: 'connector', content: '{"route":"curvy"}' })).rejects.toThrow(/elbow/);
+      await expect(tools.feega_board_item_update.run({ board: board.id, id: start.id, content: '{"shape":"blob"}' })).rejects.toThrow(/rect/);
+      await expect(tools.feega_board_item_update.run({ board: board.id, id: start.id, content: '{"shape":"table","fill":"grey","title":"Start","text":"","rows":[1]}' })).rejects.toThrow();
+    });
+  });
+
   describe('facts measured in the rendered frame', () => {
     const POSTER = 'export default () => <div style={{ width: 1080, height: 1350 }}><p style={{ fontSize: 18 }}>Small</p></div>';
     const measured = JSON.stringify({ ok: true, width: 1080, height: 1350, facts: [{ kind: 'small-text', text: 'Small', fontPx: 18, minPx: 24 }] });

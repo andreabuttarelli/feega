@@ -13,5 +13,5 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return caller;
   }
 
-  return forwardChat(request, caller.orgId, proxyDeps(request, url, caller.userId));
+  return forwardChat(request, caller.orgId, proxyDeps(request, url, caller.userId, caller.projectId));
 };

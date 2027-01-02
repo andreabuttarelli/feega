@@ -1,12 +1,13 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, NO_PROJECT, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { AWAY_NOTICE, isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
 
 const SEPARATOR = '|';
 const SOURCE_TIMEOUT_MS = 8000;
+const COMPUTER_OFF = 'That computer is off.';
 
 const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -74,9 +75,31 @@ export class Hub implements Transport {
   }
 
   async start(text: string, target?: StartTarget, attach?: Attach): Promise<string> {
-    const source = this.first();
+    const { computer, ...asked } = target ?? {};
+    const source = computer === undefined ? this.first() : this.sources.find((candidate) => candidate.id === computer && !candidate.scoped);
+    if (!source || (computer !== undefined && source.reachable === false)) {
+      throw new Error(COMPUTER_OFF);
+    }
 
-    return join(source.id, await source.transport.start(text, target, attach));
+    return join(source.id, await source.transport.start(text, target && (asked as StartTarget), attach));
+  }
+
+  async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {
+    if (chat !== undefined) {
+      const { source, local } = this.owner(chat);
+      if (!source.transport.adopt) {
+        throw new Error('Not supported.');
+      }
+
+      return join(source.id, await source.transport.adopt(agent, items, local));
+    }
+
+    const source = this.first();
+    if (!source.transport.adopt) {
+      throw new Error('Not supported.');
+    }
+
+    return join(source.id, await source.transport.adopt(agent, items));
   }
 
   roster(): Promise<Roster> {

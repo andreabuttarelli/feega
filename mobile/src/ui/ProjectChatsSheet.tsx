@@ -1,6 +1,8 @@
 import { Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { mergeKept } from '../cloud/kept-list';
+import { useKeptGroups } from '../cloud/use-kept';
 import { homeOf } from '../state/home-chats';
 import { isUnread } from '../state/seen';
 import { LABEL } from '../state/status';
@@ -9,6 +11,7 @@ import { useTransport } from '../transport/context';
 import type { Proposal, Thread } from '../transport/types';
 import { AgentFace } from './AgentFace';
 import { Sheet, SheetSize } from './Sheet';
+import { useProjectList } from './use-projects';
 import { useSeen } from './use-seen';
 import { rememberVoices, useTeam } from './use-team';
 
@@ -19,14 +22,18 @@ type Props = { project: string; current: string; onPick: (chat: string) => void;
 export function ProjectChatsSheet({ project, current, onPick, onNew, onClose }: Props) {
   const transport = useTransport();
   const { speak } = useTeam();
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const { projects } = useProjectList();
+  const { groups, refresh: refreshKept } = useKeptGroups(projects);
+  const [machine, setMachine] = useState<Thread[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const threads = mergeKept(machine, groups);
   const seen = useSeen(threads);
 
   useEffect(() => {
+    void refreshKept();
     void transport.proposals().then(setProposals, () => undefined);
-    void transport.listThreads().then((found) => (rememberVoices(found), setThreads(found)), () => undefined);
-  }, [transport]);
+    void transport.listThreads().then((found) => (rememberVoices(found), setMachine(found)), () => undefined);
+  }, [transport, refreshKept]);
 
   const rows = homeOf(threads, proposals, project, '').map((row) => ({ ...row, speaker: speak(row.thread) }));
   const shared = (name: string) => rows.filter((row) => row.speaker.name === name).length > 1;

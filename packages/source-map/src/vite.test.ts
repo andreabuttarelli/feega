@@ -8,6 +8,7 @@ import { Bridge, feegaSource } from './vite.ts';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const VITE_CLIENT = '/app/node_modules/vite/dist/client/client.mjs';
+const VITE_PLUS_CLIENT = '/app/node_modules/@voidzero-dev/vite-plus-core/dist/vite/client/client.mjs';
 const BRIDGE_IMPORT = /import "\/@fs.*\/bridge\.js";/;
 
 type Transform = (code: string, id: string, options?: { ssr?: boolean }) => { code: string } | null;
@@ -37,6 +38,10 @@ describe('feegaSource', () => {
 
     expect(out?.code).toMatch(BRIDGE_IMPORT);
     expect(out?.code).toContain('export const hot = 1;');
+  });
+
+  it('loads the bridge with the client of Vite+, which ships it under dist/vite', () => {
+    expect(transformOf(feegaSource())('export const hot = 1;', VITE_PLUS_CLIENT)?.code).toMatch(BRIDGE_IMPORT);
   });
 
   it('keeps the bridge out of the server render', () => {

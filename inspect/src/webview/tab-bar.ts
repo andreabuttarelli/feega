@@ -32,19 +32,10 @@ export const moved = movedTabs;
 
 export type Closing = { tabs: Tab[]; active: string; gone: Tab | null; fresh: Tab | null };
 
-export const closed = (tabs: Tab[], id: string, active: string, left: SideTab = SideTab.Page): Closing => {
+export const closed = (tabs: Tab[], id: string, active: string): Closing => {
   const result = closeTab(tabs, id, active);
-  if (result.gone === null) {
-    return { tabs, active, gone: null, fresh: null };
-  }
 
-  if (result.tabs.length === 0 || result.active === null) {
-    const fresh = newTab(left, null, left);
-
-    return { tabs: [fresh], active: fresh.id, gone: result.gone, fresh };
-  }
-
-  return { tabs: result.tabs, active: result.active, gone: result.gone, fresh: null };
+  return { tabs: result.tabs, active: result.active ?? '', gone: result.gone, fresh: null };
 };
 
 export const duplicated = (tabs: Tab[], id: string): { tabs: Tab[]; copy: Tab | null } => {
@@ -81,9 +72,13 @@ export const parsed = (text: string | null): Saved | null => {
       return null;
     }
     const tabs = saved.tabs.filter((tab) => tab.kind !== SideTab.Compare);
-    const active = tabs.some((tab) => tab.id === saved.active) ? saved.active : tabs[0]?.id;
+    const closed = (saved.closed ?? []).filter((tab) => tab.kind !== SideTab.Compare);
+    if (tabs.length === 0) {
+      return { ...saved, tabs: [], active: '', closed };
+    }
+    const active = tabs.find((tab) => tab.id === saved.active)?.id ?? tabs[0].id;
 
-    return tabs.length > 0 && active ? { ...saved, tabs, active, closed: (saved.closed ?? []).filter((tab) => tab.kind !== SideTab.Compare) } : null;
+    return { ...saved, tabs, active, closed };
   } catch {
     return null;
   }

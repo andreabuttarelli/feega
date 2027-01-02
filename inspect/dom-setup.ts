@@ -10,6 +10,16 @@ class IdleObserver {
 globalThis.IntersectionObserver ??= IdleObserver as never;
 globalThis.ResizeObserver ??= IdleObserver as never;
 
+if (typeof HTMLDialogElement !== 'undefined') {
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+}
+
 const noMotion = () => ({ cancel() {}, finish() {}, pause() {}, play() {}, currentTime: 0, onfinish: null, finished: Promise.resolve() });
 
 Element.prototype.animate ??= noMotion as never;

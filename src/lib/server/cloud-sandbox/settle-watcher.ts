@@ -1,9 +1,6 @@
-import { APP_DIR, CREDENTIAL_FILE } from './bootstrap';
+import { LEGACY_PLACE, pathsOf, type Place, makeRoot } from './places';
 import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
-const WATCHER_FILE = '/vercel/.feega-settle.sh';
-const WATCHER_PID = '/vercel/.feega-settle.pid';
-const MARK_FILE = '/vercel/.feega-settled';
 const SETTLED_PATH = '/api/v1/cloud/sandbox/settled';
 const POST_TIMEOUT_SECONDS = 30;
 
@@ -12,31 +9,35 @@ export const SETTLE_QUIET_SECONDS = 5;
 
 export type Timing = { pollSeconds: number; quietSeconds: number };
 
-const loopOf = (origin: string, { pollSeconds, quietSeconds }: Timing): string => {
-  const pruned = findPrunes(APP_DIR);
-  const changed = (test: string) => `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f ${test} -print -quit 2>/dev/null`;
+const loopOf = (origin: string, { pollSeconds, quietSeconds }: Timing, place: Place): string => {
+  const p = pathsOf(place);
+  const pruned = findPrunes(p.app);
+  const changed = (test: string) => `find ${p.app} \\( ${pruned} \\) -prune -o -type f ${test} -print -quit 2>/dev/null`;
 
   return [
-    `[ -f ${MARK_FILE} ] || touch ${MARK_FILE}`,
+    `[ -f ${p.settled} ] || touch ${p.settled}`,
     'while true; do',
     `  sleep ${pollSeconds}`,
-    `  [ -n "$(${changed(`-newer ${MARK_FILE}`)})" ] || continue`,
+    `  [ -n "$(${changed(`-newer ${p.settled}`)})" ] || continue`,
     `  [ -z "$(${changed(`-newermt '${quietSeconds} seconds ago'`)})" ] || continue`,
-    `  token=$(sed -n 's/.*"token":"\\([^"]*\\)".*/\\1/p' ${CREDENTIAL_FILE} 2>/dev/null)`,
+    `  token=$(sed -n 's/.*"token":"\\([^"]*\\)".*/\\1/p' ${p.credential} 2>/dev/null)`,
     '  [ -n "$token" ] || continue',
-    `  touch ${MARK_FILE}.next`,
-    `  curl -fsS -m ${POST_TIMEOUT_SECONDS} -X POST -H "authorization: Bearer $token" "${origin}${SETTLED_PATH}" > /dev/null 2>&1 && mv ${MARK_FILE}.next ${MARK_FILE}`,
+    `  touch ${p.settled}.next`,
+    `  curl -fsS -m ${POST_TIMEOUT_SECONDS} -X POST -H "authorization: Bearer $token" "${origin}${SETTLED_PATH}" > /dev/null 2>&1 && mv ${p.settled}.next ${p.settled}`,
     'done'
   ].join('\n');
 };
 
-export function settleWatcher(origin: string, timing: Timing = { pollSeconds: SETTLE_POLL_SECONDS, quietSeconds: SETTLE_QUIET_SECONDS }): string {
+export function settleWatcher(origin: string, timing: Timing = { pollSeconds: SETTLE_POLL_SECONDS, quietSeconds: SETTLE_QUIET_SECONDS }, place: Place = LEGACY_PLACE): string {
+  const p = pathsOf(place);
+
   return [
-    `if [ -f ${WATCHER_PID} ] && ps -p "$(cat ${WATCHER_PID})" -o args= 2>/dev/null | grep -q "$(basename ${WATCHER_FILE})"; then exit 0; fi`,
-    `cat > ${WATCHER_FILE} <<'FEEGA_SETTLE'`,
-    loopOf(origin, timing),
+    ...makeRoot(place),
+    `if [ -f ${p.settlePid} ] && ps -p "$(cat ${p.settlePid})" -o args= 2>/dev/null | grep -q "$(basename ${p.settleScript})"; then exit 0; fi`,
+    `cat > ${p.settleScript} <<'FEEGA_SETTLE'`,
+    loopOf(origin, timing, place),
     'FEEGA_SETTLE',
-    `nohup bash ${WATCHER_FILE} > /dev/null 2>&1 &`,
-    `echo $! > ${WATCHER_PID}`
+    `nohup bash ${p.settleScript} > /dev/null 2>&1 &`,
+    `echo $! > ${p.settlePid}`
   ].join('\n');
 }

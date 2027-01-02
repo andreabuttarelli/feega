@@ -26,13 +26,18 @@ async function audienceOf(db: SupabaseClient, projectId: string): Promise<Visibi
   return (data as { personal_of?: string | null } | null)?.personal_of ? Visibility.Own : Visibility.Org;
 }
 
-export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose): SharePort {
+type HiddenShares = (projectId: string) => Promise<string[]>;
+
+const NONE_HIDDEN: HiddenShares = async () => [];
+
+export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose, hiddenOf = NONE_HIDDEN): SharePort {
   return {
     async hosting(projectId, nowMs, except) {
       const { data } = await db.from('share_sessions').select('id, last_seen_at, expires_at').eq('team_project_id', projectId).eq('status', LIVE).gte('expires_at', new Date(nowMs).toISOString());
       const seen = ((data ?? []) as { id: string; last_seen_at: string | null }[]).filter((row) => row.id !== except && isFresh(row.last_seen_at, new Date(nowMs)));
+      const hidden = new Set(seen.length === 0 ? [] : await hiddenOf(projectId));
 
-      return firstAnswering(secret)(seen.map((row) => row.id));
+      return firstAnswering(secret)(seen.map((row) => row.id).filter((id) => !hidden.has(id)));
     },
 
     async neverHosted(nowMs) {
@@ -55,8 +60,8 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
       return row ? { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: row.status !== LIVE, own: row.visibility === Visibility.Own } : null;
     },
 
-    async start({ orgId, hostId, projectName, projectId }, nowMs) {
-      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: await audienceOf(db, projectId), teamProjectId: projectId, now: new Date(nowMs) });
+    async start({ orgId, hostId, projectName, projectId, spaceId }, nowMs) {
+      const row = await startSession(db, { orgId, hostId, projectName, visitorRole: 'editor', visibility: await audienceOf(db, spaceId ?? projectId), teamProjectId: projectId, now: new Date(nowMs) });
 
       return { sid: row.id, url: visitorOrigin(row.id), expiresAtMs: Date.parse(row.expires_at), ended: false, own: row.visibility === Visibility.Own };
     },

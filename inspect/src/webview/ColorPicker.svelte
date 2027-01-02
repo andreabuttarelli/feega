@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import Pipette from '@lucide/svelte/icons/pipette';
   import Plus from '@lucide/svelte/icons/plus';
   import type { ColourPick, Palette } from '../messages';
@@ -94,7 +95,7 @@
       <span class="group-title">Project</span>
       <div class="swatches">
         {#each palette.tokens as t (t.name)}
-          <button type="button" class="chip" title={`${t.name}: ${t.value}`} aria-label={t.name} style={`background:${t.value}`} onclick={() => onchange(tokenPick(t.name))}></button>
+          <button type="button" class="chip" title={`${t.name}: ${t.value}`} aria-label={t.name} style={`background:${paintValue(t.value)}`} onclick={() => onchange(tokenPick(t.name))}></button>
         {/each}
       </div>
     </div>
@@ -136,7 +137,7 @@
       <span class="group-title">Page</span>
       <div class="swatches">
         {#each palette.document as c (c)}
-          <button type="button" class="chip" title={c} aria-label={c} style={`background:${c}`} onclick={() => onchange({ css: c })}></button>
+          <button type="button" class="chip" title={c} aria-label={c} style={`background:${paintValue(c)}`} onclick={() => onchange({ css: c })}></button>
         {/each}
       </div>
     </div>

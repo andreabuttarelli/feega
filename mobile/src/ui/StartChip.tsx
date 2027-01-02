@@ -6,14 +6,14 @@ const HEIGHT = 32;
 const REACH = (TAP - HEIGHT) / 2;
 const ICON = 14;
 
-type Props = { icon: LucideIcon; text: string; label: string; onPress: () => void };
+type Props = { icon: LucideIcon; text: string; label: string; onPress?: () => void };
 
 export function StartChip({ icon: Icon, text, label, onPress }: Props) {
   return (
-    <Pressable hitSlop={{ top: REACH, bottom: REACH }} style={({ pressed }) => [styles.chip, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable hitSlop={{ top: REACH, bottom: REACH }} style={({ pressed }) => [styles.chip, pressed && styles.pressed]} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={label}>
       <Icon size={ICON} color={color.text2} />
       <Text style={styles.text} numberOfLines={1}>{text}</Text>
-      <ChevronDown size={ICON} color={color.text2} />
+      {onPress ? <ChevronDown size={ICON} color={color.text2} /> : null}
     </Pressable>
   );
 }

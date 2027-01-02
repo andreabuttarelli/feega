@@ -1,6 +1,6 @@
 import type { Shown } from './board-area-shown';
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
-import { centreOf, shelved, type Shelved } from './board-shelf';
+import { shelved, type Shelved } from './board-shelf';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import type { FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
@@ -8,6 +8,7 @@ import { serializeView, type ViewState, type ViewStep } from '../../../packages/
 import { ItemKind, nextSlot, slug, type Board, type Box, type Item } from '../../../packages/boards/src/model';
 import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
+import { copyPlan, releasedEnds, remapContent, wireBoxes, withLinks, type ContentChange } from './board-diagram';
 import { forgetBoards, type BoardsAt } from './board-resume';
 import { distinctName } from './board-name';
 import { settledBox } from './board-picture';
@@ -498,11 +499,11 @@ export function peerMoved(boardId: string, boxes: ({ id: string } & Box)[]) {
   known.has(boardId) && (known.get(boardId)!.items = after);
 }
 
-const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-', [ItemKind.Component]: '-' };
+const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-', [ItemKind.Component]: '-', [ItemKind.Shape]: '-', [ItemKind.Connector]: '-' };
 
 export const idOf = (kind: ItemKind): string => `${kind}${ID_SEPARATOR[kind]}${Math.random().toString(36).slice(2, 8)}`;
 
-export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null; size?: { w: number; h: number } };
+export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null; size?: { w: number; h: number }; id?: string; box?: Box };
 
 export const naturals = $state<Record<string, Natural>>({});
 
@@ -524,13 +525,13 @@ export function addItem(boardId: string, fresh: Fresh): string | null {
     return null;
   }
   const spec = KINDS[fresh.kind];
-  const size = fresh.size ?? spec.size;
-  const id = idOf(fresh.kind);
-  const slot = fresh.at ? cascade(board.items, { x: Math.round(fresh.at.x - size.w / 2), y: Math.round(fresh.at.y - size.h / 2) }, size) : nextSlot(board.items);
+  const size = fresh.box ? { w: Math.max(1, Math.round(fresh.box.w)), h: Math.max(1, Math.round(fresh.box.h)) } : (fresh.size ?? spec.size);
+  const id = fresh.id ?? idOf(fresh.kind);
+  const slot = fresh.box ? { x: Math.round(fresh.box.x), y: Math.round(fresh.box.y) } : fresh.at ? cascade(board.items, { x: Math.round(fresh.at.x - size.w / 2), y: Math.round(fresh.at.y - size.h / 2) }, size) : nextSlot(board.items);
   const item: Item = { id, kind: fresh.kind, ...slot, ...size, author: fresh.author ?? null, source: `${id}.${fresh.ext ?? spec.ext}`, content: fresh.content };
   const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...size, ext: fresh.ext, author: item.author };
   mutate(board, () => board.items.push(item));
-  fresh.kind === ItemKind.Image && !fresh.size && unsized.add(id);
+  fresh.kind === ItemKind.Image && !fresh.size && !fresh.box && unsized.add(id);
   void ask({ op: 'add', board: boardId, item: input }).then((reply) => void (fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id)));
   boards.selected = [id];
   boardId === boards.open && revealItem(id);
@@ -565,45 +566,117 @@ export async function addAppView(boardId: string | null, view: NewView): Promise
 
 export const addLink = (boardId: string, url: string, at?: { x: number; y: number }): string | null => addItem(boardId, { kind: ItemKind.Link, content: linkContent(url), at });
 
+export function editItems(boardId: string, changes: ContentChange[]) {
+  const board = boardOf(boardId);
+  if (!board) {
+    return;
+  }
+  const edits = changes.flatMap(({ id, content }) => {
+    const item = board.items.find((one) => one.id === id);
+
+    return item && item.content !== content ? [{ item, content }] : [];
+  });
+  if (edits.length === 0) {
+    return;
+  }
+  mutate(board, () => edits.forEach(({ item, content }) => (item.content = content)));
+  edits.forEach(({ item, content }) => void ask({ op: 'update', board: boardId, id: item.id, patch: { content } }));
+}
+
 export function removeItems(boardId: string, ids: string[]) {
   const board = boardOf(boardId);
   if (!board || ids.length === 0) {
     return;
   }
-  mutate(board, () => (board.items = board.items.filter((one) => !ids.includes(one.id))));
-  boards.selected = boards.selected.filter((id) => !ids.includes(id));
+  const gone = new Set(ids);
+  const changes = releasedEnds(board.items, ids);
+  mutate(board, () => {
+    board.items = board.items.filter((one) => !gone.has(one.id));
+    for (const change of changes) {
+      const item = board.items.find((one) => one.id === change.id);
+      if (item) {
+        item.content = change.content;
+      }
+    }
+    for (const box of wireBoxes(board.items, changes.map((one) => one.id))) {
+      const item = board.items.find((one) => one.id === box.id);
+      if (item) {
+        Object.assign(item, { x: box.x, y: box.y, w: box.w, h: box.h });
+      }
+    }
+  });
+  boards.selected = boards.selected.filter((id) => !gone.has(id));
   void ask({ op: 'remove', board: boardId, ids });
+  changes.forEach(({ id, content }) => void ask({ op: 'update', board: boardId, id, patch: { content } }));
+  const boxes = wireBoxes(board.items, changes.map((one) => one.id));
+  boxes.length && void ask({ op: 'place', board: boardId, boxes });
 }
 
 const OFFSET = 32;
 
+type Planned = { id: string; kind: ItemKind; content: string; author: string | null; ext: string; box: Box };
+
+function addPlanned(boardId: string, planned: Planned[]): string[] {
+  const board = boardOf(boardId);
+  if (!board || planned.length === 0) {
+    return [];
+  }
+  const made: Item[] = [];
+  mutate(board, () => {
+    for (const one of planned) {
+      const item: Item = { id: one.id, kind: one.kind, x: Math.round(one.box.x), y: Math.round(one.box.y), w: Math.max(1, Math.round(one.box.w)), h: Math.max(1, Math.round(one.box.h)), author: one.author, source: `${one.id}.${one.ext}`, content: one.content };
+      board.items.push(item);
+      made.push(item);
+    }
+    const wires = new Map(wireBoxes(board.items, made.filter((one) => one.kind === ItemKind.Connector).map((one) => one.id)).map((box) => [box.id, box]));
+    wires.forEach(({ id, ...box }) => Object.assign(board.items.find((one) => one.id === id)!, box));
+  });
+  for (const item of made) {
+    const input: NewItem = { kind: item.kind, content: item.content, id: item.id, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, ext: item.source.split('.').pop() };
+    void ask({ op: 'add', board: boardId, item: input });
+  }
+  boards.selected = made.map((one) => one.id);
+
+  return boards.selected;
+}
+
 export function duplicate(boardId: string, ids: string[]) {
   const board = boardOf(boardId);
-  const sources = board?.items.filter((one) => ids.includes(one.id)) ?? [];
-  const made = sources.flatMap((one) => {
-    const id = addItem(boardId, { kind: one.kind, content: one.content, at: { x: one.x + one.w / 2 + OFFSET, y: one.y + one.h / 2 + OFFSET }, ext: one.source.split('.').pop(), author: one.author, size: { w: one.w, h: one.h } });
-
-    return id ? [id] : [];
-  });
-  boards.selected = made;
+  if (!board) {
+    return;
+  }
+  const plan = copyPlan(board.items, ids, (kind) => idOf(kind), { dx: OFFSET, dy: OFFSET });
+  addPlanned(boardId, plan.map((one) => ({ ...one, box: { x: one.x + OFFSET, y: one.y + OFFSET, w: one.w, h: one.h } })));
 }
 
 let shelf: Shelved[] = [];
 
 export function shelve(boardId: string, ids: string[]): boolean {
-  const items = boardOf(boardId)?.items.filter((one) => ids.includes(one.id)) ?? [];
-  shelf = items.length ? shelved(items) : [];
+  const items = boardOf(boardId)?.items ?? [];
+  const chosen = new Set(withLinks(items, ids));
+  const picked = items.filter((one) => chosen.has(one.id));
+  shelf = picked.length ? shelved(picked) : [];
 
   return shelf.length > 0;
 }
 
 export function unshelve(boardId: string, at: { x: number; y: number }) {
-  const made = shelf.flatMap((one) => {
-    const id = addItem(boardId, { kind: one.kind, content: one.content, at: centreOf(one, at), ext: one.ext, author: one.author, size: { w: one.w, h: one.h } });
-
-    return id ? [id] : [];
-  });
-  boards.selected = made;
+  if (shelf.length === 0) {
+    return;
+  }
+  const left = shelf[0].left;
+  const top = shelf[0].top;
+  const shift = { dx: at.x - left, dy: at.y - top };
+  const map = new Map(shelf.map((one) => [one.id, idOf(one.kind)]));
+  const planned = shelf.map((one) => ({
+    id: map.get(one.id)!,
+    kind: one.kind,
+    content: remapContent({ kind: one.kind, content: one.content }, map, shift),
+    author: one.author,
+    ext: one.ext,
+    box: { x: at.x + one.dx, y: at.y + one.dy, w: one.w, h: one.h }
+  }));
+  addPlanned(boardId, planned);
 }
 
 export function reorder(boardId: string, ids: string[]) {

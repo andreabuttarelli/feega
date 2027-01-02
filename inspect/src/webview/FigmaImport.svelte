@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
   import { untrack } from 'svelte';
@@ -158,7 +159,7 @@
 </script>
 
 {#snippet value(row: DiffRow, text: string | null)}
-  {#if text === null}<span class="none">none</span>{:else}<span class="val" title={text}>{#if isColour(row)}<i class="swatch" style:background={text}></i>{/if}<span>{text}</span></span>{/if}
+  {#if text === null}<span class="none">none</span>{:else}<span class="val" title={text}>{#if isColour(row)}<i class="swatch" style:background={paintValue(text)}></i>{/if}<span>{text}</span></span>{/if}
 {/snippet}
 
 {#snippet line(row: DiffRow)}
@@ -270,7 +271,7 @@
         {#if rows.length && parts}
           <button type="button" class="strip" aria-expanded={tokensOpen} data-testid="figma-tokens-strip" onclick={() => (tokensOpen = !tokensOpen)}>
             <span class="label">{TOKENS_LABEL} {rows.length}</span>
-            <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={colour}></i>{/each}</span>
+            <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={paintValue(colour)}></i>{/each}</span>
             {#if typeface}<span class="type" style:font-family={typeface}>Aa <em>{typeface}</em></span>{/if}
             {#if radii.length}<span class="radii">{#each radii as radius (radius)}<i class="corner" style:border-top-left-radius={radius}></i>{/each}</span>{/if}
             <span class="count">{stripLabel(rows)}</span>

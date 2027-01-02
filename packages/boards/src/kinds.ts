@@ -1,6 +1,8 @@
 import { parseComponent } from './component';
+import { blankConnector, parseConnector, serializeConnector } from './connector';
 import { DEFAULT_FRAME, frameSource } from './frame';
 import { ItemKind } from './model';
+import { SHAPES, ShapeId, blankShape, parseShape, serializeShape } from './shape';
 import { blankView, parseView, serializeView } from './view';
 
 export type LinkContent = { url: string; title: string; domain: string; image: string };
@@ -52,7 +54,9 @@ export const KINDS: Record<ItemKind, KindSpec> = {
   [ItemKind.Frame]: { label: 'Frame', inner: Inner.Source, ext: 'tsx', size: DEFAULT_FRAME, blank: frameSource(DEFAULT_FRAME), valid: anyText },
   [ItemKind.View]: { label: 'App view', inner: Inner.App, ext: 'json', size: DEFAULT_VIEW_SIZE, blank: serializeView(blankView('/', null)), valid: (content) => parseView(content) !== null },
   [ItemKind.Component]: { label: 'Component', inner: Inner.Source, ext: 'json', size: { w: 420, h: 200 }, blank: '', valid: (content) => parseComponent(content) !== null },
-  [ItemKind.Image]: { label: 'Image', inner: Inner.None, ext: 'png', size: { w: 360, h: 240 }, blank: '', valid: (content) => content.startsWith('data:image/') }
+  [ItemKind.Image]: { label: 'Image', inner: Inner.None, ext: 'png', size: { w: 360, h: 240 }, blank: '', valid: (content) => content.startsWith('data:image/') },
+  [ItemKind.Shape]: { label: 'Shape', inner: Inner.None, ext: 'json', size: SHAPES[ShapeId.Rect].defaultSize, blank: serializeShape(blankShape()), valid: (content) => parseShape(content) !== null },
+  [ItemKind.Connector]: { label: 'Connector', inner: Inner.None, ext: 'json', size: { w: 240, h: 80 }, blank: serializeConnector(blankConnector()), valid: (content) => parseConnector(content) !== null }
 };
 
 export const extOfImage = (name: string): string | null => {
@@ -60,3 +64,7 @@ export const extOfImage = (name: string): string | null => {
 
   return ext in IMAGE_MIME ? ext : null;
 };
+
+const HEADING = /^# +/;
+
+export const headingOf = (content: string): string | null => (HEADING.test(content) ? content.replace(HEADING, '') : null);

@@ -218,6 +218,58 @@ body:has(.shell.chat-layout) {
   font-size: var(--sh-t13);
 }
 
+.shell.chat-layout .agent-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 4px;
+  color: var(--ui-text-3);
+  font-size: var(--sh-t13);
+  font-weight: 400;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .agent-shortcuts button {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--sh-r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell.chat-layout .agent-shortcuts button[data-shortcut='model'] {
+  flex-shrink: 4;
+}
+
+.shell.chat-layout .agent-shortcuts button:hover,
+.shell.chat-layout .agent-shortcuts button[aria-expanded='true'] {
+  color: var(--ui-text);
+}
+
+.shell.chat-layout .agent-shortcuts button:focus-visible {
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+.shell.chat-layout .agent-shortcuts .sep {
+  flex: none;
+  color: inherit;
+}
+
 .shell.chat-layout .phone-more {
   display: flex;
   flex-direction: column;
@@ -425,6 +477,11 @@ body:has(.shell.chat-layout) {
 .shell.chat-layout .fmenu .fm-group .fm-sub { margin-inline: var(--sh-row-pad); }
 .shell.chat-layout .fm-search { box-sizing: border-box; width: auto; min-height: var(--sh-h48); padding: 0 var(--sh-row-pad); border: 0; border-radius: var(--sh-r-row); background: var(--sh-hover); color: var(--ui-text); font: inherit; font-size: var(--sh-t16); outline: none; }
 
+.shell.chat-layout [data-testid='ai-panel'] :is(.user, .agent, .composer textarea) {
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
 .shell.chat-layout [data-testid='ai-panel'] .user {
   max-width: 85%;
   padding: var(--sh-bubble);
@@ -482,6 +539,13 @@ body:has(.shell.chat-layout) {
   color: var(--sh-warm);
   font-size: var(--sh-t16);
   line-height: var(--sh-chat-line);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .working .doing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shell.chat-layout .px {

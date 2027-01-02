@@ -8,6 +8,7 @@ import { AppCategory, AppsStep } from '../apps-view';
 import type { Adapters } from './adapters';
 import { homeApps } from '../home/home-apps';
 import { homeAi, HomeAiMode, waitTransport } from './home-ai';
+import { chatLedger } from '../share/chat-ledger';
 import type { Transport } from '../platform';
 
 const TEST_ENV = () => ({
@@ -106,6 +107,20 @@ describe('homeAi', () => {
       expect(sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config)).toBe(true);
     });
 
+    await home.stop();
+  });
+
+  it('routes the first event of a waiting-room chat to the person who started it, not the keeper', async () => {
+    const sent: ViewMessage[] = [];
+    const home = homeAi({ root: '/tmp', env: TEST_ENV, open: vi.fn(async () => fakeSession('sess-room', [])), keeper: 'ada', post: (m) => sent.push(m) });
+
+    await home.hear({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request: 'hi', by: { userId: 'bo', name: 'Bo' } } as unknown as HostMessage);
+
+    const first = sent.find((m): m is Extract<ViewMessage, { kind: ToView.AiChat }> => m.kind === ToView.AiChat && m.chat !== null)!;
+    const ledger = chatLedger({ authorOf: () => undefined, fallbackOwner: 'ada' });
+    expect(first.author).toBe('bo');
+    expect(ledger.hears('bo', JSON.stringify(first))).not.toBeNull();
+    expect(ledger.hears('ada', JSON.stringify(first))).toBeNull();
     await home.stop();
   });
 
@@ -244,6 +259,25 @@ describe('homeAi in list-only mode', () => {
     await Promise.resolve();
 
     expect(received).toEqual(['request-2', 'request-3', 'request-4']);
+  });
+
+  it('keeps an adopted conversation for the real session, and says so when there will be none', async () => {
+    const adopt = { kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }] } as HostMessage;
+    const opened = fakeTransport();
+    const waiting = waitTransport(opened.transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: opened.transport.send }));
+    opened.deliver(adopt);
+    const received: HostMessage[] = [];
+    (await waiting.handoff()).receive((m) => received.push(m));
+    await Promise.resolve();
+
+    expect(received).toEqual([adopt]);
+
+    const failed = fakeTransport();
+    const refusing = waitTransport(failed.transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: failed.transport.send }));
+    failed.deliver(adopt);
+    await refusing.refuse('no project');
+
+    expect(failed.sent).toContainEqual({ kind: ToView.MessageRefused, of: ToHost.AiAdopt, reason: 'no project' });
   });
 
   it('delivers held messages once the session is built, and keeps the ones sent during the handoff', async () => {

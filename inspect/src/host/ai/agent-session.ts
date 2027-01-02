@@ -18,9 +18,23 @@ export enum AgentEventKind {
   Config = 'config',
   Usage = 'usage',
   Notice = 'notice',
+  Task = 'task',
   Done = 'done',
   Failed = 'failed'
 }
+
+export enum TaskKind {
+  Command = 'command',
+  Subagent = 'subagent'
+}
+
+export enum TaskState {
+  Running = 'running',
+  Done = 'done',
+  Failed = 'failed'
+}
+
+export type TaskView = { id: string; kind: TaskKind; title: string; status: string; command?: string; state: TaskState };
 
 export const INTERRUPTED = 'interrupted';
 
@@ -36,7 +50,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; background?: boolean; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -63,6 +77,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Config; options: ConfigView[] }
   | { kind: AgentEventKind.Usage; used: number; size: number }
   | { kind: AgentEventKind.Notice; text: string }
+  | { kind: AgentEventKind.Task; task: TaskView }
   | { kind: AgentEventKind.Done; reason: string }
   | { kind: AgentEventKind.Failed; reason: string; covers?: true };
 
@@ -88,7 +103,7 @@ export type AgentFiles = {
   write: (path: string, content: string) => Promise<void>;
 };
 
-export type Launch = { command: string; args: string[]; env?: Record<string, string>; cleanEnv?: true };
+export type Launch = { command: string; args: string[]; env?: Record<string, string> };
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 

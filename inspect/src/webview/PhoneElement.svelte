@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintValue } from './css-value';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Blend from '@lucide/svelte/icons/blend';
@@ -346,7 +347,7 @@
           {#each tilesShown as tile (tile)}
             <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
               {#if tile === Tile.Colour}
-                <span class="dot" style:background={colourNow || undefined}></span>
+                <span class="dot" style:background={paintValue(colourNow ?? '') || undefined}></span>
               {:else}
                 {@const Icon = ICONS[tile]}
                 <Icon size={22} />

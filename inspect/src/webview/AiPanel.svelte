@@ -20,7 +20,6 @@
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
-  import KeyRound from '@lucide/svelte/icons/key-round';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -74,8 +73,6 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
-  import PlanLogin from './PlanLogin.svelte';
-  import { PlanState } from '../plan-login';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -122,7 +119,9 @@
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
-  import { BLOCK_MESSAGES, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { placeNow } from './opening.svelte';
+  import { isPlainOpening, openingChatOf } from './opening-chat.svelte';
+  import { BLOCK_MESSAGES, Place, WAITS, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -131,8 +130,11 @@
   import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
   import { artifactBytes, fileLookup, forgetArtifacts, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
-  import { dataUrl } from './artifact-view';
+  import { dataUrl, Full, type ViewerCard } from './artifact-view';
   import Artifacts from './Artifacts.svelte';
+  import ChatViewer from './ChatViewer.svelte';
+  import DownloadButton from './DownloadButton.svelte';
+  import { textFile } from './chat-save';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt, takeBackAt, connectsAt } from './chat-activity';
@@ -202,7 +204,7 @@
     return holdOpen({
       close: () => (more = false),
       inside: () => menuEl,
-      ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null]
+      ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null, menuEl?.closest('.ai')?.querySelector('[data-testid=ai-agent-shortcuts]') ?? null]
     });
   });
   let wrapped = $state(false);
@@ -220,7 +222,7 @@
   let files = $state<Attached[]>([]);
   let refusals = $state<string[]>([]);
   let dragging = $state(false);
-  let zoomed = $state<Picture | null>(null);
+  let zoomed = $state<{ cards: ViewerCard[]; index: number } | null>(null);
   let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
   let underHeader = $state(false);
@@ -286,6 +288,31 @@
   const toolPictures = (images: { hash: string }[] | undefined) =>
     (images ?? []).flatMap(({ hash }) => (ai.pictures[hash] ? [{ key: hash, name: 'Screenshot', ...ai.pictures[hash] }] : []));
 
+  const pictureCard = (picture: Picture, key: string, name: string): ViewerCard => ({ key, name, path: null, bytes: { mimeType: picture.mimeType, data: picture.data }, full: Full.Lightbox });
+
+  function openSentImage(images: { hash: string }[], key: string) {
+    const cards = images.flatMap((image, at) => {
+      const picture = ai.pictures[image.hash];
+
+      return picture ? [pictureCard(picture, image.hash, `image-${at + 1}`)] : [];
+    });
+    if (cards.length) {
+      zoomed = { cards, index: Math.max(0, cards.findIndex((card) => card.key === key)) };
+    }
+  }
+
+  function openDraftImage(at: number) {
+    zoomed = { cards: pictures.map((picture, n) => pictureCard(picture, `draft-${n}`, `image-${n + 1}`)), index: at };
+  }
+
+  function stepZoom(by: number) {
+    if (!zoomed) {
+      return;
+    }
+    const total = zoomed.cards.length;
+    zoomed = { ...zoomed, index: (zoomed.index + by + total) % total };
+  }
+
   $effect(() => {
     if (store.state === AiState.Ready) {
       untrack(forgetMissing);
@@ -322,23 +349,7 @@
   const SIGN_IN_TAG = 'sign in';
   const offered = $derived(choosable(ai.agents, ai.creditsHeard ? ai.credits : undefined));
   const missing = $derived(ai.agents.filter((a) => !offered.includes(a)));
-  const hasPlans = $derived(ai.plans.length > 0);
-  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
-  let planLoginOpen = $state(false);
-  let joining = $state<string | null>(null);
-  const openPlanLogin = () => {
-    menu = false;
-    planLoginOpen = true;
-  };
-
-  $effect(() => {
-    const agent = joining;
-    if (agent === null || !available.some((one) => one.id === agent) || !ai.plans.some((row) => row.agent === agent && row.state === PlanState.In)) {
-      return;
-    }
-    joining = null;
-    untrack(() => pick(agent));
-  });
+  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
 
   $effect(() => {
     if (panelOpen) {
@@ -348,22 +359,37 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
+  const openingChat = $derived(openingChatOf(store));
+  const placeOf = () => {
+    const place = placeNow(ai.agentsHeard);
+
+    return place === Place.Open && openingChat.view.holding ? Place.Opening : place;
+  };
+  const blockNow = () => sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits, place: placeOf() });
+  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits || openingChat.view.waiting ? blockNow() : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
   const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
   const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
   const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
   let waitingText = $state<string | null>(null);
+  let waitsForChat = $state(false);
+
+  $effect(() => {
+    if (openingChat.view.active && ai.agentsHeard) {
+      untrack(() => openingChat.connect({ agent: (store.agent ?? FEEGA_AGENT) as AcpId, slug: slug ?? undefined, host }));
+    }
+  });
 
   $effect(() => {
     if (waitingText !== null && waitingText !== text) {
       waitingText = null;
     }
-    if (waitingText === null || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    if (waitingText === null || choosing || blockNow() || (waitsForChat && store.chat === null)) {
       return;
     }
     waitingText = null;
+    waitsForChat = false;
     untrack(send);
   });
   const choose = (id: string) => {
@@ -388,7 +414,7 @@
 
     return asked?.kind === ItemKind.User && asked.setup === true;
   });
-  const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
+  const thinking = $derived((isThinking(busy, store.items) || openingChat.view.thinking) && !rules.activity);
   const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
@@ -590,7 +616,7 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [offered.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), tag: one.installed ? undefined : SIGN_IN_TAG, on: one.id === store.agent, run: one.installed ? () => pick(one.id) : closing(() => use(one)) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [offered.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), tag: one.installed ? undefined : SIGN_IN_TAG, on: one.id === store.agent, run: one.installed ? () => pick(one.id) : closing(() => use(one)) }))] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -599,6 +625,17 @@
   });
 
   const menuGroups = $derived(home?.rows ? feegoGroups.map((group) => group.filter((row) => home.rows?.includes(row.id))).filter((group) => group.length > 0) : feegoGroups);
+  const shortcuts = $derived(menuGroups.flat().filter((row): row is Extract<MenuRow, { kind: RowKind.Page }> => row.kind === RowKind.Page && LIST_PAGES.has(row.id)));
+  const showShortcuts = $derived(feegoMenu && !addSheet && shortcuts.length > 0);
+  const shortcutLabel = (row: Extract<MenuRow, { kind: RowKind.Page }>) => `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}: ${row.value ?? ''}`;
+  const toggleShortcut = (id: string) => {
+    if (more && rowPage === id) {
+      more = false;
+      return;
+    }
+    rowPage = id;
+    more = true;
+  };
 
   const chooseFace = (look: FeegoLook) => {
     const chat = chatLook ? store.chat : null;
@@ -637,6 +674,9 @@
 
     autoPicked = true;
     store.agent = id;
+    if (untrack(() => openingChat.view.holding)) {
+      return;
+    }
     const opening = slug ? latestOf(openChats.free(ai.chats, store.chat), slug) : undefined;
     if (opening) {
       tohost({ kind: ToHost.AiOpen, chat: opening.id });
@@ -741,9 +781,18 @@
       return;
     }
     attempted = true;
-    const blocked = sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits });
+    const blocked = blockNow();
     if (blocked) {
-      waitingText = blocked === SendBlock.Connecting ? text : null;
+      if (blocked === SendBlock.Opening && isPlainOpening({ pictures: pictures.length, files: files.length, chip: chip !== null, attachments: previews.attached.length, chat: openingChat.view.holding ? null : store.chat })) {
+        openingChat.ask(question);
+        text = '';
+        pasted.clear();
+        refusals = [];
+        attempted = false;
+        return;
+      }
+      waitingText = WAITS.has(blocked) ? text : null;
+      waitsForChat = blocked === SendBlock.Opening;
       return;
     }
     const mid = crypto.randomUUID();
@@ -985,9 +1034,6 @@
     if (side) {
       return;
     }
-    if (ai.plans.length === 0) {
-      tohost({ kind: ToHost.PlansList });
-    }
     voiceTalk.bind({
       tohost,
       send: (spoken) => ((text = spoken), send()),
@@ -1214,7 +1260,10 @@
               {#each item.images as image, at (at)}
                 {@const loaded = ai.pictures[image.hash]}
                 {#if loaded}
-                  <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                  <span class="sent-shot has-download">
+                    <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => openSentImage(item.images ?? [], image.hash)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                    <span class="sent-dl"><DownloadButton file={{ name: `image-${at + 1}`, mimeType: loaded.mimeType, data: loaded.data }} small /></span>
+                  </span>
                 {:else if ai.missing[image.hash]}
                   <span class="sent-image-missing" data-testid="ai-image-missing">picture not available</span>
                 {:else}
@@ -1231,7 +1280,7 @@
           {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
-            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
+            <span class="chip has-download" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', paste.text)} small /></span>
           {/each}
           {/if}
         </div>
@@ -1327,7 +1376,7 @@
       <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
     {/if}
     {@render opening?.(slug ?? null, askedName)}
-    {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
+    {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span class="doing" title={activity}>{activity.charAt(0).toLowerCase()}{activity.slice(1, -1)}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
     {#each store.queue as queued (queued.id)}
       <div class="user queued" data-testid="ai-queued">
@@ -1349,7 +1398,7 @@
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
-  {#if !phone}<BackgroundIndicator placement={Placement.Chat} />{/if}
+  {#if !phone || column}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
       <span class="upgrade-text">{upgradeLine.text}</span>
@@ -1370,14 +1419,14 @@
       <div class="shots pasted" data-testid="ai-pasted">
         {#each pasted.items as _, at (at)}
           {@const view = pasted.summary(at)}
-          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
+          <span class="chip has-download" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><DownloadButton file={textFile('Pasted text.txt', pasted.items[at].text)} small /><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
         {/each}
       </div>
     {/if}
     {#if files.length}
       <div class="shots" data-testid="ai-files">
         {#each files as file, at (at)}
-          <span class="chip" data-testid="ai-file-chip" title={'path' in file ? file.path : file.name}><FileIcon size={11} /><span class="chip-name">{file.name}</span><button type="button" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, i) => i !== at))}><X size={11} /></button></span>
+          <span class="chip has-download" data-testid="ai-file-chip" title={'path' in file ? file.path : file.name}><FileIcon size={11} /><span class="chip-name">{file.name}</span>{#if 'data' in file}<DownloadButton file={{ name: file.name, mimeType: mimeOfName(file.name) || 'application/octet-stream', data: file.data }} small />{/if}<button type="button" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, i) => i !== at))}><X size={11} /></button></span>
         {/each}
       </div>
     {/if}
@@ -1385,14 +1434,18 @@
       <div class="shots" data-testid="ai-stills">
         {#each previews.attached as one (one.key)}
           {@const bytes = one.path ? artifactBytes(one.path) : null}
-          <span class="chip" data-testid="ai-still-chip" title={labelOf(one.spec)}>{#if bytes}<img class="still-thumb" src={dataUrl(bytes)} alt="" />{/if}<span class="chip-name">{one.drawing ? 'Drawing...' : labelOf(one.spec)}</span><button type="button" aria-label="Remove {labelOf(one.spec)}" onclick={() => dropAttachment(one.key)}><X size={10} /></button></span>
+          <span class="chip has-download" data-testid="ai-still-chip" title={labelOf(one.spec)}>{#if bytes}<img class="still-thumb" src={dataUrl(bytes)} alt="" />{/if}<span class="chip-name">{one.drawing ? 'Drawing...' : labelOf(one.spec)}</span>{#if bytes}<DownloadButton file={{ name: labelOf(one.spec), mimeType: bytes.mimeType, data: bytes.data }} small />{/if}<button type="button" aria-label="Remove {labelOf(one.spec)}" onclick={() => dropAttachment(one.key)}><X size={10} /></button></span>
         {/each}
       </div>
     {/if}
     {#if pictures.length}
       <div class="shots" data-testid="ai-shots">
         {#each pictures as picture, at (at)}
-          <span class="shot"><img src="data:{picture.mimeType};base64,{picture.data}" alt="Image {at + 1}" /><button type="button" aria-label="Remove image {at + 1}" onclick={() => (pictures = removePicture(pictures, at))}><X size={10} /></button></span>
+          <span class="shot has-download">
+            <button type="button" class="shot-open" aria-label="Enlarge image {at + 1}" onclick={() => openDraftImage(at)}><img src="data:{picture.mimeType};base64,{picture.data}" alt="Image {at + 1}" /></button>
+            <span class="shot-dl"><DownloadButton file={{ name: `image-${at + 1}`, mimeType: picture.mimeType, data: picture.data }} small /></span>
+            <button type="button" class="remove" aria-label="Remove image {at + 1}" onclick={() => (pictures = removePicture(pictures, at))}><X size={10} /></button>
+          </span>
         {/each}
       </div>
     {/if}
@@ -1417,8 +1470,8 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
-    {#if block && !choosing}
-      <div class="block" class:low={block === SendBlock.Connecting} role="status" data-testid="ai-block" data-block={block}>
+    {#if block && !choosing && (!WAITS.has(block) || block === SendBlock.Connecting || waitingText !== null || openingChat.view.waiting)}
+      <div class="block" class:low={WAITS.has(block)} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
           <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
@@ -1540,7 +1593,7 @@
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
-              {#if missing.length && !hasPlans}
+              {#if missing.length}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
                   <div class="agent-option off" data-testid="ai-agent-missing">
@@ -1549,11 +1602,6 @@
                     <code class="install" title={agent.install}>Install</code>
                   </div>
                 {/each}
-              {/if}
-              {#if hasPlans}
-                <button type="button" class="agent-option" data-testid="ai-own-plan" onclick={openPlanLogin}>
-                  Use your own plan
-                </button>
               {/if}
             </Popover.Content>
           </Popover.Portal>
@@ -1677,13 +1725,21 @@
     </div>
     {/if}
   </div>
+  {#if showShortcuts}
+    <div class="agent-shortcuts" data-testid="ai-agent-shortcuts">
+      {#each shortcuts as shortcut, at (shortcut.id)}
+        {#if at > 0}<span class="sep" aria-hidden="true">•</span>{/if}
+        <button type="button" data-shortcut={shortcut.id} title={shortcut.value ?? ''} aria-label={shortcutLabel(shortcut)} aria-haspopup="menu" aria-expanded={more && rowPage === shortcut.id} onclick={() => toggleShortcut(shortcut.id)}>{shortcut.value}</button>
+      {/each}
+    </div>
+  {/if}
   </div>
-  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={!showShortcuts && model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
   </Tooltip.Provider>
 </div>
 
 {#if zoomed}
-  <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
+  <ChatViewer card={zoomed.cards[zoomed.index]} images={zoomed.cards} index={zoomed.index} onstep={stepZoom} onclose={() => (zoomed = null)} testid="chat-viewer" backdropTestid="ai-zoom" backdropLabel="Close the image" />
 {/if}
 
 <RefCard />
@@ -1699,17 +1755,6 @@
 
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
-{/if}
-
-{#if planLoginOpen}
-  <PlanLogin
-    rows={ai.plans}
-    onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
-    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
-    oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
-    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
-    onclose={() => (planLoginOpen = false)}
-  />
 {/if}
 
 {#snippet makerMark(maker: string)}
@@ -2654,6 +2699,17 @@
     gap: 4px;
   }
 
+  .sent-shot {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .sent-dl {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+
   .sent-image {
     all: unset;
     display: inline-flex;
@@ -2681,23 +2737,6 @@
     object-fit: cover;
   }
 
-  .zoom {
-    all: unset;
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--ui-bg) 85%, transparent);
-    cursor: zoom-out;
-  }
-
-  .zoom img {
-    max-width: 92%;
-    max-height: 92%;
-    border-radius: var(--ui-radius-md);
-  }
-
   .shot {
     position: relative;
     display: inline-flex;
@@ -2705,6 +2744,19 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     background: var(--ui-input);
+  }
+
+  .shot-open {
+    all: unset;
+    display: flex;
+    height: 100%;
+    cursor: zoom-in;
+  }
+
+  .shot-dl {
+    position: absolute;
+    top: 2px;
+    left: 2px;
   }
 
   .still-thumb {
@@ -2720,7 +2772,7 @@
     object-fit: cover;
   }
 
-  .shot button {
+  .shot .remove {
     all: unset;
     position: absolute;
     top: 2px;

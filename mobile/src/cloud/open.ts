@@ -35,7 +35,12 @@ export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
-export type Opening = { api: Api; projectId: string; app?: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
+export enum Until {
+  Running = 'running',
+  Address = 'address'
+}
+
+export type Opening = { until?: Until; api: Api; projectId: string; app?: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
 
 type Reply = { status: number; body: Record<string, unknown> } | null;
 
@@ -56,6 +61,7 @@ const STOPPING_STATE = 'stopping';
 const STARTABLE: ReadonlySet<string> = new Set(['stopped', 'deleted']);
 
 const BOOTING: ReadonlySet<string> = new Set(Object.keys(STAGE_LINE));
+const ADDRESSED: ReadonlySet<string> = new Set(['creating', 'installing', 'starting']);
 export const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 const REFUSAL_LINE: Record<string, string> = {
@@ -150,7 +156,7 @@ enum Phase {
   Watch = 'watch'
 }
 
-export async function openCloud({ api, projectId, app, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
+export async function openCloud({ api, projectId, app, say, stage: seen, cancelled, clock, until = Until.Running }: Opening): Promise<Outcome> {
   let phase = Phase.Open;
   let retries = 0;
   let silent = 0;
@@ -218,7 +224,7 @@ export async function openCloud({ api, projectId, app, say, stage: seen, cancell
     seen?.(state);
 
     const sid = typeof reply?.body.sid === 'string' && reply.body.sid ? reply.body.sid : null;
-    if (state && SERVING.has(state) && sid) {
+    if (state && sid && (SERVING.has(state) || (until === Until.Address && ADDRESSED.has(state)))) {
       say(OPENING_EDITOR);
 
       return { result: Result.Ready, sid };

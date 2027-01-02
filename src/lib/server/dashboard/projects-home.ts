@@ -17,7 +17,7 @@ export async function projectsHome(db: Db, userId: string, chosenOrgId: string |
     return { projects: [], subscribed: false };
   }
 
-  const entries = await projectsOf(membership.org.id, db);
+  const entries = await projectsOf(membership.org.id, userId, db);
   const { state } = await planOf(db, membership.org.id);
   const ready = entries.some((entry) => entry.carryReadyAt) ? carryReadyFor(state) : undefined;
 

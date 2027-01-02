@@ -59,6 +59,16 @@ describe('the share sessions of a project', () => {
     expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
   });
 
+  it('never leads anyone to a project running on the machine of one person', async () => {
+    relayAnswers(() => 200);
+    const { db } = setup([session({ id: 'personal' }), session({ id: 'laptop' })]);
+    const only = setup([session({ id: 'personal' })]);
+    const hidden = async () => ['personal'];
+
+    expect(await sharesDb(db, SECRET, async () => undefined, hidden).hosting(PROJECT, NOW, null)).toBe('laptop');
+    expect(await sharesDb(only.db, SECRET, async () => undefined, hidden).hosting(PROJECT, NOW, null)).toBeNull();
+  });
+
   it('leaves out the share of the machine that is asking', async () => {
     relayAnswers(() => 200);
     const { shares } = setup([session()]);
@@ -188,5 +198,17 @@ describe('who may enter the session of a project', () => {
     await open('mine');
 
     expect(db.tables.share_sessions.map((row) => row.visibility)).toEqual(['org', 'own']);
+  });
+
+  it('is only its person for a team project living in a personal space', async () => {
+    const { db, shares } = setup();
+    db.tables.team_projects = [
+      { id: PROJECT, personal_of: null },
+      { id: 'mine', personal_of: 'ada' }
+    ];
+    const started = await shares.start({ orgId: ORG, hostId: 'ada', projectName: 'shop', projectId: PROJECT, spaceId: 'mine' }, NOW);
+
+    expect(started.own).toBe(true);
+    expect(db.tables.share_sessions[0]).toMatchObject({ visibility: 'own', team_project_id: PROJECT });
   });
 });

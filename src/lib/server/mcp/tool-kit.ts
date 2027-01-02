@@ -35,9 +35,9 @@ export function mustEdit({ editOrgIds }: Caller, { orgId }: ProjectInfo): void {
   }
 }
 
-export async function projectOf({ projects }: McpPorts, { orgIds }: Caller, ref: string): Promise<ProjectInfo> {
-  const found = orgIds.length ? await projects.find(orgIds, ref) : null;
-  if (!found || !orgIds.includes(found.orgId)) {
+export async function projectOf({ projects }: McpPorts, caller: Caller, ref: string): Promise<ProjectInfo> {
+  const found = caller.orgIds.length ? await projects.find(caller, ref) : null;
+  if (!found || !caller.orgIds.includes(found.orgId)) {
     throw new ToolRefusal(`Project "${ref}" not found in your teams.`);
   }
 

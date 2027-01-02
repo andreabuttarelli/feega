@@ -20,7 +20,9 @@ export const ITEM_SHEET: Record<ItemKind, { name: string; edit: Edit }> = {
   [ItemKind.Doc]: { name: 'doc', edit: Edit.Text },
   [ItemKind.Frame]: { name: 'frame', edit: Edit.None },
   [ItemKind.View]: { name: 'page', edit: Edit.None },
-  [ItemKind.Component]: { name: 'component', edit: Edit.None }
+  [ItemKind.Component]: { name: 'component', edit: Edit.None },
+  [ItemKind.Shape]: { name: 'shape', edit: Edit.None },
+  [ItemKind.Connector]: { name: 'connector', edit: Edit.None }
 };
 
 export const PHONE_FIT_INSETS = { top: 24, right: 24, bottom: 124, left: 24 };

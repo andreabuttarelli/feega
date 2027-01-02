@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentEventKind, ConfigCategory, TaskKind, TaskState, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ActionClass } from '../governance/action-class';
 import { Mode, allMode } from '../governance/policy-table';
@@ -215,6 +215,57 @@ describe('the ACP session', () => {
     await session.send('plan');
 
     expect(events.find((e) => e.kind === AgentEventKind.Plan)).toEqual({ kind: AgentEventKind.Plan, entries: [{ content: 'step one', status: 'in_progress' }] });
+  });
+
+  it('marks a background subagent from standard tool call data, without Claude metadata', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('standardagent');
+
+    const tool = events.flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : [])).find((one) => one.id === 'agent-std');
+    expect(tool).toMatchObject({ subagent: 'Audit accessibility', background: true });
+  });
+
+  it('reports a background subagent the standard subagent_update announces and ends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('subagentupdate');
+
+    expect(events.filter((e) => e.kind === AgentEventKind.Task).map((e) => e.task)).toEqual([
+      { id: 'child-1', kind: TaskKind.Subagent, title: 'Audit headings', status: 'running', state: TaskState.Running },
+      { id: 'child-1', kind: TaskKind.Subagent, title: 'Audit headings', status: 'idle', state: TaskState.Done }
+    ]);
+  });
+
+  it('never delivers an async task update the SDK schema rejects, and keeps the session alive', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { events, session } = await open();
+      sessions.push(session);
+
+      await session.send('asynctask');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Task)).toBe(false);
+      expect(events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toBe('after');
+      expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reports a command that outlives its tool call until its process exits', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('outlive 1');
+    await eventually(() => events.filter((e) => e.kind === AgentEventKind.Task).length >= 2);
+
+    expect(events.filter((e) => e.kind === AgentEventKind.Task).map((e) => e.task)).toEqual([
+      { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 1', status: 'sleep 1', command: 'sleep 1', state: TaskState.Running },
+      { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 1', status: 'sleep 1', command: 'sleep 1', state: TaskState.Done }
+    ]);
   });
 
   it('marks the Task calls as subagents and their child calls with the parent', async () => {

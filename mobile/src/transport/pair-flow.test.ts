@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keyPrintOf, phoneLinkOf } from '../../../packages/share-protocol/src/phone-link';
+import { keyPrintOf, phoneLinkOf, phonePageOf } from '../../../packages/share-protocol/src/phone-link';
 import { sealCrypto } from '../seal/seal-crypto';
 import { ConnectionKind } from './connect';
 import { COMPUTER_OFF, NOT_A_CODE, OTHER_ACCOUNT, PairFailed, SIGN_IN_FIRST, WRONG_COMPUTER, pairFlow, sealedPrint, type PairPorts } from './pair-flow';
@@ -9,6 +9,7 @@ const WEB = 'https://oh.feega.app';
 const HOST_KEY = 'A'.repeat(43);
 const CODE = { hostId: 'abcdefghij', keyPrint: keyPrintOf(HOST_KEY, sealCrypto.sha256), token: 'a1'.repeat(12) };
 const LINK = phoneLinkOf(WEB, CODE);
+const PAGE = phonePageOf(WEB);
 const HOST: Host = { id: 'abcdefghij', name: 'Studio Mac', kind: HostKind.Own, online: true, projectId: null, lastSeenAt: null, platform: 'darwin' };
 
 function ports(over: Partial<PairPorts> = {}) {
@@ -44,6 +45,7 @@ describe('pairing by a scanned code', () => {
 
   it.each([
     ['something that is not a code', 'hello', NOT_A_CODE],
+    ['the bare page link', PAGE, NOT_A_CODE],
     ['a code on another site', phoneLinkOf('https://evil.example', CODE), NOT_A_CODE]
   ])('refuses %s', async (_name, text, words) => {
     const { base } = ports();
@@ -55,6 +57,12 @@ describe('pairing by a scanned code', () => {
     const { base } = ports({ signedIn: () => false });
 
     await expect(pairFlow(LINK, base)).rejects.toThrow(SIGN_IN_FIRST);
+  });
+
+  it('still refuses a page on another site', async () => {
+    const { base } = ports();
+
+    await expect(pairFlow(phonePageOf('https://evil.example'), base)).rejects.toThrow(NOT_A_CODE);
   });
 
   it('says it is another account when the computer is not in this account', async () => {

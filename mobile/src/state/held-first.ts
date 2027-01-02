@@ -4,7 +4,7 @@ import type { StartTarget } from '../transport/types';
 const KEY = 'feega.held-first';
 const BREAK = '\n\n';
 
-export type Held = { text: string; mid: string; at: number; target?: StartTarget };
+export type Held = { text: string; mid: string; at: number; target?: StartTarget; computer?: string };
 
 type All = Record<string, Held>;
 
@@ -49,6 +49,20 @@ export async function hold(project: string, message: Held): Promise<void> {
   const mid = sending.has(project) ? message.mid : (earlier?.mid ?? message.mid);
   publish({ ...held, [project]: earlier ? { ...earlier, mid, text: `${earlier.text}${BREAK}${message.text}`, at: message.at } : message });
   await save();
+}
+
+export async function releaseHeld(project: string): Promise<Held | null> {
+  await loadHeld();
+  const message = held[project];
+  if (!message || sending.has(project)) {
+    return null;
+  }
+
+  const { [project]: _released, ...rest } = held;
+  publish(rest);
+  await save();
+
+  return message;
 }
 
 export async function sendHeld(start: (project: string, message: Held) => Promise<string>): Promise<void> {

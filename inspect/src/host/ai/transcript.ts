@@ -76,6 +76,7 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
     case AgentEventKind.Modes:
     case AgentEventKind.Config:
     case AgentEventKind.Usage:
+    case AgentEventKind.Task:
       return items;
     case AgentEventKind.Notice:
       return [...items, { kind: ItemKind.Note, text: event.text }];
@@ -88,7 +89,7 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
       return [...(event.covers ? withoutRaw(items) : items), { kind: ItemKind.Error, text: event.reason }];
     }
     case AgentEventKind.Done:
-      return event.reason === CANCELLED ? [...items, { kind: ItemKind.Note, text: STOPPED }] : items;
+      return event.reason === CANCELLED ? [...items.filter((item) => item.kind !== ItemKind.Permission || item.answer !== undefined), { kind: ItemKind.Note, text: STOPPED }] : items;
   }
 };
 

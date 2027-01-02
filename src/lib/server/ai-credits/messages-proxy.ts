@@ -1,5 +1,6 @@
 import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } from './abuse-policy';
 import { Reserve, type Ledger } from './ledger';
+import type { HoldMeta } from './usage-by-person';
 import { creditsOfMillicredits, millicreditsAt, millicreditsOfCost, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
 import { Wire, metered, type Metered } from './usage-meter';
 import { Scope, UPSTREAMS, UpstreamKind, isOutOfFunds, rewritten, type Upstream } from './upstream';
@@ -12,6 +13,8 @@ export type ProxyDeps = {
   newId: () => string;
   buyUrl: string;
   user: string | null;
+  projectId?: string | null;
+  tagHold?: (requestId: string, meta: HoldMeta) => Promise<void>;
   wait: (ms: number) => Promise<unknown>;
   full: () => Promise<boolean>;
   catalogue: (model: string) => Promise<ModelPrice | undefined>;
@@ -153,11 +156,15 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
   if (outcome !== Reserve.Ok) {
     return refusal(outcome, deps);
   }
+  if (deps.projectId && deps.tagHold) {
+    void deps.tagHold(requestId, { projectId: deps.projectId }).catch((error) => console.error('[ai-credits] tag hold failed', requestId, error));
+  }
 
   const marked = deps.ledger.markForwarded(requestId).catch((error) => console.error('[ai-credits] mark forwarded failed', requestId, error));
   const reply = await send(deps, route.path, request, raw, route.scope).catch(() => null);
   await marked;
-  if (!reply) {
+  if (!reply || request.signal.aborted) {
+    await reply?.body?.cancel().catch(() => undefined);
     await release(deps, requestId);
 
     return failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
@@ -210,7 +217,7 @@ export async function forwardCountTokens(request: Request, deps: ProxyDeps): Pro
 }
 
 const send = (deps: ProxyDeps, path: string, request: Request, raw: string, scope: Scope): Promise<Response> =>
-  deps.send(`${deps.upstream.url}${path}`, { method: 'POST', headers: headersFor(request, deps.upstream), body: rewritten(deps.upstream.kind, raw, scope) });
+  deps.send(`${deps.upstream.url}${path}`, { method: 'POST', headers: headersFor(request, deps.upstream), body: rewritten(deps.upstream.kind, raw, scope), signal: request.signal });
 
 async function outOfFunds(deps: ProxyDeps, status: number): Promise<Response> {
   await deps.alert(`The AI gateway answered ${status}.`).catch((error) => console.error('[ai-credits] owner alert failed', error));

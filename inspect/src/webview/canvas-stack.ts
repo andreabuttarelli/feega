@@ -4,6 +4,7 @@ export enum CanvasNotice {
   TelemetryNotice = 'telemetry-notice',
   MissingFont = 'font-notice',
   RemoteWrite = 'remote-write',
+  CloudNewer = 'cloud-newer',
   Status = 'status'
 }
 

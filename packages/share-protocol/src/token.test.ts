@@ -98,6 +98,16 @@ describe('token', () => {
     expect(badGuest).toEqual({ ok: false, fault: TokenFault.Claims });
   });
 
+  it('carries an optional wait marker of true only', async () => {
+    const waiting = await verifyToken(await signToken(claims({ wait: true }), SECRET), SECRET, NOW);
+    const badWait = await verifyToken(await signToken({ ...claims(), wait: false } as never, SECRET), SECRET, NOW);
+    const strWait = await verifyToken(await signToken({ ...claims(), wait: '1' } as never, SECRET), SECRET, NOW);
+
+    expect(waiting).toEqual({ ok: true, claims: claims({ wait: true }) });
+    expect(badWait).toEqual({ ok: false, fault: TokenFault.Claims });
+    expect(strWait).toEqual({ ok: false, fault: TokenFault.Claims });
+  });
+
   it('refuses an empty secret', async () => {
     await expect(signToken(claims(), '')).rejects.toThrow();
     expect(await verifyToken('a.b.c', '', NOW)).toEqual({ ok: false, fault: TokenFault.Malformed });
@@ -146,5 +156,10 @@ describe('what a token is for', () => {
 
   it('refuses a token with no audience', () => {
     expect(audienceOk(claims(), Audience.Visitor)).toBe(false);
+  });
+
+  it('recognises the opening audience', () => {
+    expect(audienceOk(claims({ aud: Audience.Opening }), Audience.Opening)).toBe(true);
+    expect(audienceOk(claims({ aud: Audience.Opening }), Audience.Visitor)).toBe(false);
   });
 });
