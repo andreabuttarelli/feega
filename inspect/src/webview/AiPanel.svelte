@@ -650,10 +650,10 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'photos', label: 'photos', icon: ImageIcon, disabled: imageRow.disabled, run: closing(chooseImages) },
       { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
-      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
-      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
+      { kind: RowKind.Action, id: 'shot', label: 'screenshot', icon: Camera, disabled: !camera || shooting, run: closing(() => void shoot()) },
+      { kind: RowKind.Action, id: 'selection', label: 'an element', icon: MousePointerClick, disabled: !selectionOff, run: closing(() => (dropped = null)) }
     ];
 
     return [

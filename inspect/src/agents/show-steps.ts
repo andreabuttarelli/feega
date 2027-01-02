@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import type { ChatSide, Drop } from '../view-places';
 
 export enum ShowAction {
@@ -82,9 +83,9 @@ export enum Outcome {
 
 export type StepResult = { action: ShowAction; outcome: Outcome; note?: string; path?: string };
 
-export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null; chat?: string };
+export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null; chat?: string; name?: string; face?: FeegoLook };
 
-export type Who = { source: ShowSource; askedAgoMs: number | null };
+export type Who = { source: ShowSource; askedAgoMs: number | null; name?: string; face?: FeegoLook };
 
 export type SeenView = { tab: string; share: number; live: boolean };
 
