@@ -1,3 +1,4 @@
+import type { ChatRow } from '../messages';
 import type { ChatRail } from './chat-groups';
 import type { PublishMark } from './publish-button';
 import type { NamedSelection, ProjectFilterState } from './project-filter';
@@ -130,7 +131,9 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[] };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[]; unsaved?: UnsavedChat[] };
+
+export type UnsavedChat = Pick<ChatRow, 'id' | 'agent' | 'slug' | 'title' | 'updatedAt' | 'author' | 'face' | 'name' | 'free'>;
 
 export type { NamedSelection, ProjectFilterState };
 

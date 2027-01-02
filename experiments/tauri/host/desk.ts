@@ -1239,12 +1239,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
-    summary: ({ label, working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats }) => {
+    summary: ({ label, working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, unsaved }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
+      project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, unsaved };
       refreshChats();
       tell();
     }

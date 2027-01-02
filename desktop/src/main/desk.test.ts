@@ -42,6 +42,18 @@ describe('desk chats', () => {
     expect(rows.find((row) => row.chat === 'three')?.state).toBe(ChatState.Idle);
   });
 
+  it('lists an open empty chat that is not saved yet, and not once it is closed', () => {
+    const dir = project();
+    index(dir, ['one']);
+    const state = { tabs: [{ id: 'tab-1', dir, name: 'shop' }], recents: [] } as never;
+    const empty = { id: 'new', agent: 'claude' as never, slug: null, title: '', updatedAt: 9 };
+    const open: Map<string, DeskSummary> = new Map([['tab-1', { working: false, waiting: 0, chats: ['new'], unsaved: [empty] }]]);
+    const closed: Map<string, DeskSummary> = new Map([['tab-1', { working: false, waiting: 0, chats: [], unsaved: [empty] }]]);
+
+    expect(deskChats(state, open).map((row) => row.chat)).toEqual(['new', 'one']);
+    expect(deskChats(state, closed).map((row) => row.chat)).toEqual(['one']);
+  });
+
   it('carries the project filter and named selections in the desk state', () => {
     const dir = project();
     const state = { tabs: [{ id: 'tab-1', dir, name: 'shop', status: 'ready', views: [], view: 'home' }], recents: [{ dir: '/work/blog', name: 'blog', at: 4 }], active: 'tab-1', home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;

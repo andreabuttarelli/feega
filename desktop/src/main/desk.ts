@@ -75,6 +75,7 @@ const liveState = (summary: DeskSummary): ChatState => {
 const liveOf = (summary: DeskSummary) => ({
   state: liveState(summary),
   scene: summary.chats ?? [],
+  ...(summary.unsaved !== undefined && { unsaved: summary.unsaved }),
   ...(summary.workingChats !== undefined && { workingChats: summary.workingChats }),
   ...(summary.waitingChats !== undefined && { waitingChats: summary.waitingChats })
 });
