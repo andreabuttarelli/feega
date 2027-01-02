@@ -1,6 +1,7 @@
 import { Bell } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { askNotices, canAskNotices } from '../notify/phone-notices';
+import { phonePush } from '../notify/phone-push';
 import { color } from '../theme';
 import { HeaderAction } from './kit/Header';
 
@@ -15,7 +16,7 @@ export function NoticeButton() {
     return null;
   }
 
-  const ask = () => void askNotices().then(canAskNotices).then(setCanAsk, () => undefined);
+  const ask = () => void askNotices().then(() => phonePush.register()).then(canAskNotices).then(setCanAsk, () => undefined);
 
   return (
     <HeaderAction label="Notify me about decisions" onPress={ask}>
