@@ -35,7 +35,7 @@ The agent rail, where it is shown, has a green dot with the count of the whole p
 
 Every agent gets command rows from the standard tool calls: a command still running in a turn appears after 15 seconds, and a command that keeps running after its tool call returns (on macOS and Linux) stays listed while its process is alive. Background subagents stay listed after the turn ends until the agent reports they ended. Agents that send their own task updates give the task's own title and exact end. Claude Code's async task stream is not enabled because it changes how the chat draws tool calls, so its background commands are found by their process.
 
-Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; commands, subagents and routines cannot be stopped one by one.
+Click it for the list, which scrolls when it is longer than the window. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; commands, subagents and routines cannot be stopped one by one.
 
 ## Keep working while a subagent runs
 
