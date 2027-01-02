@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrgRole } from '$lib/org-roles';
 import { mayManageHost } from './host-access';
-import { storedHostProjects, type HostProject } from './host-projects';
+import type { HostProject } from './host-projects';
+import { readHostProjects } from './host-projects-store';
 import type { HostMemberRow, HostRow } from './host-registry';
 import { peopleOf } from './sessions';
 import type { VisitorRole } from './sessions';
@@ -77,6 +78,7 @@ export async function listMachines(db: SupabaseClient, viewer: Viewer, now: Date
   const hosts = await rowsOf<HostRow>(db.from('hosts').select('*').eq('org_id', viewer.orgId).is('revoked_at', null).order('created_at', { ascending: true }));
   const members = hosts.length ? await rowsOf<HostMemberRow>(db.from('host_members').select('*').in('host_id', hosts.map((host) => host.id)).is('removed_at', null)) : [];
   const people = await peopleOf(db, [...new Set([...hosts.map((host) => host.owner_user_id), ...members.map((member) => member.user_id)])]);
+  const projects = await readHostProjects(db, hosts.filter((host) => host.owner_user_id === viewer.userId).map((host) => host.id));
   const person = (userId: string) => ({ userId, ...(people.get(userId) ?? UNKNOWN_PERSON) });
 
   return hosts.map((host) => {
@@ -98,7 +100,7 @@ export async function listMachines(db: SupabaseClient, viewer: Viewer, now: Date
       remote: host.remote_enabled !== false
     };
     if (isOwner) {
-      machine.projects = storedHostProjects(host.projects);
+      machine.projects = projects.get(host.id) ?? [];
     }
 
     return machine;
