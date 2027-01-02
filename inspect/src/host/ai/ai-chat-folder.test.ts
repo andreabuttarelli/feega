@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { AcpId } from './acp-agents';
 import { aiChat, type ChatRecord, type ChatRuns } from './ai-chat';
-import { AgentEventKind, type AgentFiles, type AgentSession } from './agent-session';
+import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type DiffView } from './agent-session';
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
 import { ItemKind } from './transcript';
@@ -13,7 +13,7 @@ function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: 
   const folder = () => mkdtempSync(join(tmpdir(), 'ai-chat-folder-'));
   const project = folder();
   const other = folder();
-  const seen = { root: project, prompts: [] as string[], sentIn: [] as { cwd: string; prompt: string }[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, filesBy: new Map<string, AgentFiles>(), openedBy: new Map<string, string[]>(), resumedBy: new Map<string, (string | null)[]>(), start: Promise.resolve() };
+  const seen = { root: project, prompts: [] as string[], sentIn: [] as { cwd: string; prompt: string }[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, filesBy: new Map<string, AgentFiles>(), emitBy: new Map<string, (event: AgentEvent) => void>(), stopped: [] as string[], openedBy: new Map<string, string[]>(), resumedBy: new Map<string, (string | null)[]>(), start: Promise.resolve() };
   const finish: (() => void)[] = [];
   let stored = kept;
   const chat = aiChat({
@@ -26,6 +26,7 @@ function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: 
       seen.resumedBy.set(deps.chat, [...(seen.resumedBy.get(deps.chat) ?? []), deps.resume]);
       seen.files = deps.files;
       seen.filesBy.set(deps.chat, deps.files);
+      seen.emitBy.set(deps.chat, deps.emit);
 
       return {
         id: 's1',
@@ -44,7 +45,7 @@ function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: 
         setMode: async () => undefined,
         setConfig: async () => undefined,
         close: () => undefined,
-        stop: () => undefined
+        stop: () => void seen.stopped.push(deps.cwd)
       } satisfies AgentSession;
     },
     confirm: async () => true,
@@ -510,4 +511,113 @@ it('resumes a session only in the folder where it began', async () => {
   expect(seen.resumedBy.get('moved')).toEqual(['s0', null]);
   finish.forEach((end) => end());
   await Promise.all([stay, move]);
+});
+
+const editing = (path: string, status = ToolStatus.Running, diffs: DiffView[] = []): AgentEvent => ({ kind: AgentEventKind.Tool, tool: { id: `edit-${path}`, title: `Edit ${path}`, kind: 'edit', status, diffs } });
+
+async function twoTogether() {
+  const copies = copiesFor();
+  const made = setup([], { runs: copies.runs, uniqueIds: true });
+  const { chat, finish } = made;
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(1);
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  return { ...copies, ...made, first, second, firstTurn, secondTurn };
+}
+
+it('moves the second agent to its own copy when both started together and it begins to write', async () => {
+  const { seen, finish, project, placed, begun, first, second, firstTurn, secondTurn, stored } = await twoTogether();
+  seen.emitBy.get(first)!(editing('a.css'));
+  seen.emitBy.get(second)!(editing('a.css'));
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.has(first)).toBe(false);
+  expect(seen.stopped).toEqual([project]);
+  expect(seen.sentIn[2]!.cwd).toBe(placed.get(second));
+  expect(seen.sentIn[2]!.prompt).toContain('second');
+  const notes = stored().find((record) => record.id === second)!.items.filter((item) => item.kind === ItemKind.Note).map((item) => item.text);
+  expect(notes).toEqual([COPY_NOTE]);
+
+  finish[2]!();
+  finish[0]!();
+  await expect(secondTurn).resolves.toHaveProperty('reply');
+  await firstTurn;
+});
+
+it('leaves both agents in the shared folder while only one writes', async () => {
+  const { seen, finish, begun, second, firstTurn, secondTurn } = await twoTogether();
+  seen.emitBy.get(second)!(editing('a.css'));
+  seen.emitBy.get(second)!(editing('b.css'));
+
+  expect(begun).toEqual([]);
+  expect(seen.stopped).toEqual([]);
+  finish[1]!();
+  finish[0]!();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('lets the second agent write in the shared folder once the first has finished', async () => {
+  const { seen, finish, begun, first, second, firstTurn, secondTurn } = await twoTogether();
+  seen.emitBy.get(first)!(editing('a.css'));
+  finish[0]!();
+  await firstTurn;
+  seen.emitBy.get(second)!(editing('a.css'));
+
+  expect(begun).toEqual([]);
+  finish[1]!();
+  await secondTurn;
+});
+
+it('refuses a write through Feega that would land in the folder another agent is changing', async () => {
+  const { seen, finish, project, placed, first, second, firstTurn, secondTurn } = await twoTogether();
+  await seen.filesBy.get(first)!.write(join(project, 'a.css'), 'blue');
+
+  await expect(seen.filesBy.get(second)!.write(join(project, 'a.css'), 'red')).rejects.toThrow();
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(readFileSync(join(project, 'a.css'), 'utf8')).toBe('blue');
+  expect(placed.has(second)).toBe(true);
+  finish[2]!();
+  finish[0]!();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('takes back the edit that landed before the second agent was stopped', async () => {
+  const { seen, finish, project, first, second, firstTurn, secondTurn } = await twoTogether();
+  seen.emitBy.get(first)!(editing('a.css'));
+  writeFileSync(join(project, 'a.css'), 'a { color: blue }\nb { color: red }\n');
+  seen.emitBy.get(second)!(editing('a.css', ToolStatus.Done, [{ path: 'a.css', before: 'b { color: green }', after: 'b { color: red }' }]));
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(readFileSync(join(project, 'a.css'), 'utf8')).toBe('a { color: blue }\nb { color: green }\n');
+  finish[2]!();
+  finish[0]!();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('goes on in the shared folder when the copy cannot be made for an agent that already writes', async () => {
+  const { runs } = copiesFor({ fail: true });
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(1);
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+  seen.emitBy.get(first)!(editing('a.css'));
+  seen.emitBy.get(second)!(editing('a.css'));
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(seen.sentIn[2]!.cwd).toBe(project);
+  seen.emitBy.get(second)!(editing('a.css'));
+  finish[2]!();
+  finish[0]!();
+  await expect(secondTurn).resolves.toHaveProperty('reply');
+  await firstTurn;
+  expect(finish).toHaveLength(3);
 });

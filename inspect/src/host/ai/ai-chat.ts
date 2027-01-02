@@ -46,6 +46,7 @@ import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
+import { putBackEdits, writesIn } from './shared-folder';
 import { isStep, NOT_WRITING, writing, type Writing } from './step';
 import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
 import { handoffPrompt } from './handoff';
@@ -113,6 +114,7 @@ const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
 const STOP_GRACE_MS = 3000;
+const SHARED_FOLDER_TAKEN = 'Another agent is changing files in this folder. Nothing was written.';
 const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
 const PERMIT_PREFIX = 'permit-';
 const PERMIT_YES = 'yes';
@@ -782,6 +784,9 @@ export function aiChat(deps: AiChatDeps) {
       if (!workdirOf(chat) && own && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
         return;
       }
+      if (own && !claimed(chat)) {
+        throw new Error(SHARED_FOLDER_TAKEN);
+      }
       if (workdirOf(chat) || elsewhere(chat) || !own) {
         await mkdir(dirname(join(root, rel)), { recursive: true });
         await writeFile(join(root, rel), content);
@@ -944,6 +949,9 @@ export function aiChat(deps: AiChatDeps) {
       deliver(chat, event, at, from);
       return;
     }
+    if (moving.has(chat)) {
+      return;
+    }
     chat.settling = recorded(chat).then(() => deliver(chat, event, at, from));
   };
 
@@ -982,6 +990,9 @@ export function aiChat(deps: AiChatDeps) {
 
   const guards = new Map<Chat, ReturnType<typeof stallGuard>>();
   const restarting = new Set<Chat>();
+  const claims = new Set<Chat>();
+  const exits = new Map<Chat, () => void>();
+  const moving = new Map<Chat, number>();
   let guardSpeaking = false;
 
   const hidden = (id: string, event: AgentEvent): AgentEvent | null => {
@@ -1050,6 +1061,7 @@ export function aiChat(deps: AiChatDeps) {
       void switchWhenIdle(chat);
     }
     chat.writing = writing(chat.writing, event);
+    chat.busy && writesIn(rootOf(chat), event) && claimed(chat);
     if (isStep(event)) {
       atStep(chat);
     }
@@ -1071,6 +1083,7 @@ export function aiChat(deps: AiChatDeps) {
       settledAll(record.id);
       deps.alerts.clear(record.id);
       chat.busy = false;
+      claims.delete(chat);
       chat.refused = false;
       chat.live = event.kind === AgentEventKind.Failed ? null : chat.live;
       if (usesGateway(record.agent as AcpId)) {
@@ -1860,6 +1873,68 @@ export function aiChat(deps: AiChatDeps) {
     return failure?.kind === ItemKind.Error && agentErrorClass(failure.text) === AgentErrorClass.ContextLimit;
   };
 
+  async function movedOut(chat: Chat, body: string, images: Picture[], from: number): Promise<Outcome> {
+    const { record } = chat;
+    const shared = rootOf(chat);
+    const sentAt = moving.get(chat) ?? from;
+    restarting.add(chat);
+    try {
+      await halt(chat);
+      await chat.watch?.settle();
+      chat.watch = null;
+      await putBackEdits(shared, record.items.slice(sentAt));
+      const copied = await ownCopy(chat, lastAsk(chat)).catch(() => false);
+      copied ? deps.runs?.began(record.id) : claims.add(chat);
+      record.sessionId = null;
+      record.handoff = labelOf(record.agent);
+      moving.delete(chat);
+      if (chat.turn?.run.stopped || !(await connect(chat))) {
+        return await movedNowhere(chat);
+      }
+    } finally {
+      moving.delete(chat);
+      restarting.delete(chat);
+    }
+    const prompted = await framed(chat, body);
+    if (chat.turn?.run.stopped) {
+      return movedNowhere(chat);
+    }
+
+    return sentAnew(chat, body, prompted, images, from);
+  }
+
+  async function movedNowhere(chat: Chat): Promise<Outcome> {
+    idle(chat);
+    await runEnded(chat);
+
+    return { error: chat.turn?.run.stopped ? STOPPED_TEXT : `${labelOf(chat.record.agent)} could not start.` };
+  }
+
+  const lastAsk = (chat: Chat): string => {
+    const asked = chat.record.items.findLast((item) => item.kind === ItemKind.User);
+
+    return asked?.kind === ItemKind.User ? asked.text : chat.record.title;
+  };
+
+  async function sentAnew(chat: Chat, body: string, prompted: string, images: Picture[], from: number): Promise<Outcome> {
+    const session = chat.live;
+    if (!session) {
+      idle(chat);
+      return { error: `${labelOf(chat.record.agent)} was closed.` };
+    }
+
+    chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
+    await chat.watch?.begin();
+    await sendWatched(chat, session, prompted, images);
+    if (moving.has(chat)) {
+      return movedOut(chat, body, images, from);
+    }
+    await chat.settling;
+    await runEnded(chat);
+
+    return outcomeOf(chat, chat.record.items.slice(from));
+  }
+
   async function compactRetry(chat: Chat, body: string, images: Picture[], from: number): Promise<Outcome> {
     const { record } = chat;
     const compactTool = { id: `compact-${record.id}`, title: COMPACT_TITLE, kind: COMPACT_KIND, status: ToolStatus.Running, diffs: [] };
@@ -1888,19 +1963,7 @@ export function aiChat(deps: AiChatDeps) {
     const retryFrom = record.items.length;
     deliver(chat, { kind: AgentEventKind.Tool, tool: { ...compactTool, status: ToolStatus.Done } });
 
-    const session = chat.live;
-    if (!session) {
-      idle(chat);
-      return { error: `${labelOf(record.agent)} was closed.` };
-    }
-
-    chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
-    await chat.watch?.begin();
-    await sendWatched(chat, session, prompted, images);
-    await chat.settling;
-    await runEnded(chat);
-
-    return outcomeOf(chat, record.items.slice(retryFrom));
+    return sentAnew(chat, body, prompted, images, retryFrom);
   }
 
   const movedNote = (chat: Chat): string | null => (chat.openedIn === null || chat.openedIn === rootOf(chat) ? null : `The person now looks at another version of the project, in ${rootOf(chat)}. Work there with full paths, and leave ${chat.openedIn} as it is.`);
@@ -1929,8 +1992,15 @@ export function aiChat(deps: AiChatDeps) {
       const end = (done: () => void) => {
         guards.get(chat)?.stop();
         guards.delete(chat);
+        exits.delete(chat);
         done();
       };
+      const sentAt = chat.record.items.length;
+      exits.set(chat, () => {
+        generation++;
+        moving.set(chat, sentAt);
+        end(resolve);
+      });
       const run = (next: AgentSession, text: string) => {
         const mine = ++generation;
         next.send(text, images).then(
@@ -2052,6 +2122,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;
     chat.busy = true;
+    claims.delete(chat);
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, ...(authorOf(chat) && { chat: chat.record.id }), data: images[i]!.data }));
     if (record.id === active && (resumedFresh || from === 0 || refs.length || peer || by || fromQueue)) {
@@ -2069,6 +2140,9 @@ export function aiChat(deps: AiChatDeps) {
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
     await sendWatched(chat, session, prompted, images);
+    if (moving.has(chat)) {
+      return movedOut(chat, body, images, from);
+    }
     await chat.settling;
 
     const turn = record.items.slice(from);
@@ -2330,6 +2404,23 @@ export function aiChat(deps: AiChatDeps) {
 
   const helperNear = ({ record: one }: Chat, { record: other }: Chat): boolean => one.parent === other.id || other.parent === one.id || (one.parent != null && one.parent === other.parent);
 
+  const sharesWith = (chat: Chat, other: Chat): boolean => other !== chat && other.busy && !workdirOf(other) && rootOf(other) === rootOf(chat) && !helperNear(chat, other) && !other.checking;
+
+  const movable = (chat: Chat): boolean => Boolean(deps.runs) && exits.has(chat) && !workdirOf(chat) && !chat.record.cwd && !chat.checking && delegatedBy(chat.record.id) === 0;
+
+  function claimed(chat: Chat): boolean {
+    if (moving.has(chat)) {
+      return false;
+    }
+    if (claims.has(chat) || !movable(chat) || ![...claims].some((other) => sharesWith(chat, other))) {
+      claims.add(chat);
+      return true;
+    }
+    exits.get(chat)!();
+
+    return false;
+  }
+
   const busyWriter = async (chat: Chat): Promise<boolean> => {
     const folder = deps.root();
     for (const other of chats.values()) {
@@ -2349,23 +2440,24 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     try {
-      if (!(await busyWriter(chat))) {
-        return false;
-      }
-      const run = await deps.runs.begin(chat.record.agent, task);
-      if (!run) {
-        return false;
-      }
-      deps.runs.attach(run.id, chat.record.id);
-      if (!workdirOf(chat)) {
-        return false;
-      }
-      noteIn(chat, SHARED_COPY_NOTE);
-
-      return true;
+      return (await busyWriter(chat)) && (await ownCopy(chat, task));
     } catch {
       return false;
     }
+  }
+
+  async function ownCopy(chat: Chat, task: string): Promise<boolean> {
+    const run = await deps.runs?.begin(chat.record.agent, task);
+    if (!run) {
+      return false;
+    }
+    deps.runs?.attach(run.id, chat.record.id);
+    if (!workdirOf(chat)) {
+      return false;
+    }
+    noteIn(chat, SHARED_COPY_NOTE);
+
+    return true;
   }
 
   const copiedForTurn = async (chat: Chat, task: string, check?: CheckAsk): Promise<boolean> => {
