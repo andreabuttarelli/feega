@@ -176,7 +176,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
   const alerts: AlertPort = {
     looking: () => panel.visible && vscode.window.state.focused,
     show: async (alert) => {
-      const clicked = (await alertWindows[alert.kind](`Feega: ${alert.text}`, OPEN_ACTION)) === OPEN_ACTION;
+      const clicked = (await alertWindows[alert.kind](`Feega: ${alert.title}. ${alert.text}`, OPEN_ACTION)) === OPEN_ACTION;
       if (clicked) {
         panel.reveal(undefined, false);
       }

@@ -29,7 +29,9 @@ The same findings are not asked again. Feega waits 7 days after asking, a day af
 
 ## See what works in the background
 
-A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents and commands the current agent runs, runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
+A line above the message box, such as **2 subagents working**, appears while a chat has work in the background. Each chat counts only its own: the subagents and commands its agent runs, its run in a worktree, and the agents it delegated to. It is hidden when there is none.
+
+The agent rail, where it is shown, has a green dot with the count of the whole project. That one also includes running routines and team agents working in a chat you are not looking at.
 
 Every agent gets command rows from the standard tool calls: a command still running in a turn appears after 15 seconds, and a command that keeps running after its tool call returns (on macOS and Linux) stays listed while its process is alive. Background subagents stay listed after the turn ends until the agent reports they ended. Agents that send their own task updates give the task's own title and exact end. Claude Code's async task stream is not enabled because it changes how the chat draws tool calls, so its background commands are found by their process.
 
@@ -173,7 +175,7 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 
 | File | In the chat | Click |
 | --- | --- | --- |
-| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | One image uses the width of the chat, up to a height limit, never larger than it is. Several form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
 | Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
 | HTML (`html`) | Preview card, scaled to fit | Opens at full size |
 | Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
@@ -193,7 +195,9 @@ Each card has an **Add to board** button. For an image or a Markdown note it lis
 
 ## Notifications
 
-When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The message names the agent and the project, never code or your prompt: "Claude Code finished in shop", "Claude Code needs permission to run a command". Stopping a turn yourself sends nothing.
+When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The title says who and what happened, with the name the agent has in its chat: "Ada finished", "Ada needs permission to run a command". Below it are the chat title and the project, never code. Stopping a turn yourself sends nothing.
+
+The Mac app and `npx feega` also show the agent's face. On macOS it sits beside the text, next to the Feega icon. VS Code messages, the Windows and Linux desktop apps and proposals from proactive agents show text only.
 
 You are not looking when the panel is hidden or the window is in the background. In the desktop app, another tab being active counts too.
 
@@ -286,15 +290,15 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. The project has a face too. Feega writes it in `.feega/face.json` only when you change it. **routines** opens your routines.
 
 ## Several chats at once
 
-The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting. A new chat opens beside the open one, docked if there is room, otherwise floating.
 
 Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or any edge or corner of a floating one, to resize it. A floating panel keeps its size after a reload.
 
-**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat.
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat. A floating chat always stays above docked ones. A chat you float and dock again on the same side goes to the right of the chats already docked there.
 
 A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
 

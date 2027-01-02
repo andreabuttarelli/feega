@@ -28,7 +28,7 @@ describe('letting go of a chat', () => {
 
   it('hints a panel only where letting go would dock it', () => {
     const one = open(EMPTY_PANELS, 'a');
-    const view = { w: 1400, h: 900, main: { x: 0, w: 0, side: PanelSide.Left } };
+    const view = { w: 1400, h: 900, left: 52, main: { x: 0, w: 0, side: PanelSide.Left } };
 
     expect(dockHint(one, 1, null, { x: 500, y: 40 }, view)).toBeNull();
     expect(dockHint(one, 1, PanelSide.Right, { x: 900, y: 40 }, view)).toMatchObject({ docked: true });

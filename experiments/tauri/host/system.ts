@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { desktopAlerts, type Handle } from '../../../desktop/src/main/alerts';
+import { desktopAlerts, type Handle, type Note } from '../../../desktop/src/main/alerts';
 import { desktopReport, fileNudgeRecords } from '../../../desktop/src/main/desktop-report';
 import { dockBadge } from '../../../desktop/src/main/dock-badge';
 import { editorSettings, editorSettingsPath } from '../../../desktop/src/main/editor-settings';
@@ -25,7 +25,7 @@ export enum Pane {
 }
 
 export type SystemOrder =
-  | { do: 'notify'; id: string; text: string }
+  | ({ do: 'notify'; id: string } & Note)
   | { do: 'unnotify'; id: string }
   | { do: 'badge'; count: number }
   | { do: 'tray'; items: TrayRow[] }
@@ -75,10 +75,10 @@ export function systemService({ data, store, send, open, switchTo, quit, reload,
   const dirs = () => projects().map((project) => project.dir);
   const currentDir = () => projects().find((project) => project.label === current())?.dir ?? dirs()[0] ?? null;
 
-  const notify = (text: string, click: () => void): Handle => {
+  const notify = (note: Note, click: () => void): Handle => {
     const id = `note-${++notified}`;
     clicks.set(id, click);
-    send({ do: 'notify', id, text });
+    send({ do: 'notify', id, ...note });
 
     return {
       close: () => {
@@ -107,7 +107,7 @@ export function systemService({ data, store, send, open, switchTo, quit, reload,
     now: () => new Date(now()),
     rootOf: (label) => projects().find((project) => project.label === label)?.dir ?? null,
     badge: dock.report,
-    notify: (text, label) => void notify(text, () => reveal(label))
+    notify: (text, label) => void notify({ text }, () => reveal(label))
   });
   const openProposal = (dir: string) => {
     open(dir);
@@ -116,7 +116,7 @@ export function systemService({ data, store, send, open, switchTo, quit, reload,
   };
   const announced = proposalAlerts({
     enabled: () => editor.get()[SettingKey.Notifications] === true,
-    notify: (text, click) => void notify(text, click),
+    notify: (text, click) => void notify({ text }, click),
     open: openProposal
   });
 

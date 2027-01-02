@@ -38,7 +38,7 @@ const show = (chats: DeskChat[] = [chat('shop', 'mine', 'Hero', 2), chat('blog',
   document.body.innerHTML = '';
   mounted = mount(SideRail, {
     target: document.body,
-    props: { open: true, projects: [project('shop', true), project('blog', false)], chats, currentChat: 'mine', currentProject: 'shop', account: 'ada@x.test', team: null, usage: 25, onact, waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
+    props: { open: true, projects: [project('shop', true), project('blog', false)], chats, currentChat: 'mine', currentProject: 'shop', account: 'ada@x.test', team: null, onact, waiting: false, onsignin: vi.fn(), oncancel: vi.fn(), onsignout: vi.fn(), oninvite: null, onconnect: null, pairing: null, onpair: vi.fn(), logo }
   });
   flushSync();
 

@@ -131,7 +131,7 @@ import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
-import { DEFAULT_FEEGO, parseFeego } from '../../../packages/faces/src';
+import { parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -264,6 +264,8 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, StartKind, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { costStore } from './usage/cost-ledger';
+import { usageDesk, UsageScope } from './usage/usage-desk';
 import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
@@ -839,7 +841,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
-  const chatsOnDisk = chatFilesOf(() => (app !== null && existsSync(join(project, app)) ? join(project, app) : project), platform.keeper);
+  const chatsOnDisk = chatFilesOf(() => project, platform.keeper, () => (app ? join(project, app) : null));
   const viewing = viewingBoard(Date.now);
   const phone = phonePush({
     deliver: platform.notifyPhone ?? platform.teams?.pushPhone ?? null,
@@ -853,13 +855,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recentWords: string[] = [];
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
-  let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
+  const costs = costStore();
   const ai = aiChat({
     ...(platform.keeper && { keeper: platform.keeper }),
     confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
-    face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
       const token = await accountToken(platform.account);
@@ -938,6 +939,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    costs,
+    limitsHeard: (agents) => post({ kind: ToView.Usage, report: { agents } }),
     turns: { load: () => platform.stored<TurnEntry[]>(Stored.TurnLog) ?? [], save: (turns) => void platform.store(Stored.TurnLog, turns).catch((error) => platform.log(`Feega: turn record not saved: ${error}`)) },
     compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
@@ -952,6 +955,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
       agentEdited(out);
       await postHistory();
+    }
+  });
+  const showUsage = usageDesk({
+    post: (message) => post(message),
+    scope: () => (agentEnv().onlyFeega ? UsageScope.Credits : UsageScope.Own),
+    costs: () => costs.totals(),
+    quotas: () => ai.quotas(),
+    use: async (by) => {
+      const periods = await platform.teams?.creditUse?.(by);
+
+      return periods ? { by, periods } : null;
     }
   });
   const prepareAgents = () => {
@@ -1453,8 +1467,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const faceNow = faceStore(() => root);
   const faceShown = async () => {
-    projectFace = await faceNow.load();
-    post({ kind: ToView.FeegoFace, look: projectFace });
+    post({ kind: ToView.FeegoFace, look: await faceNow.load() });
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
@@ -3762,6 +3775,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
+    [ToHost.UsageOpen]: (m) => (ai.refreshProviders(), void showUsage(m.period)),
     [ToHost.AiList]: (m) => (ai.list(m.reason), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),

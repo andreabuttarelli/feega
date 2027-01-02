@@ -18,8 +18,8 @@ export function openAgent(def: AgentDef, chats: ChatRow[], tohost: (message: Hos
   startAgent(def, tohost, store);
 }
 
-export function startAgent(def: AgentDef, tohost: (message: HostMessage) => void, store: ChatState, { newChat = false }: { newChat?: boolean } = {}) {
-  const agent = startingAgent(def.provider, ai.agents);
+export function startAgent(def: AgentDef, tohost: (message: HostMessage) => void, store: ChatState, { newChat = false, preferred = def.provider }: { newChat?: boolean; preferred?: string } = {}) {
+  const agent = startingAgent(preferred, ai.agents);
   store.agent = agent;
   tohost({ kind: ToHost.AiStart, agent: agent as never, slug: def.slug, ...(newChat && { newChat: true as const }) });
 }

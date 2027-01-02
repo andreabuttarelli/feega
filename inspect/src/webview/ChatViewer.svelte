@@ -59,7 +59,7 @@
 <svelte:window onkeydowncapture={keys} />
 
 <dialog bind:this={dialog} class="viewer" data-testid={testid} aria-label={card.name} oncancel={cancel} onclose={onclose} onclick={(event) => event.target === event.currentTarget && onclose()}>
-  <button type="button" class="backdrop" aria-label={backdropLabel} data-testid={backdropTestid} onclick={onclose}></button>
+  <button type="button" class="shade" aria-label={backdropLabel} data-testid={backdropTestid} onclick={onclose}></button>
   <div class="top">
     <span class="title">{card.name}</span>
     {#if full === Full.Lightbox && images.length > 1}<span class="count" data-testid="chat-viewer-count">{index + 1} / {images.length}</span>{/if}
@@ -89,7 +89,7 @@
     inset: 0;
     box-sizing: border-box;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     width: 100vw;
     height: 100dvh;
     max-width: none;
@@ -100,18 +100,23 @@
     background: transparent;
     color: var(--ui-text);
     overflow: hidden;
+    -webkit-app-region: no-drag;
   }
 
   .viewer::backdrop {
     background: transparent;
   }
 
-  .backdrop {
+  .shade {
     all: unset;
     position: absolute;
     inset: 0;
     z-index: 0;
-    background: rgb(0 0 0 / 0.9);
+    width: 100%;
+    height: 100%;
+    background: rgb(0 0 0 / 0.92);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
     cursor: zoom-out;
   }
 
@@ -177,10 +182,13 @@
 
   .image-wrap {
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     width: 100%;
     height: 100%;
-    padding: 8px 16px 16px;
+    --inset: clamp(20px, 7vw, 112px);
+    box-sizing: border-box;
+    padding: max(8px, calc(var(--inset) - 40px)) var(--inset) var(--inset);
     pointer-events: none;
   }
 

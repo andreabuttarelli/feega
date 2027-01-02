@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { costStore } from '../usage/cost-ledger';
+import type { UseGroup, UsePeriod } from '../usage/credit-use';
+import { usageDesk, UsageScope } from '../usage/usage-desk';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +35,8 @@ const HOME_AI_KINDS = new Set<ToHost>([
   ToHost.AiStart,
   ToHost.AiWake,
   ToHost.AiSwitch,
-  ToHost.AiConfig
+  ToHost.AiConfig,
+  ToHost.UsageOpen
 ]);
 
 export enum HomeAiMode {
@@ -43,6 +47,7 @@ export enum HomeAiMode {
 export type HomeAccount = {
   gateway: () => Promise<GatewayAccess | null>;
   credits: () => Promise<AiCredits | null>;
+  creditUse?: (by: UseGroup) => Promise<UsePeriod[]>;
 };
 
 export type HomeAiDeps = {
@@ -159,6 +164,18 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     alerts: { raise: async () => undefined, clear: () => undefined }
   });
 
+  const showUsage = usageDesk({
+    post: (message) => stopped || deps.post(message),
+    scope: () => (env().onlyFeega ? UsageScope.Credits : UsageScope.Own),
+    costs: () => costStore().totals(),
+    quotas: () => ai.quotas(),
+    use: async (by) => {
+      const periods = await deps.account?.creditUse?.(by);
+
+      return periods ? { by, periods } : null;
+    }
+  });
+
   const handles = (message: HostMessage): boolean => HOME_AI_KINDS.has(message.kind);
 
   const feegaReady = async (): Promise<void> => {
@@ -173,6 +190,10 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     }
     if (message.kind === ToHost.AiStart || message.kind === ToHost.AiSwitch) {
       chosen = message.agent;
+    }
+    if (message.kind === ToHost.UsageOpen) {
+      ai.refreshProviders();
+      return showUsage(message.period);
     }
     if (message.kind === ToHost.AiList) {
       ai.list(message.reason);

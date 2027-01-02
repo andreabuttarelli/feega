@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dockedInsets, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, resizePanel, setMode, setSide, searchChats, onePlace, type Panels } from './chat-panels';
+import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, resizePanel, setMode, setSide, searchChats, onePlace, leadRedocked, panelsOf, RAIL_PX, type Panels } from './chat-panels';
 import { FLOAT_MIN } from './chat-float';
 import { Edge } from './window-geometry';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
-const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+const VIEW = { w: 1440, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
 
 describe('the open chats', () => {
   it('searches titles and last lines, newest first', () => {
@@ -36,9 +36,9 @@ describe('the chat panels', () => {
     const [a] = three.panels;
     const docked = setSide(setMode(three, a.key, PanelMode.Docked), a.key, PanelSide.Right);
 
-    expect(dockedInsets(docked, VIEW).left).toBe(0);
-    expect(dockedInsets(docked, VIEW).right).toBeGreaterThan(300);
-    expect(dockedInsets(three, VIEW)).toEqual({ left: 0, right: 0 });
+    expect(placeChats(docked, VIEW).insets.left).toBe(0);
+    expect(placeChats(docked, VIEW).insets.right).toBeGreaterThan(300);
+    expect(placeChats(three, VIEW).insets).toEqual({ left: 0, right: 0 });
   });
 
   it('keeps an overlay on screen wherever it is dragged', () => {
@@ -82,6 +82,21 @@ describe('the chat panels', () => {
     expect(arranged(docked, chats, { target: 'b', mode: 'docked' }, new Set()).problem).toContain('two');
   });
 
+  it('starts an overlay past the docked panel on its side, whatever the panel order', () => {
+    const WIDE = { w: 1800, h: 1000, main: { x: 52, w: 512, side: PanelSide.Left } };
+
+    for (const side of [PanelSide.Left, PanelSide.Right]) {
+      const opened = openBeside(openBeside(EMPTY_PANELS, 'a', side), 'b', side);
+      const [a, b] = opened.panels;
+      for (const layout of [opened, front(opened, a.key)]) {
+        const rects = rectsOf(layout, WIDE);
+        expect(rects.get(a.key)!.docked).toBe(true);
+        expect(rects.get(b.key)!.docked).toBe(false);
+        expect(side === PanelSide.Left ? rects.get(b.key)!.x >= rects.get(a.key)!.x + rects.get(a.key)!.w : rects.get(b.key)!.x + rects.get(b.key)!.w <= rects.get(a.key)!.x).toBe(true);
+      }
+    }
+  });
+
   it('lets an agent arrange every panel but the one the person is using', () => {
     const [a, b] = three.panels;
     const after = arrange(three, [{ chat: 'a', close: true }, { chat: 'b', mode: PanelMode.Docked, side: PanelSide.Right }, { chat: 'd' }], new Set([a.key]));
@@ -103,12 +118,12 @@ describe('a saved layout', () => {
     const rect = rectsOf(saved, VIEW).get(1)!;
 
     expect(rect.w).toBe(PANEL_WIDTH);
-    expect(dockedInsets(saved, VIEW).right).toBe(PANEL_WIDTH + EDGE);
+    expect(placeChats(saved, VIEW).insets.right).toBe(PANEL_WIDTH + EDGE);
   });
 });
 
 describe('panel width', () => {
-  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const WIDE = { w: 1600, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
 
   it('clamps width to PANEL_MIN and keeps STAGE_MIN for the page', () => {
     const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
@@ -127,7 +142,7 @@ describe('panel width', () => {
     const hint = dockHint(floated, 1, PanelSide.Right, { x: 1200, y: 40 }, WIDE);
     const redocked = dropPanel(floated, 1, PanelSide.Right, { x: 1200, y: 40 });
 
-    expect(dockedInsets(docked, WIDE).right).toBe(500 + EDGE);
+    expect(placeChats(docked, WIDE).insets.right).toBe(500 + EDGE);
     expect(rectsOf(floated, WIDE).get(1)!.w).toBe(500);
     expect(hint?.w).toBe(500);
     expect(rectsOf(redocked, WIDE).get(1)!.w).toBe(500);
@@ -136,7 +151,7 @@ describe('panel width', () => {
 });
 
 describe('a floating panel size', () => {
-  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const WIDE = { w: 1600, h: 900, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
   const floating = () => move(open(EMPTY_PANELS, 'a'), 1, { x: 300, y: 100 });
   const rectOf = (layout: Panels, view = WIDE) => rectsOf(layout, view).get(1)!;
 
@@ -190,4 +205,82 @@ describe('a floating panel size', () => {
 
     expect(rectOf(move(sized, 1, { x: 200, y: 150 }))).toMatchObject({ x: 200, y: 150, w: start.w + 60, h: start.h + 40 });
   });
+});
+
+describe('the order of docked chats', () => {
+  const RIGHT = { ...VIEW, main: { x: VIEW.w - 520, w: 512, side: PanelSide.Right } };
+  const beside = openBeside(EMPTY_PANELS, 'a', PanelSide.Left);
+
+  it('puts the main chat, docked again, right of the chat docked before it', () => {
+    const placed = placeChats(leadRedocked(beside), VIEW);
+
+    expect(placed.rects.get(1)!.x).toBe(RAIL_PX);
+    expect(placed.outer).toBe(PANEL_WIDTH + EDGE);
+    expect(placed.insets.left).toBe(0);
+  });
+
+  it('puts a panel, docked again, right of the main chat', () => {
+    const floated = setMode(leadRedocked(beside), 1, PanelMode.Overlay);
+    const placed = placeChats(setMode(floated, 1, PanelMode.Docked), VIEW);
+
+    expect(placed.rects.get(1)!.x).toBe(VIEW.main.x + VIEW.main.w + EDGE);
+    expect(placed.outer).toBe(0);
+  });
+
+  it('puts a panel, docked again, right of a main chat on the right side', () => {
+    const opened = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
+    expect(placeChats(opened, RIGHT).outer).toBe(0);
+    const placed = placeChats(setMode(setMode(opened, 1, PanelMode.Overlay), 1, PanelMode.Docked), RIGHT);
+
+    expect(placed.rects.get(1)!.x).toBe(VIEW.w - PANEL_WIDTH - EDGE);
+    expect(placed.outer).toBe(PANEL_WIDTH + EDGE);
+  });
+
+  it('keeps the order through a restart and leaves older layouts where they were', () => {
+    const redocked = leadRedocked(beside);
+    const older = { panels: [{ key: 1, chat: 'a', mode: PanelMode.Docked, side: PanelSide.Right, at: null }] };
+
+    expect(panelsOf(JSON.parse(JSON.stringify(redocked)))).toEqual(redocked);
+    expect(panelsOf(older)).toEqual(older);
+    expect(placeChats(older, RIGHT).outer).toBe(0);
+  });
+});
+
+describe('the chats beside a wide side bar', () => {
+  const SIDE = 288;
+  const floated = { w: 1720, h: 900, left: SIDE, main: { x: SIDE, w: 0, side: PanelSide.Left } };
+  const narrow = { ...floated, w: 900 };
+  const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Left);
+  const floating = open(EMPTY_PANELS, 'a');
+
+  it('docks at the edge of the side bar while the main chat floats', () => {
+    expect(rectsOf(docked, floated).get(1)!.x).toBe(SIDE + EDGE);
+    expect(rectsOf(openBeside(EMPTY_PANELS, 'a', PanelSide.Left), { ...floated, main: { x: 1200, w: 500, side: PanelSide.Right } }).get(1)!.x).toBe(SIDE);
+  });
+
+  it('never starts, moves or stretches a floating chat under the side bar', () => {
+    const moved = move(floating, 1, { x: 0, y: 40 });
+    const stretched = resizePanel(moved, 1, rectsOf(moved, floated).get(1)!, Edge.W, -600, 0, floated);
+
+    expect(rectsOf(floating, floated).get(1)!.x).toBeGreaterThanOrEqual(SIDE);
+    expect(rectsOf(moved, floated).get(1)!.x).toBe(SIDE);
+    expect(rectsOf(stretched, floated).get(1)!.x).toBe(SIDE);
+  });
+
+  it('keeps the stage in a narrow window', () => {
+    const rect = rectsOf(docked, narrow).get(1)!;
+
+    expect(rect.docked).toBe(false);
+    expect(rect.x).toBeGreaterThanOrEqual(SIDE + EDGE);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(narrow.w - EDGE);
+  });
+});
+
+it('starts an overlay past a docked panel kept before the main chat', () => {
+  const view = { w: 1800, h: 1000, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const layout = open(leadRedocked(openBeside(EMPTY_PANELS, 'a', PanelSide.Left)), 'b');
+  const [a, b] = layout.panels;
+  const placed = rectsOf({ panels: [a, { ...b, side: PanelSide.Left }] }, view);
+
+  expect(placed.get(b.key)!.x).toBeGreaterThanOrEqual(placed.get(a.key)!.x + placed.get(a.key)!.w + view.main.w);
 });
