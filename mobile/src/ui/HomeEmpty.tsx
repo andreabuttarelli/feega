@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useApp } from '../app-state';
 import { Home } from '../projects';
@@ -9,6 +9,7 @@ import { PlanState } from '../state/plan-state';
 import { color, space, type } from '../theme';
 import { Button } from './Button';
 import { FeegoFace } from './FeegoFace';
+import { WaveRoom } from './HomeWave';
 import { PixelWave } from './pixel/PixelWave';
 import { useProjects } from './use-projects';
 import { WhereSheet } from './WhereSheet';
@@ -55,9 +56,21 @@ export function HomeEmpty({ listed, onDrawn }: { listed: boolean; onDrawn: () =>
     [NoChatsAction.TryAgain]: { label: 'Try again', run: reconnect }
   };
 
+  const paint = useContext(WaveRoom);
+  const stage = useRef<ComponentRef<typeof View>>(null);
+  const place = () => stage.current?.measureInWindow((x, y, wide, tall) => paint?.({ x: x + wide / 2, y: y + tall / 2 }));
+
   useEffect(() => {
     shows === HomeShows.Loading && onDrawn();
   }, [shows, onDrawn]);
+
+  useEffect(() => {
+    if (shows !== HomeShows.Loading) {
+      return;
+    }
+
+    return () => paint?.(null);
+  }, [shows, paint]);
 
   if (shows === HomeShows.Nothing) {
     return null;
@@ -65,8 +78,10 @@ export function HomeEmpty({ listed, onDrawn }: { listed: boolean; onDrawn: () =>
 
   if (shows === HomeShows.Loading) {
     return (
-      <View style={styles.loading} onLayout={(event) => setWidth(event.nativeEvent.layout.width)} accessible accessibilityLabel={loadingLine(online)}>
-        <PixelWave stage={{ width: stageWidth, height: STAGE_HEIGHT, cx: stageWidth / 2, cy: STAGE_HEIGHT / 2 }} />
+      <View style={styles.loading} onLayout={(event) => (setWidth(event.nativeEvent.layout.width), place())} accessible accessibilityLabel={loadingLine(online)}>
+        <View ref={stage} style={{ width: stageWidth, height: STAGE_HEIGHT }}>
+          {paint ? null : <PixelWave stage={{ width: stageWidth, height: STAGE_HEIGHT, cx: stageWidth / 2, cy: STAGE_HEIGHT / 2 }} />}
+        </View>
         <Text style={styles.note}>{loadingLine(online)}</Text>
       </View>
     );
@@ -85,5 +100,5 @@ export function HomeEmpty({ listed, onDrawn }: { listed: boolean; onDrawn: () =>
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingVertical: space.s12 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s12 },
-  note: { ...type.body, color: color.text2, textAlign: 'center' }
+  note: { ...type.body, color: color.text2, textAlign: 'center', textShadowColor: color.panel, textShadowRadius: space.s3 }
 });
