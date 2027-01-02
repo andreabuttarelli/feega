@@ -11,7 +11,7 @@
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
   import { markdown } from './ai-markdown';
-  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard, type ViewerCard } from './artifact-view';
+  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, SOLO_MAX_HEIGHT_PX, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, sizeOfPicture, soloWidth, stepped, textOf, titleOf, type ArtifactCard, type ViewerCard } from './artifact-view';
   import ChatViewer from './ChatViewer.svelte';
   import DownloadButton from './DownloadButton.svelte';
   import { artifactBytes } from './file-refs.svelte';
@@ -19,6 +19,7 @@
   import { openDocument, showSteps } from './view-actions.svelte';
   import { frameTitleOf } from './board-frame';
   import { BOARDABLE, boardItemOf } from './artifact-board';
+  import type { Size } from '../picture-size';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
 
@@ -56,6 +57,9 @@
   const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb && !stillOf(card)));
   const STILL_ICONS = { [PreviewKind.Page]: Smartphone, [PreviewKind.Canvas]: Monitor, [PreviewKind.Board]: LayoutDashboard, [PreviewKind.Frame]: Frame };
   const others = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline !== Inline.Thumb));
+  const solo = $derived(thumbs.length === 1);
+  let loaded = $state<Record<string, Size>>({});
+  const sizeOf = (card: ArtifactCard): Size | null => loaded[card.key] ?? (card.bytes ? sizeOfPicture(card.bytes) : null);
 
   let opened = $state<string | null>(null);
   let frameWidth = $state(0);
@@ -197,11 +201,12 @@
 {/if}
 
 {#if thumbs.length}
-  <div class="grid" class:column data-testid="chat-thumbs">
+  <div class="grid" class:column class:solo data-testid="chat-thumbs" style:--max-h="{SOLO_MAX_HEIGHT_PX}px">
     {#each thumbs as card (card.key)}
-      <div class="thumb has-download">
+      {@const size = solo ? sizeOf(card) : null}
+      <div class="thumb has-download" class:sized={size} style:--wide={size ? `${soloWidth(size)}px` : null} style:--ratio={size ? `${size.w} / ${size.h}` : null}>
         {#if card.bytes}
-          <button type="button" class="open" aria-label="Enlarge {card.name}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={card.name} /></button>
+          <button type="button" class="open" aria-label="Enlarge {card.name}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={card.name} onload={({ currentTarget }) => currentTarget.naturalWidth && (loaded[card.key] = { w: currentTarget.naturalWidth, h: currentTarget.naturalHeight })} /></button>
         {:else}
           <span class="open pending" aria-hidden="true"></span>
         {/if}
@@ -229,7 +234,7 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 6px;
     margin-top: 6px;
   }
@@ -365,7 +370,7 @@
   .open img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 
   .pending {
@@ -696,13 +701,8 @@
   }
 
   .grid.column {
-    grid-template-columns: repeat(auto-fill, 96px);
-    width: 100%;
-    max-width: var(--chat-box);
-  }
-
-  .grid.column {
     position: relative;
+    width: 100%;
   }
 
   .grid.column .boardwrap {
@@ -720,6 +720,43 @@
   .grid.column .boards button {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .grid.solo {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .solo .thumb {
+    max-width: 100%;
+  }
+
+  .solo .thumb.sized {
+    width: max(var(--wide), 160px);
+  }
+
+  .solo .open {
+    width: fit-content;
+    max-width: 100%;
+    aspect-ratio: auto;
+  }
+
+  .solo .open img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: var(--max-h);
+  }
+
+  .solo .sized .open {
+    width: min(var(--wide), 100%);
+    aspect-ratio: var(--ratio);
+  }
+
+  .solo .sized .open img {
+    width: 100%;
+    height: 100%;
   }
 
 </style>

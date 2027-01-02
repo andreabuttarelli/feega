@@ -173,7 +173,7 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 
 | File | In the chat | Click |
 | --- | --- | --- |
-| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | One image uses the width of the chat, up to a height limit, never larger than it is. Several form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
 | Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
 | HTML (`html`) | Preview card, scaled to fit | Opens at full size |
 | Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
