@@ -265,3 +265,56 @@ describe('a link to the computer of the owner over the relay', () => {
     expect(seen).toEqual(['closed']);
   });
 });
+
+class SealedFake extends FakeSocket {
+  readyState = 1;
+  handlers: Record<string, (() => void)[]> = {};
+  addEventListener(type: string, handler: () => void) {
+    (this.handlers[type] ??= []).push(handler);
+  }
+  emit(type: string) {
+    this.handlers[type]?.forEach((handle) => handle());
+  }
+}
+
+describe('why a computer could not be reached', () => {
+  const UNREACHABLE = 'Could not reach the computer. Open Feega on it, check that both are online, then try again.';
+  const SLOW = 'Could not reach the computer in time. Check your internet, then try again.';
+  const HUNG_UP = 'The computer closed the connection. Restart Feega on it, then try again.';
+  const SILENT = 'The computer did not answer. Restart Feega on it, then try again.';
+  const SEALED = { url: 'wss://host/feega-host', seal: { hostKey: 'A'.repeat(43), hostId: 'abcdefghij' } };
+  const PHONE = { url: 'ws://host/phone', phone: { auth: PROVE, done: () => undefined } };
+
+  it('says nothing got through when the connection never opens', async () => {
+    const failed = expect(openSocket({ url: 'ws://host/phone' })).rejects.toThrow(UNREACHABLE);
+    FakeSocket.last.onerror();
+
+    await failed;
+  });
+
+  it('says the connection is slow when it never opens in time', async () => {
+    vi.useFakeTimers();
+    const failed = expect(openSocket({ url: 'ws://host/phone' })).rejects.toThrow(SLOW);
+    await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS);
+
+    await failed;
+  });
+
+  it('says the computer closed it when it closes before it is ready', async () => {
+    const failed = expect(openSocket(PHONE)).rejects.toThrow(HUNG_UP);
+    FakeSocket.last.onopen();
+    FakeSocket.last.onclose();
+
+    await failed;
+  });
+
+  it('says the computer did not answer when it opens and stays silent', async () => {
+    vi.useFakeTimers();
+    globalThis.WebSocket = SealedFake as never;
+    const failed = expect(openSocket(SEALED)).rejects.toThrow(SILENT);
+    (FakeSocket.last as SealedFake).emit('open');
+    await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS);
+
+    await failed;
+  });
+});
