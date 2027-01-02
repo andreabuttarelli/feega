@@ -64,7 +64,6 @@ const show = (over: Over = {}) => {
       currentProject: over.currentProject ?? 'shop',
       account: 'ada@x.test',
       team: null,
-      usage: 25,
       onact,
       waiting: false,
       onsignin: vi.fn(),

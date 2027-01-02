@@ -299,10 +299,10 @@ export enum Sheet {
 const PERCENT = 100;
 
 export function creditsUsedPercent(credits: AiCredits | null): number | null {
-  if (!credits?.enabled || !credits.monthly) {
+  if (!credits?.enabled || !credits.monthlyTotal) {
     return null;
   }
-  const spent = Math.round(PERCENT * (1 - credits.balance / credits.monthly));
+  const spent = Math.round(PERCENT * (1 - (credits.monthly ?? 0) / credits.monthlyTotal));
 
   return Math.min(PERCENT, Math.max(0, spent));
 }

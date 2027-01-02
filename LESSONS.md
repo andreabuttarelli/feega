@@ -2836,6 +2836,19 @@ looking at the server.
 notice over everything and the message still in the field. **Move:** in a trial check what covers
 the screen during the whole wait, not only at the start and at the end.
 
+## Works in tests, does nothing in the app: agent runs go through the supervisor
+
+Signal: a new `AgentDeps` callback or `AgentSession` method works with `openAcpAgent` and never
+shows up in the app. `keepRunning` is `always` by default, so sessions are the proxy in
+`agent-runs/detached/client.ts`. Move: carry it over `wire.ts`, `supervisor.ts` and `client.ts`,
+and test it in `client.test.ts`.
+
+## A webview component looks right in its test and broken in the app: global class names
+
+Signal: rows centred, a bar with no width, only in the running app. `ChatFooter.svelte` declares
+`:global(.meter)`, which hit a new `.meter` elsewhere. Move: search `:global(.name)` before using a
+short class name, and look at the component in the built app.
+
 ## The main chat opens a chat that a panel already shows
 
 **Signal:** after a reload the main column shows a chat that was in a side panel, and that panel is gone. **Cause:** `AiPanel` and `chat-dock` each pick the latest free chat on their own, before `ChatPanels` mounts and claims its chats; saved prefs can also arrive after the pick. **Move:** claim panel chats in `App.svelte` at init with `openChats.hold`, and let the main chat step aside in `restore`. `inspect/test/new-chat-beside-e2e.mts` covers both load orders.

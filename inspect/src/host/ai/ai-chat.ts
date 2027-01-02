@@ -10,6 +10,8 @@ import type { DetachedRuns } from '../agent-runs/detached/client';
 import { statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { quotaBook, type QuotaReading } from '../usage/quota-book';
+import type { CostStore } from '../usage/cost-ledger';
 import { AdapterState, AiListReason, AiState, MessageOrigin, ToView, type AdoptItem, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { isPersonArchived, rememberAuthors, type ArchiveReason } from '../chats/chat-files';
@@ -282,6 +284,8 @@ export type AiChatDeps = {
   startMs?: number;
   compact?: { get: () => CompactSettings; set: (settings: CompactSettings) => void };
   models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
+  costs?: Pick<CostStore, 'add'>;
+  limitsHeard?: (readings: Record<string, QuotaReading>) => void;
   helpers?: { get: () => Record<string, boolean>; set: (provider: string, allowed: boolean) => void };
   turns?: TurnStore;
 };
@@ -1074,6 +1078,15 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
+  const limits = quotaBook(deps.now);
+
+  const quotas = async () => {
+    const own = userLive().filter((chat) => !usesGateway(chat.record.agent));
+    await limits.ask(own.flatMap(({ record, live }) => (live?.quota ? [{ agent: record.agent, read: live.quota }] : [])));
+
+    return limits.all();
+  };
+
   const userLive = (): Chat[] => live().filter((chat) => !probing.has(chat.record.id));
 
   const room = (): boolean => {
@@ -1217,7 +1230,7 @@ export function aiChat(deps: AiChatDeps) {
       await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
-        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: [...(await otherProjects()), ...folders], ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), ...(!usesGateway(record.agent) && { onQuota: (quota) => (limits.heard(record.agent, quota), deps.limitsHeard?.(limits.all())), onCost: (cost) => deps.costs?.add(record.agent, cost) }), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       if (starting.signal.aborted) {
         session.stop();
         return false;
@@ -3142,6 +3155,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
+    quotas,
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string, author?: string): boolean => (load(), owned(chats.get(id), author)),

@@ -63,4 +63,4 @@ The agent asks for a picture with `feega_show` and the `present` step. Pictures 
 
 ## From the agent
 
-Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.
+Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move, says which agent is asking, and waits for your click.

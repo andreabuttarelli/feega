@@ -27,6 +27,7 @@
   import PhonePanel from './PhonePanel.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
+  import { ringName, type UsageRing } from './usage-view';
   import ProjectDropdown from './ProjectDropdown.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import { bridge, desk } from './desk-state.svelte';
@@ -58,7 +59,8 @@
     currentProject?: string;
     account: string | null;
     team: string | null;
-    usage?: number | null;
+    ring?: UsageRing | null;
+    usageOpen?: boolean;
     onact: (act: DeskAct, key?: string, chat?: string) => void;
     filter?: ProjectFilterState;
     selections?: NamedSelection[];
@@ -84,7 +86,7 @@
   const MENU_H = 190;
   const CALM = '(prefers-reduced-motion: reduce)';
 
-  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
@@ -226,25 +228,6 @@
     }
   };
   const inView = (chat: AllChat): boolean => chat.project === currentKey;
-  const usageTip = (): string => {
-    if (usage !== null) {
-      return `Usage ${usage}%`;
-    }
-    if (account) {
-      return 'No Feega AI credits';
-    }
-
-    return 'Sign in to see your usage';
-  };
-
-  function usageClick() {
-    if (usage === null && !account) {
-      onsignin();
-      return;
-    }
-    onusage?.();
-  }
-
   function openMenu(event: MouseEvent, chat: AllChat) {
     if (!inView(chat)) {
       return;
@@ -641,11 +624,13 @@
 }} />
 
 {#snippet usageButton()}
-  <RailTip label={usageTip()}>
-    <button type="button" class="me" aria-label={usageTip()} data-testid="rail-usage" onclick={usageClick}>
-      <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
-    </button>
-  </RailTip>
+  {#if ring}
+    <RailTip label={ringName(ring)}>
+      <button type="button" class="me" aria-label={ringName(ring)} aria-haspopup="dialog" aria-expanded={usageOpen} data-testid="rail-usage" data-tone={ring.tone} onclick={() => onusage?.()}>
+        <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle class="fill" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray={ringArc(ring.percent)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
+      </button>
+    </RailTip>
+  {/if}
 {/snippet}
 
 {#snippet sceneFaces(row: GroupSceneRow<AllChat>, key: string)}
@@ -1174,6 +1159,7 @@
     padding: 0;
     border: 0;
     outline: 0;
+    box-shadow: none;
     background: none;
     color: var(--ui-text, #f1efe9);
     font: inherit;
@@ -1782,6 +1768,22 @@
   .ring {
     width: 20px;
     height: 20px;
+  }
+
+  .ring .fill {
+    stroke: #a09b92;
+  }
+
+  [data-tone='ok'] .fill {
+    stroke: var(--ui-accent);
+  }
+
+  [data-tone='warn'] .fill {
+    stroke: #f0a83a;
+  }
+
+  [data-tone='out'] .fill {
+    stroke: var(--ui-red, #ff453a);
   }
 
   .me {
