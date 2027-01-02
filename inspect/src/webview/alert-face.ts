@@ -1,7 +1,7 @@
 import { identityOf, type FeegoLook, type NamedChat } from '../../../packages/faces/src';
 
-export function alertLook(chats: NamedChat[], id: string, project: FeegoLook, worn?: FeegoLook): FeegoLook | null {
-  return worn ?? identityOf(chats, id, project)?.face ?? chats.find((one) => one.id === id)?.face ?? null;
+export function alertLook(chats: NamedChat[], id: string, worn?: FeegoLook): FeegoLook | null {
+  return worn ?? identityOf(chats, id)?.face ?? chats.find((one) => one.id === id)?.face ?? null;
 }
 
 export function facesOnce(draw: (look: FeegoLook) => Promise<string>) {

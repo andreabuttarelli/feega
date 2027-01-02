@@ -4,7 +4,6 @@ import FeegoMark from './FeegoMark.svelte';
 import { alertLook, facesOnce } from './alert-face';
 import type { Portrait } from './alerts';
 import { chatFaces } from './chat-faces.svelte';
-import { feegoFace } from './feego-face.svelte';
 import { Life } from './glance';
 import type { ChatRow } from '../messages';
 
@@ -46,7 +45,7 @@ const drawn = facesOnce(pngOf);
 export const alertPortrait =
   (chats: () => ChatRow[]): Portrait =>
   async (chat) => {
-    const look = alertLook(chats(), chat, feegoFace.look, chatFaces.worn(chat));
+    const look = alertLook(chats(), chat, chatFaces.worn(chat));
 
     return look ? drawn(look) : null;
   };

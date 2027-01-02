@@ -11,15 +11,15 @@ const look = { face: 'happy', color: '#ff5100', shape: 'ball' } as never;
 
 describe('whose face goes on a notification', () => {
   it('is the one the chat shows', () => {
-    expect(alertLook(chats, 'b', DEFAULT_FEEGO)).toEqual(identitiesOf(chats.slice(0, 2), DEFAULT_FEEGO).get('b')!.face);
+    expect(alertLook(chats, 'b')).toEqual(identitiesOf(chats.slice(0, 2)).get('b')!.face);
   });
 
   it('is the one the chat wears', () => {
-    expect(alertLook(chats, 'b', DEFAULT_FEEGO, look)).toEqual(look);
+    expect(alertLook(chats, 'b', look)).toEqual(look);
   });
 
   it('is none for a background agent without a face, or an unknown chat', () => {
-    expect([alertLook(chats, 'kid', DEFAULT_FEEGO), alertLook(chats, 'gone', DEFAULT_FEEGO)]).toEqual([null, null]);
+    expect([alertLook(chats, 'kid'), alertLook(chats, 'gone')]).toEqual([null, null]);
   });
 
   it('is drawn once per face', async () => {
