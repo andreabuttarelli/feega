@@ -7,6 +7,8 @@ const localOf = (id: string): string => id.slice(id.indexOf(SOURCE_SEPARATOR) + 
 
 export const isAway = (chat: string): boolean => localOf(chat).startsWith(AWAY_PREFIX);
 
+export const rawIdOf = (id: string): string => (isAway(id) ? id.slice(id.lastIndexOf(':') + 1) : id);
+
 export const readOnly = (chat: string, thread: { reachable?: boolean } | null | undefined): boolean => isAway(chat) && !thread?.reachable;
 
 export const withoutCopies = <T extends { id: string }>(rows: T[]): T[] => {

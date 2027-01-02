@@ -14,6 +14,7 @@ export type RelayConnector = {
   web: string;
   editorUrl: string;
   appUrl?: string;
+  appNow?: () => string | null;
   root: string;
   seal?: SealOptions;
   owner?: OwnerCheck;
@@ -26,13 +27,13 @@ export type RelayConnector = {
   client?: (options: ShareClientOptions) => ShareClient;
 };
 
-export function relayConnector({ relay, web, editorUrl, appUrl, root, seal, owner, door, phones, elsewhere, reach, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
+export function relayConnector({ relay, web, editorUrl, appUrl, appNow, root, seal, owner, door, phones, elsewhere, reach, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
   return ({ token, origin, ticket, onEnded }) => {
     const ended = (status?: number) => {
       presence?.([]);
       onEnded(status);
     };
-    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, reach, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => ended() });
+    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, appNow, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, reach, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => ended() });
     opened.ready.catch(async () => ended(await refusalStatus(relay, token)));
 
     return {

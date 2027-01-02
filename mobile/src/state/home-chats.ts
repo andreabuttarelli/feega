@@ -8,6 +8,10 @@ const reviewLine = (count: number): string => `${count} ${count === 1 ? 'change'
 
 export const START_LINE = 'Start here';
 
+const NO_PROJECT_LINE = 'no project';
+
+export const whereOf = ({ project, place }: Pick<Thread, 'project' | 'place'>): string => (project === '' ? NO_PROJECT_LINE : [project, place].filter(Boolean).join(', '));
+
 const QUESTION = 'Asks you a question';
 
 const readyFor = (chat: string, proposals: Proposal[]): number => proposals.filter((proposal) => proposal.chat === chat && proposal.state === ProposalState.Ready).length;

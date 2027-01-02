@@ -133,7 +133,7 @@ import { noteStore } from './swipes/notes';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
-import { parseFeego } from '../../../packages/faces/src';
+import { lookForChat, nameOf as chatName, parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -2372,8 +2372,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function whoAsks(chat: string | null): Promise<Who> {
     const known = chat !== null && (await ai.nameOf(chat)) !== null;
     const at = chat ? (askedAt.get(chat) ?? lastAsk) : 0;
+    const rows = chat === null ? [] : ai.rows();
+    const row = chat === null ? undefined : rows.find((one) => one.id === chat);
+    const name = row ? chatName(rows, row.id) : '';
+    const face = row ? (row.face ?? lookForChat(row.id)) : null;
+    const identity = { ...(name && { name }), ...(face && { face }) };
+    const who = known && at > 0 ? { source: ShowSource.Feego, askedAgoMs: Date.now() - at } : { source: ShowSource.Outside, askedAgoMs: null };
 
-    return known && at > 0 ? { source: ShowSource.Feego, askedAgoMs: Date.now() - at } : { source: ShowSource.Outside, askedAgoMs: null };
+    return { ...who, ...identity };
   }
   const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const designScore = scoreHost({

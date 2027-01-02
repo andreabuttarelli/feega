@@ -2,7 +2,7 @@ import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import { isBrief, newAskOf } from './move-chat';
 import { isTrail, type Leg, type Trails } from './trails';
-import { EventKind, ItemKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
+import { EventKind, ItemKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type Comment, type Comments, type DirectionSet, type FileView, type ImageRef, type Imported, type Item, type Pictures, type Proposal, type Rail, type Restored, type Roster, type Route, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Versions } from './types';
 
 const withoutRecord = <T extends { text: string }>(said: T): T[] => {
   if (!isBrief(said.text)) {
@@ -66,7 +66,20 @@ export class TrailTransport implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.inner.listThreads();
+    return this.shown(await this.inner.listThreads());
+  }
+
+  watchThreads(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): Unsubscribe {
+    const stop = this.inner.watchThreads?.(({ threads, rail }) => listener({ threads: this.shown(threads), rail: rail && this.moved(rail) }));
+
+    return stop ?? (() => undefined);
+  }
+
+  private moved({ groups, pins }: Rail): Rail {
+    return { groups: groups.map((group) => ({ ...group, chats: group.chats.map((chat) => this.chatId(chat)) })), pins: pins.map((pin) => this.chatId(pin)) };
+  }
+
+  private shown(rows: Thread[]): Thread[] {
     const byChat = new Map(rows.map((row) => [row.id, row]));
     const hidden = new Set<string>();
     const chosen = new Map<string, string>();
