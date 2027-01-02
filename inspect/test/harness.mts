@@ -7,6 +7,7 @@ import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
 import { outbox as outboxOf } from '../src/host/swipes/outbox.ts';
 import { noteStore } from '../src/host/swipes/notes';
+import { inboxMarks } from '../src/host/swipes/inbox-marks.ts';
 import { swipesSession } from '../src/host/swipes/session.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
@@ -331,7 +332,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       return { ok: true };
     }
   });
-  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const marksNow = inboxMarks(() => root);
+  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck(), marks: await marksNow.load() });
   const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
     const out = await work();
     await proposalsShown();
@@ -594,6 +596,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       reply({ kind: ToView.Routines, routines: (await routines.list()).map(rowOf) });
     }
     if (m.kind === ToHost.SwipesList) {
+      await swipesShown();
+    }
+    if (m.kind === ToHost.InboxMark) {
+      await marksNow.set(m.ids as string[], m.mark as never);
       await swipesShown();
     }
     if (m.kind === ToHost.SwipesRun) {

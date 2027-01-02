@@ -7,7 +7,7 @@ import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
 import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
-import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Rail, type RailGroup, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { NO_PROJECT, EventKind, type AdoptItem, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Rail, type RailGroup, type Thread, type ThreadEvent, type ToolStep, InboxMark, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 const UNTITLED = 'New chat';
@@ -249,6 +249,18 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
   'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY, ...(message.opening === true && { opening: true }) }],
   'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
   'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
+};
+
+const NO_NOTES: Wire = { kind: 'swipes', cards: [] };
+
+const SHARED_PREFIX: Record<CardKind, string> = { [CardKind.Proposal]: 'proposal:', [CardKind.Run]: 'run:', [CardKind.Note]: '' };
+
+const sharedIdOf = (card: Proposal): string => `${SHARED_PREFIX[card.kind]}${card.id}`;
+
+const INBOX_TEXT: Record<string, (message: Wire) => string> = {
+  proposals: (message) => JSON.stringify(message.proposals),
+  swipes: (message) => JSON.stringify([message.cards, message.marks]),
+  'agent-runs': (message) => JSON.stringify(reviewableRuns(message.runs).map((run) => run.id))
 };
 
 export class HostTransport implements Transport {
@@ -720,18 +732,46 @@ export class HostTransport implements Transport {
 
   private cards = new Map<string, Proposal>();
   private noteAsks = 0;
+  private marksKnown = false;
+
+  watchProposals(moved: () => void): Unsubscribe {
+    const last = new Map<string, string>();
+
+    return this.link.listen((message) => {
+      const text = INBOX_TEXT[message.kind]?.(message);
+      if (text === undefined || last.get(message.kind) === text) {
+        return;
+      }
+
+      last.set(message.kind, text);
+      moved();
+    });
+  }
+
+  async mark(ids: string[], mark: InboxMark): Promise<void> {
+    if (this.lost) {
+      throw new Unreachable(LINK_LOST);
+    }
+
+    const shared = ids.flatMap((id) => this.cards.get(id) ?? []).map(sharedIdOf);
+    if (this.marksKnown && shared.length > 0) {
+      this.link.send({ kind: 'inbox-mark', ids: shared, mark });
+    }
+  }
 
   async proposals(): Promise<Proposal[]> {
     const listed = this.ask({ kind: 'proposals-list' }, (message) => (message.kind === 'proposals' ? message : undefined));
     const runs = this.ask({ kind: 'ai-list' }, (message) => (message.kind === 'agent-runs' ? (message.runs as Wire[]) : undefined));
-    const notes = this.ask({ kind: 'swipes-list' }, (message) => (message.kind === 'swipes' ? (message.cards as Wire[]) : undefined)).catch(() => []);
-    const soon = (asked: Promise<Wire[]>) => Promise.race([asked, new Promise<Wire[]>((resolve) => setTimeout(() => resolve([]), RUNS_WAIT_MS))]);
-    const [rows, running, asking] = await Promise.all([listed, soon(runs), soon(notes)]);
+    const notes = this.ask({ kind: 'swipes-list' }, (message) => (message.kind === 'swipes' ? message : undefined)).catch(() => NO_NOTES);
+    const soon = <T>(asked: Promise<T>, late: T) => Promise.race([asked, new Promise<T>((resolve) => setTimeout(() => resolve(late), RUNS_WAIT_MS))]);
+    const [rows, running, asking] = await Promise.all([listed, soon(runs, []), soon<Wire>(notes, NO_NOTES)]);
     const shape: Wire = rows.overview?.shape ?? {};
-    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun), ...asking.map(cardOfNote)];
+    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun), ...asking.cards.map(cardOfNote)];
     this.cards = new Map(cards.map((card) => [card.id, card]));
+    this.marksKnown = asking.marks !== undefined;
+    const later = new Set<string>(asking.marks?.later ?? []);
 
-    return cards;
+    return cards.map((card) => (later.has(sharedIdOf(card)) ? { ...card, later: true } : card));
   }
 
   async decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {

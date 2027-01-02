@@ -10,6 +10,7 @@ export const MAX_BODY_CHARS = 4000;
 export const MAX_ANSWER_CHARS = 30;
 
 const JSON_END = '.json';
+const IGNORE_ALL = '*\n';
 
 export enum NoteState {
   Waiting = 'waiting',
@@ -48,6 +49,7 @@ export function noteStore({ root, now, newId }: Deps) {
 
   async function save(note: Note): Promise<void> {
     await mkdir(dir(), { recursive: true });
+    await writeFile(join(dir(), '.gitignore'), IGNORE_ALL);
     await writeFile(fileOf(note.id), `${JSON.stringify(note, null, 2)}\n`);
   }
 

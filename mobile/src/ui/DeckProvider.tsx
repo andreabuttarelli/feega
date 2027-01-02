@@ -9,10 +9,11 @@ import { cardOf, waiting } from '../swipes/cards';
 import { Inbox } from '../swipes/inbox';
 import { Pending } from '../swipes/pending';
 import { heldPort, type HeldPort } from '../swipes/port';
-import { Verdict, type Proposal } from '../transport/types';
+import { InboxMark, Unreachable, Verdict, type Proposal } from '../transport/types';
 
 export const UNDO_WINDOW_MS = 4000;
-const POLL_MS = 5000;
+const POLL_MS = 15_000;
+const QUEUED = 'Your answer goes out when your computer is back.';
 const PENDING_KEY = 'feega.swipes.pending';
 
 const chunked = chunkedStorage(persisted);
@@ -36,6 +37,7 @@ type Shown = {
   cancel: () => void;
   undo: () => void;
   neverAgain: (id: string) => void;
+  seen: (id: string) => void;
   say: (id: string, text: string) => Promise<boolean>;
   dismissTrouble: () => void;
 };
@@ -56,6 +58,7 @@ const NOTHING: Shown = {
   cancel: () => undefined,
   undo: () => undefined,
   neverAgain: () => undefined,
+  seen: () => undefined,
   say: async () => false,
   dismissTrouble: () => undefined
 };
@@ -66,12 +69,15 @@ export const useDeck = (): Shown => useContext(DeckContext);
 
 const signatureOf = (cards: DeckCard[]): string => cards.map((card) => `${card.id}:${card.title}:${card.members.join('+')}`).join('|');
 
+const stateOf = (held: Inbox): string => `${signatureOf(held.items())}#${held.later().join('|')}`;
+
 export function DeckProvider({ children }: { children: ReactNode }) {
   const { transport, project, connected } = useApp();
   const [version, render] = useState(0);
   const [trouble, setTrouble] = useState<string | null>(null);
   const rows = useRef<Proposal[]>([]);
   const decided = useRef(new Set<string>());
+  const moved = useRef(new Map<string, boolean>());
   const windows = useRef<number[]>([]);
   const inbox = useRef<Inbox | null>(null);
   const port = useRef<HeldPort | null>(null);
@@ -80,24 +86,46 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
   const sync = useCallback(() => {
     const fresh = open();
+    const isLater = (id: string) => moved.current.get(id) ?? rows.current.find((row) => row.id === id)?.later ?? false;
+    const later = fresh.filter((card) => card.members.every(isLater)).map((card) => card.id);
     const held = inbox.current;
     if (!held) {
       if (!port.current) {
         return;
       }
 
-      inbox.current = new Inbox(fresh, port.current);
+      inbox.current = new Inbox(fresh, port.current, later);
       render((n) => n + 1);
 
       return;
     }
 
-    const before = signatureOf(held.items());
-    held.sync(fresh);
-    if (signatureOf(held.items()) !== before) {
+    const before = stateOf(held);
+    held.sync(fresh, later);
+    if (stateOf(held) !== before) {
       render((n) => n + 1);
     }
   }, [open]);
+
+  const markLater = useCallback(
+    (ids: string[], later: boolean) => {
+      ids.forEach((id) => moved.current.set(id, later));
+      void transport.mark?.(ids, later ? InboxMark.Later : InboxMark.Now).catch(() => undefined);
+    },
+    [transport]
+  );
+
+  const settleMarks = useCallback(() => {
+    for (const [id, later] of moved.current) {
+      const row = rows.current.find((each) => each.id === id);
+      if (!row || (row.later ?? false) === later) {
+        moved.current.delete(id);
+        continue;
+      }
+
+      markLater([id], later);
+    }
+  }, [markLater]);
 
   const refresh = useCallback(async () => {
     const fetched = await transport.proposals().catch(() => null);
@@ -106,9 +134,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     }
 
     rows.current = fetched;
+    settleMarks();
     void port.current?.redeliver(new Set(fetched.map((row) => row.id)));
     sync();
-  }, [transport, sync]);
+  }, [transport, sync, settleMarks]);
 
   useEffect(() => {
     if (inbox.current) {
@@ -128,6 +157,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
     let poll: ReturnType<typeof setInterval> | undefined;
     let alive = true;
+    const unwatch = transport.watchProposals?.(() => void refresh());
     void openPending().then((pending) => {
       if (!alive) {
         return;
@@ -137,7 +167,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       port.current = heldPort({
         windowMs: UNDO_WINDOW_MS,
         pending,
-        send: (id, verdict) => transport.decide(id, verdict).then(() => void refresh()),
+        send: (id, verdict, say) => transport.decide(id, verdict, say).then(() => void refresh()),
         onTrouble: (id, reason) => {
           decided.current.delete(id);
           setTrouble(reason);
@@ -151,6 +181,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
     return () => {
       alive = false;
+      unwatch?.();
       clearInterval(poll);
     };
   }, [connected, transport, refresh, sync]);
@@ -198,6 +229,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           if (card && decision !== Decision.Change && decision !== Decision.Later) {
             card.members.forEach((memberId) => decided.current.add(memberId));
           }
+          if (card && decision === Decision.Later) {
+            markLater(card.members, true);
+          }
         }
         after();
 
@@ -216,8 +250,11 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       },
       cancel: () => (held.cancel(), after()),
       undo: () => {
+        const before = held.later();
         void held.undo().then((step) => {
           if (step === UndoStep.Undone) {
+            const back = before.filter((id) => !held.later().includes(id)).flatMap((id) => held.find(id)?.members ?? []);
+            back.length > 0 && markLater(back, false);
             windows.current.pop();
             held.items().forEach((card) => card.members.forEach((memberId) => decided.current.delete(memberId)));
           }
@@ -243,6 +280,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           )
         );
       },
+      seen: (id) => {
+        const card = held.find(id);
+        card && void transport.mark?.(card.members, InboxMark.Seen).catch(() => undefined);
+      },
       say: async (id, text) => {
         const card = held.find(id);
         if (!card || !text.trim()) {
@@ -253,6 +294,15 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         try {
           await transport.decide(first, Verdict.Reply, text.trim());
         } catch (error) {
+          if (error instanceof Unreachable && card.kind === CardKind.Offer) {
+            (await openPending()).add(first, Verdict.Reply, text.trim());
+            held.remove(id);
+            decided.current.add(first);
+            setTrouble(QUEUED);
+            after();
+
+            return true;
+          }
           setTrouble((error as Error).message);
 
           return false;
@@ -269,7 +319,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       },
       dismissTrouble: () => setTrouble(null)
     };
-  }, [trouble, transport, refresh, sync, version]);
+  }, [trouble, transport, refresh, sync, markLater, version]);
 
   return <DeckContext.Provider value={shown}>{children}</DeckContext.Provider>;
 }

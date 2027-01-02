@@ -1,6 +1,7 @@
 import type { DeckCard } from '../../../packages/swipe-model/src';
+import type { InboxMarks } from '../messages';
 
-export const swipe = $state<{ open: boolean; picked: string | null; cards: DeckCard[] }>({ open: false, picked: null, cards: [] });
+export const swipe = $state<{ open: boolean; picked: string | null; cards: DeckCard[]; marks: InboxMarks }>({ open: false, picked: null, cards: [], marks: { seen: [], later: [] } });
 
 export const openInbox = (picked: string | null = null) => {
   swipe.picked = picked;

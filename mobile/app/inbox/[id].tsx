@@ -32,7 +32,7 @@ const PRESSED = 0.8;
 export default function InboxMessageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { go } = useBack();
-  const { ready, findCard, proposalOf, chatOf, confirmingId, decide, confirm, cancel, neverAgain, say, dismissTrouble } = useDeck();
+  const { ready, findCard, proposalOf, chatOf, confirmingId, decide, confirm, cancel, neverAgain, seen, say, dismissTrouble } = useDeck();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -42,6 +42,12 @@ export default function InboxMessageScreen() {
   useEffect(() => () => cancelRef.current(), []);
 
   const card = id ? findCard(id) : undefined;
+  const shownId = card?.id;
+  useEffect(() => {
+    if (shownId) {
+      seen(shownId);
+    }
+  }, [shownId]);
   const proposal = card ? proposalOf(card.id) : undefined;
   const chat = card ? chatOf(card) : null;
   const speaker = useCardSpeaker(card?.agent ?? '', chat);

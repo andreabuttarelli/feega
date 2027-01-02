@@ -1,6 +1,6 @@
 import { untrack } from 'svelte';
 import { Decision, KIND_RULES, Risk, type DeckCard, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
-import { ToHost, ToView } from '../../messages';
+import { InboxMark, ToHost, ToView } from '../../messages';
 import { NeverWhere } from '../../never-again/never-again';
 import type { Proposal } from '../../host/proposals/proposal';
 import type { ProposalShape } from '../../host/proposals/overview';
@@ -34,8 +34,6 @@ export const acceptParts = (id: string, choice: PartChoice) => toHost({ kind: To
 
 const PROPOSAL = 'proposal:';
 const DISMISSED_KEY = 'feega.swipes.dismissed';
-const SEEN_KEY = 'feega.inbox.seen';
-const LATER_KEY = 'feega.inbox.later';
 const KEPT_IDS = 200;
 const GONE_REASONS = new Set(['That question is no longer open', 'That question is gone', 'That card is gone']);
 
@@ -47,7 +45,7 @@ const readIds = (key: string): string[] => {
   }
 };
 
-const marks = $state({ dismissed: readIds(DISMISSED_KEY), seen: readIds(SEEN_KEY), later: readIds(LATER_KEY) });
+const marks = $state({ dismissed: readIds(DISMISSED_KEY) });
 
 const withIds = (key: string, held: string[], more: string[]): string[] => {
   const next = [...held.filter((id) => !more.includes(id)), ...more].slice(-KEPT_IDS);
@@ -111,8 +109,8 @@ const items = $derived(
     visible.map((card) =>
       itemOf(card, {
         at: sinceOf(card),
-        seen: marks.seen.includes(card.id),
-        later: marks.later.includes(card.id),
+        seen: card.members.every((id) => swipe.marks.seen.includes(id)),
+        later: card.members.every((id) => swipe.marks.later.includes(id)),
         busy: held.busy.includes(card.id),
         failure: held.failures[card.id] ?? null,
         replies: held.replies[card.id] ?? 0,
@@ -193,6 +191,11 @@ async function undoCard(id: string) {
   marks.dismissed = marks.dismissed.filter((one) => !last.card.members.includes(one));
 }
 
+function markCard(card: DeckCard, mark: InboxMark.Seen | InboxMark.Later) {
+  swipe.marks = { ...swipe.marks, [mark]: [...swipe.marks[mark], ...card.members] };
+  toHost({ kind: ToHost.InboxMark, ids: [...card.members], mark });
+}
+
 function neverCard(card: DeckCard) {
   toHost({ kind: ToHost.NeverAgainAdd, text: card.title, where: NeverWhere.Card });
   void decideCard(card, Decision.No);
@@ -201,8 +204,8 @@ function neverCard(card: DeckCard) {
 const ACTS: Record<Exclude<InboxAct, InboxAct.Undo>, (card: DeckCard, text: string) => void> = {
   [InboxAct.Yes]: (card) => void decideCard(card, Decision.Yes),
   [InboxAct.No]: (card) => void decideCard(card, Decision.No),
-  [InboxAct.Later]: (card) => void (marks.later = withIds(LATER_KEY, marks.later, [card.id])),
-  [InboxAct.Seen]: (card) => void (marks.seen = withIds(SEEN_KEY, marks.seen, [card.id])),
+  [InboxAct.Later]: (card) => markCard(card, InboxMark.Later),
+  [InboxAct.Seen]: (card) => markCard(card, InboxMark.Seen),
   [InboxAct.Reply]: (card, text) => void (text.trim() && replyTo(card, text.trim())),
   [InboxAct.Talk]: (card) => facts.talk(card),
   [InboxAct.Never]: neverCard

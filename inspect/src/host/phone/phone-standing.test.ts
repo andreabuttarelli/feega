@@ -414,7 +414,13 @@ describe('the requests a phone may read and answer', () => {
     const note = { id: 'note:n1', agent: 'designer', title: 'Ready', at: 1, chat: 'c1', preview: { kind: 'offer', body: 'Look' } };
     const mail = { id: 'outbox:m1', title: 'Send it', preview: { kind: 'outside', body: 'private' } };
 
-    expect(JSON.parse(phoneHears(JSON.stringify({ kind: 'swipes', cards: [note, mail] }))!)).toEqual({ kind: 'swipes', cards: [note] });
+    expect(JSON.parse(phoneHears(JSON.stringify({ kind: 'swipes', cards: [note, mail], marks: { seen: ['note:n1', 'outbox:m1'], later: ['run:r1'] } }))!)).toEqual({ kind: 'swipes', cards: [note], marks: { seen: ['note:n1'], later: ['run:r1'] } });
+  });
+
+  it('marks what it can see, and nothing else', () => {
+    expect(phoneSays({ kind: 'inbox-mark', ids: ['note:n1', 'proposal:p1'], mark: 'later' })).toEqual({ kind: 'inbox-mark', ids: ['note:n1', 'proposal:p1'], mark: 'later' });
+    expect(phoneSays({ kind: 'inbox-mark', ids: ['outbox:m1'], mark: 'seen' })).toBeNull();
+    expect(phoneSays({ kind: 'inbox-mark', ids: ['note:n1'], mark: 'sent' })).toBeNull();
   });
 
   it('answers and dismisses a question, naming only the card', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, Approver, FileShow, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AdapterState, AiState, Approver, FileShow, OnboardingStep, ToHost, ToView, InboxMark, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { ProjectChoice, Stored, type Platform } from './platform';
@@ -724,6 +724,23 @@ describe('swipes of another owner chat', () => {
 
     await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('ada') } as unknown as HostMessage);
     await eventually(() => t.exists('.feega/swipes.json'));
+    await t.session.stop();
+  });
+});
+
+describe('the inbox every device shares', () => {
+  const swipesOf = (posted: { kind: string }[]) => posted.filter((each) => each.kind === ToView.Swipes) as unknown as { cards: { id: string }[]; marks: { seen: string[]; later: string[] } }[];
+
+  it('tells every device by itself when a request arrives and when one is put off', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.SwipesList });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    mkdirSync(join(t.dir, '.feega/inbox'), { recursive: true });
+    writeFileSync(join(t.dir, '.feega/inbox/n1.json'), JSON.stringify({ id: 'n1', agent: 'designer', chat: 'c1', title: 'Ready', body: 'Look', answers: ['Yes'], at: 1, state: 'waiting' }));
+    await eventually(() => swipesOf(t.sent).some((each) => each.cards.some((card) => card.id === 'note:n1')));
+
+    await t.send({ kind: ToHost.InboxMark, ids: ['note:n1'], mark: InboxMark.Later });
+    await eventually(() => swipesOf(t.sent).some((each) => each.marks.later.includes('note:n1')));
     await t.session.stop();
   });
 });

@@ -129,7 +129,8 @@ import { chatProposals } from './proposals/chat-route';
 import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
 import type { InboxPost, InboxReply } from './local-bridge/inbox-routes';
-import { noteStore } from './swipes/notes';
+import { inboxMarks } from './swipes/inbox-marks';
+import { NOTES_DIR, noteStore } from './swipes/notes';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
@@ -1417,6 +1418,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     newlyReady(proposalsKnown, proposals, proposalsPrimed).forEach((each) => phone({ kind: PushKind.Proposal, agent: each.agent, proposal: each.id }));
     proposalsPrimed = true;
     post({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(root, proposals, await proposalsNow.decided()) });
+    void swipesShown();
   };
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
@@ -1581,7 +1583,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return !chat || ai.owns(chat, userId);
   };
-  const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const marksNow = inboxMarks(() => root);
+  let swipesAsked = 0;
+  const swipesShown = async () => {
+    swipesAsked += 1;
+    const asked = swipesAsked;
+    const cards = await swipesNow.deck();
+    const marks = await marksNow.load();
+    if (asked === swipesAsked) {
+      post({ kind: ToView.Swipes, cards, marks });
+    }
+  };
   const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
     const out = await work();
     post({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
@@ -1617,6 +1629,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
   const routinesStop = routinesNow.start();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+  let inboxWatching = watchUnder(NOTES_DIR)(root, () => void swipesShown());
   const boardsMoved = () => void post({ kind: ToView.BoardsChanged });
   let boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
   let asksWatching = watchUnder(SIGNALS_DIR)(root, proposalsHeard);
@@ -2901,6 +2914,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     proposalsWatching.dispose();
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+    inboxWatching.dispose();
+    inboxWatching = watchUnder(NOTES_DIR)(root, () => void swipesShown());
     boardsWatching.dispose();
     boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
     routinesWatching.dispose();
@@ -3778,6 +3793,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
+    [ToHost.InboxMark]: async (m) => {
+      await marksNow.set(m.ids, m.mark);
+      await swipesShown();
+    },
     [ToHost.SwipesRun]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
     [ToHost.SwipesRevert]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
     [ToHost.SwipesReply]: async (m) => (await cardAllowed(m.card, author?.userId)) && swipesDecided(m.rid, () => swipesNow.reply(m.card, m.text)),
@@ -4158,6 +4177,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       classes.dispose();
       variantsWatching.dispose();
       proposalsWatching.dispose();
+      inboxWatching.dispose();
       boardsWatching.dispose();
       agentSourcesWatching.dispose();
       clearInterval(signalsTimer);

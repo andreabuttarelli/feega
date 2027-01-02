@@ -11,14 +11,23 @@
 
   onMount(() => {
     let alive = true;
+    let reviews = '';
+    const refresh = () => toHost({ kind: ToHost.SwipesList });
     start();
     bridge?.onInbox?.((ask) => inboxAct(JSON.parse(ask) as InboxAsk));
     fromHost((message) => {
+      if (alive && message.kind === ToView.AgentRuns) {
+        const now = message.runs.map((run) => `${run.id}:${run.status}`).join();
+        if (now !== reviews) {
+          reviews = now;
+          refresh();
+        }
+      }
       if (alive && message.kind === ToView.Swipes) {
         swipe.cards = message.cards;
+        swipe.marks = message.marks ?? swipe.marks;
       }
     });
-    const refresh = () => toHost({ kind: ToHost.SwipesList });
     refresh();
     const timer = setInterval(refresh, POLL_MS);
 

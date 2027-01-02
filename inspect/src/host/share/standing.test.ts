@@ -326,6 +326,7 @@ const OWNER_SAYS_TABLE: Record<string, OwnerAccess> = {
   [ToHost.SwipesList]: OwnerAccess.Shared,
   [ToHost.SwipesRun]: OwnerAccess.Private,
   [ToHost.SwipesReply]: OwnerAccess.Private,
+  [ToHost.InboxMark]: OwnerAccess.Shared,
   [ToHost.ProposalUndo]: OwnerAccess.Shared,
   [ToHost.ProposalPictures]: OwnerAccess.Shared,
   [ToHost.AgentRunApprove]: OwnerAccess.Private,

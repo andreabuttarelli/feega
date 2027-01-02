@@ -12,9 +12,10 @@ export class Inbox {
   private deferred: string[] = [];
   private readonly port: DeckPort;
 
-  constructor(cards: DeckCard[], port: DeckPort) {
-    this.cards = [...cards];
+  constructor(cards: DeckCard[], port: DeckPort, later: string[] = []) {
+    this.cards = [];
     this.port = port;
+    this.sync(cards, later);
   }
 
   items(): DeckCard[] {
@@ -23,6 +24,10 @@ export class Inbox {
 
   waiting(): number {
     return this.cards.length - this.deferred.length;
+  }
+
+  later(): string[] {
+    return [...this.deferred];
   }
 
   find(id: string): DeckCard | undefined {
@@ -43,9 +48,9 @@ export class Inbox {
     return this.history.length > 0;
   }
 
-  sync(fresh: DeckCard[]): void {
+  sync(fresh: DeckCard[], deferred: string[] = this.deferred): void {
     const byId = new Map(fresh.map((card) => [card.id, card]));
-    this.deferred = this.deferred.filter((id) => byId.has(id));
+    this.deferred = [...this.deferred.filter((id) => deferred.includes(id)), ...deferred.filter((id) => !this.deferred.includes(id))].filter((id) => byId.has(id));
     const later = new Set(this.deferred);
     this.cards = [
       ...fresh.filter((card) => !later.has(card.id)),

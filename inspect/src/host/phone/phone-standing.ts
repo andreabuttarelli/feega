@@ -1,5 +1,6 @@
 import { guardedPath, protectedPath, Access } from '../../../../packages/share-protocol/src/file-path';
 import { Decision } from '../../../../packages/swipe-model/src';
+import { InboxMark } from '../../messages';
 import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
@@ -198,6 +199,15 @@ const noteDismiss: Said = (message) => {
   return kept && message.decision === Decision.No ? { ...kept, decision: Decision.No } : null;
 };
 
+const SHOWN_IDS = /^(note|proposal|run):[\w-]+$/;
+
+const MAX_MARKED = 50;
+
+const isShown = (value: unknown): value is string => isText(value) && SHOWN_IDS.test(value);
+
+const inboxMark: Said = ({ kind, ids, mark }) =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_MARKED && ids.every(isShown) && Object.values(InboxMark).includes(mark as InboxMark) ? { kind, ids, mark } : null;
+
 const checkpointRef: Said = (message) => (isText(message.ref) && CHECKPOINT.test(message.ref) ? pick(message, ['kind', 'ref']) : null);
 
 const commentReply: Said = (message) => {
@@ -342,6 +352,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
     'swipes-list': passing,
+    'inbox-mark': inboxMark,
     'swipes-reply': noteReply,
     'swipes-run': noteDismiss,
     'proposal-undo': cardId,
@@ -388,7 +399,9 @@ const comments: Heard = (message) => ({ ...pick(message, ['kind', 'enabled', 'er
 
 const NOTE_FIELDS = ['id', 'agent', 'title', 'at', 'chat', 'preview'];
 
-const notes: Heard = (message) => ({ kind: message.kind, cards: asRows(message.cards).filter((card) => isNote(card.id)).map((card) => pick(card, NOTE_FIELDS)) });
+const shownIds = (ids: unknown): string[] => (Array.isArray(ids) ? ids.filter(isShown) : []);
+
+const notes: Heard = (message) => ({ kind: message.kind, marks: { seen: shownIds((message.marks as Wire | undefined)?.seen), later: shownIds((message.marks as Wire | undefined)?.later) }, cards: asRows(message.cards).filter((card) => isNote(card.id)).map((card) => pick(card, NOTE_FIELDS)) });
 
 const HEARS: Record<PhoneSet, Record<string, Heard>> = {
   [PhoneSet.Chats]: {

@@ -26,7 +26,7 @@ Equal requests are grouped and decided together.
 ## Answer it
 
 - **The first button** does what its label says. A yes that leaves your computer, such as sending an email, asks once more.
-- **Later** moves the request to the end and out of the count.
+- **Later** moves the request to the end and out of the count, on every device.
 - **Reject** discards it.
 - **Reply** sends what you write to the agent's chat. Enter sends, Shift+Enter starts a new line.
 - **Open chat** opens the chat the request came from.
@@ -40,6 +40,8 @@ An agent can post a request with `feega_inbox_post`: a title, a short Markdown t
 ## On the phone
 
 **Inbox** sits above your chats in the Feega phone app, with the number of requests that wait. Tap a request to read it, then use the same buttons or reply.
+
+Your computer and your phone show the same list, and a change on one appears on the other at once. If the computer is asleep, the phone keeps showing its last requests. An answer you give there goes out when the computer is back. A request made while the computer could not reach the phone appears when they connect again, and an agent in the cloud can be reached only while its machine is awake.
 
 Tap the bell in the Inbox to allow notices. The app icon then shows how many requests wait, and if you leave some open the phone reminds you after 30 minutes. A decision made while the app is closed does not notify you yet.
 
