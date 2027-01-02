@@ -8,8 +8,10 @@
   import { agoOf } from './ai-view';
   import { DialogSize } from './dialog';
   import { InboxAct, UndoStep, previewLine } from './inbox-item';
-  import { askInbox, entries, entryId, type InboxEntry } from './inbox-entries.svelte';
+  import { askInbox, entries, entryId, farChatOf, fromOf, type InboxEntry } from './inbox-entries.svelte';
   import { closeInbox, swipe } from './swipe-state.svelte';
+
+  let { onfar }: { onfar: (chat: string) => void } = $props();
 
   const NARROW_PX = 600;
   const UNDO_MS = 6000;
@@ -48,6 +50,11 @@
   function act(entry: InboxEntry, next: InboxAct, text?: string) {
     if (next === InboxAct.Talk) {
       closeInbox();
+    }
+    const far = next === InboxAct.Talk && entry.away ? farChatOf(entry) : null;
+    if (far) {
+      onfar(far);
+      return;
     }
     if (next === InboxAct.Later) {
       chosen = null;
@@ -102,7 +109,7 @@
             <button type="button" class="row" class:on={!narrow && entry === shown} data-row aria-current={!narrow && entry === shown ? 'true' : undefined} data-testid="inbox-row" data-id={entry.id} onclick={() => choose(entry)}>
               <InboxFace {entry} />
               <span class="words">
-                <span class="meta"><span>{entry.agent} · {entry.project}</span><time>{agoOf(Date.now(), entry.at)}</time></span>
+                <span class="meta"><span>{fromOf(entry)}</span><time>{agoOf(Date.now(), entry.at)}</time></span>
                 <strong>{entry.title}</strong>
                 <span class="line">{previewLine(entry.body)}</span>
               </span>

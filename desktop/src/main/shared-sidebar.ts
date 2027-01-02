@@ -1,7 +1,8 @@
 import { basename } from 'node:path';
 import { projectKey } from '../../../inspect/src/host/chats/all-chats';
 import type { ComputerLine } from '../../../inspect/src/host/peer/computer-link';
-import { computerLines, type ComputerChat, type ComputerList, type ComputerRef } from '../../../inspect/src/host/peer/computer-lines';
+import { computerLines, type ComputerChat, type ComputerList, type ComputerRef, type ComputerWire } from '../../../inspect/src/host/peer/computer-lines';
+import { ShareKind, type Computer } from '../../../inspect/src/host/peer/inbox-share';
 import { ChatState, type DeskChat } from '../../../inspect/src/webview/project-menu';
 import { RAIL_MERGE, syncedOf, type SyncedRail } from '../../../inspect/src/webview/rail-sync';
 import { clearSidebarRows, readSidebarRows, writeSidebarRows } from './sidebar-rows';
@@ -16,6 +17,7 @@ export type SharedSidebarDeps = {
   rail: SharedRail;
   account?: { email: () => string | null; follow: (listener: () => void) => void };
   data?: string;
+  inbox?: { hear: (computer: Computer, message: unknown) => void; keepOnly: (ids: string[]) => void; clear: () => void };
   changed: () => void;
   now?: () => number;
   later?: (ms: number, run: () => void) => () => void;
@@ -165,6 +167,7 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
   let remote: DeskChat[] = [];
   let rowsSig = '[]';
   let accountKnown = false;
+  const watched = new Map<string, () => void>();
 
   const storedRow = (one: ComputerList) => ({ computer: one.computer, name: one.name, chats: one.chats, at: one.at });
   const storedSig = (lists: readonly ComputerList[]): string => JSON.stringify(lists.map(storedRow));
@@ -221,12 +224,31 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
     writeSidebarRows(data, email, lists);
   };
 
+  const watchInbox = ({ computer, name }: ComputerList): void => {
+    const nameNow = () => listed.find((one) => one.id === computer)?.name ?? name;
+    watched.set(computer, lines.hear(computer, (message) => message.kind === ShareKind.Rows && deps.inbox?.hear({ id: computer, name: nameNow() }, message)));
+    lines.say(computer, { kind: ShareKind.Watch });
+  };
+
+  const followInboxes = (live: readonly ComputerList[]): boolean => {
+    const online = new Map(live.filter((one) => one.online).map((one) => [one.computer, one]));
+    const gone = [...watched.keys()].filter((id) => !online.has(id));
+    const came = [...online.values()].filter((one) => !watched.has(one.computer));
+    gone.forEach((id) => {
+      watched.get(id)?.();
+      watched.delete(id);
+    });
+    came.forEach(watchInbox);
+
+    return gone.length + came.length > 0;
+  };
+
   const onLines = (): void => {
     if (stopped) {
       return;
     }
-    let dirty = false;
     const live = liveLists();
+    let dirty = deps.inbox ? followInboxes(live) : false;
     for (const list of live) {
       const synced = syncedOf(list.rail?.synced);
       if (synced && deps.rail.merge(synced)) {
@@ -263,6 +285,7 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
   const restartLines = (): void => {
     const had = remote.length > 0;
     lines.stop();
+    watched.clear();
     lines = makeLines();
     remote = [];
     rowsSig = '[]';
@@ -278,7 +301,9 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
     listed = [];
     accountKnown = true;
     lastEmail = null;
+    deps.inbox?.clear();
     lines.stop();
+    watched.clear();
     lines = makeLines();
     remote = [];
     rowsSig = '[]';
@@ -319,6 +344,7 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
       listed = found;
       accountKnown = true;
       const ids = new Set(found.map((one) => one.id));
+      deps.inbox?.keepOnly([...ids]);
       const kept = saved.filter((one) => ids.has(one.computer));
       if (kept.length !== saved.length) {
         saved = kept;
@@ -407,6 +433,8 @@ export function sharedSidebar(deps: SharedSidebarDeps) {
     chats: (local: readonly DeskChat[]): DeskChat[] => mergeRows(local, remote),
     receive,
     sendRail,
+    say: (computer: string, message: ComputerWire): boolean => !stopped && lines.say(computer, message),
+    online: (): string[] => [...watched.keys()],
     signOut,
     lists: (): ComputerList[] => combinedLists(),
     stop

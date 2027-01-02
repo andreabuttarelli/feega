@@ -50,6 +50,7 @@ import { openComputerLine } from '../../../inspect/src/host/peer/computer-link';
 import { feegaHome } from '../../../inspect/src/host/feega-home';
 import { hostFiles } from '../../../npx/src/host/files';
 import { httpAccountComputers } from './account-computers';
+import { inboxDesk } from './inbox-desk';
 import { sharedSidebar } from './shared-sidebar';
 import { railDesk, seedRail } from './desk-rail';
 import { sidebarNews } from './sidebar-news';
@@ -192,6 +193,24 @@ app.whenReady().then(() => {
   let chatRows: AllChat[] = [];
   let localChatRows: AllChat[] = [];
   let shared: ReturnType<typeof sharedSidebar> | null = null;
+  const inbox = inboxDesk({
+    data: userData,
+    email: () => account.email(),
+    projects: () =>
+      tabs.list().flatMap((tab) => {
+        const items = summaries.get(tab.id)?.inbox;
+        const key = items && dirKey(tab.dir);
+
+        return key ? [{ key, name: tab.name, inbox: items }] : [];
+      }),
+    act: (key, ask) => {
+      const tab = tabs.list().find((one) => dirKey(one.dir) === key);
+      tab && tabs.send(tab.id, Channel.DeskInbox, JSON.stringify(ask));
+    },
+    say: (computer, message) => void shared?.say(computer, message),
+    changed: () => publish()
+  });
+  const awayInbox = () => inbox.away(shared?.online() ?? []);
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
@@ -313,7 +332,8 @@ app.whenReady().then(() => {
   const pushDesk = (now: ReturnType<typeof state>) => {
     const chatRail = currentRail();
     tabs.sidebar(sidebarNews(localChatRows, chatRail, settings.get().syncedRail ?? undefined));
-    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
+    tabs.inbox(inbox.rows());
+    const desk = { ...deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail), awayInbox: awayInbox() };
     const seen = { desk, seats: tabs.seats() };
     if (!stateChanged(lastDesk, seen)) {
       return;
@@ -321,7 +341,7 @@ app.whenReady().then(() => {
     lastDesk = stateText(seen);
     for (const tab of now.tabs) {
       const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
-      tabs.send(tab.id, Channel.Desk, { ...own, seat: tabs.seatOf(tab.id) });
+      tabs.send(tab.id, Channel.Desk, { ...own, awayInbox: desk.awayInbox, seat: tabs.seatOf(tab.id) });
     }
     tabs.sendHome(Channel.Desk, desk);
   };
@@ -356,6 +376,7 @@ app.whenReady().then(() => {
     rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
     account: { email: () => account.email(), follow: (listener) => account.follow(listener) },
     data: userData,
+    inbox,
     changed: () => {
       refreshChats();
       publish();
@@ -432,7 +453,8 @@ app.whenReady().then(() => {
 
       return asked.response === RELOAD_CHOICE;
     },
-    rail: (synced) => shared?.receive(synced)
+    rail: (synced) => shared?.receive(synced),
+    inboxAsk: inbox.take
   });
   function currentFilter(): ProjectFilterState {
     return settings.get().projectFilter;
@@ -837,7 +859,7 @@ app.whenReady().then(() => {
     watchOpen();
     const id = tabs.tabOf(event.sender);
 
-    return { ...deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, currentRail()), seat: id ? tabs.seatOf(id) : undefined };
+    return { ...deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, currentRail()), awayInbox: awayInbox(), seat: id ? tabs.seatOf(id) : undefined };
   });
   ipcMain.handle(Channel.TakeTab, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -970,6 +992,7 @@ app.whenReady().then(() => {
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
     [DeskAct.AddChat]: (key, chat) => routeAddChat(key, chat),
     [DeskAct.Inbox]: (key, ask) => tabs.list().some((one) => one.id === key) && tabs.send(key, Channel.DeskInbox, ask),
+    [DeskAct.AwayInbox]: inbox.ask,
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {

@@ -9,6 +9,8 @@ The Inbox holds what your agents need from you. Open it from **Inbox** at the to
 
 In the Mac app the Inbox shows the requests of every project open on the computer. A closed project shows its requests when you open it again.
 
+Signed in with the same account on more than one computer, every computer shows one Inbox with the requests of all of them, and the name of the computer next to each. Answer from any of them: the answer goes to the computer that asked. If that computer is off, its last requests stay in the list and your answer goes out when it is back with the project open. Page previews and email drafts show in full only on the computer that made them; **Open chat** opens the chat from there.
+
 Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a [proposal](/editing/proposals/), one per turn, and land here. Other files, and everything you edit by hand, are written directly.
 
 ## Read a request
@@ -41,7 +43,7 @@ An agent can post a request with `feega_inbox_post`: a title, a short Markdown t
 
 **Inbox** sits above your chats in the Feega phone app, with the number of requests that wait. Tap a request to read it, then use the same buttons or reply.
 
-Your computer and your phone show the same list, and a change on one appears on the other at once. If the computer is asleep, the phone keeps showing its last requests. An answer you give there goes out when the computer is back. A request made while the computer could not reach the phone appears when they connect again, and an agent in the cloud can be reached only while its machine is awake.
+Your computers and your phone show the same list, and a change on one appears on the other at once. If the computer is asleep, the phone keeps showing its last requests. An answer you give there goes out when the computer is back. A request made while the computer could not reach the phone appears when they connect again, and an agent in the cloud can be reached only while its machine is awake.
 
 Tap the bell in the Inbox to allow notices. The app icon then shows how many requests wait, and if you leave some open the phone reminds you after 30 minutes. A decision made while the app is closed does not notify you yet.
 

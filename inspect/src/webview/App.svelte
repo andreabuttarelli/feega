@@ -9784,7 +9784,7 @@ import { canvasSurface } from './canvas-surface';
 
 <SwipesFeed />
 
-{#if swipe.open}<InboxDialog />{/if}
+{#if swipe.open}<InboxDialog onfar={showChat} />{/if}
 
 {#if sessionEnded && (cutOff.cut === Cut.None || cutOff.cut === Cut.Over)}<SessionEnded />{/if}
 <CutOff />

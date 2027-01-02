@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { InboxAct, type InboxItem } from '../../webview/inbox-item';
-import { awayInboxes, ownInbox, ShareKind, type AwayInboxes, type AwayInboxState } from './inbox-share';
+import { awayAskOf, awayInboxes, ownInbox, ShareKind, type AwayInboxes, type AwayInboxState } from './inbox-share';
 
 const item = (id: string, over: Partial<InboxItem> = {}): InboxItem => ({ id, agent: 'Designer', chat: 'c1', title: 'Pick a headline', body: 'Two are ready.', yes: 'Use it', answers: [], sure: false, undoes: [], at: 1, seen: false, later: false, busy: false, failure: null, replies: 0, tries: 0, ...over });
 
 const SITE = 'site-1';
 
 function network() {
-  type Node = { away: AwayInboxes; own: ReturnType<typeof ownInbox>; saved: AwayInboxState; asks: string[]; items: InboxItem[]; publish: () => void };
+  type Node = { away: AwayInboxes; own: ReturnType<typeof ownInbox>; saved: AwayInboxState; asks: string[]; items: InboxItem[]; open: boolean; publish: () => void };
   const nodes = new Map<string, Node>();
   const links = new Set<string>();
   let rid = 0;
@@ -15,17 +15,17 @@ function network() {
   const copied = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
   const join = (id: string, items: InboxItem[] = [], saved: AwayInboxState = {}) => {
-    const node = { saved, asks: [] as string[], items } as Node;
+    const node = { saved, asks: [] as string[], items, open: true } as Node;
     node.own = ownInbox({
-      projects: () => [{ key: SITE, name: 'Site', inbox: node.items }],
+      projects: () => (node.open ? [{ key: SITE, name: 'Site', inbox: node.items }] : []),
       act: (project, ask) => void node.asks.push(`${project}:${ask.act}:${ask.id}:${ask.text ?? ''}`),
-      save: () => undefined,
+      save: () => node.publish(),
       saved: []
     });
     node.away = awayInboxes({
       say: (to, message) => {
         if (links.has(`${id}>${to}`)) {
-          node.away.hear(to, copied(nodes.get(to)!.own.take(copied(message))));
+          nodes.get(to)!.own.take(copied(message) as typeof message);
         }
       },
       changed: () => undefined,
@@ -33,15 +33,14 @@ function network() {
       saved,
       newId: () => `r${(rid += 1)}`
     });
-    node.publish = () => nodes.forEach((other, name) => links.has(`${name}>${id}`) && other.away.hear(id, copied(node.own.rows())));
+    node.publish = () => nodes.forEach((other, name) => links.has(`${name}>${id}`) && other.away.hear({ id, name: id }, copied(node.own.rows())));
     nodes.set(id, node);
 
     return node;
   };
   const connect = (from: string, to: string) => {
     links.add(`${from}>${to}`);
-    nodes.get(from)!.away.online({ id: to, name: to });
-    nodes.get(from)!.away.hear(to, copied(nodes.get(to)!.own.rows()));
+    nodes.get(from)!.away.hear({ id: to, name: to }, copied(nodes.get(to)!.own.rows()));
   };
   const meet = (a: string, b: string) => {
     connect(a, b);
@@ -49,13 +48,12 @@ function network() {
   };
   const part = (a: string, b: string) => {
     links.delete(`${a}>${b}`);
-    nodes.get(a)!.away.offline(b);
   };
 
   return { join, meet, part };
 }
 
-const idsOn = (away: AwayInboxes) => away.rows().flatMap((one) => one.projects.flatMap((project) => project.inbox.map((row) => `${one.computer}/${project.key}/${row.id}`)));
+const idsOn = (away: AwayInboxes) => away.rows([]).flatMap((one) => one.projects.flatMap((project) => project.inbox.map((row) => `${one.computer}/${project.key}/${row.id}`)));
 
 describe('one Inbox on every computer', () => {
   it('shows the requests of each computer on the others, and a change as soon as it is published', () => {
@@ -71,7 +69,7 @@ describe('one Inbox on every computer', () => {
     mini.publish();
 
     expect(idsOn(air.away)).toEqual([`mini/${SITE}/note:1`, `mini/${SITE}/note:3`]);
-    expect(air.away.rows()[0].projects[0].inbox[0].seen).toBe(true);
+    expect(air.away.rows(['mini'])[0].projects[0].inbox[0].seen).toBe(true);
   });
 
   it('carries an answer to the computer that owns the request, and to no other', () => {
@@ -86,7 +84,7 @@ describe('one Inbox on every computer', () => {
 
     expect(mini.asks).toEqual([`${SITE}:reply:note:1:Use the second`]);
     expect(studio.asks).toEqual([]);
-    expect(air.away.rows()[0].queued).toEqual([]);
+    expect(air.away.rows(['mini'])[0].queued).toEqual([]);
   });
 
   it('keeps the list and the answer of a computer that is off, across a restart, and delivers once', () => {
@@ -100,33 +98,72 @@ describe('one Inbox on every computer', () => {
     expect(mini.asks).toEqual([]);
 
     const air = net.join('air', [], first.saved);
-    expect(air.away.rows()).toMatchObject([{ computer: 'mini', online: false, queued: [{ project: SITE, id: 'note:1' }] }]);
+    expect(air.away.rows([])).toMatchObject([{ computer: 'mini', online: false, queued: [{ project: SITE, id: 'note:1', act: InboxAct.Yes }] }]);
 
     net.meet('mini', 'air');
     net.meet('mini', 'air');
 
     expect(mini.asks).toEqual([`${SITE}:yes:note:1:`]);
-    expect(air.away.rows()).toMatchObject([{ computer: 'mini', online: true, queued: [] }]);
+    expect(air.away.rows(['mini'])).toMatchObject([{ computer: 'mini', online: true, queued: [] }]);
   });
 
   it('acts once on an answer that arrives twice, also after a restart', () => {
     const asks: string[] = [];
     let kept: string[] = [];
-    const start = () => ownInbox({ projects: () => [], act: (_project, ask) => void asks.push(ask.id), save: (taken) => void (kept = taken), saved: kept });
-    const message = { kind: ShareKind.Ask, rid: 'same', project: SITE, ask: { act: InboxAct.Yes, id: 'note:1' } };
-    const receipt = { kind: ShareKind.Taken, rid: 'same' };
+    const start = () => ownInbox({ projects: () => [{ key: SITE, name: 'Site', inbox: [] }], act: (_project, ask) => void asks.push(ask.id), save: (taken) => void (kept = taken), saved: kept });
+    const message = { kind: ShareKind.Ask as const, rid: 'same', project: SITE, ask: { act: InboxAct.Yes, id: 'note:1' } };
 
-    expect(start().take(message)).toEqual(receipt);
-    expect(start().take(message)).toEqual(receipt);
+    start().take(message);
+    start().take(message);
+    expect(start().rows().taken).toEqual(['same']);
     expect(asks).toEqual(['note:1']);
   });
 
-  it('refuses an act it does not know', () => {
-    const asks: string[] = [];
-    const own = ownInbox({ projects: () => [], act: (_project, ask) => void asks.push(ask.id), save: () => undefined, saved: [] });
+  it('keeps an answer for a project that is closed there, and delivers it when the project opens', () => {
+    const net = network();
+    const mini = net.join('mini', [item('note:1')]);
+    const air = net.join('air');
+    net.meet('mini', 'air');
+    mini.open = false;
 
-    expect(own.take({ kind: ShareKind.Ask, rid: 'r', project: SITE, ask: { act: 'format', id: 'note:1' } })).toBeNull();
-    expect(asks).toEqual([]);
+    air.away.ask('mini', SITE, { act: InboxAct.Yes, id: 'note:1' });
+    mini.publish();
+    expect(mini.asks).toEqual([]);
+
+    mini.open = true;
+    mini.publish();
+    expect(mini.asks).toEqual([`${SITE}:yes:note:1:`]);
+    expect(air.away.rows(['mini'])[0].queued).toEqual([]);
+  });
+
+  it('shows a request as opened at once while its computer is off, and keeps one mark for it', () => {
+    const net = network();
+    net.join('mini', [item('note:1')]);
+    const air = net.join('air');
+    net.meet('mini', 'air');
+    net.part('air', 'mini');
+
+    air.away.ask('mini', SITE, { act: InboxAct.Seen, id: 'note:1' });
+    air.away.ask('mini', SITE, { act: InboxAct.Seen, id: 'note:1' });
+
+    expect(air.away.rows([])[0].projects[0].inbox[0].seen).toBe(true);
+    expect(air.away.rows([])[0].queued).toHaveLength(1);
+  });
+
+  it('keeps the newest requests when they do not all fit on the line', () => {
+    const long = 'x'.repeat(6000);
+    const many = Array.from({ length: 60 }, (_, at) => item(`note:${at}`, { at, body: long }));
+    const own = ownInbox({ projects: () => [{ key: SITE, name: 'Site', inbox: many }], act: () => undefined, save: () => undefined, saved: [] });
+    const sent = own.rows();
+
+    expect(JSON.stringify(sent).length).toBeLessThan(130_000);
+    expect(sent.projects[0].inbox.at(-1)?.id).toBe('note:59');
+    expect(sent.projects[0].inbox.length).toBeGreaterThan(10);
+  });
+
+  it('refuses an act it does not know', () => {
+    expect(awayAskOf(JSON.stringify({ project: SITE, ask: { act: 'format', id: 'note:1' } }))).toBeNull();
+    expect(awayAskOf('nope')).toBeNull();
   });
 
   it('ignores a message it cannot read and a computer that left the account', () => {
@@ -136,11 +173,11 @@ describe('one Inbox on every computer', () => {
     net.meet('mini', 'air');
 
     for (const bad of [null, 'x', {}, { kind: ShareKind.Rows, projects: 'x' }, { kind: ShareKind.Rows, projects: [{ key: SITE, name: 'Site', inbox: [{ id: 1 }] }] }]) {
-      air.away.hear('mini', bad);
+      air.away.hear({ id: 'mini', name: 'mini' }, bad);
     }
     expect(idsOn(air.away)).toEqual([`mini/${SITE}/note:1`]);
 
     air.away.keepOnly(['studio']);
-    expect(air.away.rows()).toEqual([]);
+    expect(air.away.rows(['mini'])).toEqual([]);
   });
 });

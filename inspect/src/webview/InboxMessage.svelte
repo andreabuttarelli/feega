@@ -6,7 +6,7 @@
   import { markdown, shownMedia } from './ai-markdown';
   import { agoOf } from './ai-view';
   import { InboxAct } from './inbox-item';
-  import { entryId, problemOf, sending, type InboxEntry } from './inbox-entries.svelte';
+  import { entryId, farChatOf, fromOf, heldNote, problemOf, sending, type InboxEntry } from './inbox-entries.svelte';
   import { cardOf } from './swipes/swipe-deck.svelte';
   import InboxFace from './InboxFace.svelte';
 
@@ -21,6 +21,7 @@
   const html = $derived(markdown(entry.body));
   const busy = $derived(sending(entry));
   const problem = $derived(problemOf(entry));
+  const held = $derived(heldNote(entry));
   const draft = $derived(drafts[id] ?? '');
   let sure = $state(false);
   let posted = $state<{ id: string; replies: number } | null>(null);
@@ -75,8 +76,8 @@
   <header>
     {#if onback}<button type="button" class="icon" aria-label="Back to the inbox" data-testid="inbox-back" onclick={onback}><ArrowLeft size={18} /></button>{/if}
     <InboxFace {entry} />
-    <span class="from">{entry.agent} · {entry.project} · {agoOf(Date.now(), entry.at)}</span>
-    <button type="button" class="open" data-testid="inbox-open-chat" onclick={() => onact(InboxAct.Talk)}>Open chat</button>
+    <span class="from">{fromOf(entry)} · {agoOf(Date.now(), entry.at)}</span>
+    {#if !entry.away || farChatOf(entry)}<button type="button" class="open" data-testid="inbox-open-chat" onclick={() => onact(InboxAct.Talk)}>Open chat</button>{/if}
   </header>
   <div class="scroll" data-testid="inbox-scroll">
     <h2>{entry.title}</h2>
@@ -106,7 +107,7 @@
       <textarea rows="1" maxlength={REPLY_MAX} aria-label="Reply to {entry.agent}" placeholder="Reply to {entry.agent}" data-testid="inbox-reply" value={draft} oninput={(event) => (drafts[id] = event.currentTarget.value)} onkeydown={onkey}></textarea>
       <button type="button" class="send" aria-label="Send" data-testid="inbox-send" disabled={busy || !draft.trim()} onclick={() => reply(draft)}><ArrowUp size={16} /></button>
     </div>
-    <p class="note" role="status" data-testid="inbox-note">{busy ? 'Sending…' : delivered ? `Sent to ${entry.agent}` : ''}</p>
+    <p class="note" role="status" data-testid="inbox-note">{held ?? (busy ? 'Sending…' : delivered ? `Sent to ${entry.agent}` : '')}</p>
   </footer>
 </article>
 

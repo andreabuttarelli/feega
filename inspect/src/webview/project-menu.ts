@@ -1,3 +1,4 @@
+import type { AwayInbox } from '../host/peer/inbox-share';
 import type { ChatRail } from './chat-groups';
 import type { InboxItem } from './inbox-item';
 import type { PublishMark } from './publish-button';
@@ -82,6 +83,7 @@ export type DeskState = {
   selections?: NamedSelection[];
   chatRail?: ChatRail;
   seat?: DeskSeat;
+  awayInbox?: AwayInbox[];
 };
 
 export enum DeskAct {
@@ -114,6 +116,7 @@ export enum DeskAct {
   FilterRestore = 'filter-restore',
   ChatRail = 'chat-rail',
   Inbox = 'inbox',
+  AwayInbox = 'away-inbox',
   SetRoom = 'set-room',
   TakeShell = 'take-shell',
   ReachChat = 'reach-chat'

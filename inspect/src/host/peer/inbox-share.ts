@@ -1,27 +1,26 @@
 import { InboxAct, type InboxAsk, type InboxItem } from '../../webview/inbox-item';
 
 export enum ShareKind {
+  Watch = 'inbox-watch',
   Rows = 'inbox-rows',
-  Ask = 'inbox-ask',
-  Taken = 'inbox-taken'
+  Ask = 'inbox-ask'
 }
 
 export type Computer = { id: string; name: string };
 
 export type SharedProject = { key: string; name: string; inbox: InboxItem[] };
 
-export type ShareMessage =
-  | { kind: ShareKind.Rows; projects: SharedProject[] }
-  | { kind: ShareKind.Ask; rid: string; project: string; ask: InboxAsk }
-  | { kind: ShareKind.Taken; rid: string };
+export type InboxRows = { kind: ShareKind.Rows; projects: SharedProject[]; taken: string[] };
 
 type HeldAsk = { rid: string; project: string; ask: InboxAsk };
 
-type Held = { name: string; projects: SharedProject[]; asks: HeldAsk[] };
+export type InboxAskMessage = HeldAsk & { kind: ShareKind.Ask };
+
+export type Held = { name: string; projects: SharedProject[]; asks: HeldAsk[] };
 
 export type AwayInboxState = Record<string, Held>;
 
-export type AwayInbox = { computer: string; name: string; online: boolean; projects: SharedProject[]; queued: { project: string; id: string }[] };
+export type AwayInbox = { computer: string; name: string; online: boolean; projects: SharedProject[]; queued: { project: string; id: string; act: InboxAct }[] };
 
 export type OwnInboxDeps = {
   projects: () => SharedProject[];
@@ -31,17 +30,20 @@ export type OwnInboxDeps = {
 };
 
 export type AwayInboxesDeps = {
-  say: (computer: string, message: ShareMessage) => void;
+  say: (computer: string, message: InboxAskMessage) => void;
   changed: () => void;
   save: (state: AwayInboxState) => void;
   saved: AwayInboxState;
   newId: () => string;
 };
 
-const TAKEN_KEPT = 1000;
+const ROWS_MAX_CHARS = 120_000;
+const TAKEN_KEPT = 200;
+const MARKED: Partial<Record<InboxAct, Partial<InboxItem>>> = { [InboxAct.Seen]: { seen: true }, [InboxAct.Later]: { later: true } };
 const PROJECTS_MAX = 50;
 const ITEMS_MAX = 200;
 const ASK_TEXT_MAX = 20_000;
+const ID_MAX = 100;
 const ACTS: string[] = Object.values(InboxAct);
 const TEXTS = ['id', 'agent', 'title', 'body', 'yes'] as const;
 const NUMBERS = ['at', 'replies', 'tries'] as const;
@@ -81,44 +83,64 @@ const isAsk = (value: unknown): value is InboxAsk => {
   return ACTS.includes(String(act)) && typeof id === 'string' && (text === undefined || (typeof text === 'string' && text.length <= ASK_TEXT_MAX));
 };
 
-const READS: Record<ShareKind, (fields: Fields) => boolean> = {
-  [ShareKind.Rows]: ({ projects }) => Array.isArray(projects) && projects.length <= PROJECTS_MAX && projects.every(isProject),
-  [ShareKind.Ask]: ({ rid, project, ask }) => typeof rid === 'string' && typeof project === 'string' && isAsk(ask),
-  [ShareKind.Taken]: ({ rid }) => typeof rid === 'string'
+const fitting = (projects: SharedProject[]): SharedProject[] => {
+  let left = ROWS_MAX_CHARS;
+  const kept = new Set(
+    projects
+      .flatMap((project) => project.inbox)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, ITEMS_MAX)
+      .filter((item) => (left -= JSON.stringify(item).length) >= 0)
+  );
+
+  return projects.slice(0, PROJECTS_MAX).map((project) => ({ ...project, inbox: project.inbox.filter((item) => kept.has(item)) }));
 };
 
-export const shareMessage = (value: unknown): ShareMessage | null => {
-  const fields = fieldsOf(value);
-  const reads = Object.values(ShareKind).includes(fields.kind as ShareKind) ? READS[fields.kind as ShareKind] : null;
+export const rowsOf = (value: unknown): InboxRows | null => {
+  const { kind, projects, taken } = fieldsOf(value);
 
-  return reads?.(fields) ? (value as ShareMessage) : null;
+  return kind === ShareKind.Rows && Array.isArray(projects) && projects.length <= PROJECTS_MAX && projects.every(isProject) && areTexts(taken) ? { kind, projects, taken: taken as string[] } : null;
+};
+
+export const askOf = (value: unknown): InboxAskMessage | null => {
+  const { kind, rid, project, ask } = fieldsOf(value);
+
+  return kind === ShareKind.Ask && typeof rid === 'string' && rid.length <= ID_MAX && typeof project === 'string' && isAsk(ask) ? { kind, rid, project, ask: { act: ask.act, id: ask.id, ...(ask.text !== undefined && { text: ask.text }) } } : null;
+};
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const marked = (item: InboxItem, project: string, asks: HeldAsk[]): InboxItem =>
+  asks.filter((one) => one.project === project && one.ask.id === item.id).reduce((now, { ask }) => ({ ...now, ...MARKED[ask.act] }), item);
+
+export const awayAskOf = (text: string): { project: string; ask: InboxAsk } | null => {
+  try {
+    const { project, ask } = fieldsOf(JSON.parse(text));
+
+    return typeof project === 'string' && isAsk(ask) ? { project, ask } : null;
+  } catch {
+    return null;
+  }
 };
 
 export function ownInbox({ projects, act, save, saved }: OwnInboxDeps) {
   let taken = saved;
 
   return {
-    rows: (): ShareMessage => ({ kind: ShareKind.Rows, projects: projects().slice(0, PROJECTS_MAX).map((project) => ({ ...project, inbox: project.inbox.slice(0, ITEMS_MAX) })) }),
-    take: (raw: unknown): ShareMessage | null => {
-      const message = shareMessage(raw);
-      if (message?.kind !== ShareKind.Ask) {
-        return null;
+    rows: (): InboxRows => ({ kind: ShareKind.Rows, projects: fitting(projects()), taken }),
+    take: ({ rid, project, ask }: InboxAskMessage): void => {
+      if (taken.includes(rid) || !projects().some((one) => one.key === project)) {
+        return;
       }
-      const { rid, project, ask } = message;
-      if (!taken.includes(rid)) {
-        taken = [...taken, rid].slice(-TAKEN_KEPT);
-        save(taken);
-        act(project, ask);
-      }
-
-      return { kind: ShareKind.Taken, rid };
+      taken = [...taken, rid].slice(-TAKEN_KEPT);
+      save(taken);
+      act(project, ask);
     }
   };
 }
 
 export function awayInboxes({ say, changed, save, saved, newId }: AwayInboxesDeps) {
   const computers = new Map<string, Held>(Object.entries(saved));
-  const connected = new Set<string>();
 
   const keep = () => {
     save(Object.fromEntries(computers));
@@ -128,53 +150,41 @@ export function awayInboxes({ say, changed, save, saved, newId }: AwayInboxesDep
   const sayAsk = (computer: string, held: HeldAsk) => say(computer, { kind: ShareKind.Ask, ...held });
 
   return {
-    hear: (computer: string, raw: unknown) => {
-      const held = computers.get(computer);
-      const message = shareMessage(raw);
-      if (!held || !message || message.kind === ShareKind.Ask) {
+    hear: ({ id, name }: Computer, raw: unknown) => {
+      const rows = rowsOf(raw);
+      if (!rows) {
         return;
       }
-      if (message.kind === ShareKind.Rows) {
-        held.projects = message.projects;
+      const waiting = (computers.get(id)?.asks ?? []).filter((one) => !rows.taken.includes(one.rid));
+      const next = { name, projects: rows.projects, asks: waiting };
+      if (!same(computers.get(id), next)) {
+        computers.set(id, next);
+        keep();
       }
-      if (message.kind === ShareKind.Taken) {
-        held.asks = held.asks.filter((one) => one.rid !== message.rid);
-      }
-      keep();
-    },
-    online: ({ id, name }: Computer) => {
-      const held = { ...(computers.get(id) ?? { projects: [], asks: [] }), name };
-      computers.set(id, held);
-      connected.add(id);
-      held.asks.forEach((one) => sayAsk(id, one));
-      keep();
-    },
-    offline: (computer: string) => {
-      connected.delete(computer);
-      changed();
+      waiting.filter((one) => rows.projects.some((project) => project.key === one.project)).forEach((one) => sayAsk(id, one));
     },
     ask: (computer: string, project: string, ask: InboxAsk) => {
       const held = computers.get(computer);
-      if (!held) {
+      if (!held || held.asks.some((one) => one.project === project && same(one.ask, ask))) {
         return;
       }
       const one = { rid: newId(), project, ask };
       held.asks = [...held.asks, one];
       keep();
-      connected.has(computer) && sayAsk(computer, one);
+      sayAsk(computer, one);
     },
     keepOnly: (ids: string[]) => {
       const left = [...computers.keys()].filter((id) => !ids.includes(id));
-      left.forEach((id) => (computers.delete(id), connected.delete(id)));
+      left.forEach((id) => computers.delete(id));
       left.length > 0 && keep();
     },
-    rows: (): AwayInbox[] =>
+    rows: (online: string[]): AwayInbox[] =>
       [...computers].map(([computer, { name, projects, asks }]) => ({
         computer,
         name,
-        online: connected.has(computer),
-        projects,
-        queued: asks.map(({ project, ask }) => ({ project, id: ask.id }))
+        online: online.includes(computer),
+        projects: projects.map((project) => ({ ...project, inbox: project.inbox.map((item) => marked(item, project.key, asks)) })),
+        queued: asks.map(({ project, ask }) => ({ project, id: ask.id, act: ask.act }))
       }))
   };
 }

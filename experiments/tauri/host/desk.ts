@@ -32,6 +32,8 @@ import { DeskAct, MenuPart, type CloudProject, type DeskState, type DeskSummary,
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
 import { railOf } from '../../../inspect/src/webview/rail-sync';
 import type { ComputerLine } from '../../../inspect/src/host/peer/computer-link';
+import { inboxDesk } from '../../../desktop/src/main/inbox-desk';
+import type { InboxRows } from '../../../inspect/src/host/peer/inbox-share';
 import { sharedSidebar, type SharedComputer, type SharedSidebar } from '../../../desktop/src/main/shared-sidebar';
 import { railDesk, seedRail } from '../../../desktop/src/main/desk-rail';
 import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
@@ -176,7 +178,7 @@ export type HomePorts = {
   data?: string;
 };
 
-type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void };
+type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void; inbox?: (rows: InboxRows) => void };
 
 type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry; tabs: DeskTab[]; activeTab: string; branch: string | null; mainBranch: string | null };
 
@@ -233,6 +235,22 @@ export function deskService({ store, platform, send, closed, start, home, access
   let chatRows: AllChat[] = [];
   let localChatRows: AllChat[] = [];
   let shared: SharedSidebar | null = null;
+  const inbox = inboxDesk({
+    data: home?.data,
+    email: () => home?.account?.email() ?? null,
+    projects: () =>
+      projects.flatMap((project) => {
+        const key = project.summary.inbox && dirKey(project.dir);
+
+        return key ? [{ key, name: basename(project.dir), inbox: project.summary.inbox ?? [] }] : [];
+      }),
+    act: (key, ask) => {
+      const project = projects.find((one) => dirKey(one.dir) === key);
+      project && send({ do: Order.Push, label: project.label, event: 'inbox', payload: JSON.stringify(ask) });
+    },
+    say: (computer, message) => void shared?.say(computer, message),
+    changed: () => tell()
+  });
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
@@ -377,11 +395,16 @@ export function deskService({ store, platform, send, closed, start, home, access
     const chatRail = synced ? railOf(synced) : (store.get().chatRail ?? emptyRail());
     const news = sidebarNews(localChatRows, chatRail, synced);
     lastSidebar = news;
-    seated().forEach((project) => project.line?.sidebar?.(news));
+    const inboxRows = inbox.rows();
+    const awayInbox = inbox.away(shared?.online() ?? []);
+    seated().forEach((project) => {
+      project.line?.sidebar?.(news);
+      project.line?.inbox?.(inboxRows);
+    });
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
       const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) || (project.label === seats.shell() && filled.has(current ?? '')) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, chatRail);
-      const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn, seat: platform === SEE_THROUGH && projects.includes(project) ? seats.seatOf(project.label) : undefined };
+      const full = { ...state, awayInbox, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn, seat: platform === SEE_THROUGH && projects.includes(project) ? seats.seatOf(project.label) : undefined };
       const sig = stateText(full);
       if (!stateChanged(lastStates.get(project.label) ?? '', full)) {
         continue;
@@ -413,6 +436,7 @@ export function deskService({ store, platform, send, closed, start, home, access
           open: home.openComputer,
           ...(home.account && { account: home.account }),
           ...(home.data && { data: home.data }),
+          inbox,
           rail: { synced: () => rail.synced(), merge: (incoming) => rail.merge(incoming) },
           changed: () => {
             refreshChats();
@@ -621,6 +645,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       onFocus: () => void (project.windowed && send({ do: Order.Focus })),
       onReach: (key) => void reach(project, key),
       onRail: (synced) => void shared?.receive(synced),
+      onInboxAsk: inbox.take,
       onPeers: (count) => {
         project.peers = count;
         project.used = Date.now();
@@ -637,10 +662,11 @@ export function deskService({ store, platform, send, closed, start, home, access
         project.pid = host.pid;
         project.stop = host.stop;
         project.give = host.give;
-        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached, ...(host.sidebar && { sidebar: host.sidebar }) } : undefined;
+        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached, ...(host.sidebar && { sidebar: host.sidebar }), ...(host.inbox && { inbox: host.inbox }) } : undefined;
         if (lastSidebar) {
           project.line?.sidebar?.(lastSidebar);
         }
+        project.line?.inbox?.(inbox.rows());
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
@@ -1120,6 +1146,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => void> = {
     [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
     [DeskAct.Inbox]: (key, ask) => void (byLabel(key) && send({ do: Order.Push, label: key, event: 'inbox', payload: ask })),
+    [DeskAct.AwayInbox]: inbox.ask,
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),

@@ -1,5 +1,6 @@
 import { cleanRail, type ChatRail } from '../../webview/chat-groups';
 import { syncedOf, type SyncedRail } from '../../webview/rail-sync';
+import { askOf, rowsOf, type InboxAskMessage, type InboxRows } from './inbox-share';
 
 export type ReachAt = { key: string; url: string | null; secret: string };
 
@@ -17,7 +18,9 @@ enum Word {
   Reach = 'feega-reach ',
   Peers = 'feega-peers ',
   Sidebar = 'feega-sidebar ',
-  Rail = 'feega-rail '
+  Rail = 'feega-rail ',
+  Inbox = 'feega-inbox ',
+  InboxAsk = 'feega-inbox-ask '
 }
 
 const KEY = /^[0-9a-f]{16}$/;
@@ -169,3 +172,23 @@ export const railIn = (line: string): SyncedRail | null => {
     return null;
   }
 };
+
+const jsonAfter = (word: Word, line: string): unknown => {
+  const text = after(word, line);
+  if (text === null) {
+    return null;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+export const inboxLine = (rows: InboxRows): string => `${Word.Inbox}${JSON.stringify(rows)}\n`;
+
+export const inboxIn = (line: string): InboxRows | null => rowsOf(jsonAfter(Word.Inbox, line));
+
+export const inboxAskLine = (ask: InboxAskMessage): string => `${Word.InboxAsk}${JSON.stringify(ask)}`;
+
+export const inboxAskIn = (line: string): InboxAskMessage | null => askOf(jsonAfter(Word.InboxAsk, line));

@@ -1,9 +1,12 @@
 import { bridge, desk } from './desk-state.svelte';
+import { farRowId } from './far-chat';
 import { inOrder, InboxAct, type InboxItem } from './inbox-item';
 import { DeskAct } from './project-menu';
 import { facts, inboxAct, inboxItems } from './swipes/swipe-deck.svelte';
 
-export type InboxEntry = InboxItem & { key: string | null; project: string };
+type Away = { id: string; name: string; online: boolean; answered: boolean };
+
+export type InboxEntry = InboxItem & { key: string | null; project: string; away?: Away };
 
 const ANSWER_MS = 6000;
 const QUIET = new Set([InboxAct.Seen, InboxAct.Later, InboxAct.Talk]);
@@ -14,21 +17,43 @@ const fromHere = $derived(inboxItems().map((item): InboxEntry => ({ ...item, key
 
 const fromOthers = $derived((desk.state?.projects ?? []).filter((project) => !project.current).flatMap((project) => (project.inbox ?? []).map((item): InboxEntry => ({ ...item, key: project.key, project: project.name }))));
 
-const all = $derived(inOrder([...fromHere, ...fromOthers]));
+const fromAway = $derived(
+  (desk.state?.awayInbox ?? []).flatMap(({ computer, name, online, projects, queued }) =>
+    projects.flatMap((project) =>
+      project.inbox.map((item): InboxEntry => {
+        const answered = queued.some((one) => one.project === project.key && one.id === item.id && !QUIET.has(one.act));
 
-const waitingCount = $derived(all.filter((entry) => !entry.later).length);
+        return { ...item, key: project.key, project: project.name, away: { id: computer, name, online, answered } };
+      })
+    )
+  )
+);
+
+const all = $derived(inOrder([...fromHere, ...fromOthers, ...fromAway]));
+
+const waitingCount = $derived(all.filter((entry) => !entry.later && !entry.away?.answered).length);
 
 export const entries = (): InboxEntry[] => all;
 
 export const inboxCount = (): number => waitingCount;
 
-export const entryId = (entry: InboxEntry): string => `${entry.key ?? ''}/${entry.id}`;
+export const entryId = (entry: InboxEntry): string => `${entry.away?.id ?? ''}/${entry.key ?? ''}/${entry.id}`;
 
-export const sending = (entry: InboxEntry): boolean => entry.busy || (asked[entryId(entry)]?.tries === entry.tries && !asked[entryId(entry)].late);
+export const fromOf = (entry: InboxEntry): string => [entry.agent, entry.project, entry.away?.name].filter(Boolean).join(' · ');
+
+export const heldNote = (entry: InboxEntry): string | null => (entry.away?.answered && !entry.away.online ? `Your answer goes out when ${entry.away.name} is back.` : null);
+
+export const farChatOf = (entry: InboxEntry): string | null => {
+  const row = entry.chat ? desk.state?.chats.find((one) => one.computer?.id === entry.away?.id && one.chat === entry.chat) : undefined;
+
+  return row?.computer ? farRowId(row) : null;
+};
+
+export const sending = (entry: InboxEntry): boolean => entry.busy || Boolean(entry.away?.answered) || (asked[entryId(entry)]?.tries === entry.tries && !asked[entryId(entry)].late);
 
 export const problemOf = (entry: InboxEntry): string | null => {
   const sent = asked[entryId(entry)];
-  if (sent?.late && sent.tries === entry.tries && !entry.busy) {
+  if (sent?.late && !entry.away?.answered && sent.tries === entry.tries && !entry.busy) {
     return `${entry.project} did not answer. Open the chat and try again.`;
   }
 
@@ -45,6 +70,10 @@ function awaitAnswer(entry: InboxEntry) {
 export function askInbox(entry: InboxEntry, act: InboxAct, text = '') {
   if (!entry.key) {
     inboxAct({ act, id: entry.id, text });
+    return;
+  }
+  if (entry.away) {
+    bridge?.act(DeskAct.AwayInbox, entry.away.id, JSON.stringify({ project: entry.key, ask: { act, id: entry.id, text } }));
     return;
   }
   if (act === InboxAct.Talk) {

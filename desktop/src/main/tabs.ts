@@ -1,3 +1,4 @@
+import type { InboxAskMessage, InboxRows } from '../../../inspect/src/host/peer/inbox-share';
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -58,14 +59,14 @@ const READY_POLL_MS = 250;
 const READY_LIMIT_MS = 75_000;
 
 type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
-type Line = { secret: string; reached: (at: ReachAt) => void; sidebar: (sidebar: Sidebar) => void };
+type Line = { secret: string; reached: (at: ReachAt) => void; sidebar: (sidebar: Sidebar) => void; inbox: (rows: InboxRows) => void };
 type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null; line?: Line; behind?: boolean; peers?: number; used?: number };
 
 const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; rail?: (synced: SyncedRail) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; rail?: (synced: SyncedRail) => void; inboxAsk?: (ask: InboxAskMessage) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -75,6 +76,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   const flushes = new Map<string, () => void>();
   let spare: string | null = null;
   let lastSidebar: Sidebar | null = null;
+  let lastInbox: InboxRows | null = null;
   const seats = oneShell();
   let raised = '';
   let painting = 0;
@@ -410,6 +412,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       onHealth: ({ event, data }) => config.log(event, data),
       onReach: (key) => void reach(id, key),
       onRail: (synced) => config.rail?.(synced),
+      onInboxAsk: (ask) => config.inboxAsk?.(ask),
       onPeers: (count) => {
         const tab = tabs.get(id);
         if (tab) {
@@ -447,7 +450,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const tab = tabs.get(id);
     if (tab && cli) {
       tab.stop = cli.stop;
-      tab.line = { secret: cli.secret, reached: cli.reached, sidebar: cli.sidebar };
+      tab.line = { secret: cli.secret, reached: cli.reached, sidebar: cli.sidebar, inbox: cli.inbox };
+      if (lastInbox) {
+        cli.inbox(lastInbox);
+      }
       if (lastSidebar) {
         cli.sidebar?.(lastSidebar);
       }
@@ -715,6 +721,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       lastSidebar = news;
       for (const tab of tabs.values()) {
         tab.line?.sidebar?.(news);
+      }
+    },
+    inbox: (rows: InboxRows) => {
+      lastInbox = rows;
+      for (const tab of tabs.values()) {
+        tab.line?.inbox(rows);
       }
     },
     idOf: (dir: string) => listed().find((t) => t.info.dir === dir)?.info.id ?? null,

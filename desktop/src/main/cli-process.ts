@@ -9,7 +9,8 @@ import { awakeBlocker, type PowerBlocker } from './awake-blocker';
 import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
-import { peersIn, railIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
+import type { InboxAskMessage, InboxRows } from '../../../inspect/src/host/peer/inbox-share';
+import { inboxAskIn, inboxLine, peersIn, railIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import type { SyncedRail } from '../../../inspect/src/webview/rail-sync';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
@@ -34,6 +35,7 @@ export type CliEvents = {
   onReach: (key: string) => void;
   onPeers: (count: number) => void;
   onRail?: (synced: SyncedRail) => void;
+  onInboxAsk?: (ask: InboxAskMessage) => void;
 };
 
 const MAX_PORT = 65535;
@@ -90,6 +92,7 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
   let buffer = '';
   let urlHeard = false;
   let lastSidebar = '';
+  let lastInbox = '';
 
   const take = (chunk: Buffer) => {
     buffer += chunk.toString('utf8');
@@ -112,6 +115,11 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
       const rail = railIn(line);
       if (rail) {
         events.onRail?.(rail);
+        continue;
+      }
+      const inboxAsk = inboxAskIn(line);
+      if (inboxAsk) {
+        events.onInboxAsk?.(inboxAsk);
         continue;
       }
       const health = healthOf(line);
@@ -172,6 +180,17 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
         return;
       }
       lastSidebar = line;
+      child.stdin.write(line);
+    },
+    inbox: (rows: InboxRows) => {
+      if (exited) {
+        return;
+      }
+      const line = inboxLine(rows);
+      if (line === lastInbox) {
+        return;
+      }
+      lastInbox = line;
       child.stdin.write(line);
     },
     give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),

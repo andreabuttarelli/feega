@@ -1,4 +1,5 @@
-import { reachedIn, reachLine, secretIn, sidebarIn, type ReachAt, type Sidebar } from './desk-lines';
+import { inboxIn, reachedIn, reachLine, secretIn, sidebarIn, type ReachAt, type Sidebar } from './desk-lines';
+import type { InboxRows } from './inbox-share';
 
 const OPENING_LIMIT_MS = 90_000;
 
@@ -9,12 +10,16 @@ export type DeskLink = {
   reach: (key: string) => Promise<ReachAt | null>;
   sidebar: () => Sidebar | null;
   onSidebar: (listener: () => void) => () => void;
+  inbox: () => InboxRows | null;
+  onInbox: (listener: () => void) => () => void;
 };
 
 export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS): DeskLink {
   const waiting = new Map<string, { answer: Promise<ReachAt | null>; settle: (at: ReachAt | null) => void }>();
   const sidebarListeners = new Set<() => void>();
+  const inboxListeners = new Set<() => void>();
   let latestSidebar: Sidebar | null = null;
+  let latestInbox: InboxRows | null = null;
   let secret: string | null = null;
   let buffer = '';
 
@@ -26,6 +31,11 @@ export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS
     if (next) {
       latestSidebar = next;
       sidebarListeners.forEach((listener) => listener());
+    }
+    const inbox = inboxIn(line);
+    if (inbox) {
+      latestInbox = inbox;
+      inboxListeners.forEach((listener) => listener());
     }
   };
 
@@ -59,6 +69,14 @@ export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS
 
       return () => {
         sidebarListeners.delete(listener);
+      };
+    },
+    inbox: () => latestInbox,
+    onInbox: (listener) => {
+      inboxListeners.add(listener);
+
+      return () => {
+        inboxListeners.delete(listener);
       };
     }
   };

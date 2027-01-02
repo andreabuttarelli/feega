@@ -29,6 +29,7 @@ import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 import type { Elsewhere } from '../phone/elsewhere';
 import type { AwayPhone, Reach } from '../peer/away-lines';
 import { GROUP_ANSWER, GROUP_CALL, GROUP_REFUSED, vettedCall, type GroupCalls } from '../peer/group-calls';
+import { askOf, ShareKind, type InboxAskMessage, type InboxRows } from '../peer/inbox-share';
 import { RAIL_MERGE, syncedOf, type SyncedRail } from '../../webview/rail-sync';
 
 import { dirKey } from '../chats/all-chats';
@@ -72,6 +73,8 @@ export enum Leaving {
   KeepSession = 'keep-session'
 }
 
+export type InboxPort = { now: () => InboxRows | null; changed: (listener: () => void) => () => void; take: (ask: InboxAskMessage) => void };
+
 export type ShareClientOptions = {
   door?: Door;
   leaving?: Leaving;
@@ -102,6 +105,7 @@ export type ShareClientOptions = {
   reach?: Reach;
   groupCalls?: GroupCalls;
   rail?: (synced: SyncedRail) => void;
+  inbox?: InboxPort;
   ownerRecheckMs?: number;
   place?: Place;
   machineOwner?: string;
@@ -122,7 +126,7 @@ type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enro
 
 type Proving = { grant: string; deviceId: string; challenge: string };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean };
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean; tellInbox?: () => void };
 
 type OtherEditor = { url: URL; secret: string };
 
@@ -178,7 +182,7 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, reach, groupCalls: groupCallPort, rail: railPort, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor, keepAliveMs = KEEP_ALIVE_MS } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, reach, groupCalls: groupCallPort, rail: railPort, inbox: inboxPort, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor, keepAliveMs = KEEP_ALIVE_MS } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -655,6 +659,22 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     typeof cid === 'string' && toVisitor(lane, streamId, seat, { kind: PHONE_ACK, cid });
   }
 
+  function inboxHeard(lane: Lane, streamId: number, seat: Seat, message: { kind?: string }) {
+    if (!inboxPort || !provenPhone(seat)) {
+      return;
+    }
+    if (message.kind === ShareKind.Watch) {
+      seat.tellInbox = () => {
+        const rows = inboxPort.now();
+        rows && provenPhone(seat) && toVisitor(lane, streamId, seat, rows);
+      };
+      seat.tellInbox();
+      return;
+    }
+    const ask = askOf(message);
+    ask && inboxPort.now() && inboxPort.take(ask);
+  }
+
   const refuseGroupCall = (lane: Lane, streamId: number, seat: Seat, cid: unknown) =>
     toVisitor(lane, streamId, seat, { kind: GROUP_REFUSED, of: GROUP_CALL, ...(typeof cid === 'string' && { cid }) });
 
@@ -697,6 +717,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     if (message.kind === GROUP_CALL && !seat.owner) {
       refuseGroupCall(lane, streamId, seat, (message as { cid?: unknown }).cid);
+      return;
+    }
+    if (message.kind === ShareKind.Watch || message.kind === ShareKind.Ask) {
+      inboxHeard(lane, streamId, seat, message);
       return;
     }
     if (message.kind === RAIL_MERGE && !seat.owner) {
@@ -1007,6 +1031,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   const dropStreams = () => [...streams.keys()].forEach(release);
   const stopWatchingPhones = phones?.onRemoved(endDevice);
+  const stopWatchingInbox = inboxPort?.changed(() => sockets.forEach((seat) => seat.tellInbox?.()));
 
   let settled = (_value: void | PromiseLike<void>): void => undefined;
   let failed = (_reason: Error): void => undefined;
@@ -1097,6 +1122,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     close: () => {
       stopped = true;
       stopWatchingPhones?.();
+      stopWatchingInbox?.();
       peers?.closeAll('session closed');
       leaving === Leaving.EndSession && send(emptyFrame(CONTROL_STREAM, FrameType.Close));
       relay?.close(NORMAL_CLOSE);
