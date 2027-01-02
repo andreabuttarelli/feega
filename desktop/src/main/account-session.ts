@@ -28,11 +28,11 @@ export function sharedAccount(userData: string, ports: AccountPorts, home: strin
   let held = readAccountFile(sessionPath);
   let signing: AbortController | null = null;
   let waiting = false;
-  let notify = () => {};
+  const listeners = new Set<() => void>();
 
   shared.subscribe?.(() => {
     held = readAccountFile(sessionPath);
-    notify();
+    listeners.forEach((listener) => listener());
   });
 
   return {
@@ -42,7 +42,7 @@ export function sharedAccount(userData: string, ports: AccountPorts, home: strin
     waiting: () => waiting,
     cancel: () => signing?.abort(),
     follow: (fn: () => void) => {
-      notify = fn;
+      listeners.add(fn);
     },
     start: async (changed: () => void, provider?: SignInProvider): Promise<boolean> => {
       signing?.abort();

@@ -17,7 +17,7 @@ import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
 import type { settingsStore } from '../../../desktop/src/main/store';
 import { Channel } from '../../../desktop/src/main/types';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
-import { startChatOn } from '../../../inspect/src/host/peer/computer-link';
+import { openComputerLine, startChatOn } from '../../../inspect/src/host/peer/computer-link';
 import { feegaHome } from '../../../inspect/src/host/feega-home';
 import { hostFiles } from '../../../npx/src/host/files';
 import { Order, type deskService } from './desk';
@@ -121,6 +121,26 @@ export function screenHost({ data, host, store, desk, hear, send }: ScreenDeps) 
 
       return screen.call(call);
     },
-    home: { signedIn: screen.signedIn, userId: screen.userId, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
+    home: {
+      signedIn: screen.signedIn,
+      userId: screen.userId,
+      cloud: screen.cloud,
+      arrive: screen.arrive,
+      changed: screen.publish,
+      openCloud: screen.openCloud,
+      cancelSignIn: screen.cancelSignIn,
+      signOut: screen.signOut,
+      flush: screen.flush,
+      clone: (repo: string) => void screen.cloneRepo(repo),
+      computers: async () => {
+        const found = await screen.loadComputers();
+
+        return found.map(({ id, name, online }) => ({ id, name, online }));
+      },
+      openComputer: (id) =>
+        openComputerLine(id, null, { base: webUrl, token: account.token, name: hostname(), keys: join(feegaHome(), LINK_KEYS_FILE) }),
+      account: { email: () => account.email(), follow: (listener) => account.follow(listener) },
+      data
+    }
   };
 }

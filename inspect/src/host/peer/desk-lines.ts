@@ -1,4 +1,5 @@
 import { cleanRail, type ChatRail } from '../../webview/chat-groups';
+import { syncedOf, type SyncedRail } from '../../webview/rail-sync';
 
 export type ReachAt = { key: string; url: string | null; secret: string };
 
@@ -8,14 +9,15 @@ export type SidebarFace = { shape: string; color: string; face: string };
 
 export type SidebarEmpty = { chat: string; project: string; agent: string; face: SidebarFace | null };
 
-export type Sidebar = { rail: ChatRail; states: Record<string, SidebarState>; empty: SidebarEmpty[]; mark: string };
+export type Sidebar = { rail: ChatRail; synced?: SyncedRail; states: Record<string, SidebarState>; empty: SidebarEmpty[]; mark: string };
 
 enum Word {
   Secret = 'feega-peer-secret ',
   Reached = 'feega-reached ',
   Reach = 'feega-reach ',
   Peers = 'feega-peers ',
-  Sidebar = 'feega-sidebar '
+  Sidebar = 'feega-sidebar ',
+  Rail = 'feega-rail '
 }
 
 const KEY = /^[0-9a-f]{16}$/;
@@ -125,11 +127,15 @@ export const sidebarIn = (line: string): Sidebar | null => {
     return null;
   }
   try {
-    const raw = JSON.parse(text) as { rail?: unknown; states?: unknown; empty?: unknown; mark?: unknown } | null;
+    const raw = JSON.parse(text) as { rail?: unknown; synced?: unknown; states?: unknown; empty?: unknown; mark?: unknown } | null;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return null;
     }
     if (!raw.rail || typeof raw.rail !== 'object' || Array.isArray(raw.rail)) {
+      return null;
+    }
+    const synced = raw.synced === undefined ? undefined : syncedOf(raw.synced);
+    if (raw.synced !== undefined && !synced) {
       return null;
     }
     const states = statesOf(raw.states);
@@ -144,7 +150,21 @@ export const sidebarIn = (line: string): Sidebar | null => {
       return null;
     }
 
-    return { rail: cleanRail(raw.rail), states, empty, mark: raw.mark };
+    return { ...(synced && { synced }), rail: cleanRail(raw.rail), states, empty, mark: raw.mark };
+  } catch {
+    return null;
+  }
+};
+
+export const railLine = (synced: SyncedRail): string => `${Word.Rail}${JSON.stringify(synced)}\n`;
+
+export const railIn = (line: string): SyncedRail | null => {
+  const text = after(Word.Rail, line);
+  if (text === null) {
+    return null;
+  }
+  try {
+    return syncedOf(JSON.parse(text));
   } catch {
     return null;
   }

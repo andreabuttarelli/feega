@@ -357,7 +357,9 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
         const mine = unkept(ids);
         mine.forEach((row) => ids.add(row.id));
 
-        return JSON.stringify({ ...message, ...(side && { rail: side.rail }), chats: [...here, ...mine, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
+        const rail = side ? { ...side.rail, ...(side.synced && { synced: side.synced }) } : undefined;
+
+        return JSON.stringify({ ...message, ...(rail && { rail }), chats: [...here, ...mine, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
       }, text);
     },
     says: (message, phone) => {

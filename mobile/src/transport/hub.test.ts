@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hub, inProject, projectNames, type Source } from './hub';
-import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
+import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Rail, type Thread, type ThreadEvent, type Transport } from './types';
 
 const thread = (id: string, project: string, updatedAt: number): Thread => ({ id, agent: 'claude', title: id, last: '', updatedAt, running: false, project });
 
@@ -230,6 +230,111 @@ describe('Hub', () => {
 
   it('refuses an id from a host it does not know', async () => {
     await expect(new Hub(sources).send('ghost|c1', 'hi')).rejects.toThrow(/ghost/);
+  });
+
+  it('shows one group when two computers send the same synced rail', () => {
+    const watches = new Map<string, (list: { threads: Thread[]; rail: Rail | null }) => void>();
+    const withWatch = (id: string, threads: Thread[]): Transport => ({
+      ...fake([], []).transport,
+      listThreads: async () => threads,
+      watchThreads: (listener) => {
+        watches.set(id, listener);
+
+        return () => undefined;
+      }
+    });
+    const hub = new Hub([
+      { id: 'mac', label: 'Mac', transport: withWatch('mac', [thread('a', 'site', 1)]) },
+      { id: 'pc', label: 'PC', transport: withWatch('pc', [thread('b', 'blog', 2)]) }
+    ]);
+    const lists: { threads: Thread[]; rail: Rail | null }[] = [];
+    const stop = hub.watchThreads((list) => lists.push(list));
+    const groups = [{ id: 'g1', name: 'Work', chats: ['a', 'b'] }];
+    const synced = { groups: [{ id: 'g1', name: 'Work', chats: ['a', 'b'], at: 1, since: 1 }], pins: [{ id: 'g1', at: 1, order: 0 }] };
+    watches.get('mac')!({ threads: [thread('a', 'site', 1)], rail: { groups, pins: ['g1'], synced } });
+    watches.get('pc')!({ threads: [thread('b', 'blog', 2)], rail: { groups, pins: ['g1'], synced } });
+    const seen = lists.at(-1)!;
+
+    expect(seen.rail!.groups).toEqual([{ id: 'g1', name: 'Work', chats: ['mac|a', 'pc|b'] }]);
+    expect(seen.rail!.pins).toEqual(['g1']);
+    stop();
+  });
+
+  it('merges synced rails so removals and names win over the other computer, whichever arrives first', () => {
+    const watches = new Map<string, (list: { threads: Thread[]; rail: Rail | null }) => void>();
+    const withWatch = (id: string, threads: Thread[]): Transport => ({
+      ...fake([], []).transport,
+      listThreads: async () => threads,
+      watchThreads: (listener) => {
+        watches.set(id, listener);
+
+        return () => undefined;
+      }
+    });
+    const hub = new Hub([
+      { id: 'mac', label: 'Mac', transport: withWatch('mac', [thread('a', 'site', 1), thread('b', 'site', 2)]) },
+      { id: 'pc', label: 'PC', transport: withWatch('pc', [thread('c', 'blog', 3), thread('d', 'blog', 4)]) }
+    ]);
+    const lists: { threads: Thread[]; rail: Rail | null }[] = [];
+    const stop = hub.watchThreads((list) => lists.push(list));
+    const pcRail: Rail = {
+      groups: [{ id: 'g1', name: 'Old', chats: ['a', 'b', 'c'] }, { id: 'g2', name: null, chats: ['c', 'd'] }],
+      pins: ['g1', 'a'],
+      synced: {
+        groups: [{ id: 'g1', name: 'Old', chats: ['a', 'b', 'c'], at: 100, since: 100 }, { id: 'g2', name: null, chats: ['c', 'd'], at: 100, since: 100 }],
+        pins: [{ id: 'g1', at: 100, order: 0 }, { id: 'a', at: 100, order: 1 }]
+      }
+    };
+    const macRail: Rail = {
+      groups: [{ id: 'g1', name: 'New', chats: ['a', 'b'] }],
+      pins: ['g1'],
+      synced: {
+        groups: [{ id: 'g1', name: 'New', chats: ['a', 'b'], at: 200, since: 100 }, { id: 'g2', name: null, chats: ['c', 'd'], at: 200, since: 100, gone: true }],
+        pins: [{ id: 'g1', at: 200, order: 0 }, { id: 'a', at: 200, order: 1, gone: true }]
+      }
+    };
+    const macThreads = [thread('a', 'site', 1), thread('b', 'site', 2)];
+    const pcThreads = [thread('c', 'blog', 3), thread('d', 'blog', 4)];
+    watches.get('pc')!({ threads: pcThreads, rail: pcRail });
+    watches.get('mac')!({ threads: macThreads, rail: macRail });
+    const first = lists.at(-1)!;
+
+    expect(first.rail!.groups).toEqual([{ id: 'g1', name: 'New', chats: ['mac|a', 'mac|b'] }]);
+    expect(first.rail!.pins).toEqual(['g1']);
+    expect(first.rail!.synced).toBeDefined();
+
+    watches.get('mac')!({ threads: macThreads, rail: macRail });
+    watches.get('pc')!({ threads: pcThreads, rail: pcRail });
+    const second = lists.at(-1)!;
+    expect(second.rail!.groups).toEqual(first.rail!.groups);
+    expect(second.rail!.pins).toEqual(first.rail!.pins);
+    stop();
+  });
+
+  it('keeps joining rails from computers with no synced rail', () => {
+    const watches = new Map<string, (list: { threads: Thread[]; rail: Rail | null }) => void>();
+    const withWatch = (id: string, threads: Thread[]): Transport => ({
+      ...fake([], []).transport,
+      listThreads: async () => threads,
+      watchThreads: (listener) => {
+        watches.set(id, listener);
+
+        return () => undefined;
+      }
+    });
+    const hub = new Hub([
+      { id: 'mac', label: 'Mac', transport: withWatch('mac', [thread('a', 'site', 1)]) },
+      { id: 'pc', label: 'PC', transport: withWatch('pc', [thread('b', 'blog', 2)]) }
+    ]);
+    const lists: { threads: Thread[]; rail: Rail | null }[] = [];
+    const stop = hub.watchThreads((list) => lists.push(list));
+    watches.get('mac')!({ threads: [thread('a', 'site', 1)], rail: { groups: [{ id: 'g1', name: 'Work', chats: ['a'] }], pins: ['g1'] } });
+    watches.get('pc')!({ threads: [thread('b', 'blog', 2)], rail: { groups: [{ id: 'g2', name: null, chats: ['b'] }], pins: ['b'] } });
+    const seen = lists.at(-1)!;
+
+    expect(seen.rail!.groups).toEqual([{ id: 'mac|g1', name: 'Work', chats: ['mac|a'] }, { id: 'pc|g2', name: null, chats: ['pc|b'] }]);
+    expect(seen.rail!.pins).toEqual(['mac|g1', 'pc|b']);
+    stop();
   });
 });
 

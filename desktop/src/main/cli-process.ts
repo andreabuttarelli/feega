@@ -9,7 +9,8 @@ import { awakeBlocker, type PowerBlocker } from './awake-blocker';
 import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
-import { peersIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
+import { peersIn, railIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
+import type { SyncedRail } from '../../../inspect/src/webview/rail-sync';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
@@ -32,6 +33,7 @@ export type CliEvents = {
   onExit: (tail: string, how: HostExit) => void;
   onReach: (key: string) => void;
   onPeers: (count: number) => void;
+  onRail?: (synced: SyncedRail) => void;
 };
 
 const MAX_PORT = 65535;
@@ -105,6 +107,11 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
       const peers = peersIn(line);
       if (peers !== null) {
         events.onPeers(peers);
+        continue;
+      }
+      const rail = railIn(line);
+      if (rail) {
+        events.onRail?.(rail);
         continue;
       }
       const health = healthOf(line);

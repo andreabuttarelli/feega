@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocket, WebSocketServer } from 'ws';
-import { SOCKET_PATH, type Authored, type HostMessage, type ViewMessage } from '../messages';
+import { SOCKET_PATH, ToView, type Authored, type HostMessage, type ViewMessage } from '../messages';
 import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
@@ -13,9 +13,11 @@ import { editorAsset, NEVER_CACHED } from './editor-assets';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
-import { approverOf, Place, standingOf as visitorStanding } from './share/standing';
+import { approverOf, Place, Standing as ShareStanding, standingOf as visitorStanding } from './share/standing';
+import { chatLedger } from './share/chat-ledger';
+import { viewForVisitor } from './share/view-filter';
 import { serveLanding, type Landing } from './landing-server';
-import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
+import { CONTEXT_HEADER, Standing, standingOf, type Known } from './share/visitor-registry';
 import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
 import type { Peer } from './phone/phone-session';
@@ -64,6 +66,7 @@ const FRAMING: Record<SocketOrigin, Record<string, string>> = {
 
 const HOST_CHECKED = new Set([SocketOrigin.Own]);
 const HTTP_FORBIDDEN = 403;
+const PRIVATE_CHAT_VIEWS: ReadonlySet<string> = new Set([ToView.AiChat, ToView.AiChats, ToView.AiChange, ToView.AiEvent, ToView.AiState, ToView.AiQueue, ToView.AiImageData, ToView.MessageRefused, 'phone-ack']);
 
 export type OwnRoute = (request: IncomingMessage, response: ServerResponse) => Promise<boolean>;
 
@@ -93,6 +96,9 @@ const parsed = (text: string): HostMessage | null => {
 
 export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer, elsewhere?: Elsewhere, door?: PeerDoor, own: OwnRoute | null = null): Promise<EditorServer> {
   const sockets = new Set<Peer>();
+  const seats = new WeakMap<object, Known>();
+  const chats = chatLedger();
+  let localOrigin = '';
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const early: HostMessage[] = [];
 
@@ -108,22 +114,48 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   const isStalled = (socket: Peer) => 'bufferedAmount' in socket && (socket as unknown as WebSocket).bufferedAmount > MAX_WAITING_BYTES;
 
-  const broadcast = (text: string) => {
+  const keptFor = (known: Known | undefined, text: string, kind: string): string | null => {
+    if (!known || known.standing === Standing.Host) {
+      return text;
+    }
+    if (known.standing === Standing.Unknown) {
+      return null;
+    }
+    if (!PRIVATE_CHAT_VIEWS.has(kind)) {
+      return text;
+    }
+    const standing = known.standing === Standing.Owner ? ShareStanding.Owner : visitorStanding(known.visitor, place);
+    const seen = viewForVisitor(text, localOrigin, known.visitor, localOrigin, undefined, standing);
+    if (seen.text === null) {
+      return null;
+    }
+    if (standing !== ShareStanding.Owner) {
+      return seen.text;
+    }
+
+    return chats.hears(known.visitor.userId, seen.text);
+  };
+
+  const broadcast = (text: string, kind: string) => {
     for (const socket of sockets) {
       if (!isOpen(socket)) {
+        continue;
+      }
+      const kept = keptFor(seats.get(socket as unknown as object), text, kind);
+      if (kept === null) {
         continue;
       }
       if (isStalled(socket)) {
         (socket as unknown as WebSocket).terminate();
         continue;
       }
-      socket.send(text);
+      socket.send(kept);
     }
   };
 
   const receipt = (editId: string | null) => {
     if (editId !== null) {
-      broadcast(JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt));
+      broadcast(JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt), EDIT_ANSWERED);
     }
   };
 
@@ -168,6 +200,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));
   const bound = (server.address() as { port: number }).port;
+  localOrigin = `http://${HOST}:${bound}`;
   allowed = allowedFrom(ORIGINS[origin](bound));
 
   const atSocket = (request: IncomingMessage) => new URL(request.url ?? '/', 'http://x').pathname === SOCKET_PATH;
@@ -197,6 +230,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   const adopt = (socket: Peer, context: string | string[] | undefined) => {
     const arrived = standingOf(context);
+    seats.set(socket as unknown as object, arrived);
     sockets.add(socket);
     socket.on('close', () => {
       sockets.delete(socket);
@@ -225,7 +259,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const transport: Transport = {
     send: (message: ViewMessage) => {
       const text = JSON.stringify(message);
-      broadcast(text);
+      broadcast(text, String((message as { kind?: unknown }).kind ?? ''));
     },
     receive: (handle) => {
       handlers.push(handle);

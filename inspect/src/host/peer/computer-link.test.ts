@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChatPlace, readAddress, writeAddress } from '../../../../packages/chat-address/src';
 import type { SealableSocket } from '../../../../packages/share-protocol/src/sealed-socket';
-import { LinkFailure, startChatOn, type LinkDeps, type StartAsk } from './computer-link';
+import { LinkFailure, openComputerLine, startChatOn, type LinkDeps, type StartAsk } from './computer-link';
 
 type Wire = { kind: string; [field: string]: unknown };
 
@@ -16,6 +16,7 @@ afterEach(() => folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true
 const otherComputer = (answers: Partial<Record<string, (message: Wire) => Wire | Wire[] | null>> = {}) => {
   const heard: Wire[] = [];
   const opened: string[] = [];
+  const sockets: { emit: (type: string, data?: string) => void }[] = [];
   const replies: Record<string, (message: Wire) => Wire | Wire[] | null> = {
     'owner-enroll': () => [{ kind: 'owner-enrolled', deviceId: 'dev-1' }, { kind: 'owner-ready' }],
     'owner-hello': () => ({ kind: 'owner-challenge', challenge: 'abc' }),
@@ -36,15 +37,16 @@ const otherComputer = (answers: Partial<Record<string, (message: Wire) => Wire |
         heard.push(message);
         [replies[message.kind]?.(message) ?? []].flat().forEach((reply) => queueMicrotask(() => emit('message', JSON.stringify(reply))));
       },
-      close: () => undefined
+      close: () => emit('close')
     };
     opened.push(url);
+    sockets.push({ emit });
     queueMicrotask(() => emit('open'));
 
     return socket;
   };
 
-  return { heard, opened, open };
+  return { heard, opened, sockets, open };
 };
 
 const server = (grant: string | null = 'grant') =>
@@ -147,5 +149,51 @@ describe('starting a chat on another computer', () => {
 
     expect(started).toEqual({ ok: false, failure: LinkFailure.TooBig });
     expect(there.opened).toEqual([]);
+  });
+});
+
+describe('a line that stays open', () => {
+  it('hears everything pushed while next still takes what it asks, until the ear leaves', async () => {
+    const there = otherComputer();
+    const line = await openComputerLine('h1', PROJECT, deps(there));
+    const heard: { kind?: string; [field: string]: unknown }[] = [];
+    const stop = line.heard((message) => heard.push(message));
+
+    there.sockets[0].emit('message', JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'c1' }] }));
+    there.sockets[0].emit('message', JSON.stringify({ kind: 'ai-event', chat: 'c1' }));
+    expect(heard.map((message) => message.kind)).toEqual(['ai-chats', 'ai-event']);
+
+    stop();
+    there.sockets[0].emit('message', JSON.stringify({ kind: 'ai-state' }));
+    expect(heard).toHaveLength(2);
+
+    const reply = line.next((message) => message.kind === 'ai-agents');
+    line.say({ kind: 'ai-list' });
+    expect(await reply).toMatchObject({ kind: 'ai-agents' });
+    line.close();
+  });
+
+  it('resolves ended when the computer closes the line', async () => {
+    const there = otherComputer();
+    const line = await openComputerLine('h1', PROJECT, deps(there));
+    let ended = false;
+    void line.ended.then(() => (ended = true));
+
+    there.sockets[0].emit('close');
+    await line.ended;
+
+    expect(ended).toBe(true);
+  });
+
+  it('resolves ended when this side closes the line', async () => {
+    const there = otherComputer();
+    const line = await openComputerLine('h1', PROJECT, deps(there));
+    let ended = false;
+    void line.ended.then(() => (ended = true));
+
+    line.close();
+    await line.ended;
+
+    expect(ended).toBe(true);
   });
 });

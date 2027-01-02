@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { agreementOf } from './agreement';
 import type { Binding } from './engine';
 import { EngineFailure, FailureKind, type TakeContext } from './engine-order';
 import {
@@ -15,6 +16,7 @@ import {
   packsFor,
   type SpeechPack
 } from './speech-packs';
+import { WHISPER_MODEL_BASE } from './voice-models';
 import type { Transcript, WhisperPort } from './whisper';
 
 export enum ArchiveKind {
@@ -70,6 +72,7 @@ export type BloodFiles = {
   licenses: string[];
   vad: string;
   lid: string;
+  whisper: string;
   lastLanguage: string;
 };
 
@@ -94,7 +97,7 @@ export type BloodPort = {
   spawn?: (binary: string, args: string[]) => ChildProcessWithoutNullStreams;
   startTimeoutMs?: number;
   voiceTimeoutMs?: number;
-  onMissingPack?: (pack: SpeechPack, language: string) => void;
+  onMissing?: (model: BloodModel) => void;
 };
 
 const RELEASE_BASE = 'https://github.com/forktheseguys/blood-stt/releases/download/v0.1.2';
@@ -129,10 +132,13 @@ const FRAME_HEADER_BYTES = 5;
 const VOICE_ID_BYTES = 4;
 const SOUND_CHUNK_BYTES = 32_000;
 const MIN_LANGUAGE_SURE = 0.8;
+const MIN_AGREEMENT = 0.6;
+const SURE_AFTER_SAMPLES = 4 * 16_000;
 const MAX_ATTEMPTS = 3;
 const DEFAULT_START_TIMEOUT_MS = 15_000;
 const DEFAULT_VOICE_TIMEOUT_MS = 45_000;
 const DEFAULT_LANGUAGE = 'en';
+const ANY_LANGUAGE = '';
 const ENGINE_WHAT = 'blood-stt speech engine';
 
 export const BLOOD_LICENSES = ['LICENSE', 'NOTICE', 'THIRD-PARTY.md'] as const;
@@ -197,6 +203,14 @@ export const BLOOD_SUPPORT_MODELS: readonly BloodModel[] = [
     sha256: '40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876'
   }
 ];
+
+export const WHISPER_MODEL: BloodModel = {
+  what: 'Speech model for any other language',
+  url: `${WHISPER_MODEL_BASE}/ggml-base-q5_1.bin`,
+  file: 'ggml-base-q5_1.bin',
+  bytes: 59707625,
+  sha256: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898'
+};
 
 export function packModelOf(pack: SpeechPack): BloodModel {
   return {
@@ -287,6 +301,7 @@ export function bloodFilesOf(dir: string, build: BloodBuild): BloodFiles {
     licenses: BLOOD_LICENSES.map((name) => join(binDir, name)),
     vad: join(modelsDir, BLOOD_SUPPORT_MODELS[0].file),
     lid: join(modelsDir, BLOOD_SUPPORT_MODELS[1].file),
+    whisper: join(modelsDir, WHISPER_MODEL.file),
     lastLanguage: join(dir, LAST_LANGUAGE_FILE)
   };
 }
@@ -579,7 +594,9 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
 
       const timer = setTimeout(() => {
         proc.close();
-        dropLive();
+        if (live?.process === proc) {
+          dropLive();
+        }
         finish(() => reject(new EngineFailure(FailureKind.Service, 'blood-stt: transcription timed out')));
       }, voiceTimeoutMs);
       timer.unref();
@@ -622,6 +639,29 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
       }
       proc.child.stdin.write(encodeFrame(FrameKind.End, voice));
     });
+  }
+
+  async function hearWhisper(pcm: Int16Array): Promise<string> {
+    if (!(await exists(port.files.whisper))) {
+      return '';
+    }
+    const proc = startProcess(port, port.files.whisper);
+    try {
+      await proc.ready;
+
+      return (await runVoice(proc, pcm, ANY_LANGUAGE)).text;
+    } catch {
+      return '';
+    } finally {
+      proc.close();
+    }
+  }
+
+  async function offerWhisper(pcm: Int16Array): Promise<void> {
+    if (pcm.length < SURE_AFTER_SAMPLES || (await exists(port.files.whisper))) {
+      return;
+    }
+    port.onMissing?.(WHISPER_MODEL);
   }
 
   async function runPartial(pcm: Int16Array): Promise<Transcript | null> {
@@ -667,6 +707,7 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
     }
     const tried = new Set<string>();
     let attempts = 0;
+    let whisper: string | null = null;
 
     while (queueLangs.length > 0 && attempts < MAX_ATTEMPTS) {
       const language = queueLangs.shift()!;
@@ -697,10 +738,11 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
           }
           const missing = packFor(detected);
           if (missing) {
-            port.onMissingPack?.(missing, detected);
+            port.onMissing?.(packModelOf(missing));
           }
+          const text = await hearWhisper(pcm);
 
-          return null;
+          return text ? { text, segments: [] } : null;
         }
         if (!tried.has(detected) && attempts < MAX_ATTEMPTS) {
           queueLangs.unshift(detected);
@@ -712,14 +754,18 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
 
         return { text: result.text, segments: [] };
       }
-      if (result.text) {
+      whisper ??= await hearWhisper(pcm);
+      const agrees = whisper === '' || agreementOf(result.text, whisper) >= MIN_AGREEMENT;
+      if (result.text && agrees) {
+        await offerWhisper(pcm);
         await writeLastLang(language);
 
         return { text: result.text, segments: [] };
       }
     }
+    await offerWhisper(pcm);
 
-    return { text: '', segments: [] };
+    return { text: whisper ?? '', segments: [] };
   }
 
   function enqueue<T>(work: () => Promise<T>): Promise<T> {

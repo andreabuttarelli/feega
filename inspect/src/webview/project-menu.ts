@@ -48,6 +48,7 @@ export type DeskChat = {
   free?: true;
   updatedAt: number;
   state: ChatState;
+  computer?: { id: string; name: string; online: boolean; remote: string };
 };
 
 export enum SeatRole {

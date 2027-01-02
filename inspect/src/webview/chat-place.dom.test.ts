@@ -208,6 +208,18 @@ describe('where a new chat runs on the desktop', () => {
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiSend, text: 'hello' }));
     expect(chip()).toBeNull();
   });
+
+  it('keeps the text in the field while the far computer is off', () => {
+    open();
+    Object.assign(ai, { chat: 'far:h1:c1', state: AiState.Idle, items: [{ kind: 'user', text: 'earlier', context: null }] });
+    flushSync();
+    write('keep me');
+    document.querySelector<HTMLButtonElement>('[data-testid=ai-send]')!.click();
+    flushSync();
+
+    expect(field()?.value).toBe('keep me');
+    expect(tohost).not.toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiSend }));
+  });
 });
 
 const studio = { id: 'h1', name: 'Studio Mac', online: true, projects: [{ key: '0123456789abcdef', name: 'blog', open: true }] };

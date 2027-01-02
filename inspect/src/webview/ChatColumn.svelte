@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
+  import { ToHost } from '../messages';
+  import { isFarId } from './far-chat';
   import type { AgentDef } from '../agents/agent-def';
   import type { LogoPlace } from './logo-menu';
   import ChatHeader from './ChatHeader.svelte';
@@ -44,6 +46,24 @@
   onMount(() => (panels ? openChats.hold(() => [{ chat: store?.chat, front: () => showFace(Kind.Chat) }]) : undefined));
 
   const current = $derived(store?.chat ?? null);
+  let shownMain: string | null = null;
+
+  $effect(() => {
+    const now = current;
+    const before = untrack(() => shownMain);
+    if (before === now) {
+      return;
+    }
+    shownMain = now;
+    if (!before || !isFarId(before)) {
+      return;
+    }
+    if (chatPanels.layout.panels.some((panel) => panel.chat === before)) {
+      return;
+    }
+    shared.tohost({ kind: ToHost.AiRelease, chat: before });
+  });
+
   const chatName = $derived((current && nameOf(ai.chats, current)) || shownDefName(def));
   const side = $derived(chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right);
   const forwarded = $derived(panels ? { ...shared, onnew: newChat } : shared);
