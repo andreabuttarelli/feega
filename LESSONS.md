@@ -2835,3 +2835,10 @@ looking at the server.
 **Signal:** every trial passes, but a picture taken three seconds after the editor appears shows the
 notice over everything and the message still in the field. **Move:** in a trial check what covers
 the screen during the whole wait, not only at the start and at the end.
+
+## Works in tests, does nothing in the app: agent runs go through the supervisor
+
+Signal: a new `AgentDeps` callback or `AgentSession` method works with `openAcpAgent` and never
+shows up in the app. `keepRunning` is `always` by default, so sessions are the proxy in
+`agent-runs/detached/client.ts`. Move: carry it over `wire.ts`, `supervisor.ts` and `client.ts`,
+and test it in `client.test.ts`.

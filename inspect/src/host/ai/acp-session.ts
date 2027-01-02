@@ -207,6 +207,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   let configs: ConfigView[] = [];
   let models: ConfigView | null = null;
   let replaying = false;
+  let carried = false;
   let opened = false;
   let closing = false;
   let output = '';
@@ -296,7 +297,13 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     return task;
   };
 
-  const updated = ({ update }: SessionNotification) => {
+  const priced = (from: string, cost: { amount: number; currency: string } | null | undefined) => {
+    if (cost && from === sessionId) {
+      deps.onCost?.({ session: from, amount: cost.amount, currency: cost.currency, carried });
+    }
+  };
+
+  const updated = ({ sessionId: from, update }: SessionNotification) => {
     if (replaying) {
       return;
     }
@@ -321,6 +328,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       configChanged(update.configOptions);
     } else if (update.sessionUpdate === 'usage_update') {
       deps.emit({ kind: AgentEventKind.Usage, used: update.used, size: update.size });
+      priced(from, update.cost);
     } else if (update.sessionUpdate === 'plan') {
       deps.emit({ kind: AgentEventKind.Plan, entries: update.entries.map((e) => ({ content: e.content, status: e.status })) });
     } else {
@@ -479,6 +487,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const resumed = copied ?? (deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null);
   const created = resumed ?? (await alive(fresh()));
   sessionId = created.sessionId;
+  carried = resumed !== null;
   if (created.modes?.availableModes.length) {
     available = created.modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? '' }));
     modeChanged(created.modes.currentModeId);

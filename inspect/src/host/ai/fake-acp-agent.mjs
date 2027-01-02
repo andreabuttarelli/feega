@@ -354,6 +354,11 @@ const handlers = {
     await cx.client.notify('quota/status_update', quotaPools(90));
     return 'end_turn';
   },
+  priced: async (cx, ms = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: 0.4, currency: 'USD' } } });
+    return 'end_turn';
+  },
   usage: async (cx) => {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 53000, size: 200000 } });
     return 'end_turn';

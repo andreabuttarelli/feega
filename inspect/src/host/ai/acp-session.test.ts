@@ -870,3 +870,20 @@ describe('an agent that reports its limits', () => {
     expect(session.quota).toBeUndefined();
   });
 });
+
+describe('an agent that says what a session cost', () => {
+  it('passes on the running total with its session', async () => {
+    const heard: unknown[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onCost: (cost) => heard.push(cost), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    await session.send('priced', []);
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ session: session.id, amount: 0.4, currency: 'USD', carried: false }]);
+  });
+});
