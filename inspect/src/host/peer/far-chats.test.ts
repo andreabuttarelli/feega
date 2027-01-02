@@ -334,8 +334,8 @@ describe('a far chat is only for the owner', () => {
 
   it('refuses a far id marked by a visitor or another route', async () => {
     const h = start([]);
-    h.fromPanel({ ...open('far:h1:c1'), by: { userId: 'vera', name: 'Vera' } } as HostMessage);
-    h.fromPanel({ ...open('far:h1:c1'), via: 'desktop' } as HostMessage);
+    h.fromPanel({ ...open('far:h1:c1'), by: { userId: 'vera', name: 'Vera' } } as unknown as HostMessage);
+    h.fromPanel({ ...open('far:h1:c1'), via: 'desktop' } as unknown as HostMessage);
 
     expect(h.opens).toEqual([]);
     expect(h.local).toEqual([]);
@@ -346,7 +346,7 @@ describe('a far chat is only for the owner', () => {
   it('takes a far id from the owner at the keyboard and from the proved owner', async () => {
     const h = start([]);
     h.fromPanel(open('far:h1:c1'));
-    h.fromPanel({ ...open('far:h1:c2'), via: 'phone' } as HostMessage);
+    h.fromPanel({ ...open('far:h1:c2'), via: 'phone' } as unknown as HostMessage);
     await until(() => h.lines.length === 1 && h.lines[0]!.sent.filter((message) => message.kind === 'ai-open').length === 2);
 
     expect(h.opens).toEqual(['h1']);
@@ -500,9 +500,9 @@ describe('leaving a far chat', () => {
 describe('an unsupported far message', () => {
   it('is refused and never reaches the local engine', async () => {
     const h = start([]);
-    h.fromPanel({ kind: ToHost.AiArchive, chat: 'far:h1:c1', archived: true } as HostMessage);
-    h.fromPanel({ kind: 'made-up', chat: 'far:h1:c1' } as HostMessage);
-    h.fromPanel({ kind: ToHost.AiOpen, chat: 'far:broken' } as HostMessage);
+    h.fromPanel({ kind: ToHost.AiArchive, chat: 'far:h1:c1', archived: true } as unknown as HostMessage);
+    h.fromPanel({ kind: 'made-up', chat: 'far:h1:c1' } as unknown as HostMessage);
+    h.fromPanel({ kind: ToHost.AiOpen, chat: 'far:broken' } as unknown as HostMessage);
 
     expect(h.local).toEqual([]);
     expect(h.opens).toEqual([]);
