@@ -268,6 +268,7 @@ export interface Transport {
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
   watchThreads?(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): () => void;
+  keptRail?(): Rail | null;
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string, attach?: Attach): Promise<void>;

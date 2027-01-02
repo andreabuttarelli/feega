@@ -35,6 +35,7 @@ import { rememberVoices, useTeam } from './use-team';
 import { useWork, useWorkActions } from './use-work';
 
 const LIST_POLL_MS = 4000;
+const RAIL_WAIT_MS = 1500;
 const LIST_WATCH_POLL_MS = 30_000;
 const SETTLE_MS = 500;
 const DELETE_FAILED = 'Could not delete chat.';
@@ -66,6 +67,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   const { groups, refresh: refreshKept } = useKeptGroups(listed);
   const [machine, setMachine] = useState<Thread[]>([]);
   const [rail, setRail] = useState<Rail | null>(null);
+  const [railOverdue, setRailOverdue] = useState(false);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const all = useMemo(() => mergeKept(machine, groups), [machine, groups]);
   const [typed, setTyped] = useState('');
@@ -86,7 +88,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
     known.current = threads;
     rememberVoices(threads);
     setMachine(threads);
-    next !== undefined && setRail(next);
+    next && setRail(next);
     fresh && joined.current?.(fresh);
   }, []);
 
@@ -100,13 +102,17 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   useEffect(() => {
     const stop = transport.watchThreads?.((list) => apply(list.threads, list.rail));
 
-    return () => {
-      stop?.();
-      setRail(null);
-    };
+    return () => stop?.();
   }, [transport, apply]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setRailOverdue(true), RAIL_WAIT_MS);
+
+    return () => clearTimeout(timer);
+  }, []);
+
   const watched = Boolean(transport.watchThreads) && rail !== null;
+  const awaitingRail = Boolean(transport.watchThreads) && rail === null && !railOverdue;
 
   useEffect(() => {
     void read();
@@ -125,13 +131,16 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   const rows = useMemo(() => withUnstarted(homeOf(all, proposals, project, query), matching(unstarted, project, query)), [all, proposals, project, query, unstarted]);
   const [olderShown, setOlderShown] = useState(false);
   const { entries, olderChats } = useMemo((): { entries: ListEntry[]; olderChats: number } => {
+    if (awaitingRail) {
+      return { entries: [], olderChats: 0 };
+    }
     if (query.trim() !== '' || rail === null) {
       return { entries: rows.map((row) => ({ kind: 'chat', row, pinned: false })), olderChats: 0 };
     }
     const split = folded(arranged([...rows].sort((a, b) => b.thread.updatedAt - a.thread.updatedAt), rail), Date.now());
 
     return olderShown ? { entries: [...split.recent, ...split.older], olderChats: 0 } : { entries: split.recent, olderChats: split.olderChats };
-  }, [rows, rail, query, olderShown]);
+  }, [rows, rail, query, olderShown, awaitingRail]);
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -256,7 +265,7 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
             </Pressable>
           ) : undefined
         }
-        ListEmptyComponent={olderChats > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
+        ListEmptyComponent={olderChats > 0 || awaitingRail ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: entry, index }) => {
           const label = entry.pinned && index === 0 ? <Text style={styles.sectionLabel}>pinned</Text> : null;
           if (entry.kind === 'group') {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { homeOf } from '../state/home-chats';
 import { ChatStatus } from '../state/status';
 import { HostTransport, type HostLink } from './host';
@@ -193,5 +193,43 @@ describe('the layers between the link and the list', () => {
     const plain = { listThreads: async () => [] } as unknown as Transport;
 
     expect(remembering(plain, await Snapshots.open({ load: async () => null, save: async () => 0, remove: async () => undefined, clear: async () => undefined })).watchThreads).toBeUndefined();
+  });
+});
+
+describe('the rail a computer gave once', () => {
+  const rail: Rail = { groups: [], pins: ['c1'] };
+  const shelf = () => {
+    const held = new Map<string, string>();
+
+    return { load: async (name: string) => held.get(name) ?? null, save: async (name: string, text: string) => (held.set(name, text), text.length), remove: async (name: string) => void held.delete(name), clear: async () => held.clear() };
+  };
+  const listed = (transport: Transport) => {
+    const heard: (Rail | null)[] = [];
+    new Hub([{ id: 'mac', label: 'Mac', transport }]).watchThreads!((list) => heard.push(list.rail));
+
+    return heard;
+  };
+
+  it('comes with the first list of a new link to the same computer', async () => {
+    const snapshots = await Snapshots.open(shelf());
+    snapshots.keepRail(rail);
+
+    const heard = listed(remembering(fakeSource('mac').source.transport, snapshots));
+
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(heard[0]?.pins).toEqual(['mac|c1']);
+  });
+
+  it('stays while the computer sends a list without it', async () => {
+    const snapshots = await Snapshots.open(shelf());
+    const mac = fakeSource('mac');
+    const heard = listed(remembering(mac.source.transport, snapshots));
+
+    mac.emit([thread('c1')], rail);
+    mac.emit([thread('c1')], null);
+
+    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(1));
+    expect(heard.at(-1)?.pins).toEqual(['mac|c1']);
+    expect(snapshots.rail()).toEqual(rail);
   });
 });
