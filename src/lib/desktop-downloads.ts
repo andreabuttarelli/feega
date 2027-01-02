@@ -1,13 +1,11 @@
-const RELEASE_URL = 'https://github.com/andreabuttarelli/feega/releases/download/desktop-latest';
+import { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_WINDOWS } from '../../packages/download-links/src/links';
 
-export const NPX_COMMAND = 'npx feega';
+export { NPX_COMMAND } from '../../packages/download-links/src/links';
 
-export type Download = { os: 'mac' | 'windows' | 'linux'; label: string; file: string; href: string };
-
-const download = (os: Download['os'], label: string, file: string): Download => ({ os, label, file, href: `${RELEASE_URL}/${file}` });
+export type Download = { os: 'mac' | 'windows' | 'linux'; label: string; href: string };
 
 export const DOWNLOADS: readonly Download[] = [
-  download('mac', 'Mac', 'Feega-mac-arm64.dmg'),
-  download('windows', 'Windows', 'Feega-win-x64.exe'),
-  download('linux', 'Linux', 'Feega-linux-x64.AppImage')
+  { os: 'mac', label: 'Mac', href: DESKTOP_DMGS[0].href },
+  { os: 'windows', label: 'Windows', href: DESKTOP_WINDOWS.href },
+  { os: 'linux', label: 'Linux', href: DESKTOP_LINUX.href }
 ];

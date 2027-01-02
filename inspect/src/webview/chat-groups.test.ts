@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChatState } from './project-menu';
 import { SceneRowKind, type SceneChat } from './scene-rows';
-import { ChatRailOp, RECENT_DAYS, RECENT_MS, applyChatRail, cleanRail, emptyRail, railRows, splitRecent, type ChatRail } from './chat-groups';
+import { ChatRailOp, RECENT_DAYS, RECENT_MS, applyChatRail, cleanRail, emptyRail, railChangeOf, railRows, splitRecent, type ChatRail } from './chat-groups';
 
 const newerIds = () => {
   let n = 0;
@@ -232,5 +232,17 @@ describe('the recent rule', () => {
   it('has one constant for the seven days', () => {
     expect(RECENT_DAYS).toBe(7);
     expect(RECENT_MS).toBe(7 * DAY);
+  });
+});
+
+describe('an open group', () => {
+  const rail = { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: [] };
+  const act = (from: ChatRail, op: string) => applyChatRail(from, railChangeOf(JSON.stringify({ op, group: 'g1' }))!, () => 'new');
+
+  it('stays open for every project and after a restart, until it is closed', () => {
+    const open = act(rail, 'unfold')!;
+
+    expect(cleanRail(JSON.parse(JSON.stringify(open))).groups[0]).toMatchObject({ id: 'g1', open: true });
+    expect(act(open, 'fold')).toEqual(rail);
   });
 });

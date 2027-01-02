@@ -50,6 +50,23 @@ export type DeskChat = {
   computer?: { id: string; name: string; online: boolean; remote: string };
 };
 
+export enum SeatRole {
+  Shell = 'shell',
+  Guest = 'guest'
+}
+
+export type SeatSize = { w: number; h: number };
+
+export type SeatBox = SeatSize & { x: number; y: number };
+
+export type ChatBox = SeatBox & { r: number };
+
+export type SeatCut = { chats: ChatBox[]; windowW: number };
+
+export type DeskSeat = { role: SeatRole; page: string; covered: boolean; reached?: boolean; cut?: SeatCut };
+
+export type SeatRoom = { page: SeatBox; size: SeatSize; over: boolean; chats: ChatBox[] };
+
 export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
@@ -63,6 +80,7 @@ export type DeskState = {
   filter?: ProjectFilterState;
   selections?: NamedSelection[];
   chatRail?: ChatRail;
+  seat?: DeskSeat;
 };
 
 export enum DeskAct {
@@ -93,8 +111,20 @@ export enum DeskAct {
   FilterRename = 'filter-rename',
   FilterDelete = 'filter-delete',
   FilterRestore = 'filter-restore',
-  ChatRail = 'chat-rail'
+  ChatRail = 'chat-rail',
+  SetRoom = 'set-room',
+  TakeShell = 'take-shell',
+  ReachChat = 'reach-chat'
 }
+
+export enum MenuPart {
+  Add = 'add',
+  Chat = 'chat',
+  Publish = 'publish',
+  Share = 'share'
+}
+
+export const PART_AT = '@';
 
 export enum DropPage {
   Root = 'root',

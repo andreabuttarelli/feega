@@ -1,7 +1,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
-  import { DASHBOARD_PATH } from '$lib/settings/paths';
+  import { PROJECTS_PATH } from '$lib/settings/paths';
   import type { Offer } from '../client/boot-view';
 
   type Props = { title: string; body: string; offer: Offer };
@@ -26,7 +26,7 @@
     <a class="fd-pill" href={offer.computerHref} data-testid="offer-computer">{$_('app.cloud.boot.openOnComputer')}</a>
   </div>
 
-  <a class="back" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
+  <a class="back" href={PROJECTS_PATH}>{$_('app.cloud.boot.back')}</a>
 </section>
 
 <style>

@@ -149,7 +149,6 @@
   let selectionField = $state<HTMLInputElement>();
   let selectionDraft = $state('');
   let importing = $state(false);
-  let openGroups = $state<string[]>([]);
 
   const active = $derived(calm || globalThis.matchMedia?.(CALM).matches ? null : (hovered ?? focused));
   const stateChats = $derived(desk.state?.chats ?? []);
@@ -486,28 +485,28 @@
 
   const changeRail = (change: ChatRailChange) => onact(DeskAct.ChatRail, JSON.stringify(change));
   const rowKey = (row: RailRow<AllChat>): string => (row.kind === SceneRowKind.Chat ? `chat:${row.chat.chat}` : `group:${row.groupId}`);
-  const groupExpanded = (id: string): boolean => openGroups.includes(id);
+  const groupExpanded = (id: string): boolean => railData.groups.some((one) => one.id === id && one.open === true);
   const groupOn = (row: RailGroupRow<AllChat>): boolean => current(row.lead);
   const groupLabel = (row: RailGroupRow<AllChat>): string => `${row.title}, ${metaOf(row.lead)}`;
   const panelSide = (): PanelSide => (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right);
   const panelOpen = (chat: string): boolean => chatPanels.layout.panels.some((panel) => panel.chat === chat);
 
   function toggleGroup(id: string) {
-    openGroups = groupExpanded(id) ? openGroups.filter((one) => one !== id) : [...openGroups, id];
+    changeRail({ op: groupExpanded(id) ? ChatRailOp.Fold : ChatRailOp.Unfold, group: id });
   }
 
   function groupKeydown(event: KeyboardEvent, id: string) {
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       if (!groupExpanded(id)) {
-        openGroups = [...openGroups, id];
+        toggleGroup(id);
       }
       return;
     }
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       if (groupExpanded(id)) {
-        openGroups = openGroups.filter((one) => one !== id);
+        toggleGroup(id);
       }
     }
   }

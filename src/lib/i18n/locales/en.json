@@ -768,6 +768,32 @@
         "seatsAsk": "Ask the owner of your team to choose one.",
         "reload": "Reload"
       }
+    },
+    "get": {
+      "title": "get feega",
+      "download": "download",
+      "testflight": "get it on TestFlight",
+      "appleSilicon": "Apple silicon",
+      "intel": "Intel",
+      "installer": "installer",
+      "marketplace": "Marketplace",
+      "openVsx": "Open VSX",
+      "spec": {
+        "mac": "Apple silicon or Intel",
+        "windows": "beta",
+        "linux": "AppImage or .deb",
+        "iphone": "beta, needs TestFlight",
+        "vscode": "VS Code 1.90 or newer, also Cursor",
+        "npx": "in your terminal, Node 20 or newer"
+      },
+      "androidSoon": "the Android app is coming soon",
+      "computer": "on your computer, open oh.feega.app to get Feega there",
+      "then": "then",
+      "signIn": "open Feega and sign in with the same account",
+      "downloadMac": "download for Apple silicon",
+      "downloadLinux": "download the AppImage",
+      "appImage": "AppImage",
+      "deb": ".deb"
     }
   },
   "tour": {

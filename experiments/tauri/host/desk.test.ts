@@ -6,6 +6,8 @@ import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { BEHIND_LIMIT, IDLE_CLOSE_MS } from '../../../desktop/src/main/behind';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { Site } from '../../../inspect/src/host/peer/site';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
 import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
@@ -13,7 +15,7 @@ import { PublishMark } from '../../../inspect/src/webview/publish-button';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
-type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[]; told: ReachAt[] };
+type Host = { dir: string; port: number; events: CliEvents; site: Site; stopped: boolean; given: string[]; told: ReachAt[] };
 
 let data: string;
 let shop: string;
@@ -55,9 +57,10 @@ const service = (ports: Partial<Ports> = {}) =>
     store: settingsStore(data),
     platform: 'darwin',
     send: (order) => void orders.push(order),
+    userHome: realpathSync(data),
     log: (...entry) => void logged.push(entry),
-    start: async (dir, port, events) => {
-      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [], told: [] };
+    start: async (dir, port, events, site) => {
+      const host: Host = { dir: dir ?? '', port, events, site, stopped: false, given: [], told: [] };
       hosts.push(host);
 
       return {
@@ -446,6 +449,86 @@ const atHome = async (ports: HomePorts = home) => {
 
 const app = (dir: string) => writeFileSync(join(dir, 'package.json'), '{"dependencies":{"vite":"1"}}');
 
+describe('one shell for every project', () => {
+  const ROOM = { page: { x: 300, y: 40, w: 680, h: 540 }, size: { w: 1000, h: 600 }, over: false };
+  const room = (desk: ReturnType<typeof service>, label: string, next = ROOM) => desk.hear({ say: 'act', label, act: DeskAct.SetRoom, key: JSON.stringify(next) });
+  const two = async (ports: Partial<Ports> = {}) => {
+    const desk = service(ports);
+    await opened(desk, blog);
+    await opened(desk, shop);
+    const [page, shell] = desk.projects().map((project) => project.label);
+    room(desk, shell);
+
+    return { desk, page, shell };
+  };
+
+  it('puts another project in the content box and keeps the shell around it', async () => {
+    const { desk, page, shell } = await two();
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: { label: shell, left: 300, top: 40, right: 20, bottom: 20, over: false } });
+    expect(last(Order.State)).toMatchObject({ state: { seat: { page } } });
+    expect(desk.current()).toBe(page);
+  });
+
+  it('raises the shell while one of its menus is over the page', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    room(desk, shell, { ...ROOM, over: true });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: { label: shell, over: true } });
+  });
+
+  it('ignores a box sent by the project inside the box', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+    const sent = orders.length;
+
+    room(desk, page, { ...ROOM, over: true });
+
+    expect(orders).toHaveLength(sent);
+  });
+
+  it('makes a project the shell when it asks for its chat', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: page, act: DeskAct.TakeShell, key: '' });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+
+  it('gives the whole window to the page when its shell is closed', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.CloseProject, key: shell });
+    await settled();
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+
+  it('returns to the shell when the page in its box is closed', async () => {
+    const { desk, page, shell } = await two();
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.CloseProject, key: page });
+    await settled();
+
+    expect(last(Order.Show)).toMatchObject({ label: shell, shell: null });
+  });
+
+  it('switches the whole window where webviews cannot be see-through', async () => {
+    const { desk, page, shell } = await two({ platform: 'win32' });
+
+    desk.hear({ say: 'act', label: shell, act: DeskAct.Switch, key: page });
+
+    expect(last(Order.Show)).toMatchObject({ label: page, shell: null });
+  });
+});
+
 describe('the home screen', () => {
   it('is an editor waiting for a folder, not the empty page', async () => {
     const { label } = await atHome();
@@ -775,6 +858,45 @@ describe('a project opened for the phone', () => {
     expect(at).toEqual({ key: projectKey(dirs[0]), url: 'http://127.0.0.1:5001/', secret: 'secret-2' });
     expect(orders.filter((order) => order.do === Order.Window || order.do === Order.Navigate || order.do === Order.Show)).toEqual([]);
     expect(desk.current()).toBe(current);
+    expect(desk.projects()).toHaveLength(1);
+  });
+
+  it('asks it to leave the site alone until its page is shown', async () => {
+    const { dirs } = await started(['other']);
+
+    await reach(dirs[0]);
+
+    expect(hosts.map((host) => host.site)).toEqual([Site.Now, Site.Later]);
+  });
+
+  it('leaves the site alone for an open tab that is not on screen, until it is shown', async () => {
+    const { desk, dirs } = await started(['other']);
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+    hostOf(dirs[0])[0].events.onExit('broke', {} as never);
+    desk.hear({ say: 'open', dir: hosts[0].dir });
+    await settled();
+    orders = [];
+
+    await reach(dirs[0]);
+
+    expect(hostOf(dirs[0]).at(-1)!.site).toBe(Site.Later);
+    expect(orders.filter((order) => order.do === Order.Navigate && 'url' in order && order.url.includes(':5002'))).toEqual([]);
+
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+
+    expect(last(Order.Navigate)).toMatchObject({ url: 'http://127.0.0.1:5002/' });
+  });
+
+  it('opens the folder of the chats with no project too', async () => {
+    const { desk } = await started([]);
+    const free = freeFolder(realpathSync(data));
+    mkdirSync(free, { recursive: true });
+
+    const at = await reach(free);
+
+    expect(at.url).not.toBeNull();
     expect(desk.projects()).toHaveLength(1);
   });
 

@@ -1,11 +1,13 @@
 import { DISCORD_ICON, GITHUB_ICON, INSTAGRAM_ICON, X_ICON } from './social-icons';
+import { EXTENSION_ID, GITHUB_URL, MARKETPLACE_URL, OPEN_VSX_URL } from '../../../../packages/download-links/src/links';
+
+export { DESKTOP_DMGS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_LINUX_DEB_FILE, DESKTOP_LINUX_FILE, DESKTOP_RELEASE_URL, DESKTOP_WINDOWS, GITHUB_URL, IPHONE_URL, MARKETPLACE_URL, NPX_COMMAND, OPEN_VSX_URL } from '../../../../packages/download-links/src/links';
 
 export const SITE_URL = 'https://www.feega.app';
 export const APP_URL = 'https://oh.feega.app';
 export const SIGN_IN_URL = `${APP_URL}/login`;
 export const TEAM_URL = `${APP_URL}/app/team`;
 export const CLOUD_CHECKOUT_URL = `${APP_URL}/app/checkout`;
-export const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
 export const DOCS_URL = 'https://docs.feega.app';
 export const DISCORD_URL = 'https://discord.gg/PUp37DG6vr';
 export const STORY_URL = 'https://blog.feega.app/';
@@ -15,24 +17,7 @@ export const EXTENSION_PUBLISHED = true;
 
 export const DESKTOP_PUBLISHED = true;
 
-export const DESKTOP_RELEASE_URL = `${GITHUB_URL}/releases/download/desktop-latest`;
-
 export const DESKTOP_INSTALL_COMMAND = `curl -fsSL ${SITE_URL}/install | sh`;
-
-export const DESKTOP_DMGS = [
-  { arch: 'Apple silicon', href: `${DESKTOP_RELEASE_URL}/Feega-mac-arm64.dmg`, target: 'dmg_apple_silicon' },
-  { arch: 'Intel', href: `${DESKTOP_RELEASE_URL}/Feega-mac-x64.dmg`, target: 'dmg_intel' }
-] as const;
-
-export const DESKTOP_WINDOWS = { href: `${DESKTOP_RELEASE_URL}/Feega-win-x64.exe`, target: 'windows_exe' } as const;
-
-export const DESKTOP_LINUX_FILE = 'Feega-linux-x64.AppImage';
-
-export const DESKTOP_LINUX = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_FILE}`, target: 'linux_appimage' } as const;
-
-export const DESKTOP_LINUX_DEB_FILE = 'Feega-linux-x64.deb';
-
-export const DESKTOP_LINUX_DEB = { href: `${DESKTOP_RELEASE_URL}/${DESKTOP_LINUX_DEB_FILE}`, target: 'linux_deb' } as const;
 
 export const DOWNLOAD_PATH = '/download';
 
@@ -42,15 +27,7 @@ export const NODE_REQUIREMENT = 'Node 20 or newer';
 
 export const VSCODE_REQUIREMENT = 'VS Code 1.90 or newer';
 
-const EXTENSION_ID = 'andreabuttarelli.feega';
-
-export const OPEN_VSX_URL = 'https://open-vsx.org/extension/AndreaButtarelli/feega';
-
-export const NPX_COMMAND = 'npx feega';
-
 export const NPX_LISTED = true;
-
-export const MARKETPLACE_URL = `https://marketplace.visualstudio.com/items?itemName=${EXTENSION_ID}`;
 
 export type Editor = { id: string; label: string; installUrl: string; webUrl: string; listed: boolean };
 
@@ -109,5 +86,3 @@ export const SOCIAL_LINKS = [
   { href: 'https://x.com/andreabttrll', label: 'X', icon: X_ICON },
   { href: 'https://www.instagram.com/andrea_buttarelli', label: 'Instagram', icon: INSTAGRAM_ICON }
 ] as const;
-
-export const IPHONE_URL = 'https://testflight.apple.com/join/hqBymQHA';
