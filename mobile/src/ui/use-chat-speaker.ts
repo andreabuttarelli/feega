@@ -1,4 +1,4 @@
-import { NEW_CHAT, voiceOfCard, type Speaker } from '../state/speaker';
+import { NEW_CHAT, givenName, voiceOfCard, type Speaker } from '../state/speaker';
 import type { Choice } from '../state/new-chat';
 import type { Thread } from '../transport/types';
 import { usePhone } from './use-phone';
@@ -16,10 +16,11 @@ export function useChatSpeaker(id: string, info: Thread | null, target: Choice |
   return phone ? (voice ? speak(voice) : NEW_CHAT) : undefined;
 }
 
-export function useCardSpeaker(agent: string, chat: string | null): Speaker | undefined {
-  const phone = usePhone();
+export function useCardSpeaker(agent: string, chat: string | null): Speaker {
   const { roster, speak } = useTeam();
   const leg = useLeg(chat ?? '');
 
-  return phone ? speak(voiceOfCard({ agent }, (chat && recallVoice(leg.chat)) || undefined, roster)) : undefined;
+  return speak(voiceOfCard({ agent }, (chat && recallVoice(leg.chat)) || undefined, roster));
 }
+
+export const speakerNameOf = (speaker: Speaker, agent: string): string => givenName(speaker) ?? (agent || speaker.name);

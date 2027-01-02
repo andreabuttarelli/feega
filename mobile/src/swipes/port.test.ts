@@ -29,6 +29,19 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('the held port', () => {
+  it('sends an answer written while the computer was away once its question is listed again', async () => {
+    const pending = await Pending.open(memory());
+    const sent: unknown[] = [];
+    const port = heldPort({ windowMs: WINDOW_MS, pending, send: async (...args) => void sent.push(args), onTrouble: () => undefined, onChange: () => undefined });
+    pending.add('note:a', Verdict.Reply, 'Short');
+
+    await port.redeliver(new Set());
+    await port.redeliver(new Set(['note:a']));
+    await port.redeliver(new Set(['note:a']));
+
+    expect(sent).toEqual([['note:a', Verdict.Reply, 'Short']]);
+  });
+
   it('sends nothing before the undo window ends', async () => {
     const { port, sent } = await setup();
     await port.run({ ...single(card('a')) }, Decision.Yes);

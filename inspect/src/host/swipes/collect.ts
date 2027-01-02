@@ -6,7 +6,8 @@ import type { AgentFinding } from '../flow-record';
 import type { ProposalShape } from '../proposals/overview';
 import type { Proposal } from '../proposals/proposal';
 import type { RoutineRow } from '../routines/rows';
-import { fromDesignFinding, fromFailedRoutine, fromFlowFinding, fromOffer, fromOutgoing, fromProposal, fromRun } from './cards';
+import { fromDesignFinding, fromFailedRoutine, fromFlowFinding, fromNote, fromOffer, fromOutgoing, fromProposal, fromRun } from './cards';
+import type { Note } from './notes';
 import type { OutgoingMessage } from './outbox';
 import type { SwipeState } from './swipe-store';
 
@@ -19,6 +20,7 @@ export type Waiting = {
   designFindings: { agent: string; finding: DesignFinding }[];
   routines: RoutineRow[];
   outgoing: OutgoingMessage[];
+  notes: Note[];
 };
 
 const present = (card: SwipeCard | null): SwipeCard[] => (card ? [card] : []);
@@ -31,7 +33,8 @@ export function collectDeck(waiting: Waiting, { dismissed, hush }: SwipeState, n
     ...waiting.flowFindings.map(({ flow, finding, box }) => fromFlowFinding(flow, finding, now, box ?? null)),
     ...waiting.designFindings.map(({ agent, finding }) => fromDesignFinding(finding, agent, now)),
     ...waiting.routines.flatMap((row) => present(fromFailedRoutine(row))),
-    ...waiting.outgoing.flatMap((message) => present(fromOutgoing(message)))
+    ...waiting.outgoing.flatMap((message) => present(fromOutgoing(message))),
+    ...waiting.notes.map(fromNote)
   ];
 
   return orderDeck(

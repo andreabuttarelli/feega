@@ -1,6 +1,7 @@
 import type { Transcript } from './whisper';
 
 export enum Engine {
+  Blood = 'blood',
   Apple = 'apple',
   Cloud = 'cloud',
   Whisper = 'whisper'
@@ -27,25 +28,29 @@ export class EngineFailure extends Error {
   }
 }
 
-export type Runners = Record<Engine, (audio: string) => Promise<Transcript | null>>;
+export type TakeContext = { language?: string };
 
-type Setup = { platform: NodeJS.Platform; cloud: boolean };
+export type Runners = Record<Engine, (audio: string, context: TakeContext) => Promise<Transcript | null>>;
+
+type Setup = { platform: NodeJS.Platform; cloud: boolean; blood: boolean };
 
 const AVAILABLE: Record<Engine, (setup: Setup) => boolean> = {
+  [Engine.Blood]: ({ blood }) => blood,
   [Engine.Apple]: ({ platform }) => platform === 'darwin',
   [Engine.Cloud]: ({ cloud }) => cloud,
   [Engine.Whisper]: () => true
 };
 
-const PREFERENCE = [Engine.Apple, Engine.Cloud, Engine.Whisper];
+const PREFERENCE = [Engine.Blood, Engine.Apple, Engine.Cloud, Engine.Whisper];
 
 export const enginesFor = (setup: Setup): Engine[] => PREFERENCE.filter((engine) => AVAILABLE[engine](setup));
 
 export async function transcribeIn(order: Engine[], runners: Runners, audio: string): Promise<Transcript | null> {
+  const context: TakeContext = {};
   let last: unknown = null;
   for (const engine of order) {
     try {
-      const heard = await runners[engine](audio);
+      const heard = await runners[engine](audio, context);
       if (heard) {
         return heard;
       }

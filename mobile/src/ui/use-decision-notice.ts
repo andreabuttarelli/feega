@@ -31,7 +31,7 @@ export function useDecisionNotice(): void {
         notice.back();
       }
     });
-    const stopOpening = onNoticeOpened(() => router.navigate('/'));
+    const stopOpening = onNoticeOpened(() => router.navigate('/inbox'));
 
     return () => {
       changes.remove();

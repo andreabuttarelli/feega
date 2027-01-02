@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { DASHBOARD_PATH } from '$lib/settings/paths';
+  import { PROJECTS_PATH } from '$lib/settings/paths';
   import { PIXELS, cellOf, progressOf, restoreMemory, saveMemory, type Memory, type Step } from '../../../../packages/opening-progress/src';
   import { WaveMood } from '../../../../packages/pixel-wave/src/wave';
   import PixelWave from './PixelWave.svelte';
@@ -59,7 +59,7 @@
 
 <section class="opening" data-testid="boot-starting" aria-label="Opening {name}">
   <PixelWave mood={usable ? WaveMood.Done : WaveMood.Waiting} />
-  <a class="back" href={DASHBOARD_PATH} aria-label="Back to projects">
+  <a class="back" href={PROJECTS_PATH} aria-label="Back to projects">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </a>
 

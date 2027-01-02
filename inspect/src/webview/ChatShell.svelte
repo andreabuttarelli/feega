@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack, type ComponentProps, type Snippet } from 'svelte';
-  import Layers from '@lucide/svelte/icons/layers';
+  import InboxIcon from '@lucide/svelte/icons/inbox';
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
@@ -9,7 +9,7 @@
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, floatFrom, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { EDGE_CURSORS, EDGES, Edge, clampRect, moveBy, resizeRect, type Rect } from './window-geometry';
-  import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
+  import { openInbox } from './swipe-state.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
   import { LIFT_PX, NOT_DRAG, dropSide, ghostStyle } from './chat-drop';
@@ -478,7 +478,7 @@
       {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} style:cursor={EDGE_CURSORS[edge]} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
       {#if float.shrunk}
         <div class="float-actions">
-          <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
+          <button type="button" aria-label="Inbox" data-testid="float-inbox" onclick={() => openInbox()}><InboxIcon size={14} /></button>
           <button type="button" aria-label="Open chat" data-testid="float-shrink" onclick={shrink}><Maximize2 size={14} /></button>
           <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}>{#if right}<PanelRight size={14} />{:else}<PanelLeft size={14} />{/if}</button>
         </div>

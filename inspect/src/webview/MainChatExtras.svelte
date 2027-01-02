@@ -1,24 +1,24 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
-  import Layers from '@lucide/svelte/icons/layers';
+  import type { Snippet } from 'svelte';
+  import InboxIcon from '@lucide/svelte/icons/inbox';
   import type { Folder } from './who-working';
   import { report } from './desk-state.svelte';
-  import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
+  import { inboxCount } from './inbox-entries.svelte';
+  import { openInbox } from './swipe-state.svelte';
   import { presence } from './header-presence.svelte';
 
-  let { folders, update, between }: { folders: Folder[]; update?: Snippet; between?: Snippet } = $props();
-  onMount(start);
+  let { folders, inbox = false, update, between }: { folders: Folder[]; inbox?: boolean; update?: Snippet; between?: Snippet } = $props();
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
 
-  $effect(() => report({ working: working.length > 0, waiting: count() }));
+  $effect(() => report({ working: working.length > 0 }));
 </script>
 
 <div class="extras">
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {@render between?.()}
   {@render update?.()}
-  {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
+  {#if inbox}<button type="button" class="stack" aria-label={inboxCount() > 0 ? `Inbox, ${inboxCount()} waiting` : 'Inbox'} data-testid="header-inbox" onclick={() => openInbox()}><InboxIcon size={15} />{#if inboxCount() > 0}{inboxCount()}{/if}</button>{/if}
 </div>
 
 <style>
@@ -51,21 +51,5 @@
     font: inherit;
     font-size: var(--sh-t13);
     cursor: pointer;
-  }
-
-  .stack.on {
-    background: var(--sh-warm);
-    color: #fff;
-  }
-
-  .dot {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: var(--sh-warm);
-    box-shadow: 0 0 0 2px var(--sh-panel);
   }
 </style>

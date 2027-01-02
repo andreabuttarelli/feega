@@ -1,5 +1,6 @@
 import type { ChatRow } from '../messages';
 import type { ChatRail } from './chat-groups';
+import type { InboxItem } from './inbox-item';
 import type { PublishMark } from './publish-button';
 import type { NamedSelection, ProjectFilterState } from './project-filter';
 
@@ -20,7 +21,7 @@ export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null
 
 export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu | DeskAct.AddChat; tab: string };
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; inbox?: InboxItem[] };
 
 export type CloudProject = { id: string; name: string };
 
@@ -112,6 +113,7 @@ export enum DeskAct {
   FilterDelete = 'filter-delete',
   FilterRestore = 'filter-restore',
   ChatRail = 'chat-rail',
+  Inbox = 'inbox',
   SetRoom = 'set-room',
   TakeShell = 'take-shell',
   ReachChat = 'reach-chat'
@@ -131,7 +133,7 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[]; unsaved?: UnsavedChat[] };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[]; unsaved?: UnsavedChat[]; inbox?: InboxItem[] };
 
 export type UnsavedChat = Pick<ChatRow, 'id' | 'agent' | 'slug' | 'title' | 'updatedAt' | 'author' | 'face' | 'name' | 'free'>;
 
@@ -149,6 +151,7 @@ export type DeskBridge = {
   onCloseTab?: (handle: (tab: string) => void) => void;
   onProjectMenu?: (handle: (part: string | null) => void) => void;
   takeTab?: () => Promise<DeskTabAsk[]>;
+  onInbox?: (handle: (ask: string) => void) => void;
   onAddChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HelperEventKind, type HelperEvent } from './dictation-events';
-import { macSpawn, macWarm, type MacPort } from './dictation-macos';
+import { macSpawn, macTranscribe, macWarm, type MacPort } from './dictation-macos';
 
 describe('the warm helper on macOS', () => {
   it('is told which process hosts it, so it can leave when the host dies', async () => {
@@ -27,6 +27,29 @@ describe('the warm helper on macOS', () => {
 
     expect(opened[0]).toContain('--warm');
     expect(opened[0].slice(opened[0].indexOf('--host-pid'))[1]).toBe(String(process.pid));
+  });
+
+  it('passes the detected BCP-47 locale to Apple speech instead of the system locale', async () => {
+    const opened: string[][] = [];
+    const port: MacPort = {
+      platform: 'darwin',
+      dir: mkdtempSync(join(tmpdir(), 'locale-')),
+      exec: async (command, args) => {
+        if (command === 'mkfifo') {
+          writeFileSync(args[0], `${JSON.stringify({ event: 'text', text: 'bonjour', final: true, segments: [] })}\n${JSON.stringify({ event: 'exit' })}\n`);
+        }
+        if (command === 'open') {
+          opened.push(args);
+        }
+      }
+    };
+
+    const heard = await macTranscribe(port, 'en-US')('/tmp/take.caf', 'fr');
+    const afterArgs = opened[0].slice(opened[0].indexOf('--args') + 1);
+
+    expect(heard?.text).toBe('bonjour');
+    expect(afterArgs[0]).toBe('fr-FR');
+    expect(afterArgs[1]).toBe('/tmp/take.caf');
   });
 });
 

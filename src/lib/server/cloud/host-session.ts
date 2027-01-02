@@ -46,7 +46,7 @@ export async function openHostLink(db: SupabaseClient, { host, userId, orgId, ro
 
   const [target, ...key] = attached.url.split(FRAGMENT_MARK);
   const opened = project ? new URL(target) : null;
-  if (opened) {
+  if (opened && project) {
     opened.searchParams.set('next', `/?${PROJECT_PARAM}=${encodeURIComponent(project)}`);
   }
   const destination = opened?.toString() ?? target;

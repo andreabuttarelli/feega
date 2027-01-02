@@ -39,7 +39,7 @@
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '', chat = '', tab = '') => void invoke('desk_act', { act, key, chat, tab }),
-      summary: ({ working, waiting, editing = false, publishMark, publishDisabled, canPublish, hasGit, chats = [], workingChats = [], waitingChats = [], unsaved = [] }) => void invoke('desk_summary', { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, unsaved }),
+      summary: ({ working, waiting, editing = false, publishMark, publishDisabled, canPublish, hasGit, chats = [], workingChats = [], waitingChats = [], unsaved = [], inbox = [] }) => void invoke('desk_summary', { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats, unsaved, inbox }),
       takeAsks: () => call('takeAsks'),
       takeChat: () => call('takeChat'),
       takeTab: () => call('takeTab'),
@@ -48,6 +48,7 @@
       onShowTab: on('show-tab'),
       onCloseTab: on('close-tab'),
       onProjectMenu: on('project-menu'),
+      onInbox: on('inbox'),
       onAddChat: on('add-chat')
     },
     place: {

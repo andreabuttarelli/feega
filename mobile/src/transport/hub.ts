@@ -1,6 +1,6 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Rail, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { type InboxMark, ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Rail, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { AWAY_NOTICE, isAway, rawIdOf, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
@@ -273,8 +273,24 @@ export class Hub implements Transport {
     return source.transport.switchAgent(local, target);
   }
 
+  watchProposals(moved: () => void): Unsubscribe {
+    const stops = this.sources.map((source) => source.transport.watchProposals?.(moved));
+
+    return () => stops.forEach((stop) => stop?.());
+  }
+
+  async mark(ids: string[], mark: InboxMark): Promise<void> {
+    await Promise.all(
+      this.sources.map((source) => {
+        const own = ids.filter((id) => id.startsWith(join(source.id, ''))).map((id) => this.owner(id).local);
+
+        return own.length > 0 ? source.transport.mark?.(own, mark) : undefined;
+      })
+    );
+  }
+
   async proposals(): Promise<Proposal[]> {
-    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, source.transport.proposals().then((rows) => rows.map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), chat: proposal.chat ? join(source.id, proposal.chat) : null, project: projectOf(source, proposal.project) }))))));
+    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, source.transport.proposals().then((rows) => rows.map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), chat: proposal.chat ? join(source.id, proposal.chat) : null, project: projectOf(source, proposal.project), ...(source.reachable === false ? { away: source.label } : {}) }))))));
     settled.forEach((result, at) => result.status === 'fulfilled' && this.lastCards.set(this.sources[at].id, result.value));
     const rows = settled.flatMap((result, at) => (result.status === 'fulfilled' ? result.value : (this.lastCards.get(this.sources[at].id) ?? []).map((card) => ({ ...card, away: this.sources[at].label }))));
     const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');

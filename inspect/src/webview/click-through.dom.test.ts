@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
-import SwipeOverlay from './SwipeOverlay.svelte';
+import Dialog from './Dialog.svelte';
 
 const nothing = createRawSnippet(() => ({ render: () => '<i></i>' }));
 const clicked = vi.fn();
@@ -15,18 +15,18 @@ beforeEach(() => {
 
 async function clickOver(id: string) {
   document.querySelector<HTMLElement>('#swipe')!.focus();
-  const over = mount(SwipeOverlay, { target: document.body, props: { onclose: () => void unmount(over), children: nothing, summary: nothing } });
+  const over = mount(Dialog, { target: document.body, props: { label: 'Inbox', testid: 'inbox-dialog', onescape: () => undefined, onclose: () => void unmount(over), children: nothing } });
   flushSync();
   const scrim = document.querySelector('.scrim')!;
   document.elementFromPoint = () => document.querySelector('.scrim') ?? document.querySelector(`#${id}`);
-  scrim.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+  scrim.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 10, clientY: 10 }));
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-it('closes Swipe and presses the icon of the rail under the click', async () => {
+it('closes the Inbox and presses the icon of the rail under the click', async () => {
   await clickOver('flows');
 
-  expect(document.querySelector('[data-testid="swipe-overlay"]')).toBeNull();
+  expect(document.querySelector('[data-testid="inbox-dialog"]')).toBeNull();
   expect(clicked.mock.calls).toEqual([['flows']]);
 });
 

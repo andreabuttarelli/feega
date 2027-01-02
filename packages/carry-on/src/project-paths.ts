@@ -56,6 +56,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'locks.json': machine('live field locks, dead with the session'),
   'phone-link.lock': machine('which process holds the link, kept in the home folder'),
   backups: machine('settings backups kept per machine'),
+  inbox: machine('messages agents left for the person; private like the chats they come from'),
   outbox: machine('messages being sent from this machine'),
   'proposals-undo': machine('undo copies of applied proposals'),
   editors: machine('running editors of this machine: port, pid and token'),
