@@ -1,3 +1,4 @@
+import type { ChatRail } from './chat-groups';
 import type { PublishMark } from './publish-button';
 import type { NamedSelection, ProjectFilterState } from './project-filter';
 
@@ -57,6 +58,7 @@ export type DeskState = {
   updateReady: boolean;
   filter?: ProjectFilterState;
   selections?: NamedSelection[];
+  chatRail?: ChatRail;
 };
 
 export enum DeskAct {
@@ -85,7 +87,8 @@ export enum DeskAct {
   FilterSave = 'filter-save',
   FilterRename = 'filter-rename',
   FilterDelete = 'filter-delete',
-  FilterRestore = 'filter-restore'
+  FilterRestore = 'filter-restore',
+  ChatRail = 'chat-rail'
 }
 
 export enum DropPage {

@@ -54,4 +54,12 @@ describe('desk chats', () => {
     expect(desk.selections).toEqual(selections);
     expect(desk.projects.find((one) => one.kind === ProjectKind.Recent)?.folder).toBe('/work/blog');
   });
+
+  it('carries the chat rail in the desk state', () => {
+    const state = { tabs: [], recents: [], active: null, home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;
+    const chatRail = { groups: [{ id: 'g1', name: 'work', chats: ['one', 'two'] }], pins: ['g1'] };
+    const desk = deskState(state, new Map(), 'darwin', [], true, undefined, undefined, [], chatRail);
+
+    expect(desk.chatRail).toEqual(chatRail);
+  });
 });

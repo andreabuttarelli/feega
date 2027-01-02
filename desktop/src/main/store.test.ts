@@ -111,6 +111,24 @@ describe('the project filter', () => {
   });
 });
 
+describe('the chat rail', () => {
+  it('round trips groups and pins, cleaned on read', () => {
+    const dir = fresh();
+    const store = settingsStore(dir);
+    store.setChatRail({ groups: [{ id: 'g1', name: ' work ', chats: ['a', 'b'] }], pins: ['g1', 'a'] });
+
+    expect(settingsStore(dir).get().chatRail).toEqual({ groups: [{ id: 'g1', name: 'work', chats: ['a', 'b'] }], pins: ['g1'] });
+    expect(settingsStore(fresh()).get().chatRail).toBeNull();
+  });
+
+  it('cleans broken saved rail data without crashing', () => {
+    const dir = fresh();
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ chatRail: { groups: [{ id: 'g1', chats: ['a'] }, 'bad'], pins: ['x', 'x'] } }));
+
+    expect(settingsStore(dir).get().chatRail).toEqual({ groups: [], pins: ['x'] });
+  });
+});
+
 describe('the tabs of each project', () => {
   const tabs = { tabs: [{ id: 'home', title: 'Home', closable: true, kind: 'page' }], active: 'home' };
 
