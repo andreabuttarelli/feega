@@ -10,6 +10,7 @@
   import { app as inApp, buyVia } from './app-mode';
   import { codeBlocks } from './code-blocks';
   import { followBottom } from './follow-bottom';
+  import { earlierFrom, isShown, tailFrom } from './history-tail';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import VoiceRing from './VoiceRing.svelte';
   import { browserIntro, voiceTalk } from './voice-talk.svelte';
@@ -26,6 +27,7 @@
   import Check from '@lucide/svelte/icons/check';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
+  import ChatGlow from './ChatGlow.svelte';
   import BackgroundIndicator from './BackgroundIndicator.svelte';
   import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
@@ -48,7 +50,7 @@
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
-  import { nameOf } from './chat-face';
+  import { faceOfChat, nameOf } from './chat-face';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
@@ -438,6 +440,31 @@
     scrollTimer = setTimeout(() => (scrolling = false), SCROLL_BAR_MS);
   };
   let threadEl = $state<HTMLElement>();
+  const drawn = $derived(isShown({ thoughts: rules.thoughts, plans: rules.plans, tools: rules.tools !== ToolRows.Hidden }));
+  const EARLY_PX = 1200;
+  let from = $state(0);
+
+  $effect.pre(() => {
+    const now = untrack(() => from);
+    const start = tailFrom(store.items, now, drawn);
+    from = pinned ? start : Math.min(now, start);
+  });
+
+  const earlier = async () => {
+    if (!threadEl || from === 0 || threadEl.scrollTop > EARLY_PX) {
+      return;
+    }
+    const below = threadEl.scrollHeight - threadEl.scrollTop;
+    from = earlierFrom(store.items, from, drawn);
+    await tick();
+    threadEl.scrollTop = threadEl.scrollHeight - below;
+  };
+
+  $effect(() => {
+    store.items.length;
+    from > 0 && threadEl && threadEl.scrollHeight <= threadEl.clientHeight && (from = earlierFrom(store.items, from, drawn));
+  });
+
   const toEnd = () => threadEl?.scrollTo({ top: threadEl.scrollHeight, behavior: 'smooth' });
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
@@ -1415,6 +1442,7 @@
 <svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && !side && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
+  {#if busy}<ChatGlow color={(store.chat ? faceOfChat(ai.chats, store.chat) : shownFace).color} />{/if}
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
   <header>
@@ -1461,7 +1489,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = from > 0 || e.currentTarget.scrollTop > 0), scrolled(), void earlier())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
     {@render home?.head()}
     {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}
@@ -1495,7 +1523,7 @@
     {/if}
     <ImportedTranscript items={store.items.filter((one) => 'imported' in one)} />
     {#each store.items as item, i (i)}
-      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error) || (column && ((item.kind === ItemKind.Note && !noteView(item.text).shown) || (item.kind === ItemKind.Agent && isOffer(item.text))))}
+      {#if i < from || 'imported' in item || (greeting && item.kind === ItemKind.Error) || (column && ((item.kind === ItemKind.Note && !noteView(item.text).shown) || (item.kind === ItemKind.Agent && isOffer(item.text))))}
       {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
         {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.User}
@@ -1593,7 +1621,7 @@
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}{@const note = noteView(item.text)}<p class="note">{column && note.shown ? note.text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
-      {@const changed = 'imported' in item ? undefined : changes.get(i)}
+      {@const changed = i < from || 'imported' in item ? undefined : changes.get(i)}
       {@const taking = changed ? takeBackAt(store.items, i) : undefined}
       {#if changed && !(busy && i === store.items.length - 1)}
         {#if column}
@@ -2064,6 +2092,7 @@
 
   .ai {
     position: relative;
+    isolation: isolate;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -2620,7 +2649,7 @@
     font-size: var(--ui-text-xs);
   }
 
-  .ai > :global(:not(.thread, header, aside)) {
+  .ai > :global(:not(.thread, .chat-glow, header, aside)) {
     margin-inline: var(--chat-pad);
   }
 
