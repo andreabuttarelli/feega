@@ -57,6 +57,12 @@ export function autoLink({ port, lease, account, enabled, now }: AutoLinkDeps): 
   };
 }
 
+export function closeLink(stop: () => void, port: Pick<AutoPhonePort, 'close'>, lease: Pick<LinkLease, 'release'>): void {
+  stop();
+  port.close();
+  lease.release();
+}
+
 export function keepStepping(step: () => Promise<void>, subscribe: (changed: () => void) => () => void, everyMs: number): () => void {
   let running = false;
   let again = false;

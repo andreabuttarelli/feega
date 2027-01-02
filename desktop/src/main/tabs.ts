@@ -1,7 +1,7 @@
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import type { ReachAt, Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import { dirKey } from '../../../inspect/src/host/chats/all-chats';
 import { idleWatch, roomFor } from './behind';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
@@ -57,7 +57,7 @@ const READY_POLL_MS = 250;
 const READY_LIMIT_MS = 75_000;
 
 type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
-type Line = { secret: string; reached: (at: ReachAt) => void };
+type Line = { secret: string; reached: (at: ReachAt) => void; sidebar: (sidebar: Sidebar) => void };
 type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null; line?: Line; behind?: boolean; peers?: number; used?: number };
 
 const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
@@ -73,6 +73,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   const order: string[] = [];
   const flushes = new Map<string, () => void>();
   let spare: string | null = null;
+  let lastSidebar: Sidebar | null = null;
   const seats = oneShell();
   let raised = '';
   let painting = 0;
@@ -444,7 +445,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const tab = tabs.get(id);
     if (tab && cli) {
       tab.stop = cli.stop;
-      tab.line = { secret: cli.secret, reached: cli.reached };
+      tab.line = { secret: cli.secret, reached: cli.reached, sidebar: cli.sidebar };
+      if (lastSidebar) {
+        cli.sidebar?.(lastSidebar);
+      }
       if (root === null) {
         tab.give = cli.give;
         handOver(id);
@@ -705,7 +709,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     },
     sendActive: (channel: string, ...args: unknown[]) => active !== null && tabs.get(active)?.view?.webContents.send(channel, ...args),
     sendHome: (channel: string, ...args: unknown[]) => spare !== null && tabs.get(spare)?.view?.webContents.send(channel, ...args),
+    sidebar: (news: Sidebar) => {
+      lastSidebar = news;
+      for (const tab of tabs.values()) {
+        tab.line?.sidebar?.(news);
+      }
+    },
     idOf: (dir: string) => listed().find((t) => t.info.dir === dir)?.info.id ?? null,
+    homeId: () => spare,
     active: () => active,
     activate,
     tabOf,
