@@ -97,7 +97,7 @@ pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
     }
     let mut capability: Value = serde_json::from_str(EDITOR_CAPABILITY).ok()?;
     capability["identifier"] = format!("editor-{label}").into();
-    capability["windows"] = json!([label]);
+    capability["webviews"] = json!([label]);
     capability["remote"] = json!({ "urls": [format!("{}/*", url.origin().ascii_serialization())] });
 
     Some(capability.to_string())
@@ -455,7 +455,7 @@ mod tests {
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
     use tauri::webview::InvokeRequest;
-    use tauri::{App, Manager, Url, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{App, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewBuilder, WebviewWindow, WebviewWindowBuilder, WindowBuilder};
 
     use super::{editor_capability, Desk};
 
@@ -484,6 +484,20 @@ mod tests {
         let request = InvokeRequest { cmd: cmd.into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
 
         get_ipc_response(window, request).is_err_and(|error| error.to_string().contains("not allowed"))
+    }
+
+    struct Bare<'a>(&'a Webview<MockRuntime>);
+
+    impl AsRef<Webview<MockRuntime>> for Bare<'_> {
+        fn as_ref(&self) -> &Webview<MockRuntime> {
+            self.0
+        }
+    }
+
+    fn refused_webview(webview: &Webview<MockRuntime>, from: &str, cmd: &str) -> bool {
+        let request = InvokeRequest { cmd: cmd.into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+
+        get_ipc_response(&Bare(webview), request).is_err_and(|error| error.to_string().contains("not allowed"))
     }
 
     fn granted(label: &str) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
@@ -543,6 +557,26 @@ mod tests {
     #[test]
     fn only_a_loopback_address_can_be_an_editor() {
         assert!(editor_capability("project-1", &Url::parse("http://evil.example/").unwrap()).is_none());
+    }
+
+    #[test]
+    fn the_editor_capability_names_its_webview_not_the_window() {
+        let capability: serde_json::Value = serde_json::from_str(&editor_capability("project-1", &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
+
+        assert_eq!(capability["webviews"], json!(["project-1"]));
+        assert_eq!(capability["windows"], json!([]));
+    }
+
+    #[test]
+    fn another_webview_in_the_same_window_gets_nothing_from_that_origin() {
+        let app = app();
+        let window = WindowBuilder::new(&app, "editor").build().unwrap();
+        let editor = window.add_child(WebviewBuilder::new("project-1", Default::default()), LogicalPosition::new(0.0, 0.0), LogicalSize::new(100.0, 100.0)).unwrap();
+        let other = window.add_child(WebviewBuilder::new("project-2", Default::default()), LogicalPosition::new(0.0, 0.0), LogicalSize::new(100.0, 100.0)).unwrap();
+        app.add_capability(editor_capability("project-1", &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
+
+        assert!(!refused_webview(&editor, EDITOR, "desk_state"));
+        assert!(refused_webview(&other, EDITOR, "desk_state"));
     }
 
     #[test]
