@@ -206,7 +206,7 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
     serial(async () => {
       const rows = await indexIn(root);
       const missing = metas.filter((meta) => !Object.hasOwn(rows, meta.id));
-      if (missing.length === 0) {
+      if (missing.length === 0 && Object.values(rows).every((row) => row.face)) {
         return;
       }
       for (const meta of missing) {

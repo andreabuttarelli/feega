@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -146,4 +146,25 @@ it('keeps the chats out of git from the first write, a chat with no message too'
   await chatFilesOf(() => project).save(meta, []);
 
   expect(readFileSync(join(project, '.feega/chats/.gitignore'), 'utf8')).toBe('*\n');
+});
+
+it('stores the missing faces when a project opens, and writes nothing once they are there', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-open-faces-'));
+  const path = join(project, '.feega/chats/index.json');
+  const files = chatFilesOf(() => project);
+  await files.adopt([], {});
+
+  expect(existsSync(path)).toBe(false);
+
+  mkdirSync(join(project, '.feega/chats'), { recursive: true });
+  writeFileSync(path, JSON.stringify({ asleep: { id: 'asleep', agent: 'claude', slug: null, title: 'Asleep', createdAt: 1, updatedAt: 1, archived: false } }));
+  await files.adopt([], {});
+  const stored = readFileSync(path, 'utf8');
+
+  expect(JSON.parse(stored).asleep.face).toEqual(lookForChat('asleep'));
+
+  const written = statSync(path).ino;
+  await files.adopt([], {});
+
+  expect(statSync(path).ino).toBe(written);
 });
