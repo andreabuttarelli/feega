@@ -14,6 +14,7 @@ const failedRun = { id: 'r1', chat: null, agent: 'Designer', branch: 'b', prompt
 
 function rig(over: Partial<SwipesDeps> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'swipes-session-'));
+  const notes = noteStore({ root: () => root, now: () => 5, newId: () => 'n1' });
   const deps: SwipesDeps = {
     root: () => root,
     now: () => 5,
@@ -25,12 +26,12 @@ function rig(over: Partial<SwipesDeps> = {}) {
     outgoing: { list: async () => [{ id: 'm1', app: 'gmail', title: 'Answer Maya about teams', to: 'maya@northwind.studio', subject: 's', body: 'b', agent: 'Designer', at: 1, state: MessageState.Prepared }], send: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => undefined), restore: vi.fn(async () => undefined) } as never,
     task: vi.fn(async () => undefined),
     openChat: vi.fn(),
-    notes: noteStore({ root: () => root, now: () => 5, newId: () => 'n1' }),
+    notes,
     say: vi.fn(async () => ({ ok: true as const })),
     ...over
   };
 
-  return { deps, session: swipesSession(deps) };
+  return { deps, notes, session: swipesSession(deps) };
 }
 
 describe('the swipes session', () => {
@@ -91,8 +92,8 @@ describe('the swipes session', () => {
   const NOTE = { agent: 'Designer', chat: 'c1', title: 'Pick a headline', body: 'Two options are ready.', answers: ['Use the first', 'Use the second'] };
 
   it('sends one answer to the chat that asked, however often it is pressed', async () => {
-    const { deps, session } = rig();
-    await deps.notes.post(NOTE);
+    const { deps, notes, session } = rig();
+    await notes.post(NOTE);
     const card = (await session.deck()).find((one) => one.title === NOTE.title)!;
 
     const outs = await Promise.all([session.reply(card, 'Use the second'), session.reply(card, 'Use the second')]);
@@ -103,8 +104,8 @@ describe('the swipes session', () => {
   });
 
   it('keeps the message in the inbox when the answer does not reach the chat', async () => {
-    const { deps, session } = rig({ say: async () => ({ ok: false, reason: 'The chat is closed' }) });
-    await deps.notes.post(NOTE);
+    const { deps, notes, session } = rig({ say: async () => ({ ok: false, reason: 'The chat is closed' }) });
+    await notes.post(NOTE);
     const card = (await session.deck()).find((one) => one.title === NOTE.title)!;
 
     expect(await session.reply(card, 'Use the first')).toEqual({ ok: false, reason: 'The chat is closed' });
