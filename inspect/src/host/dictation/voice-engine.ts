@@ -2,7 +2,7 @@ import { access, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ViewMessage } from '../../messages';
 import { feegaHome } from '../feega-home';
-import { packModelOf } from './blood-stt';
+import type { BloodModel } from './blood-stt';
 import type { LiveTakes } from './capture';
 import { cloudOf, cloudProviderOf } from './cloud';
 import { dictation } from './dictation';
@@ -11,7 +11,6 @@ import { Engine, enginesFor, transcribeIn } from './engine-order';
 import { leased, leasedWarm, micLease } from './mic-lease';
 import { recognizerOf } from './recognizer';
 import { rememberedCheck } from './remembered';
-import type { SpeechPack } from './speech-packs';
 import { streamerOf } from './streamer';
 import { machineLocales } from './system-locales';
 import { machineBinding, machineBlood, machineSetup, machineSpawn, machineWarm, pcmOfRecording, recordingExtOf } from './voice-machine';
@@ -32,8 +31,8 @@ export function voiceEngine({ dir, app, post }: VoiceEngineDeps) {
   const whisperPort: WhisperPort = { home: feegaHome(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
   const liveTakes: LiveTakes = new Map();
   const readPcm = (audio: string) => pcmOfRecording(dictationPort, liveTakes, audio);
-  let onMissingPack: (pack: SpeechPack) => void = () => undefined;
-  const blood = machineBlood(whisperPort, locales, (pack) => onMissingPack(pack));
+  let onMissing: (model: BloodModel) => void = () => undefined;
+  const blood = machineBlood(whisperPort, locales, (model) => onMissing(model));
   const bloodReady = async () => (blood ? blood.binding.ready() : false);
   const binding = machineBinding(whisperPort);
   const recognizer = recognizerOf({ binding, readPcm, cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });
@@ -71,7 +70,7 @@ export function voiceEngine({ dir, app, post }: VoiceEngineDeps) {
   const warmSpawn = machineWarm(dictationPort, speechLocale, bloodReady);
   const warmOf = warmSpawn && leasedWarm(warmSpawn, mic);
   const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks, blood?.setup);
-  onMissingPack = (pack) => void voiceSetupNow.offerPack(packModelOf(pack));
+  onMissing = (model) => void voiceSetupNow.offerPack(model);
   if (blood) {
     void blood.binding.ready().then((installed) => (installed ? blood.binding.warm() : undefined));
   } else {
