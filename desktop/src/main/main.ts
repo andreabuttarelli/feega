@@ -43,6 +43,8 @@ import { placeService } from './place';
 import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { emptyRail } from '../../../inspect/src/webview/chat-groups';
+import { railDesk } from './desk-rail';
 import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
 import { stateChanged, stateText, tabRequests } from './desk-tabs';
@@ -266,12 +268,14 @@ app.whenReady().then(() => {
   const forgetChat = (project: string, chat: string) => {
     const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
     if (next.length === chatRows.length) {
+      rail.forget([chat]);
       refreshChats();
       return;
     }
     chatRows = next;
     chatSig = JSON.stringify(next);
     chatAt = Date.now();
+    rail.forget([chat]);
     publish();
   };
 
@@ -282,13 +286,14 @@ app.whenReady().then(() => {
   }
 
   const pushDesk = (now: ReturnType<typeof state>) => {
-    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+    const chatRail = settings.get().chatRail ?? emptyRail();
+    const desk = deskState(now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
     if (!stateChanged(lastDesk, desk)) {
       return;
     }
     lastDesk = stateText(desk);
     for (const tab of now.tabs) {
-      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+      const own = tab.id === now.active ? desk : deskState({ ...now, active: tab.id }, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, chatRail);
       tabs.send(tab.id, Channel.Desk, own);
     }
     tabs.sendHome(Channel.Desk, desk);
@@ -303,6 +308,7 @@ app.whenReady().then(() => {
       menuView.webContents.send(Channel.State, state());
     }
   };
+  const rail = railDesk(settings, () => publish());
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
@@ -484,8 +490,8 @@ app.whenReady().then(() => {
     active: () => tabs.active(),
     reveal: (tab) => (focusWindow(), tabs.activate(tab)),
     openChat: (tab, chat) => tabs.send(tab, Channel.OpenChat, chat),
-    notify: (text, click) => {
-      const note = new Notification({ title: APP_NAME, body: text });
+    notify: ({ title, text, face }, click) => {
+      const note = new Notification({ title: title || APP_NAME, body: text, ...(face && { icon: nativeImage.createFromDataURL(face) }) });
       note.on('click', click);
       note.show();
       return note;
@@ -777,7 +783,7 @@ app.whenReady().then(() => {
     watchOpen();
     const id = tabs.tabOf(event.sender);
 
-    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, currentFilter(), settings.get().projectSelections);
+    return deskState(id ? { ...now, active: id } : now, summaries, process.platform, chatRows, settings.get().railOpen, settings.get().railWidth, currentFilter(), settings.get().projectSelections, settings.get().chatRail ?? emptyRail());
   });
   ipcMain.handle(Channel.TakeTab, (event) => {
     const id = tabs.tabOf(event.sender);
@@ -791,6 +797,7 @@ app.whenReady().then(() => {
     }
     summaries.set(id, summary);
     updateChats(state());
+    rail.seed(summary.chats);
     publish();
   });
   const takePending = (id: string | null): string | null => {
@@ -850,6 +857,7 @@ app.whenReady().then(() => {
   });
   const TAB_CHANNEL: Record<DeskAct.ProjectMenu | DeskTabAsk['act'], Channel> = {
     [DeskAct.ShowTab]: Channel.DeskShowTab,
+    [DeskAct.AddChat]: Channel.DeskAddChat,
     [DeskAct.CloseTab]: Channel.DeskCloseTab,
     [DeskAct.ProjectMenu]: Channel.DeskProjectMenu
   };
@@ -880,10 +888,31 @@ app.whenReady().then(() => {
       sendTabAsk(key, ask);
     }
   };
+  const routeAddChat = async (key: string, chat?: string) => {
+    const dir = tabs.list().find((one) => one.id === key)?.dir ?? key;
+    if (!chat) {
+      return;
+    }
+    if (!chatExists(dir, chat, account.userId())) {
+      forgetChat(key, chat);
+      return;
+    }
+    if (tabs.idOf(dir)) {
+      tabs.activate(key);
+    } else {
+      await openDir(dir);
+    }
+    const id = tabs.idOf(dir);
+    const ask = id ? tabAsks.ask(id, DeskAct.AddChat, chat) : null;
+    if (id && ask) {
+      sendTabAsk(id, ask);
+    }
+  };
   const DESK_ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => unknown> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
+    [DeskAct.AddChat]: (key, chat) => routeAddChat(key, chat),
     [DeskAct.Switch]: (key, chat) => {
       const tab = tabs.list().find((one) => one.id === key);
       if (tab) {
@@ -922,6 +951,15 @@ app.whenReady().then(() => {
       publish();
       return undefined;
     },
+    [DeskAct.SetRailWidth]: (key) => {
+      const width = Number(key);
+      if (width === settings.get().railWidth) {
+        return undefined;
+      }
+      settings.setRailWidth(width);
+      publish();
+      return undefined;
+    },
     [DeskAct.PickFolder]: () => pickFolder(),
     [DeskAct.OpenCloud]: (key) => {
       const found = projectById(key);
@@ -953,7 +991,8 @@ app.whenReady().then(() => {
     [DeskAct.FilterSave]: (key) => changeFilter(DeskAct.FilterSave, key),
     [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
     [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
-    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat)
+    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat),
+    [DeskAct.ChatRail]: (key) => void rail.act(key)
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string, chat?: string, tab?: string) => DESK_ACTS[act]?.(key, chat, tab));
   const place = placeService({

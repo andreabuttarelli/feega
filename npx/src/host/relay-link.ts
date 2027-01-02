@@ -6,6 +6,7 @@ import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import type { SealOptions } from '../../../inspect/src/host/share/sealed-wire';
 import type { Present } from '../../../packages/share-protocol/src/frame';
 import type { Connection, Opening } from './link';
+import { refusalStatus } from './refusal';
 
 export type RelayConnector = {
   relay: string;
@@ -26,7 +27,7 @@ export type RelayConnector = {
 export function relayConnector({ relay, web, editorUrl, appUrl, root, seal, owner, door, phones, elsewhere, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
   return ({ token, origin, ticket, onEnded }) => {
     const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => onEnded() });
-    opened.ready.catch(() => onEnded());
+    opened.ready.catch(async () => onEnded(await refusalStatus(relay, token)));
 
     return { close: opened.close };
   };

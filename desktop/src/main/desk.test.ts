@@ -47,10 +47,19 @@ describe('desk chats', () => {
     const state = { tabs: [{ id: 'tab-1', dir, name: 'shop', status: 'ready', views: [], view: 'home' }], recents: [{ dir: '/work/blog', name: 'blog', at: 4 }], active: 'tab-1', home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;
     const filter = { keys: ['tab-1'], folders: [dir], name: 'work' };
     const selections = [{ name: 'work', folders: [dir] }];
-    const desk = deskState(state, new Map(), 'darwin', [], true, filter, selections);
+    const desk = deskState(state, new Map(), 'darwin', [], true, 360, filter, selections);
 
     expect(desk.filter).toEqual(filter);
+    expect(desk.railWidth).toBe(360);
     expect(desk.selections).toEqual(selections);
     expect(desk.projects.find((one) => one.kind === ProjectKind.Recent)?.folder).toBe('/work/blog');
+  });
+
+  it('carries the chat rail in the desk state', () => {
+    const state = { tabs: [], recents: [], active: null, home: [], email: null, fullScreen: false, update: { state: 'idle' } } as never;
+    const chatRail = { groups: [{ id: 'g1', name: 'work', chats: ['one', 'two'] }], pins: ['g1'] };
+    const desk = deskState(state, new Map(), 'darwin', [], true, undefined, undefined, [], chatRail);
+
+    expect(desk.chatRail).toEqual(chatRail);
   });
 });

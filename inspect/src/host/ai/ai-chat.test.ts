@@ -28,6 +28,7 @@ import { Isolation } from './delegate-text';
 import { Policy } from './permission-policy';
 import type { SavedProbes } from './provider-probes';
 import { basename } from 'node:path';
+import { nameOf } from '../../../../packages/faces/src';
 import type { Alert } from './agent-alert';
 import { lookForChat } from '../../../../packages/faces/src';
 
@@ -157,6 +158,8 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
   return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, turns: () => logged, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
+
+const shown = (t: ReturnType<typeof setup>) => nameOf(t.rows(), 'chat-1');
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
 
@@ -1792,7 +1795,7 @@ describe('alerts for the user who is away', () => {
     await t.chat.send('hello', null);
     await done(t, 1);
 
-    expect(t.raised).toEqual([{ kind: 'finished', chat: 'chat-1', text: `OpenCode finished in ${basename(t.root)}` }]);
+    expect(t.raised).toEqual([{ kind: 'finished', chat: 'chat-1', title: `${shown(t)} finished`, text: `hello · ${basename(t.root)}` }]);
     t.chat.close();
   });
 
@@ -1803,7 +1806,7 @@ describe('alerts for the user who is away', () => {
     void t.chat.send(`write ${t.root}/a.txt`, null);
     await eventually(() => t.raised.length === 1);
     const ask = t.events().find((e) => e.kind === AgentEventKind.Permission)!;
-    expect(t.raised[0]).toEqual({ kind: 'permission', chat: 'chat-1', text: 'OpenCode needs permission to edit a file' });
+    expect(t.raised[0]).toEqual(expect.objectContaining({ kind: 'permission', chat: 'chat-1', title: `${shown(t)} needs permission to edit a file` }));
 
     t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
 

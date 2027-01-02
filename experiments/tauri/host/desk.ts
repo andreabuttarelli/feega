@@ -24,6 +24,8 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
+import { emptyRail } from '../../../inspect/src/webview/chat-groups';
+import { railDesk } from '../../../desktop/src/main/desk-rail';
 import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter } from '../../../desktop/src/main/desk-filter';
 import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
@@ -297,7 +299,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     const built = shape(current);
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
-      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().projectFilter, store.get().projectSelections);
+      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, store.get().chatRail ?? emptyRail());
       const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn };
       const sig = stateText(full);
       if (!stateChanged(lastStates.get(project.label) ?? '', full)) {
@@ -319,15 +321,19 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   }
 
+  const rail = railDesk(store, () => tell());
+
   const forgetChat = (project: string, chat: string) => {
     const next = chatRows.filter((row) => row.project !== project || row.chat !== chat);
     if (next.length === chatRows.length) {
+      rail.forget([chat]);
       refreshChats();
       return;
     }
     chatRows = next;
     chatSig = JSON.stringify(next);
     chatAt = Date.now();
+    rail.forget([chat]);
     tell();
   };
 
@@ -866,7 +872,8 @@ export function deskService({ store, platform, send, closed, start, home, access
   const TAB_EVENT: Record<DeskTabAsk['act'], string> = {
     [DeskAct.ShowTab]: 'show-tab',
     [DeskAct.CloseTab]: 'close-tab',
-    [DeskAct.ProjectMenu]: 'project-menu'
+    [DeskAct.ProjectMenu]: 'project-menu',
+    [DeskAct.AddChat]: 'add-chat'
   };
   const sendTabAsk = (project: Project, ask: DeskTabAsk) => send({ do: Order.Push, label: project.label, event: TAB_EVENT[ask.act], payload: ask.tab || null });
   const routeTab = (act: DeskAct.ShowTab | DeskAct.CloseTab, key: string, tab?: string) => {
@@ -901,7 +908,29 @@ export function deskService({ store, platform, send, closed, start, home, access
       sendTabAsk(project, ask);
     }
   };
+  const routeAddChat = async (key: string, chat?: string) => {
+    const dir = byLabel(key)?.dir ?? key;
+    if (!chat) {
+      return;
+    }
+    if (!chatExists(dir, chat, home?.userId?.() ?? null)) {
+      forgetChat(key, chat);
+      return;
+    }
+    const known = projects.find((project) => project.dir === dir);
+    if (known) {
+      switchTo(known);
+    } else if (!store.get().recents.some((recent) => recent.dir === dir) || !existsSync(dir) || !(await open(dir)).ok) {
+      return;
+    }
+    const project = projects.find((one) => one.dir === dir);
+    const ask = project ? tabAsks.ask(project.label, DeskAct.AddChat, chat) : null;
+    if (project && ask) {
+      sendTabAsk(project, ask);
+    }
+  };
   const ACTS: Record<DeskAct, (key: string, chat?: string, tab?: string) => void> = {
+    [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
@@ -946,6 +975,14 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
+    [DeskAct.SetRailWidth]: (key) => {
+      const width = Number(key);
+      if (width === store.get().railWidth) {
+        return;
+      }
+      store.setRailWidth(width);
+      tell();
+    },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
     [DeskAct.InstallUpdate]: () => send({ do: Order.Install }),
     [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
@@ -965,7 +1002,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.FilterSave]: (key) => changeFilter(DeskAct.FilterSave, key),
     [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
     [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
-    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat)
+    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat),
+    [DeskAct.ChatRail]: (key) => void rail.act(key)
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
@@ -1023,6 +1061,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         return;
       }
       project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
+      rail.seed(chats);
       refreshChats();
       tell();
     }

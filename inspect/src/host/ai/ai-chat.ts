@@ -1,7 +1,7 @@
 import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
 import { tally } from '../usage/cost-ledger';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
-import { identitiesOf, lookForChat, type FeegoLook } from '../../../../packages/faces/src';
+import { identitiesOf, lookForChat, nameOf as shownName, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
 import { artifactNote, ArtifactPlace } from './artifact-note';
@@ -955,6 +955,12 @@ export function aiChat(deps: AiChatDeps) {
     return { kind: AgentEventKind.Failed, reason, ...(reason !== event.reason && { covers: true }) };
   };
 
+  const alertName = (record: ChatRecord): string => {
+    const seats = [...chats.values()].filter((chat) => !chat.draft).map((chat) => chat.record);
+
+    return (!record.parent && shownName(seats, record.id)) || labelOf(record.agent);
+  };
+
   const silenced = (chat: Chat, alert: Alert): boolean => chat.quiet && SILENCED.includes(alert.kind);
 
   const interruption = (chat: Chat, event: AgentEvent): AgentEvent => {
@@ -1051,7 +1057,7 @@ export function aiChat(deps: AiChatDeps) {
     if (doing) {
       post({ kind: ToView.TreeActivity, activity: doing });
     }
-    const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
+    const alert = alertOf(event, () => ({ agent: alertName(record), title: record.title, project: basename(deps.root()), chat: record.id }));
     if (alert && !silenced(chat, alert)) {
       void deps.alerts.raise(alert);
       deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });

@@ -9,7 +9,7 @@
   import { nameOf, shownDefName } from './chat-face';
   import MainChatExtras from './MainChatExtras.svelte';
   import { chatDock } from './float-bar.svelte';
-  import { PanelSide, openBeside } from './chat-panels';
+  import { EMPTY_PANELS, PanelSide, openBeside } from './chat-panels';
   import { ChatSide } from '../view-places';
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
@@ -21,6 +21,7 @@
   import ChatPanels from './ChatPanels.svelte';
   import { ai } from './ai-state.svelte';
   import { freshBeside, freshIn, openIn } from './chat-actions';
+  import { QUICK_ASK_SLUG } from '../agents/agent-def';
   import { openChats } from './open-chats.svelte';
   import { chatFaces } from './chat-faces.svelte';
   import { chatPanels } from './chat-panels-state.svelte';
@@ -67,7 +68,27 @@
       store && freshIn(store, shared.tohost, def);
       return;
     }
-    freshBeside(shared.tohost, def, store.agent ?? def.provider, (chat) => {
+    startBeside(def, store.agent ?? def.provider);
+  }
+
+  export function addChat(chat: string) {
+    if (!panels || !store) {
+      return;
+    }
+    const row = ai.chats.find((one) => one.id === chat);
+    const from = defs.find((one) => one.slug === (row?.slug ?? QUICK_ASK_SLUG)) ?? def;
+    const preferred = row?.agent ?? store.agent ?? from.provider;
+    if (!openChats.scene().includes(chat)) {
+      chatPanels.held.clear();
+      chatPanels.set(EMPTY_PANELS);
+      openIn(store, shared.tohost, chat);
+    }
+    showFace(Kind.Chat);
+    startBeside(from, preferred);
+  }
+
+  function startBeside(from: AgentDef, preferred: string) {
+    freshBeside(shared.tohost, from, preferred, (chat) => {
       born = [...born, chat];
       fresh = [...fresh, chat];
     });

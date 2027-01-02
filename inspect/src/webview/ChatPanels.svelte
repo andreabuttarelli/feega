@@ -13,7 +13,8 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { EDGE, PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, resizePanel, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
+  import { EDGE, PanelMode, PanelSide, RAIL_PX, canDock, close, forgetChat, front, move, onePlace, retarget, rectsOf, resizePanel, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, placeChats, type Point } from './chat-panels';
+  import { ChatZ, floatingZ } from './chat-stack';
   import { EDGE_CURSORS, EDGES, Edge } from './window-geometry';
   import { lockSelect } from './no-select';
   import { LIFT_PX, NOT_DRAG } from './chat-drop';
@@ -46,6 +47,9 @@
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
+  const floating = $derived(layout.panels.filter((one) => one.mode !== PanelMode.Docked));
+
+  const zOf = (panel: Panel): number => (panel.mode === PanelMode.Docked ? ChatZ.Docked : floatingZ(1 + floating.indexOf(panel)));
 
   function restingBox(el: HTMLElement) {
     const parentLeft = el.offsetParent?.getBoundingClientRect().left ?? 0;
@@ -59,10 +63,12 @@
       return;
     }
     shellLeft = found.closest('.chat-shell')?.getBoundingClientRect().left ?? RAIL_PX;
-    const box = found.closest('.chat-shell.floating') ? { left: Math.max(shellLeft, EDGE) - EDGE, width: 0 } : restingBox(found);
+    const floated = found.closest('.chat-shell.floating') !== null;
+    const box = floated ? { left: Math.max(shellLeft, EDGE) - EDGE, width: 0 } : restingBox(found);
+    const pushed = parseFloat(getComputedStyle(found).getPropertyValue('--outer')) || 0;
     const alone = found.closest('.chat-shell.alone') !== null;
-    const side = alone ? (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right) : box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
-    const next = { x: box.left, w: box.width, side };
+    const side = !floated && chatDock.side === ChatSide.Right ? PanelSide.Right : PanelSide.Left;
+    const next = { x: side === PanelSide.Left ? box.left - pushed : box.left + pushed, w: box.width, side };
     standalone = alone;
     if (next.x !== column.x || next.w !== column.w) {
       column = next;
@@ -82,7 +88,8 @@
   });
 
   $effect(() => {
-    chatPanels.inset(dockedInsets(layout, view));
+    const placed = placeChats(layout, view);
+    chatPanels.inset(placed.insets, placed.outer);
   });
 
   onMount(() =>
@@ -198,7 +205,7 @@
 
   const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
 
-  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: 0, w: width }) : null);
+  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: view.left!, w: width - view.left! }) : null);
 
   function drag(event: PointerEvent) {
     if (!dragging) {
@@ -265,8 +272,8 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-<div class="panels" data-testid="chat-panels" style:top="{top}px">
-  {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
+<div class="panels" data-testid="chat-panels">
+  {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y + top}px" style:width="{ghost.w}px" style:height="{ghost.h}px" style:z-index={ChatZ.Over} data-testid="panel-landing"></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}
@@ -277,8 +284,9 @@
       class:resizing={resizing?.key === panel.key}
       style:width="{rect.w}px"
       style:height="{rect.h}px"
+      style:top="{top}px"
       style:transform="translate({rect.x}px, {rect.y}px)"
-      style:z-index={layout.panels.indexOf(panel) + 1}
+      style:z-index={zOf(panel)}
       aria-label={titleOf(panel.chat)}
       data-testid="chat-panel"
       data-chat={panel.chat}
@@ -319,23 +327,19 @@
     {#if rect.docked}
       {@const edge = panel.side === PanelSide.Left ? Edge.E : Edge.W}
       {@const dividerX = panel.side === PanelSide.Left ? rect.x + rect.w - DIVIDER_INSET : rect.x - (DIVIDER_W - DIVIDER_INSET)}
-      <div class="panel-divider" class:resizing={resizing?.key === panel.key} role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-divider" data-edge={edge} style:left="{dividerX}px" style:top="{rect.y}px" style:height="{rect.h}px" style:z-index={layout.panels.indexOf(panel) + 1} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></div>
+      <div class="panel-divider" class:resizing={resizing?.key === panel.key} role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-divider" data-edge={edge} style:left="{dividerX}px" style:top="{rect.y + top}px" style:height="{rect.h}px" style:z-index={zOf(panel)} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></div>
     {/if}
   {/each}
 </div>
 
 <style>
   .panels {
-    position: fixed;
-    inset: 0;
-    z-index: 43;
-    pointer-events: none;
-    isolation: isolate;
+    display: contents;
   }
 
   .landing {
-    position: absolute;
-    z-index: 100;
+    position: fixed;
+    pointer-events: none;
     box-sizing: border-box;
     transition:
       left 0.18s ease,
@@ -345,8 +349,7 @@
   }
 
   .panel {
-    position: absolute;
-    top: 0;
+    position: fixed;
     left: 0;
     display: flex;
     flex-direction: column;
@@ -375,7 +378,7 @@
   }
 
   .panel-divider {
-    position: absolute;
+    position: fixed;
     width: 14px;
     border-radius: 7px;
     cursor: col-resize;

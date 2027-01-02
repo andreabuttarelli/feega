@@ -1,3 +1,4 @@
+import type { ChatRail } from './chat-groups';
 import type { PublishMark } from './publish-button';
 import type { NamedSelection, ProjectFilterState } from './project-filter';
 
@@ -16,7 +17,7 @@ export type DeskTab = { id: string; title: string; closable: boolean; kind?: str
 
 export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null; mainBranch?: string | null };
 
-export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu; tab: string };
+export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu | DeskAct.AddChat; tab: string };
 
 export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
 
@@ -50,16 +51,19 @@ export type DeskState = {
   cloud: CloudProject[];
   chats: DeskChat[];
   railOpen: boolean;
+  railWidth: number;
   signedIn: boolean;
   fullScreen: boolean;
   platform: string;
   updateReady: boolean;
   filter?: ProjectFilterState;
   selections?: NamedSelection[];
+  chatRail?: ChatRail;
 };
 
 export enum DeskAct {
   Switch = 'switch',
+  AddChat = 'add-chat',
   PickFolder = 'pick-folder',
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
@@ -73,6 +77,7 @@ export enum DeskAct {
   OpenBrowser = 'open-browser',
   ShowFolder = 'show-folder',
   ToggleRail = 'toggle-rail',
+  SetRailWidth = 'set-rail-width',
   ShowTab = 'show-tab',
   CloseTab = 'close-tab',
   ProjectMenu = 'project-menu',
@@ -83,7 +88,8 @@ export enum DeskAct {
   FilterSave = 'filter-save',
   FilterRename = 'filter-rename',
   FilterDelete = 'filter-delete',
-  FilterRestore = 'filter-restore'
+  FilterRestore = 'filter-restore',
+  ChatRail = 'chat-rail'
 }
 
 export enum DropPage {
@@ -107,6 +113,7 @@ export type DeskBridge = {
   onCloseTab?: (handle: (tab: string) => void) => void;
   onProjectMenu?: (handle: (part: string | null) => void) => void;
   takeTab?: () => Promise<DeskTabAsk[]>;
+  onAddChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;
