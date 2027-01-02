@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HostAction, verifyProof } from '../../../../packages/share-protocol/src/host-proof';
 import { parseHostProjects } from './host-projects';
+import { saveHostProjects } from './host-projects-store';
 import { visitorOrigin } from './hosts';
 import type { HostRow } from './host-registry';
 import { peopleClaimOf } from './people-limit';
@@ -50,9 +51,12 @@ export async function issueHostToken(db: SupabaseClient, ask: LinkAsk, now: Date
     return { link: Link.BadProjects };
   }
 
-  const seen = await db.from('hosts').update({ last_seen_at: now.toISOString(), version: ask.version ?? host.version, platform: ask.platform ?? host.platform, ...(projects !== undefined && { projects }) }).eq('id', host.id);
+  const seen = await db.from('hosts').update({ last_seen_at: now.toISOString(), version: ask.version ?? host.version, platform: ask.platform ?? host.platform }).eq('id', host.id);
   if (seen.error) {
     throw failure(seen.error);
+  }
+  if (projects !== undefined) {
+    await saveHostProjects(db, host, projects, now);
   }
   if (host.remote_enabled === false) {
     return { link: Link.RemoteOff };
