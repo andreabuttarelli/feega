@@ -666,6 +666,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
     },
     idOf: (dir: string) => listed().find((t) => t.info.dir === dir)?.info.id ?? null,
+    homeId: () => spare,
     active: () => active,
     activate,
     tabOf,

@@ -95,6 +95,14 @@
     heldNotice && handle(heldNotice);
     heldNotice = null;
   };
+  let openSettings = null;
+  on('settings')(() => (openSettings ? openSettings() : send('settingsWindow')));
+  shell.onSettings = (handle) => (openSettings = handle);
+  shell.preferences = {
+    read: () => call('preferences'),
+    write: (change) => call('prefer', change),
+    relayout: (layout) => call('relayout', layout)
+  };
   shell.home = {
     landing: () => ({ coming: project || sessionStorage.getItem(ARRIVED) !== null, arrival: null }),
     onArrival: (handle) => {

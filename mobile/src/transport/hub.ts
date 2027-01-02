@@ -51,6 +51,8 @@ export const inProject = <T extends { project: string }>(items: T[], project: st
 
 export const projectNames = (threads: Thread[], proposals: Proposal[]): string[] => [...new Set([...threads, ...proposals].map((item) => item.project))];
 
+const FIRST_LIST_MS = 1000;
+
 export class Hub implements Transport {
   readonly route = Route.Host;
 
@@ -91,8 +93,13 @@ export class Hub implements Transport {
   watchThreads(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): Unsubscribe {
     const latest = new Map<string, { threads: Thread[]; rail: Rail | null }>();
     let stopped = false;
+    let waited = false;
+    const late = setTimeout(() => {
+      waited = true;
+      latest.size > 0 && emit();
+    }, FIRST_LIST_MS);
     const emit = (): void => {
-      if (stopped || !this.sources.every((source) => latest.has(source.id))) {
+      if (stopped || (!waited && !this.sources.every((source) => latest.has(source.id)))) {
         return;
       }
 
@@ -126,6 +133,7 @@ export class Hub implements Transport {
 
     return () => {
       stopped = true;
+      clearTimeout(late);
       stops.forEach((stop) => stop());
     };
   }

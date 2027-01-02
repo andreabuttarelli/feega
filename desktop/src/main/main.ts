@@ -44,7 +44,7 @@ import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
-import { railDesk } from './desk-rail';
+import { railDesk, seedRail } from './desk-rail';
 import { sidebarNews } from './sidebar-news';
 import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
@@ -242,7 +242,7 @@ app.whenReady().then(() => {
   window.webContents.on('render-process-gone', () => window.webContents.reload());
 
   const updateChats = (now: ReturnType<typeof state>): boolean => {
-    const next = deskChats(now, summaries, account.userId());
+    const next = deskChats(now, summaries, account.userId(), summaries.get(tabs.homeId() ?? ''));
     const sig = JSON.stringify(next);
     if (sig === chatSig) {
       return false;
@@ -311,6 +311,7 @@ app.whenReady().then(() => {
       menuView.webContents.send(Channel.State, state());
     }
   };
+  seedRail(settings, cliEnv(process.env, { editorPort: 0, cloud: false }, userData));
   const rail = railDesk(settings, () => publish());
   const updates = updateController({
     platform: process.platform,
@@ -800,7 +801,6 @@ app.whenReady().then(() => {
     }
     summaries.set(id, summary);
     updateChats(state());
-    rail.seed(summary.chats);
     publish();
   });
   const takePending = (id: string | null): string | null => {
@@ -1048,13 +1048,13 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));
-  const menu = () => installMenu({ showSettings: () => window.webContents.send(Channel.ShowSettings), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), toggleTrace: () => void toggleTrace(), cloud: settings.get().preferences.cloud, setCloud });
+  const menu = () => installMenu({ showSettings: () => (tabs.active() === null ? tabs.sendHome(Channel.ShowSettings) : tabs.sendActive(Channel.ShowSettings)), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), toggleTrace: () => void toggleTrace(), cloud: settings.get().preferences.cloud, setCloud });
   const setCloud = (on: boolean) => {
     settings.prefer({ cloud: on });
     menu();
     publish();
   };
-  ipcMain.on(Channel.OpenSettings, () => window.webContents.send(Channel.ShowSettings));
+  ipcMain.on(Channel.OpenSettings, (event) => event.sender.send(Channel.ShowSettings));
   const applyFrame = () => {
     const chat = chatNow();
     if (process.platform === 'darwin') {
@@ -1070,6 +1070,7 @@ app.whenReady().then(() => {
     key === SettingKey.Layout && tabs.reloadAll();
     publish();
   });
+  ipcMain.handle(Channel.Preferences, () => settings.get().preferences);
   ipcMain.handle(Channel.SetPreferences, (_event, change: Partial<Preferences>) => {
     settings.prefer(change);
     menu();

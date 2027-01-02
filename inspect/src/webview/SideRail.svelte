@@ -17,6 +17,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
   import Search from '@lucide/svelte/icons/search';
+  import Settings from '@lucide/svelte/icons/settings';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import Users from '@lucide/svelte/icons/users';
@@ -76,6 +77,7 @@
     onsignin: () => void;
     oncancel: () => void;
     onsignout: () => void;
+    onsettings?: () => void;
     oninvite: (() => void) | null;
     onconnect: (() => void) | null;
     pairing: Pairing | null;
@@ -104,7 +106,7 @@
 
   type DragTarget = { key: string | null; change: ChatRailChange | null; label: string | null; line: number | null };
 
-  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, rail = null, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, onsettings, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
@@ -528,6 +530,7 @@
   }
 
   function pickGroup(row: RailGroupRow<AllChat>) {
+    menu = null;
     if (suppressClick) {
       return;
     }
@@ -1181,6 +1184,10 @@
 
 <svelte:window bind:innerWidth={viewportW} onpointerdown={outside} onpointermove={rowPointerMove} onpointerup={windowUp} onpointercancel={windowCancel} onblur={windowCancel} onkeydown={windowKey} />
 
+{#snippet settingsButton()}
+  {#if onsettings}<RailTip label="Settings"><button type="button" class="me" aria-label="Settings" data-testid="rail-settings" onclick={() => (phonePanel?.close(), (face = false), onsettings())}><Settings size={18} /></button></RailTip>{/if}
+{/snippet}
+
 {#snippet usageButton()}
   {#if ring}
     <RailTip label={ringName(ring)}>
@@ -1477,6 +1484,7 @@
             {@render usageButton()}
             {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
             <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), closePop())} />
+            {@render settingsButton()}
             <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
           </div>
         </div>
@@ -1515,6 +1523,7 @@
           {@render usageButton()}
           {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => (phonePanel?.close(), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
           <PhonePanel bind:this={phonePanel} {pairing} account={accountState} {onpair} {onsignin} onopen={() => ((face = false), closePop())} />
+          {@render settingsButton()}
           <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (phonePanel?.close(), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
         </div>
       {/if}
@@ -1598,7 +1607,7 @@
   <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-group-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
       <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-add" onclick={() => addChat(row.lead)}><Plus size={15} /><span class="fm-name">add chat</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => (menu = null, pickGroup(row))}><span class="fm-name">open all {row.chats.length} chats</span></button>
+      <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => pickGroup(row)}><span class="fm-name">open all {row.chats.length} chats</span></button>
       {#if menu.pick === 'add'}
         <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-add-back" onclick={() => pickMenu(null)}><span class="fm-name">add existing chat</span></button>
         {#each candidatesFor(row.chats.map((chat) => chat.chat)) as option (chatKey(option))}

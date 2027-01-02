@@ -1,3 +1,4 @@
+import type { AwayPhone } from '../peer/away-lines';
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -253,7 +254,7 @@ describe('chats of the other opened projects', () => {
 
   it('asks every paired phone when the sidebar changes, and listens only while watched', () => {
     vi.useFakeTimers();
-    let notify = () => undefined;
+    let notify: () => void = () => undefined;
     const sidebar = {
       now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm' }),
       changed: (listener: () => void) => {
@@ -281,7 +282,7 @@ describe('chats of the other opened projects', () => {
 
   it('asks at most once every 300 ms and never loses the last change', () => {
     vi.useFakeTimers();
-    let notify = () => undefined;
+    let notify: () => void = () => undefined;
     const sidebar = {
       now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm' }),
       changed: (listener: () => void) => {
@@ -339,6 +340,18 @@ describe('chats of the other opened projects', () => {
 
     expect(rows.find((row) => row.id === `away:${key}:e1`)).toMatchObject({ title: '', last: '', away: true, face });
     expect(rows.some((row) => row.id === `away:${key}:e2`)).toBe(false);
+  });
+
+  it('lists an empty chat once after its first message, and opens one not saved yet', () => {
+    const key = projectKey(there);
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify({ e1: { id: 'e1', agent: 'claude', slug: null, title: 'Said hi', createdAt: 1, updatedAt: 2 } }));
+    const empty = ['e1', 'e9'].map((chat) => ({ chat, project: key, agent: 'claude', face: null }));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar: { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty, mark: 'm' }), changed: () => () => undefined }, home: state });
+    const heard: string[] = [];
+
+    expect(listOf(away).filter((row) => row.id === `away:${key}:e1`)).toMatchObject([{ title: 'Said hi' }]);
+    away.says({ kind: 'ai-open', chat: `away:${key}:e9`, request: 'r1' }, { paired: () => true, hear: (text: string) => void heard.push(text), tell: () => undefined, relist: () => undefined } as unknown as AwayPhone);
+    expect(JSON.parse(heard[0])).toMatchObject({ kind: 'ai-chat', request: 'r1', items: [] });
   });
 
   it('opens an away empty chat with no items', () => {

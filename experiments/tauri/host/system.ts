@@ -33,7 +33,8 @@ export type SystemOrder =
   | { do: 'open-pane'; pane: Pane }
   | { do: 'menu'; cloud: boolean }
   | { do: 'reveal'; label: string }
-  | { do: 'open-chat'; label: string; chat: string };
+  | { do: 'open-chat'; label: string; chat: string }
+  | { do: 'push'; label: string; event: string; payload: unknown };
 
 export type SystemHeard =
   | { say: 'focus'; focused: boolean }
@@ -43,6 +44,7 @@ export type SystemHeard =
   | { say: 'clicked'; id: string }
   | { say: 'tray'; key: string }
   | { say: 'pane'; pane: Pane }
+  | { say: 'settings' }
   | { say: 'prefer'; change: Partial<Preferences> }
   | { say: 'editor-setting'; key: SettingKey; value: SettingValue }
   | { say: 'wake-change'; edit: Change };
@@ -59,12 +61,13 @@ export type SystemPorts = {
   reload: () => void;
   projects: () => { label: string; dir: string }[];
   current: () => string | null;
+  shown: () => string | null;
   now: () => number;
 };
 
 const portOf = (port: number) => (port === AUTO_PORT ? AUTO_PORT : Math.min(PORT_MAX, Math.max(PORT_MIN, port || PORT_CUSTOM)));
 
-export function systemService({ data, store, send, open, switchTo, quit, reload, projects, current, now }: SystemPorts) {
+export function systemService({ data, store, send, open, switchTo, quit, reload, projects, current, shown, now }: SystemPorts) {
   const editor = editorSettings(editorSettingsPath(data));
   const clicks = new Map<string, () => void>();
   const rows = new Map<string, Item>();
@@ -200,6 +203,10 @@ export function systemService({ data, store, send, open, switchTo, quit, reload,
       }
     },
     pane: ({ pane }) => openPane(pane),
+    settings: () => {
+      const label = shown();
+      send(label ? { do: 'push', label, event: 'settings', payload: null } : { do: 'open-pane', pane: Pane.Settings });
+    },
     prefer: ({ change }) => {
       store.prefer(change.editorPort === undefined ? change : { ...change, editorPort: portOf(change.editorPort) });
       send({ do: 'menu', cloud: store.get().preferences.cloud });

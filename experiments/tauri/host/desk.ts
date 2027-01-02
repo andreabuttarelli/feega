@@ -28,7 +28,7 @@ import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
 import { emptyRail } from '../../../inspect/src/webview/chat-groups';
-import { railDesk } from '../../../desktop/src/main/desk-rail';
+import { railDesk, seedRail } from '../../../desktop/src/main/desk-rail';
 import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { applyFilterAct, frontOf, recoverProjectFilter } from '../../../desktop/src/main/desk-filter';
 import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
@@ -331,7 +331,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const updateChats = (): boolean => {
     const built = shape(current);
-    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null);
+    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null, spare?.summary);
     const sig = JSON.stringify(nextChats);
     if (sig === chatSig) {
       return false;
@@ -1175,7 +1175,6 @@ export function deskService({ store, platform, send, closed, start, home, access
         return;
       }
       project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
-      rail.seed(chats);
       refreshChats();
       tell();
     }
@@ -1319,6 +1318,7 @@ export async function serve(data: string) {
   const { fresh } = await loadLoginPath(data);
 
   const store = settingsStore(data);
+  seedRail(store, hostEnv(process.env, { editorPort: 0, cloud: false }, data));
   const pids = pidFile(data);
   const log = lifelog();
   const swept = [...pids.sweep(), ...endElectronLeftovers(data)];
@@ -1328,7 +1328,7 @@ export async function serve(data: string) {
   process.env.PATH = [process.env.PATH, dirname(process.execPath)].filter(Boolean).join(delimiter);
   const node = nodeKeeper({ data, standIn: dirname(process.execPath), fresh, log });
   const send = (order: OrderOf | HomeOrder | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
-  const screen = screenHost({ data, host, store, desk: () => desk, send });
+  const screen = screenHost({ data, host, store, desk: () => desk, hear: (heard) => system.hear(heard), send });
   const shell: CliShell = {
     program: host,
     cli: [],
@@ -1350,7 +1350,7 @@ export async function serve(data: string) {
   });
   void screen.refresh();
 
-  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), reload: () => void desk.reload(), projects: desk.projects, current: desk.current, now: Date.now });
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), reload: () => void desk.reload(), projects: desk.projects, current: desk.current, shown: () => desk.current() ?? desk.spare(), now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
   setInterval(desk.weigh, WEIGH_MS).unref();

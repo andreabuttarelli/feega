@@ -100,13 +100,19 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
   useEffect(() => {
     const stop = transport.watchThreads?.((list) => apply(list.threads, list.rail));
 
-    return stop;
+    return () => {
+      stop?.();
+      setRail(null);
+    };
   }, [transport, apply]);
 
   const watched = Boolean(transport.watchThreads) && rail !== null;
 
   useEffect(() => {
     void read();
+  }, [read]);
+
+  useEffect(() => {
     const timer = setInterval(read, watched ? LIST_WATCH_POLL_MS : LIST_POLL_MS);
 
     return () => clearInterval(timer);

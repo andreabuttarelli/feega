@@ -1,5 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1130,5 +1132,55 @@ describe('direct peers', () => {
 
     expect(answers).not.toHaveBeenCalled();
     expect(peer.channel.frames().filter((f) => f.type === FrameType.Answer)).toEqual([]);
+  });
+});
+
+const ACCEPT_SALT = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const KEEP_ALIVE_MS = 100;
+
+describe('a connection to the relay that went quiet', () => {
+  it('is replaced when it stays open and says nothing', async () => {
+    let connections = 0;
+    const relay = createServer();
+    relay.on('upgrade', (request, socket) => {
+      connections += 1;
+      socket.on('error', () => undefined);
+      const accept = createHash('sha1').update(`${request.headers['sec-websocket-key']}${ACCEPT_SALT}`).digest('base64');
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+      socket.resume();
+    });
+    const port = await listen(relay);
+    const client = shareClient({ relayUrl: `ws://127.0.0.1:${port}/host`, hostToken: 't', editorUrl: 'http://127.0.0.1:1/', visitorOrigin: VISITOR_ORIGIN, keepAliveMs: KEEP_ALIVE_MS });
+
+    await waitFor(() => connections > 1, 'a second connection');
+
+    client.close();
+    relay.closeAllConnections();
+    relay.close();
+  });
+
+  it('is given up when the handshake is never answered', async () => {
+    const mute = createTcpServer((socket) => socket.on('error', () => undefined));
+    await new Promise<void>((resolve) => mute.listen(0, '127.0.0.1', resolve));
+    const ended = vi.fn();
+    const client = shareClient({ relayUrl: `ws://127.0.0.1:${(mute.address() as AddressInfo).port}/host`, hostToken: 't', editorUrl: 'http://127.0.0.1:1/', visitorOrigin: VISITOR_ORIGIN, keepAliveMs: KEEP_ALIVE_MS, onEnded: ended });
+
+    await expect(client.ready).rejects.toThrow('did not answer');
+    await waitFor(() => ended.mock.calls.length > 0, 'the end');
+
+    client.close();
+    mute.close();
+  });
+
+  it('is kept while it answers', async () => {
+    const relay = await fakeRelay();
+    const client = shareClient({ relayUrl: relay.url, hostToken: 't', editorUrl: 'http://127.0.0.1:1/', visitorOrigin: VISITOR_ORIGIN, keepAliveMs: KEEP_ALIVE_MS });
+    await client.ready;
+
+    await new Promise((resolve) => setTimeout(resolve, KEEP_ALIVE_MS * 6));
+
+    expect(relay.connections()).toBe(1);
+    client.close();
+    relay.close();
   });
 });

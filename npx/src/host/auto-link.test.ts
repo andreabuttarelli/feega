@@ -11,7 +11,7 @@ function rig() {
     close: vi.fn(() => void (state.linked = null)),
     linked: () => state.linked !== null
   };
-  const lease = { tryClaim: () => state.free && (state.held = true), claim: () => undefined, holds: () => state.held, release: () => void (state.held = false) };
+  const lease = { tryClaim: () => state.free && (state.held = true), claim: () => undefined, holds: () => state.held, renew: () => undefined, release: () => void (state.held = false) };
   const step = autoLink({ port: port as never, lease, account: async () => state.user, enabled: () => state.on, now: () => 0 });
 
   return { state, port, step };

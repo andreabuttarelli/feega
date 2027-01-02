@@ -102,6 +102,8 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
   }
 };
 
+const blank = (request: unknown, chat: string, agent: string) => ({ kind: 'ai-chat', request, chat, agent, state: 'idle', items: [], modes: [], mode: null, configs: [] });
+
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
 export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, settle, sidebar, home = homedir() }: ElsewhereDeps): Elsewhere {
@@ -116,6 +118,8 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   let sidebarAt: number | null = null;
 
   const lastSeen = (dir: string): Project | null => (real(dir) === null ? (known.get(dir) ?? null) : null);
+
+  const freeDir = (): string | null => (home === null ? null : real(freeFolder(home)));
 
   const others = (): Project[] => {
     const own = real(current);
@@ -209,7 +213,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       return awayOf(project, row, state, { title: '', last: '', agent: item.agent, face: item.face });
     }
 
-    return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(item.face !== null && { face: item.face }), away: true, ...(reach?.present() && { reachable: true }) };
+    return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), ...(item.face !== null && { face: item.face }), away: true, ...(reach?.present() && { reachable: true }) };
   };
 
   const listed = () => {
@@ -224,10 +228,11 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       )
     );
     const byKey = new Map(projectsNow.map((project) => [project.key, project]));
+    const told = new Set(regular.map((row) => chatIn(row.id)));
     const empties = (side?.empty ?? []).flatMap((item) => {
       const project = byKey.get(item.project);
 
-      return project ? [emptyAway(project, item, states[item.chat])] : [];
+      return project && !told.has(item.chat) ? [emptyAway(project, item, states[item.chat])] : [];
     });
 
     return [...regular, ...empties];
@@ -243,6 +248,10 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   const opened = (chat: string, request: unknown): object | null => {
     const found = resolve(chat);
     const row = found && chatsOf(found.project).find((each) => each.id === found.id);
+    const empty = found && !row ? sidebar?.now()?.empty.find((each) => each.chat === found.id && each.project === found.project.key) : undefined;
+    if (empty) {
+      return blank(request, chat, empty.agent);
+    }
     if (!found || !row) {
       return null;
     }
@@ -250,7 +259,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     const text = textOf(path);
     if (text === null) {
       if (!existsSync(join(found.project.chats, `${found.id}.jsonl`)) && row.title.trim() === '') {
-        return { kind: 'ai-chat', request, chat, agent: row.agent, state: 'idle', items: [], modes: [], mode: null, configs: [] };
+        return blank(request, chat, row.agent);
       }
 
       return null;

@@ -130,7 +130,7 @@ async function clickH1() {
 await pageFrame();
 await page.waitForTimeout(4000);
 if (DOCKED) {
-  await at('side-wide').click();
+  await at('chat-float-out').click();
   await page.waitForTimeout(SETTLE_MS);
 }
 if ((await at('pill-edit').count()) > 0) {
@@ -144,7 +144,7 @@ if (NOTICE_ONLY) {
   await pageFrame();
   await page.waitForTimeout(SETTLE_MS * 2);
   if (DOCKED) {
-    await at('side-wide').click();
+    await at('chat-float-out').click();
     await page.waitForTimeout(SETTLE_MS);
   }
   const chat = await chatMenu();
