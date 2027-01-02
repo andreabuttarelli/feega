@@ -190,7 +190,7 @@ export type ThreadEvent =
   | { kind: EventKind.Held; held: boolean }
   | { kind: EventKind.TakenBack; text: string };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean; free?: true };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; place?: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean; free?: true };
 
 export type RailGroup = { id: string; name: string | null; chats: string[] };
 
