@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { cloudTarget } from './cloud/enter';
 import { projectLinkId } from './cloud/chat-id';
 import { clearWake } from './cloud/use-wake';
+import { phonePush } from './notify/phone-push';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as Foreground } from 'react-native';
@@ -585,6 +586,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       joinOwnComputer,
       drop,
       signOut: async () => {
+        await phonePush.unregister(api());
         const staying = linksNow.current.filter((link) => isLan(link.connection));
         leaveRemote();
         setProject(null);
