@@ -2718,6 +2718,10 @@
     min-width: 0;
   }
 
+  .group-face:only-child {
+    grid-area: 1 / 1 / span 2 / span 4;
+  }
+
   .pair .group-face:first-child {
     grid-column: 3 / span 2;
   }
