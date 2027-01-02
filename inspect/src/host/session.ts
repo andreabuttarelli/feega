@@ -177,6 +177,7 @@ import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
 import { desktopProjects } from './phone/elsewhere';
+import { desktopSelected } from './home/recents';
 import { CLOUD_FREE_NOTE, FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
 import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
@@ -802,7 +803,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     recents: () => desktopProjects(),
     current: (chat) => (chat !== undefined && isFree(ai.rows().find((row) => row.id === chat)?.cwd) ? [] : knownRoots),
     permit: (chat, title) => ai.permit(chat, title),
-    shared: () => sharedNow()
+    shared: () => sharedNow(),
+    selected: () => desktopSelected(process.platform, process.env, homedir())
   });
 
   async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string; project?: string } | { error: string }> {

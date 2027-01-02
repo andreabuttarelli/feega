@@ -76,6 +76,28 @@ describe('the sidebar', () => {
   });
 });
 
+describe('the project filter', () => {
+  it('round trips the selected keys, folders and name with the other settings', () => {
+    const dir = fresh();
+    const filter = { keys: ['tab-2', '/work/blog'], folders: ['/work/shop', '/work/blog'], name: 'work' };
+    const selections = [{ name: 'work', folders: ['/work/shop', '/work/blog'] }];
+    const store = settingsStore(dir);
+    store.setProjectFilter(filter);
+    store.setProjectSelections(selections);
+
+    expect(settingsStore(dir).get().projectFilter).toEqual(filter);
+    expect(settingsStore(dir).get().projectSelections).toEqual(selections);
+    expect(settingsStore(dir).get().railOpen).toBe(false);
+  });
+
+  it('starts with all projects and no named selections', () => {
+    const settings = settingsStore(fresh()).get();
+
+    expect(settings.projectFilter).toEqual({ keys: [], folders: [], name: null });
+    expect(settings.projectSelections).toEqual([]);
+  });
+});
+
 describe('the tabs of each project', () => {
   const tabs = { tabs: [{ id: 'home', title: 'Home', closable: true, kind: 'page' }], active: 'home' };
 

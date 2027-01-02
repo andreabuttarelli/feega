@@ -941,6 +941,101 @@ describe('the chats in the sidebar', () => {
     expect(last(Order.State)).toMatchObject({ state: { railOpen: true } });
   });
 
+  it('keeps the project selection in the state and brings forward a selected project', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const shopKey = desk.projects()[0]!.label;
+    const blogKey = desk.projects()[1]!.label;
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey });
+    await settled();
+    const state = last(Order.State) as { state: { filter: { keys: string[] } } };
+
+    expect(state.state.filter.keys).toEqual([shopKey]);
+    expect(desk.current()).toBe(shopKey);
+    expect(saved().projectFilter.keys).toEqual([shopKey]);
+    expect(blogKey).not.toBe(shopKey);
+  });
+
+  it('adds a project brought forward from outside the selection', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const [shopKey, blogKey] = desk.projects().map((project) => project.label);
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.Switch, key: blogKey! });
+    await settled();
+
+    expect(desk.current()).toBe(blogKey);
+    expect(saved().projectFilter.keys).toEqual([shopKey!, blogKey!]);
+  });
+
+  it('saves a named selection by folder and skips a folder that is gone', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const [shopKey, blogKey] = desk.projects().map((project) => project.label);
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterToggle, key: blogKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterSave, key: 'work' });
+    await settled();
+
+    expect(saved().projectSelections).toEqual([{ name: 'work', folders: [shop, blog] }]);
+
+    rmSync(blog, { recursive: true, force: true });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterAll, key: '' });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterNamed, key: 'work' });
+    await settled();
+    const state = last(Order.State) as { state: { filter: { keys: string[]; name: string | null } } };
+
+    expect(state.state.filter).toMatchObject({ keys: [shopKey], name: 'work' });
+  });
+
+  it('leaves the selection when its last project closes and goes back to all', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const shopKey = desk.projects()[0]!.label;
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey });
+    await settled();
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.CloseProject, key: shopKey });
+    await settled();
+
+    expect(saved().projectFilter.keys).toEqual([]);
+    expect(desk.current()).toBe(desk.projects()[0]?.label);
+  });
+
+  it('recovers the selection by folder when open project labels move on restart', async () => {
+    const store = settingsStore(data);
+    store.remember([shop, blog], blog);
+    store.setProjectFilter({ keys: ['project-1'], folders: [blog], name: null });
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+
+    expect(saved().projectFilter).toEqual({ keys: ['project-2'], folders: [blog], name: null });
+  });
+
+  it('keeps the name of a saved selection when a folder opens at start', async () => {
+    const store = settingsStore(data);
+    store.setProjectSelections([{ name: 'work', folders: [shop] }]);
+    store.setProjectFilter({ keys: ['project-1'], folders: [shop], name: 'work' });
+    const desk = service({ store, home });
+    desk.rest();
+    await settled();
+    await up(0, 4100);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+    desk.hear({ say: 'start', dir: shop });
+    await settled();
+
+    expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
+  });
+
   it('pushes no state when nothing changed', async () => {
     writeChats(shop, ['one']);
     const desk = service();

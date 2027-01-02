@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_NOTE, CLOUD_SECTION, FIRST_PROJECTS, NO_PROJECT, OWN_NOTE, PlaceRowKind, PlaceWhere, desktopSections, firstChoice, isChosen, placeLabel, placesOf, projectCountOf, shownOf, type PlaceRow } from './chat-place';
+import { CLOUD_NOTE, CLOUD_SECTION, FIRST_PROJECTS, NO_PROJECT, OTHER_PROJECTS, OWN_NOTE, PlaceRowKind, PlaceWhere, desktopSections, firstChoice, isChosen, placeLabel, placesOf, projectCountOf, shownOf, type PlaceRow } from './chat-place';
 
 const project = (key: string, name: string) => ({ key, name, icon: null });
 
@@ -64,5 +64,19 @@ describe('where a new chat runs', () => {
 
     expect(desktopSections(sections).map((section) => section.label)).toEqual(['Mac']);
     expect(desktopSections(out).map((section) => section.rows[0].kind)).toEqual([PlaceRowKind.Free, PlaceRowKind.SignIn]);
+  });
+
+  it('lists the selected projects first and the others under other projects', () => {
+    const sections = placesOf({
+      computer: 'Mac',
+      projects: [project('tab-1', 'shop'), project('tab-2', 'blog'), project('tab-3', 'docs')],
+      cloud: [],
+      signedIn: false,
+      selected: ['tab-3', 'tab-1']
+    });
+
+    expect(sections.map((section) => section.label)).toEqual(['Mac', OTHER_PROJECTS, CLOUD_SECTION]);
+    expect(sections[0].rows.flatMap((row) => (row.kind === PlaceRowKind.Project ? [row.key] : []))).toEqual(['tab-1', 'tab-3']);
+    expect(sections[1].rows.flatMap((row) => (row.kind === PlaceRowKind.Project ? [row.key] : []))).toEqual(['tab-2']);
   });
 });

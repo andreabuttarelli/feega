@@ -48,7 +48,7 @@ const project = (key: string, current: boolean, tabs: { id: string; title: strin
   ...over
 });
 
-const state = (projects: MenuProject[]): DeskState => ({ projects, cloud: [], chats: [], railOpen: false, signedIn: false, fullScreen: false, platform: 'darwin', updateReady: false });
+const state = (projects: MenuProject[], filter?: DeskState['filter']): DeskState => ({ projects, cloud: [], chats: [], railOpen: false, signedIn: false, fullScreen: false, platform: 'darwin', updateReady: false, filter });
 
 const show = (desk: DeskState | null, tabs: Tab[], extra: Record<string, unknown> = {}) => {
   mockDesk.desk.state = desk;
@@ -279,6 +279,39 @@ it('brings a project forward with its menu or publish panel from a non-current f
   click(groups[1].querySelector<HTMLElement>('[data-testid=group-fav]')!);
   click(document.querySelector<HTMLElement>('[data-testid=publish-row]')!);
   expect(mockDesk.bridge.act).toHaveBeenLastCalledWith(DeskAct.ProjectMenu, 'blog', undefined, 'publish');
+});
+
+it('narrows the tab groups to the selection and keeps the current project in sight', () => {
+  const local = { ...newTab(SideTab.Page, '/', 'Home'), id: 'shop-home' };
+  const all = state(
+    [
+      project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main'),
+      project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', 'main'),
+      project('docs', false, [{ id: 'docs-home', title: 'Home' }], 'data:image/svg+xml,docs', 'main')
+    ],
+    { keys: ['blog'], folders: ['/work/blog'], name: null }
+  );
+  show(all, [local]);
+
+  const keys = [...document.querySelectorAll<HTMLElement>('[data-testid=project-group]')].map((group) => group.dataset.project);
+  expect(keys).toEqual(['shop', 'blog']);
+  expect(document.querySelector('[data-project=docs]')).toBeNull();
+
+  mounted && unmount(mounted);
+  mounted = null;
+  document.body.innerHTML = '';
+  const narrowed = state(
+    [
+      project('shop', true, [{ id: 'shop-home', title: 'Home' }], 'data:image/svg+xml,shop', 'main'),
+      project('blog', false, [{ id: 'blog-home', title: 'Home' }], 'data:image/svg+xml,blog', 'main'),
+      project('docs', false, [{ id: 'docs-home', title: 'Home' }], 'data:image/svg+xml,docs', 'main')
+    ],
+    { keys: ['shop', 'blog'], folders: ['/work/shop', '/work/blog'], name: null }
+  );
+  show(narrowed, [local]);
+
+  expect([...document.querySelectorAll<HTMLElement>('[data-testid=project-group]')].map((group) => group.dataset.project)).toEqual(['shop', 'blog']);
+  expect(document.querySelector('[data-project=docs]')).toBeNull();
 });
 
 it('keeps Cmd+[ and Cmd+] for back and forward and Cmd+Shift+] for the next tab', () => {

@@ -840,7 +840,8 @@
         ? [{ key: placeProject, name: placeProject, icon: null }]
         : [],
     cloud: placeState?.cloud ?? [],
-    signedIn: placeState?.signedIn ?? false
+    signedIn: placeState?.signedIn ?? false,
+    selected: placeState?.filter?.keys ?? []
   });
   const placeSections = $derived(desktopSections(placesOf(placeInput)));
   const placeChoice = $derived<PlaceChoice>(

@@ -1,4 +1,5 @@
 import type { PublishMark } from './publish-button';
+import type { NamedSelection, ProjectFilterState } from './project-filter';
 
 export enum ProjectStatus {
   Starting = 'starting',
@@ -53,6 +54,8 @@ export type DeskState = {
   fullScreen: boolean;
   platform: string;
   updateReady: boolean;
+  filter?: ProjectFilterState;
+  selections?: NamedSelection[];
 };
 
 export enum DeskAct {
@@ -72,7 +75,15 @@ export enum DeskAct {
   ToggleRail = 'toggle-rail',
   ShowTab = 'show-tab',
   CloseTab = 'close-tab',
-  ProjectMenu = 'project-menu'
+  ProjectMenu = 'project-menu',
+  FilterAll = 'filter-all',
+  FilterOnly = 'filter-only',
+  FilterToggle = 'filter-toggle',
+  FilterNamed = 'filter-named',
+  FilterSave = 'filter-save',
+  FilterRename = 'filter-rename',
+  FilterDelete = 'filter-delete',
+  FilterRestore = 'filter-restore'
 }
 
 export enum DropPage {
@@ -81,6 +92,8 @@ export enum DropPage {
 }
 
 export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[] };
+
+export type { NamedSelection, ProjectFilterState };
 
 export type DeskBridge = {
   shell?: 'tauri';

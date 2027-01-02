@@ -12,6 +12,7 @@ const electron = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '' },
+  powerSaveBlocker: {},
   session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined }, on: () => undefined, setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined } },
   WebFrameMain: undefined,
   get webFrameMain() {

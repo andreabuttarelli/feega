@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { mergeRecents, type EditorRecent } from './editor-recents';
+import { emptyFilter, type NamedSelection, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
 import { ChatState, ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { PublishMark } from '../../../inspect/src/webview/publish-button';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
@@ -54,7 +55,7 @@ const recentProjects = (state: Desked): MenuProject[] => {
   return state.recents
     .filter((recent) => !open.has(recent.dir))
     .slice(0, RECENT_SHOWN)
-    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at, icon: null }));
+    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at, icon: null, folder: recent.dir }));
 };
 
 const cloudProjects = (state: Desked): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
@@ -104,7 +105,7 @@ export const deskChats = (state: Desked, summaries: Map<string, DeskSummary>, vi
   return allChats({ projects, viewer });
 };
 
-export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string, chats: AllChat[] = [], railOpen = false, filter: ProjectFilterState = emptyFilter(), selections: NamedSelection[] = []): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   chats,
@@ -112,7 +113,9 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
   signedIn: state.email !== null,
   fullScreen: state.fullScreen,
   platform,
-  updateReady: state.update.state === UpdateState.Ready
+  updateReady: state.update.state === UpdateState.Ready,
+  filter,
+  selections
 });
 
 export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;

@@ -12,7 +12,7 @@ import { ToHost } from '../messages';
 import { EMPTY_PANELS, PanelMode } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
 import { openChats } from './open-chats.svelte';
-import { ChatState, DeskAct, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
+import { ChatState, ProjectKind, ProjectStatus, type DeskChat, type MenuProject } from './project-menu';
 
 const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
@@ -123,26 +123,10 @@ describe('chat actions in the sidebar', () => {
     expect(document.querySelector('[data-testid=rail-chat-menu]')).toBeNull();
   });
 
-  it('marks a chat open on the scene and brings its window to the front', () => {
-    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('shop', 'side', 'Side', 1)]);
-    const front = vi.fn();
-    holds.push(openChats.hold(() => [{ chat: 'side', front }]));
-    flushSync();
-
-    expect(row('side').getAttribute('aria-disabled')).toBe('true');
-    expect(row('side').textContent).toContain('open');
-    expect(row('mine').getAttribute('aria-disabled')).toBe('false');
-    expect(row('mine').classList.contains('current')).toBe(true);
-    click(row('side'));
-
-    expect(front).toHaveBeenCalledOnce();
-    expect(onact).not.toHaveBeenCalledWith(DeskAct.Switch, 'shop', 'side');
-  });
-
   it('brings an open chat to the front instead of opening it twice', () => {
     const front = vi.fn();
     holds.push(openChats.hold(() => [{ chat: 'side', front }]));
-    const onact = show([chat('shop', 'mine', 'Hero', 2), chat('shop', 'side', 'Side', 1)]);
+    const onact = show([chat('shop', 'side', 'Side', 1)]);
     const side = row('side').parentElement!;
 
     click(side.querySelector('[data-testid=rail-chat-row-beside]')!);
@@ -153,10 +137,10 @@ describe('chat actions in the sidebar', () => {
     expect(onact).not.toHaveBeenCalled();
   });
 
-  it('leaves a chat of another project lit, its window is not on this scene', () => {
+  it('leaves a chat of another project as a normal row', () => {
     show([chat('shop', 'mine', 'Hero', 2), chat('blog', 'other', 'Pricing', 1, { open: true })]);
 
-    expect(row('other').getAttribute('aria-disabled')).toBe('false');
+    expect(row('other').getAttribute('aria-disabled')).toBeNull();
     expect(row('other').textContent).not.toContain('open');
   });
 

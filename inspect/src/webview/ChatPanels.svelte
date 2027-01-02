@@ -77,7 +77,15 @@
     chatPanels.inset(dockedInsets(layout, view));
   });
 
-  onMount(() => openChats.hold(() => chatPanels.layout.panels.map((panel) => ({ chat: stores.get(panel.chat)?.chat ?? panel.chat, front: () => chatPanels.set(front(chatPanels.layout, panel.key)) }))));
+  onMount(() =>
+    openChats.hold(() =>
+      chatPanels.layout.panels.map((panel) => ({
+        chat: stores.get(panel.chat)?.chat ?? panel.chat,
+        front: () => chatPanels.set(front(chatPanels.layout, panel.key)),
+        drop: () => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))
+      }))
+    )
+  );
 
   $effect(() => {
     const single = onePlace(layout, main);
