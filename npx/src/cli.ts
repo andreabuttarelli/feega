@@ -81,7 +81,7 @@ import { askLine, installGlobal, interactive, openUrl, runChild } from './termin
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
 import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
-import { HostAuth, phoneHost, rejoinedHost, runHostCommand } from './host/command';
+import { HostAuth, phoneHost, rejoinedHost, runHostCommand, retiredHost } from './host/command';
 import { autoLink, keepStepping } from './host/auto-link';
 import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
@@ -343,6 +343,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
     register: () => phoneHost(deps),
     rejoin: () => rejoinedHost({ ...deps, say: () => undefined }),
     kept: () => files.read(),
+    retire: (hostId) => retiredHost(deps, hostId),
     lease,
     keys: () => files.key(),
     gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges(), byAccount: editor.connects }),

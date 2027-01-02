@@ -13,6 +13,8 @@ import WebSocket from 'ws';
 const mocks = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$env/dynamic/public', () => ({ env: {} }));
+vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { fakeDb, type FakeDb } from '../../src/lib/server/cloud/testing/fake-db';
 import { Admission, admit } from '../../src/lib/server/cloud/host-access';
@@ -31,7 +33,8 @@ import { Outbox } from '../../mobile/src/transport/outbox';
 import { phoneOwner } from '../../mobile/src/transport/phone-owner';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mobile/src/transport/relay';
 import { openSocket } from '../../mobile/src/transport/socket-link';
-import { BOOT_MS, LOOPBACK, SECRET, bootRelay, sleep, type Relay } from './rig';
+import { shareClient } from '../../inspect/src/host/share/client';
+import { BOOT_MS, LOOPBACK, SECRET, bootRelay, hostTicket, sleep, type Relay } from './rig';
 
 const ORG = 'org-1';
 const OWNER_SECRET = 'owner-only-e2e-secret';
@@ -70,6 +73,7 @@ describe('the same account on computer and phone connects with no code', () => {
   let home = '';
   let settings = '';
   let cli: ChildProcess | null = null;
+  let startComputer = () => {};
   let phone: HostTransport | null = null;
   const cliLog: string[] = [];
   const secrets = new Map<string, string>();
@@ -116,6 +120,11 @@ describe('the same account on computer and phone connects with no code', () => {
       const body = (await request.json()) as { remote?: boolean; shared?: boolean };
       typeof body.remote === 'boolean' && (await setHostRemote(db, host!, body.remote));
       typeof body.shared === 'boolean' && (await setHostShared(db, host!, body.shared));
+
+      return Response.json({ ok: true });
+    }
+    if (mine && request.method === 'DELETE') {
+      await db.from('hosts').update({ revoked_at: new Date().toISOString() }).eq('id', mine[1]);
 
       return Response.json({ ok: true });
     }
@@ -235,9 +244,12 @@ describe('the same account on computer and phone connects with no code', () => {
       throw new Error('npx/dist is not built: run npm run build in npx/');
     }
     const env = { PATH: process.env.PATH, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
-    cli = spawn(process.execPath, [CLI, project, '--no-open', '--port', '0'], { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
-    cli.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));
+    startComputer = () => {
+      cli = spawn(process.execPath, [CLI, project, '--no-open', '--port', '0'], { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
+      cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
+      cli.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));
+    };
+    startComputer();
     await computerIsOn();
     await sleep(1000);
   }, BOOT_MS + WAIT_MS + 20_000);
@@ -300,6 +312,30 @@ describe('the same account on computer and phone connects with no code', () => {
     phone = await open(host.id);
     phone.close();
   }, 60_000);
+
+  const endAsBefore = async (hostId: string) => {
+    const older = shareClient({ relayUrl: `ws://${LOOPBACK}:${relay.port}/host`, hostToken: await hostTicket(hostId), editorUrl: webUrl, visitorOrigin: webUrl });
+    await older.ready;
+    older.close();
+  };
+
+  it('comes back after an older Feega closed its address', async () => {
+    const [old] = await listHosts(apiFor(OWNER));
+    const stopped = new Promise((resolve) => cli!.once('exit', resolve));
+    cli!.kill('SIGTERM');
+    await stopped;
+    await endAsBefore(old.id);
+    await sleep(500);
+    startComputer();
+
+    const replaced = await until(async () => (await listHosts(apiFor(OWNER))).find((host) => host.id !== old.id && host.online), WAIT_MS, 'a new address');
+    await sleep(1000);
+    secrets.clear();
+    phone = await open(replaced.id);
+
+    expect((await phone.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
+    expect((await listHosts(apiFor(OWNER))).map((host) => host.id)).toEqual([replaced.id]);
+  }, 90_000);
 
   it('closes the link when the computer signs out', async () => {
     const [host] = await listHosts(apiFor(OWNER));

@@ -5,7 +5,7 @@ import { phoneLinkOf } from '../../../packages/share-protocol/src/phone-link';
 import type { HostConfig } from './files';
 import { hostKeyPrint } from './key-print';
 import type { LinkLease } from './link-lease';
-import type { LinkEnd } from './link';
+import { LinkEnd } from './link';
 
 export enum LinkedBy {
   Person = 'person',
@@ -16,6 +16,7 @@ export type PhonePortDeps = {
   register: () => Promise<HostConfig | null>;
   rejoin: () => Promise<HostConfig | null>;
   kept: () => Promise<HostConfig | null>;
+  retire: (hostId: string) => Promise<void>;
   keys: () => Promise<{ publicKey: string; privateKey: string }>;
   gate: (hostId: string) => Promise<PhoneGate>;
   link: (opening: { config: HostConfig; privateKey: string; publicKey: string; phones: PhoneGate; signal: AbortSignal; door: Door }) => Promise<LinkEnd>;
@@ -90,11 +91,13 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
 
     const opened = { by, abort: new AbortController() };
     link = opened;
-    const over = () => {
-      ended = !opened.abort.signal.aborted;
+    const over = (end?: LinkEnd) => {
+      const retired = end === LinkEnd.Closed;
+      ended = !opened.abort.signal.aborted && !retired;
       link = link === opened ? null : link;
+      retired && void inTurn(() => deps.retire(config.id)).catch(() => undefined);
     };
-    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person) }).then(over, over);
+    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person) }).then(over, () => over());
 
     return true;
   };
