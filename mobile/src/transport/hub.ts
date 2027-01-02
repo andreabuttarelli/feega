@@ -23,7 +23,11 @@ const projectOf = (source: Source, reported: string): string => (isFreeSpace(sou
 
 const projectFor = (source: Source, { id, project, free }: Thread): string => ((free && !isFreeSpace(source)) || isAway(id) ? project : projectOf(source, project));
 
-const joinThread = (source: Source, thread: Thread): Thread => ({ ...thread, ...(isFreeSpace(source) && { free: true as const }), id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null });
+const CLOUD = 'Feega Cloud';
+
+const placeOf = (source: Source): string => (source.scoped ? CLOUD : source.label);
+
+const joinThread = (source: Source, thread: Thread): Thread => ({ ...thread, ...(isFreeSpace(source) && { free: true as const }), id: join(source.id, thread.id), project: projectFor(source, thread), place: placeOf(source), parent: thread.parent ? join(source.id, thread.parent) : null });
 
 const joinRail = (source: Source, threads: Thread[], rail: Rail | null): Rail | null => {
   if (!rail) {

@@ -53,7 +53,7 @@ export const visitCookie = (token: string, maxAgeSeconds: number, protocol: stri
   return `${name}=${token}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly;${secure} SameSite=Lax`;
 };
 
-const cookiePairs = (header: string) => header.split(';').map((pair) => pair.trim());
+const cookiePairs = (header: string) => header.split(/[;,]/).map((pair) => pair.trim());
 
 export function cookieOf(header: string | null, name: string): string | null {
   const prefix = `${name}=`;
