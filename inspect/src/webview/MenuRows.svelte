@@ -2,6 +2,8 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import FeegoMark from './FeegoMark.svelte';
+  import { Life } from './glance';
   import Segmented from './Segmented.svelte';
   import Track from './Track.svelte';
   import { PAGE_SIZE, RowKind, pageGroups, type MenuGroup, type MenuRow } from './menu-rows';
@@ -12,6 +14,7 @@
   type Props = { groups: MenuGroup[]; onclose: () => void; onchosen?: () => void; page?: string | null };
 
   const SCROLL_MORE_PX = 48;
+  const FACE_PX = 16;
 
   let { groups, onclose, onchosen = () => undefined, page = $bindable(null) }: Props = $props();
 
@@ -61,7 +64,9 @@
 
 {#snippet leading(row: MenuRow)}
   {@const Icon = row.icon}
-  {#if row.mark?.logo}
+  {#if row.face}
+    <FeegoMark size={FACE_PX} look={row.face} life={Life.Still} />
+  {:else if row.mark?.logo}
     <svg class="fm-logo" data-testid="menu-mark" width="20" height="20" viewBox={row.mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path d={row.mark.logo.path} /></svg>
   {:else if row.mark}
     <span class="fm-initial" data-testid="menu-mark-initial" aria-hidden="true">{row.mark.initial}</span>

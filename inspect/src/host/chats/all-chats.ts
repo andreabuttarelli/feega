@@ -194,6 +194,8 @@ const onePerChat = (rows: readonly AllChat[]): AllChat[] => {
   return rows.filter((row) => !seen.has(row.chat) && seen.add(row.chat));
 };
 
+const sharesScreen = (project: AllChatsProject, chat: string): boolean => (project.scene?.length ?? 0) > 1 && project.scene!.includes(chat);
+
 const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
   if (Array.isArray(input)) {
     return { projects: input, options };
@@ -225,7 +227,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       seen.add(found.key);
 
       return reader(found)
-        .filter((row) => row.title.trim() !== '')
+        .filter((row) => row.title.trim() !== '' || sharesScreen(project, row.id))
         .filter((row) => ownsChat((row as IndexRow).author, owner, options.fallbackOwner ?? owner))
         .map((row): AllChat => ({
           project: key,

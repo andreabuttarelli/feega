@@ -43,6 +43,9 @@ export type GroupSceneRow<T extends SceneChat> = {
 export type SceneRow<T extends SceneChat> = SingleSceneRow<T> | GroupSceneRow<T>;
 
 const MAX_FACES = 3;
+const NEW_CHAT_TITLE = 'new chat';
+
+export const titleOf = (chat: { title: string }): string => chat.title || NEW_CHAT_TITLE;
 
 const stateOf = (chats: readonly SceneChat[]): ChatState => {
   if (chats.some((chat) => chat.state === ChatState.Waiting)) {
@@ -76,7 +79,7 @@ const groupOf = <T extends SceneChat>(project: string, members: readonly T[], in
     project,
     chats,
     lead,
-    title: chats.map((chat) => chat.title).join(', '),
+    title: chats.map(titleOf).join(', '),
     updatedAt: Math.max(...members.map((chat) => chat.updatedAt)),
     state: stateOf(members),
     faces: chats.slice(0, MAX_FACES),

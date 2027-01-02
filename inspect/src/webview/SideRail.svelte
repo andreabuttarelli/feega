@@ -22,6 +22,9 @@
   import X from '@lucide/svelte/icons/x';
   import { Tooltip } from 'bits-ui';
   import FeegoMark from './FeegoMark.svelte';
+  import MenuRows from './MenuRows.svelte';
+  import { RowKind, type MenuGroup } from './menu-rows';
+  import { RailEntry, isMenuKey } from './rail-menu';
   import { Life } from './glance';
   import PersonFace from './PersonFace.svelte';
   import PhonePanel from './PhonePanel.svelte';
@@ -36,7 +39,7 @@
   import { PanelMode, PanelSide, open as openPanel, openBeside, setMode } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
-  import { SceneListMode, SceneRowKind, sceneRows, type GroupSceneRow, type SceneRow } from './scene-rows';
+  import { SceneListMode, SceneRowKind, sceneRows, titleOf, type GroupSceneRow, type SceneRow } from './scene-rows';
   import { ChatSide } from '../view-places';
   import { type Pairing } from './rail-phone';
   import { AccountState, ToHost } from '../messages';
@@ -83,7 +86,7 @@
   const FACE_ROWS = 6;
   const FACE_PX = 28;
   const MENU_W = 180;
-  const MENU_H = 190;
+  const MENU_H = 230;
   const CALM = '(prefers-reduced-motion: reduce)';
 
   let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, currentChat = null, currentProject = '', account, team, ring = null, usageOpen = false, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
@@ -107,7 +110,9 @@
   let calm = $state(false);
   let hovered = $state<string | null>(null);
   let focused = $state<string | null>(null);
-  let menu = $state<{ chat: AllChat; x: number; y: number } | null>(null);
+  let menu = $state.raw<{ chat: AllChat; members: AllChat[]; x: number; y: number } | null>(null);
+  let picking = $state<string | null>(null);
+  let menuEl = $state<HTMLElement>();
   let renaming = $state<string | null>(null);
   let railStart = { x: 0, width: RAIL_DEFAULT_PX };
   let renameField = $state<HTMLInputElement>();
@@ -228,31 +233,45 @@
     }
   };
   const inView = (chat: AllChat): boolean => chat.project === currentKey;
-  function openMenu(event: MouseEvent, chat: AllChat) {
-    if (!inView(chat)) {
-      return;
-    }
+  function showMenu(chat: AllChat, members: AllChat[], x: number, y: number) {
+    picking = null;
+    menu = { chat, members, x, y };
+    queueMicrotask(() => menuEl?.querySelector<HTMLElement>('.fm-row')?.focus());
+  }
+
+  function openMenu(event: MouseEvent, chat: AllChat, members: AllChat[] = [chat]) {
     event.preventDefault();
     event.stopPropagation();
     const x = Math.min(event.clientX, (globalThis.innerWidth || MENU_W) - MENU_W);
     const y = Math.min(event.clientY, (globalThis.innerHeight || MENU_H) - MENU_H);
-    menu = { chat, x: Math.max(0, x), y: Math.max(0, y) };
+    showMenu(chat, members, Math.max(0, x), Math.max(0, y));
   }
 
-  function openMore(event: MouseEvent, chat: AllChat) {
-    if (!inView(chat)) {
-      return;
-    }
+  function openUnder(event: Event, chat: AllChat, members: AllChat[] = [chat]) {
     event.preventDefault();
     event.stopPropagation();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const x = Math.max(8, rect.right - MENU_W);
     const y = Math.max(8, Math.min(rect.bottom + 4, (globalThis.innerHeight || MENU_H) - MENU_H));
-    menu = { chat, x, y };
+    showMenu(chat, members, x, y);
+  }
+
+  function menuKeys(event: KeyboardEvent, chat: AllChat, members: AllChat[] = [chat]) {
+    if (isMenuKey(event)) {
+      openUnder(event, chat, members);
+    }
+  }
+
+  function addChat(chat: AllChat) {
+    menu = null;
+    onact(DeskAct.AddChat, chat.project, chat.chat);
   }
 
   function beginRename(chat: AllChat) {
     menu = null;
+    if (grouped.some((row) => row.kind === SceneRowKind.Scene && row.chats.includes(chat)) && !sceneOpen(chat.project)) {
+      toggleScene(chat.project);
+    }
     renaming = chatKey(chat);
     draft = chat.title;
   }
@@ -287,6 +306,25 @@
     menu = null;
     toHost({ kind: ToHost.AiDelete, chat: chat.chat });
   }
+
+  const entryRuns: Record<RailEntry, (chat: AllChat) => void> = {
+    [RailEntry.Rename]: beginRename,
+    [RailEntry.Archive]: (chat) => toggleArchive(chat),
+    [RailEntry.Delete]: removeChat
+  };
+
+  function choose(entry: RailEntry) {
+    const { chat, members } = menu!;
+    if (members.length > 1) {
+      picking = entry;
+      return;
+    }
+    entryRuns[entry](chat);
+  }
+
+  const pickRows = (entry: RailEntry, members: AllChat[]): MenuGroup[] => [
+    [{ id: entry, kind: RowKind.Page, label: entry, groups: [members.map((chat) => ({ id: chat.chat, kind: RowKind.Action, label: titleOf(chat), face: chatLook(chat), run: () => entryRuns[entry](chat) }))] }]
+  ];
 
   const rowKeys = (): HTMLElement[] => [...(filterMenu?.querySelectorAll<HTMLElement>('[data-filter-row]') ?? [])];
 
@@ -723,9 +761,9 @@
                 </div>
               {:else}
                 <div class="chat-row" class:has-actions={here}>
-                  <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${chat.title}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+                  <button type="button" class="chat-item" class:current={current(chat)} aria-current={current(chat) ? 'true' : 'false'} aria-label={`${titleOf(chat)}, ${metaOf(chat)}`} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onkeydown={(event) => menuKeys(event, chat)} onclick={() => pick(chat)}>
                     <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
-                    <span class="chat-text"><span class="chat-title">{chat.title}</span><span class="chat-meta">{metaOf(chat)}</span></span>
+                    <span class="chat-text"><span class="chat-title">{titleOf(chat)}</span><span class="chat-meta">{metaOf(chat)}</span></span>
                     <span class="chat-side">
                       {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
                       {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>
@@ -736,7 +774,7 @@
                     <span class="chat-acts">
                       <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
                       <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
-                      <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
+                      <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openUnder(event, chat)}>…</button>
                     </span>
                   {/if}
                 </div>
@@ -746,7 +784,7 @@
               {@const expanded = sceneOpen(row.project)}
               <div class="chat-row scene-row" role="group" onkeydown={(event) => sceneKeydown(event, row.project)} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)}>
                 <div class="scene-head" class:expanded>
-                  <button type="button" class="chat-item scene-item" class:current={sceneOn(row)} aria-current={sceneOn(row) ? 'true' : 'false'} aria-label={sceneLabel(row)} title={row.title} data-testid="rail-scene" data-project={row.project} onkeydown={(event) => sceneKeydown(event, row.project)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                  <button type="button" class="chat-item scene-item" class:current={sceneOn(row)} aria-current={sceneOn(row) ? 'true' : 'false'} aria-label={sceneLabel(row)} title={row.title} data-testid="rail-scene" data-project={row.project} onkeydown={(event) => (sceneKeydown(event, row.project), menuKeys(event, row.lead, row.chats))} oncontextmenu={(event) => openMenu(event, row.lead, row.chats)} onclick={() => pickScene(row)}>
                     {@render sceneFaces(row, key)}
                     <span class="chat-text"><span class="chat-title">{row.title}</span><span class="chat-meta">{metaOf(row.lead)}</span></span>
                     <span class="chat-side">
@@ -767,12 +805,12 @@
                         </div>
                       {:else}
                         <div class="scene-member" data-testid="rail-scene-chat" data-chat={chat.chat} data-project={chat.project}>
-                          <button type="button" class="scene-member-main" aria-label={`Focus ${chat.title}`} onclick={() => pick(chat)}>
-                            <FeegoMark size={16} look={chatLook(chat)} life={Life.Still} /><span class="scene-member-title">{chat.title}</span>
+                          <button type="button" class="scene-member-main" aria-label={`Focus ${titleOf(chat)}`} onclick={() => pick(chat)}>
+                            <FeegoMark size={16} look={chatLook(chat)} life={Life.Still} /><span class="scene-member-title">{titleOf(chat)}</span>
                             {#if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{:else if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>{/if}
                           </button>
-                          <button type="button" class="scene-member-act" aria-label={`Rename ${chat.title}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
-                          {#if openChats.removable(chat.chat)}<button type="button" class="scene-member-act" aria-label={`Take ${chat.title} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>{/if}
+                          <button type="button" class="scene-member-act" aria-label={`Rename ${titleOf(chat)}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
+                          {#if openChats.removable(chat.chat)}<button type="button" class="scene-member-act" aria-label={`Take ${titleOf(chat)} off the scene`} title="Take off the scene" data-testid="rail-scene-remove" onclick={(event) => (event.stopPropagation(), dropScene(chat))}><X size={12} /></button>{/if}
                         </div>
                       {/if}
                     {/each}
@@ -803,8 +841,8 @@
               {@const chat = row.chat}
               {@const on = current(chat)}
               {@const key = chatKey(chat)}
-              <RailTip label={`${chat.title}, ${chat.projectName || 'no project'}`}>
-                <button type="button" class="face-tile" class:current={on} aria-label={`${chat.title}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onclick={() => pick(chat)}>
+              <RailTip label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`}>
+                <button type="button" class="face-tile" class:current={on} aria-label={`${titleOf(chat)}, ${chat.projectName || 'no project'}`} aria-pressed={on} data-testid="rail-chat" data-chat={chat.chat} data-project={chat.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, chat)} onkeydown={(event) => menuKeys(event, chat)} onclick={() => pick(chat)}>
                   <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
                   {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
                   {:else if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{/if}
@@ -815,7 +853,7 @@
               {@const on = sceneOn(row)}
               {@const key = sceneKey(row.project)}
               <RailTip label={`${row.title}, ${row.lead.projectName || 'no project'}`}>
-                <button type="button" class="face-tile scene-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-scene" data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
+                <button type="button" class="face-tile scene-tile" class:current={on} aria-label={`${row.title}, ${row.lead.projectName || 'no project'}`} aria-pressed={on} title={row.title} data-testid="rail-scene" data-project={row.project} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocus={() => focusOn(key)} onblur={() => focusOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)} oncontextmenu={(event) => openMenu(event, row.lead, row.chats)} onkeydown={(event) => menuKeys(event, row.lead, row.chats)} onclick={() => pickScene(row)}>
                   {@render sceneFaces(row, key)}
                   {#if row.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={row.state}></span>
                   {:else if row.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={row.state}></span>{/if}
@@ -839,13 +877,21 @@
 {#if menu}
   {@const chat = menu.chat}
   {@const archived = archivedOf(chat)}
-  <div class="chat-menu fmenu" role="menu" data-testid="rail-chat-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
-    <div class="fm-group">
-      <button type="button" class="fm-row" role="menuitem" aria-label="Open beside" data-testid="rail-chat-beside" onclick={() => openAtSide(chat)}><Columns2 size={15} /><span class="fm-name">open beside</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => beginRename(chat)}><Pencil size={15} /><span class="fm-name">rename</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => removeChat(chat)}><Trash2 size={15} /><span class="fm-name">delete</span></button>
-    </div>
+  {@const many = menu.members.length > 1}
+  <div class="chat-menu fmenu" role="menu" data-testid="rail-chat-menu" bind:this={menuEl} style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
+    {#if picking}
+      <MenuRows groups={pickRows(picking as RailEntry, menu.members)} bind:page={picking} onclose={() => (menu = null)} />
+    {:else}
+      <div class="fm-group">
+        <button type="button" class="fm-row" role="menuitem" aria-label="Add chat" data-testid="rail-chat-add" onclick={() => addChat(chat)}><Plus size={15} /><span class="fm-name">add chat</span></button>
+        {#if inView(chat)}
+          <button type="button" class="fm-row" role="menuitem" aria-label="Open beside" data-testid="rail-chat-beside" onclick={() => openAtSide(chat)}><Columns2 size={15} /><span class="fm-name">open beside</span></button>
+          <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => choose(RailEntry.Rename)}><Pencil size={15} /><span class="fm-name">rename</span>{#if many}<ChevronRight size={15} />{/if}</button>
+          <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => choose(RailEntry.Archive)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span>{#if many}<ChevronRight size={15} />{/if}</button>
+          <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => choose(RailEntry.Delete)}><Trash2 size={15} /><span class="fm-name">delete</span>{#if many}<ChevronRight size={15} />{/if}</button>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -1293,7 +1339,7 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
   }
 
-  .chat-menu .fm-row {
+  .chat-menu :global(.fm-row) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1310,7 +1356,7 @@
     cursor: pointer;
   }
 
-  .chat-menu .fm-row:hover {
+  .chat-menu :global(.fm-row:hover) {
     background: var(--sh-hover, #242424);
   }
 
@@ -1321,7 +1367,7 @@
     color: var(--ui-text-2, #a09b92);
   }
 
-  .chat-menu .fm-name {
+  .chat-menu :global(.fm-name) {
     flex: 1;
     min-width: 0;
     overflow: hidden;
