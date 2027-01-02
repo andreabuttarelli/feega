@@ -201,6 +201,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
       const state = projectState(project);
 
       return reader(found)
+        .filter((row) => row.title.trim() !== '')
         .filter((row) => ownsChat((row as IndexRow).author, owner, options.fallbackOwner ?? owner))
         .map((row): AllChat => ({
           project: key,

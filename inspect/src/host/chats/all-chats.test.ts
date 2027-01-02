@@ -63,6 +63,13 @@ describe('all chats', () => {
     expect(rows.find((row) => row.chat === 'hidden')?.archived).toBe(true);
   });
 
+  it('lists a chat only once it has something in it', () => {
+    const shop = project('shop');
+    writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
+
+    expect(allChats([shop]).map((row) => row.chat)).toEqual(['said']);
+  });
+
   it('never lists a chat of someone else on this computer', () => {
     const shared = project('shared');
     writeIndex(shared, [chat('mine', 30, { author: 'ada' }), chat('theirs', 40, { author: 'bo' }), chat('local', 20)]);
