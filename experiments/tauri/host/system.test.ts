@@ -7,11 +7,11 @@ import { AlertKind } from '../../../inspect/src/host/ai/agent-alert';
 import { LayoutChoice, SettingKey } from '../../../inspect/src/settings';
 import { Pane, systemService, type SystemOrder } from './system';
 
-const service = () => {
+const service = (shown: string | null = 'project-1') => {
   const data = mkdtempSync(join(tmpdir(), 'feega-system-'));
   const sent: SystemOrder[] = [];
   const reload = vi.fn();
-  const system = systemService({ reload, data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, quit: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', now: Date.now });
+  const system = systemService({ reload, data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, quit: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', shown: () => shown, now: Date.now });
 
   return { system, sent, reload };
 };
@@ -19,6 +19,17 @@ const service = () => {
 const asked = { say: 'alert' as const, label: 'project-1', alert: { kind: AlertKind.Permission, chat: 'c1', title: 'Ada needs you', text: 'Feego needs you' } };
 
 describe('systemService', () => {
+  it('opens settings in the window the person looks at, and in its own window only when there is none', () => {
+    const open = service('project-1');
+    const closed = service(null);
+
+    open.system.hear({ say: 'settings' });
+    closed.system.hear({ say: 'settings' });
+
+    expect(open.sent).toEqual([{ do: 'push', label: 'project-1', event: 'settings', payload: null }]);
+    expect(closed.sent).toEqual([{ do: 'open-pane', pane: Pane.Settings }]);
+  });
+
   it('stays quiet while the shown project is focused', () => {
     const { system, sent } = service();
 

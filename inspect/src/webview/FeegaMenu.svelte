@@ -18,11 +18,11 @@
   import { githubRowOf } from './github-view';
   import type { GithubMenu } from '../host/github-account';
   import type { SupportItem } from '../support';
-  import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
+  import { helpLinks, type ReportFacts } from '../settings';
 
   const PLAN_URL = 'https://oh.feega.app/app/settings/billing';
 
-  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined, notes = null, onprojectsignin, onmemory, hidden = [] }: { hidden?: SettingKey[]; onmemory?: () => void; onprojectsignin?: () => void; notes?: { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null } | null; comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
+  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined, notes = null, onprojectsignin, onmemory }: { onmemory?: () => void; onprojectsignin?: () => void; notes?: { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null } | null; comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const whatsNewLink = $derived(help.find((link) => link.label === "What's new") ?? help[0]);
@@ -30,7 +30,6 @@
   const team = $derived(teamMenuOf(teams));
   const cloudRows = $derived(cloud ? cloudRowsOf(cloud) : []);
   const githubRow = $derived(githubRowOf(github));
-  const groups = $derived(groupedSettings(hidden));
   let open = $state(false);
 
   $effect(() => {
@@ -130,39 +129,9 @@
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-comments" onSelect={() => oncomments()}>Comments{#if comments.unread}<span class="badge inline" data-testid="comments-badge">{comments.unread}</span>{/if}</DropdownMenu.Item>
         {/if}
 
-        <DropdownMenu.Sub>
-          {@render sub('Settings')}
-          <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
-            {#if onsettings}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>All settings</DropdownMenu.Item>{/if}
-              {#each groups as { group, rows } (group)}
-                <DropdownMenu.Sub>
-                  {@render sub(group)}
-                  <DropdownMenu.SubContent class="dropdown-menu fm-menu fm-settings" sideOffset={4}>
-                    {#each rows as row (row.key)}
-                      {@const value = values?.[row.key] ?? row.fallback}
-                      <label class="setting" title={row.hint}>
-                        <span class="name" title={row.label}>{row.label}</span>
-                        {#if typeof row.fallback === 'boolean'}
-                          <span class="switch">
-                            <input type="checkbox" role="switch" checked={Boolean(value)} aria-label={row.label} onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).checked)} />
-                            <span class="track"></span>
-                          </span>
-                        {:else if row.choices}
-                          <select value={String(value)} onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).value)}>
-                            {#each row.choices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
-                          </select>
-                        {:else}
-                          <input type="text" value={String(value)} placeholder="auto" onkeydown={typing} use:pending={(e) => onsetting(row.key, (e.currentTarget as HTMLInputElement).value)} />
-                        {/if}
-                      </label>
-                    {/each}
-                  </DropdownMenu.SubContent>
-                </DropdownMenu.Sub>
-              {/each}
-            {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Goals and memory</DropdownMenu.Item>{/if}
-            {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Sub>
+        <DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>Settings</DropdownMenu.Item>
+        {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Goals and memory</DropdownMenu.Item>{/if}
+        {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
 
         {#if notes?.update || notes?.whatsNew}
           <DropdownMenu.Sub>

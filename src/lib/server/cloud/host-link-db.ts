@@ -23,7 +23,8 @@ const REFUSED: Record<Exclude<Link, Link.Token | Link.Waiting>, { error: string;
   [Link.Refused]: { error: 'invalid_proof', status: Http.Unauthorized },
   [Link.RemoteOff]: { error: 'remote_off', status: Http.Forbidden },
   [Link.Revoked]: { error: 'host_revoked', status: Http.Gone },
-  [Link.NotConfigured]: { error: 'relay_not_configured', status: Http.ServerError }
+  [Link.NotConfigured]: { error: 'relay_not_configured', status: Http.ServerError },
+  [Link.BadProjects]: { error: 'invalid_projects', status: Http.BadRequest }
 };
 
 const HTTP_ACCEPTED = 202;
@@ -34,7 +35,7 @@ export async function hostTokenHandler(request: Request, id: string, db: () => S
   }
 
   const body = await bodyOf(request);
-  const issued = await issueHostToken(db(), { id, proof: request.headers.get(PROOF_HEADER) ?? '', version: typeof body.version === 'string' ? body.version : null, platform: typeof body.platform === 'string' ? body.platform : null }, new Date());
+  const issued = await issueHostToken(db(), { id, proof: request.headers.get(PROOF_HEADER) ?? '', version: typeof body.version === 'string' ? body.version : null, platform: typeof body.platform === 'string' ? body.platform : null, projects: body.projects }, new Date());
   if (issued.link === Link.Token) {
     return json({ token: issued.token, origin: issued.origin, expiresIn: issued.expiresIn }, { status: Http.Ok });
   }

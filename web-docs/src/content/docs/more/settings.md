@@ -5,6 +5,8 @@ sidebar:
   order: 1
 ---
 
+Open **Settings** from the Feega logo menu, with the gear at the bottom of the sidebar, or with Cmd+, (Ctrl+, on Windows and Linux; in VS Code that shortcut opens the VS Code settings). Topics are on the left, and the search field finds a setting by name.
+
 In VS Code, settings are under `feegaInspect.*`. With `npx feega`, they live in `.feega/settings.json` in the app folder.
 
 | Setting | Default | Values | Meaning |

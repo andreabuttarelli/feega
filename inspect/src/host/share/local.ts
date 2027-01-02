@@ -58,8 +58,7 @@ async function answer(response: AppReply, reply: LocalReply) {
   }
 }
 
-export function localRequest(base: URL, head: ReqHead, headers: Headers, reply: LocalReply) {
-  const body = new PassThrough();
+export function localRequest(base: URL, head: ReqHead, headers: Headers, reply: LocalReply, body = new PassThrough()) {
   const gone = new AbortController();
   askApp({ target: base, path: head.path, method: head.method, headers, body: BODILESS.has(head.method) ? null : body, gone: gone.signal, onReply: (response) => void answer(response, reply), onError: (error) => reply.fail(error.message) });
 

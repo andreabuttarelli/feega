@@ -23,6 +23,16 @@ To connect with the code only, turn off **Connect my devices** in the settings. 
 
 In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.
 
+## Your other computers
+
+On the home screen of the Feega app, each other computer on your account has its own section, named after the computer, with **online** or **offline** on the right. Under it are its recent projects, and the first six show first with **all projects** below. A project that is open there says **open**. Click a project to open its editor in a new window on this computer; a project that is closed there is opened there first when Feega is running, and a second click brings its window forward. The project, dev server and agents stay on that computer. An offline computer shows its last projects dimmed and not clickable.
+
+A computer with an older Feega shows one row, **open what is running there**.
+
+If you close a project or quit Feega on a Mac while other devices are connected to it, Feega asks first, because closing disconnects them.
+
+If it cannot open, the home says what to do: on that computer, open the project and click the phone icon. In the browser, **Open** on a computer's row at `/app/hosts` does the same.
+
 ## The same chat
 
 A chat open on your computer and on your phone is the same chat, live: the same messages in the same order, replies as they are written, and questions that close everywhere once you answer one. After the phone sleeps or loses the connection, it catches up. The phone keeps the chats you opened, encrypted, shows them at once, and clears them when you sign out or unpair. Opening a chat on the phone does not change what your computer shows.

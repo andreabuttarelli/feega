@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, SettingsRoute, settingsRouteOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, projectTabOn, rowShownOf, besideOf } from './views';
+import { Embedding, Chrome, FocusControl, HostKind, Presentation, VIEWS, ViewKind, barControlsOf, chromeOf, presentationOf, shellTabsOf, isFlowsKey, rowTabsOf, shellTitleOf, tabsOf, inEditorTab, projectTabOn, rowShownOf, besideOf } from './views';
 import { TabRow } from '../messages';
 
 const NONE = { focus: null, components: false };
@@ -118,14 +118,6 @@ describe('chromeOf', () => {
     for (const kind of Object.values(ViewKind)) {
       expect(Object.values(Chrome)).toContain(VIEWS[kind].chrome);
     }
-  });
-});
-
-describe('settingsRouteOf', () => {
-  it('sends the Desktop host to its own Settings page and keeps submenus elsewhere', () => {
-    expect(settingsRouteOf(HostKind.Desktop)).toBe(SettingsRoute.DesktopPage);
-    expect(settingsRouteOf(HostKind.Browser)).toBe(SettingsRoute.Submenus);
-    expect(settingsRouteOf(HostKind.VsCode)).toBe(SettingsRoute.Submenus);
   });
 });
 

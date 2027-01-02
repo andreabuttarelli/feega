@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HostProject } from './host-projects';
 import { isSid } from './sid';
 import type { VisitorRole } from './sessions';
 
@@ -18,6 +19,7 @@ export type HostRow = {
   paired_at?: string | null;
   remote_enabled?: boolean;
   pairing_code?: string | null;
+  projects?: HostProject[] | null;
   created_at?: string;
 };
 

@@ -28,7 +28,15 @@ export function shownOf(rows: PlaceRow[], chosen: string | undefined): PlaceRow[
   return rows.filter((row) => row.project === undefined || first.includes(row) || row.project === chosen);
 }
 
-const targetOf = (linked: Computer[]): Computer | undefined => linked.find((one) => one.online) ?? linked[0];
+type Chosen = { project?: string; computer?: string; inCloud: boolean };
+
+export function chosenRow(sections: PlaceSection[], { project, computer, inCloud }: Chosen): PlaceRow | undefined {
+  return sections
+    .flatMap((section) => section.rows)
+    .find((row) => row.project === project && (computer === undefined || row.computer === computer) && (project !== undefined || (row.place === CLOUD_PLACE) === inCloud));
+}
+
+const onFirst = (linked: Computer[]): Computer[] => [...linked].sort((a, b) => Number(b.online) - Number(a.online));
 
 const holderOf = (name: string, chats: Chat[], linked: Computer[]): Computer | undefined => {
   const newer = chats.filter((chat) => chat.project === name && !isAway(chat.id)).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -45,14 +53,11 @@ const holderOf = (name: string, chats: Chat[], linked: Computer[]): Computer | u
 export function placesOf({ chats, projects, linked, cloud }: Input): PlaceSection[] {
   const cloudNames = new Set(projects.filter((project) => project.where === Home.Cloud).map((project) => project.name));
   const order = projectChoices({ chats, projects, cloud: true });
-  const target = targetOf(linked);
   const byComputer = new Map<string, PlaceRow[]>();
   const cloudRows: PlaceRow[] = [];
   const anyRows: PlaceRow[] = [];
 
-  if (target) {
-    byComputer.set(target.id, [{ place: target.label, computer: target.id }]);
-  }
+  linked.forEach((computer) => byComputer.set(computer.id, [{ place: computer.label, computer: computer.id }]));
 
   if (cloud) {
     cloudRows.push({ place: CLOUD_PLACE });
@@ -77,7 +82,7 @@ export function placesOf({ chats, projects, linked, cloud }: Input): PlaceSectio
     }
   }
 
-  const sections: PlaceSection[] = linked.map((computer) => ({
+  const sections: PlaceSection[] = onFirst(linked).map((computer) => ({
     label: computer.online ? computer.label : `${computer.label}, off`,
     rows: byComputer.get(computer.id) ?? []
   }));

@@ -19,9 +19,9 @@ const NEEDS_COMPUTER = 'Connect your computer to chat without a project. In Feeg
 
 export const NO_PROJECT_LABEL = 'No project';
 
-type Props = { project?: string; place?: string | null; cloud: boolean; onPick: (project: string | undefined, place: string | null) => void; onClose: () => void };
+type Props = { project?: string; place?: string | null; computer?: string; cloud: boolean; onPick: (project: string | undefined, place: string | null, computer?: string) => void; onClose: () => void };
 
-export function ProjectSheet({ project, place = null, cloud, onPick, onClose }: Props) {
+export function ProjectSheet({ project, place = null, computer, cloud, onPick, onClose }: Props) {
   const { linked } = useApp();
   const projects = useProjects();
   const chats = useThreads();
@@ -51,7 +51,7 @@ export function ProjectSheet({ project, place = null, cloud, onPick, onClose }: 
             <SheetLabel text={section.label} />
             {rows.map((row) => {
               const name = row.project ?? NO_PROJECT_LABEL;
-              const chosen = row.project === project && row.place === place;
+              const chosen = row.project === project && row.place === place && row.computer === computer;
 
               return (
                 <SheetRow
@@ -59,7 +59,7 @@ export function ProjectSheet({ project, place = null, cloud, onPick, onClose }: 
                   title={name}
                   note={noteOf(row)}
                   lead={chosen ? <Check size={ICON} color={color.text2} /> : <View style={styles.gap} />}
-                  onPress={() => (onClose(), onPick(row.project, row.place))}
+                  onPress={() => (onClose(), onPick(row.project, row.place, row.computer))}
                 />
               );
             })}
