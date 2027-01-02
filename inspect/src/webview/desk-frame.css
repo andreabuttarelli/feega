@@ -15,9 +15,7 @@
   --rail-gap: 8px;
   --card-left: calc(var(--rail-now) + var(--rail-gap));
   --head-left: 22px;
-  transition:
-    --rail-now 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    --rail-gap 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: --rail-gap 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .shell.chat-layout.rail-on {
@@ -78,4 +76,24 @@
   white-space: nowrap;
   cursor: pointer;
   -webkit-app-region: no-drag;
+}
+
+.shell.chat-layout.covered {
+  isolation: isolate;
+  background: none;
+}
+
+html:has(.shell.covered),
+body:has(.shell.covered) {
+  background: none !important;
+}
+
+.shell.covered .view-area,
+.shell.covered .view-area * {
+  visibility: hidden !important;
+}
+
+.shell.guest [data-testid='side-rail'],
+.shell.guest [data-testid='chat-panels'] {
+  display: none;
 }

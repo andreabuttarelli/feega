@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lockSelect } from './no-select';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Brain from '@lucide/svelte/icons/brain';
@@ -48,6 +49,7 @@
     event.preventDefault();
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
+    const unlock = lockSelect();
     let origin = { x: event.clientX, y: event.clientY, rect: shown };
     let detaching = false;
     let snap = Side.None;
@@ -91,6 +93,7 @@
       target.removeEventListener('pointerup', drop);
       target.removeEventListener('pointercancel', drop);
       target.releasePointerCapture(event.pointerId);
+      unlock();
       frame !== null && cancelAnimationFrame(frame);
       pending && flush();
       onsnap(Side.None);
@@ -115,6 +118,7 @@
     event.stopPropagation();
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
+    const unlock = lockSelect();
     const origin = { x: event.clientX, y: event.clientY, rect: shown, width: win.dockWidth };
 
     const move = (next: PointerEvent) => {
@@ -132,6 +136,7 @@
       target.removeEventListener('pointerup', drop);
       target.removeEventListener('pointercancel', drop);
       target.releasePointerCapture(event.pointerId);
+      unlock();
       if (live) {
         onresize(edge, next.clientX - origin.x, next.clientY - origin.y);
       }

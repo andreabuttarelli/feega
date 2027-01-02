@@ -124,8 +124,8 @@ describe('add chat in the sidebar menu', () => {
 
 describe('rename, archive and delete in a group', () => {
   const openMember = (id: string) => {
-    show(undefined, true, groupOf('mine', 'side'));
-    click(entry('rail-group-toggle'));
+    const { groups, pins } = groupOf('mine', 'side');
+    show(undefined, true, { groups: groups.map((one) => ({ ...one, open: true })), pins });
     rightClick(find(`[data-testid=rail-group-chat][data-chat=${id}]`));
   };
 

@@ -57,6 +57,13 @@ body:has(.shell.chat-layout) {
 }
 
 .shell.chat-layout [data-testid='ai-panel'] [data-testid='ai-thread'] {
+  --cl-chat: 0px;
+  --room: 0px;
+  --dock-l: 0px;
+  --dock-r: 0px;
+  --outer: 0px;
+  --rail-now: 0px;
+  --rail-gap: 0px;
   padding-inline: var(--edge) calc(var(--edge) - var(--chat-sbw, 0px));
 }
 
