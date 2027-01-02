@@ -1,6 +1,6 @@
 import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
-import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
+import { identitiesOf, lookForChat, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
 import { artifactNote, ArtifactPlace } from './artifact-note';
@@ -216,7 +216,9 @@ const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, openAbort: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
+const withFace = (record: ChatRecord): ChatRecord => (record.parent || record.face ? record : { ...record, face: lookForChat(record.id) });
+
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record: withFace(record), live: null, openAbort: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
 
 export type AiChatDeps = {
   keeper?: string;
@@ -273,7 +275,6 @@ export type AiChatDeps = {
   idleMs: number;
   stall?: StallLimits;
   listed?: (agent: AcpId) => string[] | null;
-  face?: () => FeegoLook;
   gateway?: () => Promise<GatewayAccess | null>;
   credits?: () => Promise<AiCredits | null>;
   loginStatus?: RunStatus;
@@ -2012,7 +2013,7 @@ export function aiChat(deps: AiChatDeps) {
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
-    keepFace(record);
+    keepName(record);
     record.title ||= titleFor(typed, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
@@ -2668,7 +2669,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     chat.record.items = [...said(chat.record.items, typed, null, [], by), { kind: ItemKind.Agent, text: reply }];
-    keepFace(chat.record);
+    keepName(chat.record);
     chat.record.title ||= titleOf(typed);
     refreshed(chat);
   }
@@ -2913,14 +2914,12 @@ export function aiChat(deps: AiChatDeps) {
     await Promise.all(ids.flatMap((id) => (chats.get(id) ? [switchWhenIdle(chats.get(id)!)] : [])));
   }
 
-  function keepFace(record: ChatRecord) {
-    if (record.title || record.parent || !deps.face) {
+  function keepName(record: ChatRecord) {
+    if (record.title || record.parent) {
       return;
     }
     const seats = [...chats.values()].filter((one) => !one.record.parent).map((one) => one.record);
-    const born = identitiesOf(seats).get(record.id);
-    record.face ??= born?.face;
-    record.name ??= born?.name;
+    record.name ??= identitiesOf(seats).get(record.id)?.name;
   }
 
   function setFace(id: string, look: FeegoLook, author?: string) {

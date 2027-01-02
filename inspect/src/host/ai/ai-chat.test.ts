@@ -143,7 +143,6 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
     models,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
-    face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 

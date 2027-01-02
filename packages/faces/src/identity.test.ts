@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FACE_COLORS } from './colors';
 import { lookForChat } from './feego';
 import { identitiesOf, type ChatSeat } from './identity';
 import { AGENT_NAMES } from './names';
+import { SHAPE_IDS } from './shapes';
 
 const seat = (id: string, createdAt: number, over: Partial<ChatSeat> = {}): ChatSeat => ({ id, createdAt, title: '', ...over });
 
@@ -51,5 +53,11 @@ describe('who is in each chat', () => {
   it('draws from many different names', () => {
     expect(new Set(AGENT_NAMES).size).toBe(AGENT_NAMES.length);
     expect(AGENT_NAMES.length).toBeGreaterThanOrEqual(120);
+  });
+
+  it('pairs every shape with every colour', () => {
+    const looks = Array.from({ length: 20_000 }, (_, at) => lookForChat(`chat-${at}`));
+
+    expect(new Set(looks.map((look) => `${look.shape}|${look.color}`)).size).toBe(SHAPE_IDS.length * FACE_COLORS.length);
   });
 });
