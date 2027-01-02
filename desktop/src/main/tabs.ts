@@ -23,6 +23,7 @@ import { Channel, TabStatus, type TabInfo } from './types';
 import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
 import { closeTabIn, viewsChanged } from './desk-tabs';
+import type { FrontTarget } from './desk-filter';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -60,7 +61,7 @@ const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, 
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => string | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -165,7 +166,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (active === id && !quitting) {
       active = null;
       const remaining = order.filter((each) => !tabs.get(each)?.behind);
-      activate(config.pickNext?.(remaining) ?? remaining.at(-1) ?? null);
+      const next = config.pickNext?.(remaining);
+      if (next?.kind === 'activate') {
+        activate(next.key);
+      } else if (next?.kind === 'open') {
+        void open(next.folder);
+      } else {
+        activate(remaining.at(-1) ?? null);
+      }
     }
     remember();
     layout();

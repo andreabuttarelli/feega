@@ -144,8 +144,8 @@
   const needleNow = $derived(query.trim().toLowerCase());
   const matchesNow = (chat: AllChat): boolean => !needleNow || searchText(chat).includes(needleNow);
   const inside = $derived(list.filter((chat) => baseOf(chat) && inSelection(chat) && matchesNow(chat)));
-  const outside = $derived(!local && needleNow ? list.filter((chat) => baseOf(chat) && !inFilter(shownFilter, chat.project) && matchesNow(chat)) : []);
-  const showOther = $derived(needleNow !== '' && inside.length === 0 && outside.length > 0);
+  const elsewhere = $derived(!local && needleNow ? list.filter((chat) => baseOf(chat) && !inFilter(shownFilter, chat.project) && matchesNow(chat)) : []);
+  const showOther = $derived(needleNow !== '' && inside.length === 0 && elsewhere.length > 0);
   const filtered = $derived(showOther && searchElsewhere ? list.filter((chat) => baseOf(chat) && matchesNow(chat)) : inside);
   const rows = $derived(filtered.slice(0, limit));
   const more = $derived(filtered.length - rows.length);
@@ -604,7 +604,7 @@
           {#if more > 0}
             <button type="button" class="show-more" data-testid="rail-more" onclick={() => (limit += PAGE_ROWS)}>show more</button>
           {/if}
-          {#if showOther && !searchElsewhere}<button type="button" class="show-more elsewhere" data-testid="rail-search-elsewhere" onclick={() => (searchElsewhere = true)}>{outside.length} in other projects</button>{:else if filtered.length === 0}<p class="list-empty">no chats match</p>{/if}
+          {#if showOther && !searchElsewhere}<button type="button" class="show-more elsewhere" data-testid="rail-search-elsewhere" onclick={() => (searchElsewhere = true)}>{elsewhere.length} in other projects</button>{:else if filtered.length === 0}<p class="list-empty">no chats match</p>{/if}
         </div>
         <div class="rail-bottom">
           {#if bridge}<button type="button" class="open-project" aria-label="Open project" aria-expanded={adding} data-testid="rail-open-project" onclick={add}><Folder size={15} /><span>open project</span></button>{/if}

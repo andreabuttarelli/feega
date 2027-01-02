@@ -109,3 +109,20 @@ export const frontOf = (filter: ProjectFilterState, projects: FilterProject[], o
 
 export const filterProjects = (projects: { key: string; name: string; folder?: string | null; at?: number; kind?: string }[]): FilterProject[] =>
   projects.map((project) => ({ key: project.key, name: project.name, folder: project.folder ?? null, at: project.at ?? 0, kind: project.kind }));
+
+export const recoverProjectFilter = (filter: ProjectFilterState, projects: FilterProject[], alive: (folder: string) => boolean = () => true, selections: NamedSelection[] = []): ProjectFilterState => {
+  if (!filterOn(filter)) {
+    return filter;
+  }
+  const keys = [...new Set(filter.folders.filter(alive).flatMap((folder) => {
+    const found = projects.find((project) => project.folder === folder);
+
+    return found ? [found.key] : [];
+  }))];
+  const named = filter.name && selections.some((selection) => selection.name === filter.name) ? filter.name : null;
+  if (keys.length === 0) {
+    return emptyFilter();
+  }
+
+  return { keys, folders: foldersFor(keys, projects), name: named };
+};

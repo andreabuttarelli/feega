@@ -93,7 +93,7 @@ describe('otherProjects', () => {
     const api = otherProjects({ recents: () => [currentDir, alphaDir, otherDir], current: () => [currentDir], permit, shared: () => false, selected });
 
     expect(api.list()).toEqual({ projects: [{ name: 'other' }] });
-    expect(await api.enter('chat-1', 'alpha')).toEqual({ error: 'There are no other projects here.' });
+    expect(await api.enter('chat-1', 'alpha')).toEqual({ error: 'No other project named "alpha".' });
     const entered = await api.enter('chat-1', 'other');
     expect(entered).toMatchObject({ name: 'other' });
     expect('root' in entered).toBe(true);

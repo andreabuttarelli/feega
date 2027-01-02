@@ -24,8 +24,8 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
-import { emptyFilter, filterOn, foldersFor, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
-import { applyFilterAct, frontOf } from '../../../desktop/src/main/desk-filter';
+import { filterOn, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
+import { applyFilterAct, frontOf, recoverProjectFilter } from '../../../desktop/src/main/desk-filter';
 import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
 import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
@@ -212,25 +212,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     if (!filterOn(filter)) {
       return;
     }
-    const all = filterProjectsNow();
-    const alive = (folder: string | null | undefined) => !folder || existsSync(folder);
-    const keys = filter.keys.filter((key) => {
-      const found = all.find((project) => project.key === key);
-
-      return Boolean(found && alive(found.folder));
-    });
-    for (const folder of filter.folders.filter((one) => existsSync(one))) {
-      if (keys.some((key) => all.find((project) => project.key === key)?.folder === folder)) {
-        continue;
-      }
-      const found = all.find((project) => project.folder === folder && existsSync(folder));
-      if (found) {
-        keys.push(found.key);
-      }
-    }
-    const uniqueKeys = [...new Set(keys)];
-    const named = filter.name && store.get().projectSelections.some((selection) => selection.name === filter.name) ? filter.name : null;
-    saveFilter(uniqueKeys.length > 0 ? { keys: uniqueKeys, folders: foldersFor(uniqueKeys, all), name: named } : emptyFilter());
+    saveFilter(recoverProjectFilter(filter, filterProjectsNow(), existsSync, store.get().projectSelections));
   }
   function followFilter(project: Project | undefined): void {
     if (!project || !project.dir) {
@@ -665,8 +647,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.root = root;
     project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
     projects.push(project);
-    followFilter(project);
     recoverFilter();
+    followFilter(project);
     watchOpen();
     refreshChats();
     await arrive(home, project, root);

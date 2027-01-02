@@ -69,7 +69,7 @@ export const toggleFilter = (filter: ProjectFilterState | null | undefined, proj
     current.add(project.key);
   }
   const keys = all.filter((key) => current.has(key));
-  if (keys.length === 0 || keys.length === all.length) {
+  if (keys.length === 0) {
     return emptyFilter();
   }
 

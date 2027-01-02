@@ -43,8 +43,8 @@ import { placeService } from './place';
 import { chatWatch } from './chat-watch';
 import { editorSource } from './editor-recents';
 import { DeskAct, ProjectKind, type DeskSummary, type DeskTabAsk, type DeskTabs } from '../../../inspect/src/webview/project-menu';
-import { emptyFilter, filterOn, foldersFor, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
-import { applyFilterAct, frontOf } from './desk-filter';
+import { filterOn, joinFilter, leaveFilter, replaceKey, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
+import { applyFilterAct, frontOf, recoverProjectFilter, type FrontTarget } from './desk-filter';
 import { stateChanged, stateText, tabRequests } from './desk-tabs';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
@@ -398,25 +398,7 @@ app.whenReady().then(() => {
     if (!filterOn(filter)) {
       return;
     }
-    const projects = filterProjectsNow();
-    const alive = (folder: string | null | undefined) => !folder || existsSync(folder);
-    const keys = filter.keys.filter((key) => {
-      const found = projects.find((project) => project.key === key);
-
-      return Boolean(found && alive(found.folder));
-    });
-    for (const folder of filter.folders.filter((one) => existsSync(one))) {
-      if (keys.some((key) => projects.find((project) => project.key === key)?.folder === folder)) {
-        continue;
-      }
-      const found = projects.find((project) => project.folder === folder && existsSync(folder));
-      if (found) {
-        keys.push(found.key);
-      }
-    }
-    const uniqueKeys = [...new Set(keys)];
-    const named = filter.name && settings.get().projectSelections.some((selection) => selection.name === filter.name) ? filter.name : null;
-    saveFilter(uniqueKeys.length > 0 ? { keys: uniqueKeys, folders: foldersFor(uniqueKeys, projects), name: named } : emptyFilter());
+    saveFilter(recoverProjectFilter(filter, filterProjectsNow(), existsSync, settings.get().projectSelections));
   }
   function shownProject(id: string | null): void {
     if (!id || restoring) {
@@ -443,14 +425,13 @@ app.whenReady().then(() => {
     }
     saveFilter(replaceKey(filter, from, to, filterProjectsNow()));
   }
-  function pickNextProject(ids: string[]): string | null {
+  function pickNextProject(ids: string[]): FrontTarget | null {
     const filter = currentFilter();
     if (!filterOn(filter)) {
       return null;
     }
-    const target = frontOf(filter, filterProjectsNow(), (key) => ids.includes(key), existsSync);
 
-    return target?.kind === 'activate' ? target.key : null;
+    return frontOf(filter, filterProjectsNow(), (key) => ids.includes(key), existsSync);
   }
   function ensureFilterFront(): void {
     const filter = currentFilter();

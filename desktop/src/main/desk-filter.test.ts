@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
 import { emptyFilter, type FilterProject, type NamedSelection } from '../../../inspect/src/webview/project-filter';
-import { applyFilterAct, frontOf } from './desk-filter';
+import { applyFilterAct, frontOf, recoverProjectFilter } from './desk-filter';
 
 const projects: FilterProject[] = [
   { key: 'tab-1', name: 'shop', folder: '/work/shop', kind: 'open', at: 0 },
@@ -65,5 +65,34 @@ describe('the project brought in front', () => {
 
   it('does nothing when all projects are selected', () => {
     expect(frontOf(emptyFilter(), projects, () => false, () => true)).toBeNull();
+  });
+});
+
+describe('recovering the project selection', () => {
+  it('follows saved folders when open project keys move to other projects', () => {
+    const moved: FilterProject[] = [
+      { key: 'tab-1', name: 'blog', folder: '/work/blog', kind: 'open', at: 0 },
+      { key: 'tab-2', name: 'shop', folder: '/work/shop', kind: 'open', at: 0 }
+    ];
+    const filter = { keys: ['tab-2'], folders: ['/work/blog'], name: null };
+
+    expect(recoverProjectFilter(filter, moved, () => true)).toEqual({ keys: ['tab-1'], folders: ['/work/blog'], name: null });
+  });
+
+  it('does not widen the selection to a project that took the saved key', () => {
+    const moved: FilterProject[] = [
+      { key: 'tab-1', name: 'shop', folder: '/work/shop', kind: 'open', at: 0 },
+      { key: 'tab-2', name: 'blog', folder: '/work/blog', kind: 'open', at: 0 }
+    ];
+    const filter = { keys: ['tab-1'], folders: ['/work/blog'], name: null };
+
+    expect(recoverProjectFilter(filter, moved, () => true)).toEqual({ keys: ['tab-2'], folders: ['/work/blog'], name: null });
+  });
+
+  it('keeps the name of a saved selection and drops a folder that is gone', () => {
+    const selections: NamedSelection[] = [{ name: 'work', folders: ['/work/shop', '/work/gone'] }];
+    const filter = { keys: ['tab-2'], folders: ['/work/shop', '/work/gone'], name: 'work' };
+
+    expect(recoverProjectFilter(filter, projects, (folder) => folder !== '/work/gone', selections)).toEqual({ keys: ['tab-1'], folders: ['/work/shop'], name: 'work' });
   });
 });

@@ -993,6 +993,33 @@ describe('the chats in the sidebar', () => {
     expect(desk.current()).toBe(desk.projects()[0]?.label);
   });
 
+  it('recovers the selection by folder when open project labels move on restart', async () => {
+    const store = settingsStore(data);
+    store.remember([shop, blog], blog);
+    store.setProjectFilter({ keys: ['project-1'], folders: [blog], name: null });
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+
+    expect(saved().projectFilter).toEqual({ keys: ['project-2'], folders: [blog], name: null });
+  });
+
+  it('keeps the name of a saved selection when a folder opens at start', async () => {
+    const store = settingsStore(data);
+    store.setProjectSelections([{ name: 'work', folders: [shop] }]);
+    store.setProjectFilter({ keys: ['project-1'], folders: [shop], name: 'work' });
+    const desk = service({ store, home });
+    desk.rest();
+    await settled();
+    await up(0, 4100);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+    desk.hear({ say: 'start', dir: shop });
+    await settled();
+
+    expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
+  });
+
   it('pushes no state when nothing changed', async () => {
     writeChats(shop, ['one']);
     const desk = service();
