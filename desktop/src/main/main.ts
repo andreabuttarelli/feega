@@ -795,11 +795,9 @@ app.whenReady().then(() => {
     if (!id) {
       return;
     }
-    const shownBefore = summaries.get(id)?.chats;
     summaries.set(id, summary);
     updateChats(state());
     rail.seed(summary.chats);
-    rail.meet(shownBefore, summary.chats);
     publish();
   });
   const takePending = (id: string | null): string | null => {

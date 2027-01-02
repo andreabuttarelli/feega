@@ -18,6 +18,7 @@
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
   import OpenMark from './OpenMark.svelte';
+  import { joinGroup } from './chat-rail.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; agent: string | null; onpick: (chat: string) => void; onnew: () => void; onclose: () => void; tohost: (message: HostMessage) => void };
 
@@ -47,6 +48,7 @@
 
   function beside(chat: string) {
     chatPanels.set(openBeside(chatPanels.layout, chat, chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right));
+    joinGroup(chat, current);
     onclose();
   }
 

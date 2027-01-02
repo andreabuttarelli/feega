@@ -1,5 +1,4 @@
 import type { Component } from 'svelte';
-import type { FeegoLook } from '../../../packages/faces/src';
 
 export enum RowKind {
   Action = 'action',
@@ -16,7 +15,7 @@ export type RowIcon = Component<{ size?: number }>;
 
 export type RowMark = { logo: { viewBox: string; path: string } | null; initial: string };
 
-type Base = { id: string; label: string; icon?: RowIcon; mark?: RowMark; face?: FeegoLook };
+type Base = { id: string; label: string; icon?: RowIcon; mark?: RowMark };
 
 export type Choice = { value: string; label: string; hint?: string; tag?: string };
 
