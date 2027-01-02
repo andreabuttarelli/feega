@@ -111,6 +111,19 @@ describe('saved groups in the sidebar', () => {
     expect(changes).toEqual([]);
   });
 
+  it('opens every chat of a group from its menu', () => {
+    show({
+      chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2), chat('shop', 'side', 'Side', 3)],
+      rail: { groups: [{ id: 'g1', name: null, chats: ['a', 'b'] }], pins: [] },
+      currentChat: 'side'
+    });
+    click(document.querySelector('[data-testid=rail-group-more]')!);
+    click(document.querySelector('[data-testid=rail-group-open]')!);
+
+    expect(chatPanels.layout.panels.map((panel) => panel.chat)).toEqual(['b']);
+    expect(document.querySelector('[data-testid=rail-group-menu]')).toBeNull();
+  });
+
   it('opens a group without the chats of others that were beside', () => {
     show({
       chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2), chat('shop', 'side', 'Side', 3)],

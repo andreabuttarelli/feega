@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { ChatRailOp, applyChatRail, emptyRail, railChangeOf, seedChatRail, type ChatRail } from '../../../inspect/src/webview/chat-groups';
+import { keptScene } from '../../../inspect/src/host/peer/kept';
+import { ChatRailOp, applyChatRail, emptyRail, railChangeOf, railOfScenes, type ChatRail } from '../../../inspect/src/webview/chat-groups';
 
 export type RailStore = {
   get: () => { chatRail: ChatRail | null };
@@ -8,17 +9,19 @@ export type RailStore = {
 
 export const newGroupId = (): string => randomUUID();
 
+type SeededStore = RailStore & { get: () => { recents: { dir: string }[] } };
+
+export function seedRail(store: SeededStore, env: NodeJS.ProcessEnv): void {
+  const { chatRail, recents } = store.get();
+  if (chatRail) {
+    return;
+  }
+
+  store.setChatRail(railOfScenes(recents.map(({ dir }) => keptScene(dir, env)), newGroupId));
+}
+
 export const railDesk = (store: RailStore, changed: () => void, newId: () => string = newGroupId) => ({
   rail: (): ChatRail => store.get().chatRail ?? emptyRail(),
-  seed: (chats: readonly string[] | undefined): boolean => {
-    const next = seedChatRail(store.get().chatRail, chats ?? [], newId);
-    if (!next) {
-      return false;
-    }
-    store.setChatRail(next);
-
-    return true;
-  },
   act: (said: string): boolean => {
     const change = railChangeOf(said);
     if (!change) {
