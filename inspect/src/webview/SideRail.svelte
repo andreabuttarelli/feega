@@ -264,18 +264,12 @@
   });
 
   function openMenu(event: MouseEvent, chat: AllChat, group?: RailGroupRow<AllChat>) {
-    if (!inView(chat) && !group) {
-      return;
-    }
     event.preventDefault();
     event.stopPropagation();
     menu = { kind: 'chat', chat, ...(group && { group }), ...menuSpot(event.clientX, event.clientY) };
   }
 
   function openMore(event: MouseEvent, chat: AllChat, group?: RailGroupRow<AllChat>) {
-    if (!inView(chat) && !group) {
-      return;
-    }
     event.preventDefault();
     event.stopPropagation();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1124,6 +1118,36 @@
     pendingDrag = null;
   }
 
+  const MENU_STEPS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+  function keyedMenu(node: HTMLElement, _pick: MenuState['pick']) {
+    const opener = document.activeElement;
+    const items = () => [...node.querySelectorAll<HTMLElement>('[role=menuitem]')];
+    const heard = (event: KeyboardEvent) => {
+      const step = MENU_STEPS[event.key];
+      if (!step) {
+        return;
+      }
+      event.preventDefault();
+      const all = items();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      all[(at + step + all.length) % all.length]?.focus();
+    };
+    node.addEventListener('keydown', heard);
+    items()[0]?.focus();
+
+    return {
+      update: () => {
+        !node.contains(document.activeElement) && items()[0]?.focus();
+      },
+      destroy: () => {
+        node.removeEventListener('keydown', heard);
+        const lost = document.activeElement === document.body || node.contains(document.activeElement);
+        lost && opener instanceof HTMLElement && opener.focus();
+      }
+    };
+  }
+
   function windowKey(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       if (cancelRowDrag()) {
@@ -1162,7 +1186,6 @@
 
 {#snippet chatRow(chat: AllChat, pinned: boolean, groupId: string | null, groupName: string, child: boolean)}
   {@const key = chatKey(chat)}
-  {@const here = inView(chat)}
   {@const dragKey = `chat:${chat.chat}`}
   {#if renaming === key}
     {#if child}
@@ -1176,7 +1199,7 @@
     {/if}
   {:else if child}
     <div
-      class="chat-row child-row"
+      class="chat-row child-row has-actions"
       class:ghost={drag?.kind === 'chat' && drag.id === chat.chat}
       class:drop={dragTarget?.key === dragKey}
       data-testid="rail-group-chat"
@@ -1194,9 +1217,7 @@
         <FeegoMark size={FACE_PX} look={chatLook(chat)} life={active === key ? Life.Alive : Life.Still} />
         <span class="chat-text">
           <span class="chat-title">{chat.title}</span>
-          <span class="chat-meta">
-            {#if chat.state === ChatState.Waiting}{metaOf(chat)} · waiting{:else if chat.state === ChatState.Working}{metaOf(chat)} · working{:else}{metaOf(chat)} · {agoOf(Date.now(), chat.updatedAt)}{/if}
-          </span>
+          <span class="chat-meta">{metaOf(chat)}</span>
         </span>
         <span class="chat-side">
           {#if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>
@@ -1204,11 +1225,13 @@
           {:else}<span class="chat-time">{agoOf(Date.now(), chat.updatedAt)}</span>{/if}
         </span>
       </button>
+      <span class="chat-acts">
+        <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat, groupId ? rowFromGroup(groupId) : undefined)}>…</button>
+      </span>
     </div>
   {:else}
     <div
-      class="chat-row"
-      class:has-actions={here}
+      class="chat-row has-actions"
       class:pinned-row={pinned}
       class:ghost={drag?.kind === 'chat' && drag.id === chat.chat}
       class:drop={dragTarget?.key === dragKey}
@@ -1237,13 +1260,13 @@
       {#if pinned}
         <button type="button" class="row-pin on" aria-label="Unpin" title="Unpin" data-testid="rail-chat-row-unpin" onclick={(event) => unpinButton(event, chat.chat)}><Pin size={14} /></button>
       {/if}
-      {#if here}
-        <span class="chat-acts">
+      <span class="chat-acts">
+        {#if inView(chat)}
           <button type="button" class="chat-act" aria-label="Open beside" title="Open beside" data-testid="rail-chat-row-beside" onclick={() => openAtSide(chat)}><Columns2 size={14} /></button>
           <button type="button" class="chat-act" aria-label="Float over the page" title="Float over the page" data-testid="rail-chat-row-float" onclick={() => openFloating(chat)}><PictureInPicture2 size={14} /></button>
-          <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
-        </span>
-      {/if}
+        {/if}
+        <button type="button" class="chat-more" aria-label="Chat actions" data-testid="rail-chat-more" onclick={(event) => openMore(event, chat)}>…</button>
+      </span>
     </div>
   {/if}
 {/snippet}
@@ -1317,6 +1340,7 @@
     <div class="inner">
       {#if open}
         <div class="rail-head">
+          {#if drag}<div class="pin-zone" class:on={dragTarget?.key === 'pin'} data-testid="rail-pinned-zone" data-rail-pinned-zone>Pin to top</div>{/if}
           <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
           <div class="rail-tools">
             {#if searching}
@@ -1376,9 +1400,6 @@
             </div>
         {/if}
         <div class="chat-list" class:drag-on={drag !== null} data-testid="rail-chats" bind:this={listEl}>
-          <div class="pin-zone" class:on={dragTarget?.key === 'pin'} class:active={drag !== null} data-testid="rail-pinned-zone">
-            {#if drag && dragTarget?.key === 'pin'}<span>Pin to top</span>{/if}
-          </div>
           {#if archivedOnly}
             <button type="button" class="show-more back-to-chats" data-testid="rail-back-to-chats" onclick={() => (archivedOnly = false)}>back to chats</button>
             {#if olderRows.length > 0}
@@ -1504,7 +1525,7 @@
   {@const archived = archivedOf(chat)}
   {@const memberGroup = menu.group ?? (railData.groups.find((one) => one.chats.includes(chat.chat)) ? rowFromGroup(railData.groups.find((one) => one.chats.includes(chat.chat))!.id) : undefined)}
   {@const pinned = pinSet.has(chat.chat)}
-  <div class="chat-menu fmenu" role="menu" data-testid="rail-chat-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
+  <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-chat-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
       {#if inView(chat)}
         <button type="button" class="fm-row" role="menuitem" aria-label="Open beside" data-testid="rail-chat-beside" onclick={() => openAtSide(chat)}><Columns2 size={15} /><span class="fm-name">open beside</span></button>
@@ -1543,15 +1564,17 @@
           <button type="button" class="fm-row" role="menuitem" aria-label="Add to group" data-testid="rail-chat-add-pick" onclick={() => pickMenu('add')}><span class="fm-name">add to group…</span></button>
         {/if}
       {/if}
-      <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => beginRename(chat)}><Pencil size={15} /><span class="fm-name">rename</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => removeChat(chat)}><Trash2 size={15} /><span class="fm-name">delete</span></button>
+      {#if inView(chat)}
+        <button type="button" class="fm-row" role="menuitem" aria-label="Rename chat" data-testid="rail-chat-rename" onclick={() => beginRename(chat)}><Pencil size={15} /><span class="fm-name">rename</span></button>
+        <button type="button" class="fm-row" role="menuitem" aria-label={archived ? 'Unarchive chat' : 'Archive chat'} data-testid="rail-chat-archive" onclick={() => toggleArchive(chat)}><Archive size={15} /><span class="fm-name">{archived ? 'unarchive' : 'archive'}</span></button>
+        <button type="button" class="fm-row" role="menuitem" aria-label="Delete chat" data-testid="rail-chat-delete" onclick={() => removeChat(chat)}><Trash2 size={15} /><span class="fm-name">delete</span></button>
+      {/if}
     </div>
   </div>
 {:else if menu?.kind === 'group'}
   {@const row = menu.group}
   {@const pinned = pinSet.has(row.groupId)}
-  <div class="chat-menu fmenu" role="menu" data-testid="rail-group-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
+  <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-group-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
       <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => (menu = null, pickGroup(row))}><span class="fm-name">open all {row.chats.length} chats</span></button>
       {#if menu.pick === 'add'}
@@ -1715,6 +1738,7 @@
   }
 
   .rail-head {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -2045,7 +2069,9 @@
     cursor: pointer;
   }
 
-  .chat-menu .fm-row:hover {
+  .chat-menu .fm-row:hover,
+  .chat-menu .fm-row:focus-visible {
+    outline: none;
     background: var(--sh-hover, #242424);
   }
 
@@ -2793,6 +2819,7 @@
 
   .child-row .chat-item {
     min-height: 44px;
+    padding-right: 10px;
   }
 
   .chat-row.drop .chat-item {
@@ -2818,19 +2845,15 @@
   }
 
   .pin-zone {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
     display: grid;
-    flex: none;
     place-items: center;
-    height: 0;
-    overflow: hidden;
     border-radius: 10px;
+    background: #1b1b1b;
     color: var(--ui-text-2, #a09b92);
-    font-size: 11px;
-    transition: height 120ms ease;
-  }
-
-  .pin-zone.active {
-    height: 24px;
+    font-size: 12px;
   }
 
   .pin-zone.on {

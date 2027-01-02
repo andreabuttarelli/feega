@@ -64,7 +64,7 @@ describe('chat actions in the sidebar', () => {
     show();
 
     expect(row('mine').parentElement!.querySelector('[data-testid=rail-chat-more]')).not.toBeNull();
-    expect(row('other').parentElement!.querySelector('[data-testid=rail-chat-more]')).toBeNull();
+    expect(row('other').parentElement!.querySelector('[data-testid=rail-chat-row-beside]')).toBeNull();
     expect(document.querySelector('[data-testid=rail-import]')).not.toBeNull();
 
     context(row('mine'));

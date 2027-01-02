@@ -176,6 +176,28 @@ describe('dragging chats with pointer events', () => {
     expect(document.querySelectorAll('[data-testid=rail-group-row]')).toHaveLength(1);
   });
 
+  it('pins a chat dropped on the zone over the header', () => {
+    const { props } = show({ chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2)] });
+
+    pointer(row('b'), 'pointerdown', 10, 80);
+    pointer(rowWrap('b'), 'pointermove', 10, 60);
+    const zone = document.querySelector('[data-testid=rail-pinned-zone]')!;
+    pointer(zone, 'pointermove', 10, 10);
+    pointer(zone, 'pointerup', 10, 10);
+
+    expect(props.rail.pins).toEqual(['b']);
+  });
+
+  it('a chat of another project can be pinned but not deleted from its menu', () => {
+    const { props } = show({ chats: [chat('shop', 'a', 'Alpha', 1), chat('blog', 'b', 'Beta', 2)] });
+
+    click(rowWrap('b').querySelector('[data-testid=rail-chat-more]')!);
+    expect(document.querySelector('[data-testid=rail-chat-delete]')).toBeNull();
+    click(document.querySelector('[data-testid=rail-chat-pin]')!);
+
+    expect(props.rail.pins).toEqual(['b']);
+  });
+
   it('unpins a chat dropped in the list below', () => {
     const { props } = show({
       chats: [chat('shop', 'a', 'Alpha', 1), chat('shop', 'b', 'Beta', 2)],
