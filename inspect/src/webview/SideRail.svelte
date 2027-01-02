@@ -1326,7 +1326,7 @@
             <span class="chat-meta group-projects">
               {#each projectTabs(row) as tab (tab.key)}
                 <span class="project-tab" data-testid="rail-group-project" data-project={tab.key}>
-                  {#if tab.icon}<img src={tab.icon} alt="" />{:else}<em>{(tab.name[0] ?? '?').toUpperCase()}</em>{/if}{tab.name}
+                  {#if tab.icon}<img src={tab.icon} alt="" />{:else}<em>{(tab.name[0] ?? '?').toUpperCase()}</em>{/if}<span>{tab.name}</span>
                 </span>
               {/each}
             </span>
@@ -2759,6 +2759,11 @@
     color: var(--ui-text-3, #8b877f);
     font-size: 11px;
     line-height: 15px;
+  }
+
+  .project-tab span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .project-tab img,

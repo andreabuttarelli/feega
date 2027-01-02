@@ -35,7 +35,10 @@ export const railDesk = (store: RailStore, changed: () => void, newId: () => str
 
     return true;
   },
-  meet: (before: readonly string[] = [], after: readonly string[] = []): boolean => {
+  meet: (before: readonly string[] | undefined, after: readonly string[] = []): boolean => {
+    if (!before) {
+      return false;
+    }
     const rail = store.get().chatRail ?? emptyRail();
     const next = followRow(rail, before, after, newId);
     if (next === rail) {

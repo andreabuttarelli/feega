@@ -101,6 +101,14 @@ describe('the desk chat rail', () => {
     expect(groupsNow()).toEqual([['a', 'c']]);
   });
 
+  it('leaves out a chat taken out of the group after a restart', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b', 'c']);
+    rail.act(JSON.stringify({ op: 'take-out', chat: 'b' }));
+    rail.meet(undefined, ['a', 'b', 'c']);
+
+    expect(groupsNow()).toEqual([['a', 'c']]);
+  });
+
   it('forgets only chats deleted explicitly', () => {
     const store = settingsStore(fresh());
     const rail = railDesk(store, () => undefined);
