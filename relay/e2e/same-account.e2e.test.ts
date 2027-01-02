@@ -589,7 +589,7 @@ describe('the same account on computer and phone connects with no code', () => {
     const chat = await answeringWithNoProject(site);
     const url = /editor up on (http\S+)/.exec(cliLog.slice(from).join(''))![1];
     const key = dirKey(site)!;
-    cli!.stdout!.on('data', (chunk) => reachIn(String(chunk).trim()) === key && cli!.stdin!.write(reachedLine({ key, url, secret: 'desk-secret' })));
+    cli!.stdout!.on('data', (chunk) => String(chunk).split('\n').some((line) => reachIn(line.trim()) === key) && cli!.stdin!.write(reachedLine({ key, url, secret: 'desk-secret' })));
     const theirs = await until(() => chatOf(made), WAIT_MS, 'the chat of the new project');
     void phone!.send(theirs.id, 'sent while answering').catch(() => undefined);
 
@@ -608,6 +608,50 @@ describe('the same account on computer and phone connects with no code', () => {
     writeFileSync(join(scratch, 'finish'), '');
     await says(chat.id, 'and the rest of it');
     await until(() => chat.heard().includes('feega: editing'), WAIT_MS, 'the folder to open');
+  }, 120_000);
+
+  const socketTo = (url: string, headers: Record<string, string>) =>
+    new Promise<WebSocket>((resolve, reject) => {
+      const socket = new WebSocket(url, { headers });
+      socket.once('open', () => resolve(socket));
+      socket.once('error', reject);
+    });
+
+  it('starts the site of a project only when the phone opens its page', async () => {
+    const from = cliLog.length;
+    await restarted([join(scratch, 'site')], '');
+    const local = new URL(/editor up on (http\S+)/.exec(cliLog.slice(from).join(''))![1]);
+    const computer = await socketTo(`ws://${local.host}/feega-host`, { origin: local.origin });
+    let shown = false;
+    computer.on('message', (data) => (shown ||= String(data).includes('"state":"ready"')));
+    computer.send(JSON.stringify({ kind: 'pair-show' }));
+    await until(() => shown, WAIT_MS, 'the code on the computer');
+
+    const studio = join(scratch, 'studio');
+    rmSync(join(studio, 'site-started'), { force: true });
+    const started = siteOf(studio);
+    const engine = launch(studio, [studio], { FEEGA_SITE: 'later' });
+    others.push(engine);
+    let up = '';
+    engine.stdout!.on('data', (chunk) => (up += String(chunk)));
+    engine.stdin!.write(secretLine('engine-secret'));
+    const url = await until(() => /editor (?:up|ready) on (http\S+)/.exec(up)?.[1], WAIT_MS, 'the chat engine');
+    const key = dirKey(studio)!;
+    cli!.stdout!.on('data', (chunk) => String(chunk).split('\n').some((line) => reachIn(line.trim()) === key) && cli!.stdin!.write(reachedLine({ key, url, secret: 'engine-secret' })));
+    cli!.stdin!.write(secretLine('desk-secret'));
+
+    const [host] = await listHosts(apiFor(OWNER));
+    const ticket = await attachHost(apiFor(OWNER), host.id);
+    const target = await relayLinkOf(ticket.url, webFetch);
+    const page = await openSocket({ ...target, url: `${target.url}${target.url.includes('?') ? '&' : '?'}project=${key}` });
+    await sleep(3000);
+    expect(started()).toBe(false);
+
+    page.send({ kind: 'ready' });
+
+    await until(started, WAIT_MS, 'the site of the project whose page was opened');
+    page.close();
+    computer.close();
   }, 120_000);
 
   it('links while the site of the open project never starts', async () => {
