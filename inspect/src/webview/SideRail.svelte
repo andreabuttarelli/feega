@@ -530,6 +530,7 @@
   }
 
   function pickGroup(row: RailGroupRow<AllChat>) {
+    menu = null;
     if (suppressClick) {
       return;
     }
@@ -1606,7 +1607,7 @@
   <div class="chat-menu fmenu" role="menu" use:keyedMenu={menu.pick} data-testid="rail-group-menu" style:left="{menu.x}px" style:top="{menu.y}px" oncontextmenu={(event) => event.preventDefault()}>
     <div class="fm-group">
       <button type="button" class="fm-row" role="menuitem" data-testid="rail-chat-add" onclick={() => addChat(row.lead)}><Plus size={15} /><span class="fm-name">add chat</span></button>
-      <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => (menu = null, pickGroup(row))}><span class="fm-name">open all {row.chats.length} chats</span></button>
+      <button type="button" class="fm-row" role="menuitem" aria-label="Open all chats" data-testid="rail-group-open" onclick={() => pickGroup(row)}><span class="fm-name">open all {row.chats.length} chats</span></button>
       {#if menu.pick === 'add'}
         <button type="button" class="fm-row" role="menuitem" data-testid="rail-group-add-back" onclick={() => pickMenu(null)}><span class="fm-name">add existing chat</span></button>
         {#each candidatesFor(row.chats.map((chat) => chat.chat)) as option (chatKey(option))}
