@@ -6,11 +6,8 @@ import { HandoffCheck, openHandoff } from '$lib/server/cli-handoff';
 const env: Record<string, string | undefined> = {};
 vi.mock('$env/dynamic/private', () => ({ env }));
 
-const onboardingPathFor = vi.fn();
-vi.mock('$lib/server/onboarding/onboarding', async (orig) => ({
-  ...(await orig<object>()),
-  onboardingPathFor: (...args: unknown[]) => onboardingPathFor(...args)
-}));
+const enterApp = vi.hoisted(() => vi.fn(async () => ({ orgId: 'o1' })));
+vi.mock('$lib/server/tenancy/entry', async (orig) => ({ ...(await orig<object>()), enterApp }));
 
 const CLI_SESSION = vi.hoisted(() => ({ access_token: 'cli-a', refresh_token: 'cli-r', expires_at: 2 }));
 vi.mock('$lib/server/cli-session', () => ({ cliSessionOf: async () => CLI_SESSION }));
@@ -41,43 +38,29 @@ describe('cli callback load', () => {
     expect(error.location).toBe('/login?cli_port=4000&cli_state=s1&provider=google');
   });
 
-  it('detours through onboarding and comes back to the same callback', async () => {
-    onboardingPathFor.mockResolvedValueOnce('/onboarding?next=x');
-
-    const error = await run().catch((e: unknown) => e);
-
-    expect(isRedirect(error)).toBe(true);
-    expect(onboardingPathFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, '/cli/callback?cli_port=4000&cli_state=s1');
-  });
-
-  it('hands the tokens to the editor once onboarding is done', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
-
+  it('hands the tokens to the editor with no step in between', async () => {
     await expect(run()).resolves.toMatchObject({ cliPort: '4000', cliState: 's1' });
+    expect(enterApp).toHaveBeenCalled();
   });
 
   it('hands the editor a session of its own, so the browser refreshing does not revoke it', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
 
     await expect(run()).resolves.toMatchObject({ accessToken: CLI_SESSION.access_token, refreshToken: CLI_SESSION.refresh_token, expiresAt: CLI_SESSION.expires_at });
   });
 
   it('without a challenge in the state there is no handoff link', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
 
     await expect(run('app.s1')).resolves.toMatchObject({ handoffUrl: null });
   });
 
   it('without the server secret there is no handoff link', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     delete env.RELAY_SIGNING_SECRET;
 
     await expect(run(`app.s1.${CHALLENGE}`)).resolves.toMatchObject({ handoffUrl: null });
   });
 
   it('with a challenge, the handoff link is a loopback navigation carrying a code that only the CLI can open', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
 
     const { handoffUrl } = await run(`app.s1.${CHALLENGE}`);
@@ -90,14 +73,12 @@ describe('cli callback load', () => {
   });
 
   it('never points the handoff anywhere but a loopback port', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
 
     await expect(run(`app.s1.${CHALLENGE}`, '80@evil.example')).resolves.toMatchObject({ handoffUrl: null });
   });
 
   it('hands an extension sign-in to its chromiumapp.org redirect, carrying a code only the extension can open', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
     const state = `ext.${EXTENSION_ID}.${CHALLENGE}`;
 
@@ -111,7 +92,6 @@ describe('cli callback load', () => {
   });
 
   it('never redirects an extension sign-in to a host that is not a chromiumapp.org extension id', async () => {
-    onboardingPathFor.mockResolvedValueOnce(null);
     env.RELAY_SIGNING_SECRET = SECRET;
 
     await expect(run(`ext.evil.example.${CHALLENGE}`, '0')).resolves.toMatchObject({ handoffUrl: null });

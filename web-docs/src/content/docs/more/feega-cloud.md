@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. Live links come with every Feega Cloud plan. A link that opens an app in the browser is a **Cloud link**.
+Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app/projects](https://oh.feega.app/app/projects), the projects page of your team. Signing in on oh.feega.app shows the downloads first, so open that address directly. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. Live links come with every Feega Cloud plan. A link that opens an app in the browser is a **Cloud link**.
 
 ## Price
 

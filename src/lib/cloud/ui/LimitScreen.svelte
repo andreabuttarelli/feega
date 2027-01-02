@@ -8,7 +8,7 @@
   type Props = { payload: LimitPayload; onstop: (projectId: string) => void };
 
   const BILLING_PATH = '/app/settings/billing';
-  const DASHBOARD_PATH = '/app';
+  const PROJECTS_PATH = '/app/projects';
   const COMPUTER_URL = 'https://docs.feega.app/getting-started/quick-start/';
   const PERCENT = 100;
 
@@ -30,7 +30,7 @@
 </script>
 
 <section class="limit" data-testid="limit-screen" data-limit={screen.limit}>
-  <a class="back" href={DASHBOARD_PATH} aria-label="Back to projects">
+  <a class="back" href={PROJECTS_PATH} aria-label="Back to projects">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </a>
 
