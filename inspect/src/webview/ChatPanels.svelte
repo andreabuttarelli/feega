@@ -20,9 +20,9 @@
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
 
-  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
+  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null; fresh?: string[] };
 
-  let { shared, defs, fallback, chats, listed, main }: Props = $props();
+  let { shared, defs, fallback, chats, listed, main, fresh = [] }: Props = $props();
 
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   const DIVIDER_W = 14;
@@ -33,36 +33,37 @@
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
-  let rail = $state(RAIL_PX);
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
   let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
   let standalone = $state(false);
+  let shellLeft = $state(RAIL_PX);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, main: column, noStage: standalone, rail });
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column, left: Math.max(shellLeft, EDGE), noStage: standalone });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
 
+  function restingBox(el: HTMLElement) {
+    const parentLeft = el.offsetParent?.getBoundingClientRect().left ?? 0;
+
+    return { left: parentLeft + el.offsetLeft, width: el.getBoundingClientRect().width };
+  }
+
   function measure() {
-    const found = document.querySelector('[data-testid="chat-column"]');
+    const found = document.querySelector<HTMLElement>('[data-testid="chat-column"]');
     if (!found) {
       return;
     }
-    const shell = found.closest('.shell');
-    const now = shell ? parseFloat(getComputedStyle(shell).getPropertyValue('--rail-now')) : Number.NaN;
-    const railPx = Number.isFinite(now) && now > 0 ? now : RAIL_PX;
-    const box = found.closest('.chat-shell.floating') ? { left: railPx, width: 0 } : found.getBoundingClientRect();
+    shellLeft = found.closest('.chat-shell')?.getBoundingClientRect().left ?? RAIL_PX;
+    const box = found.closest('.chat-shell.floating') ? { left: Math.max(shellLeft, EDGE) - EDGE, width: 0 } : restingBox(found);
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = alone ? (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right) : box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
     const next = { x: box.left, w: box.width, side };
     standalone = alone;
-    if (railPx !== rail) {
-      rail = railPx;
-    }
     if (next.x !== column.x || next.w !== column.w) {
       column = next;
     }
@@ -74,9 +75,7 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
-    const frame = found?.closest('.chat-shell');
-    found && watcher.observe(found);
-    frame && watcher.observe(frame);
+    [found, found?.parentElement].forEach((el) => el && watcher.observe(el));
     untrack(measure);
 
     return () => watcher.disconnect();
@@ -307,7 +306,7 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, focusTick: fresh.includes(panel.chat) ? 1 : 0, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>
