@@ -47,6 +47,9 @@ export function homeEngine({ mayServe, start, busy, wanted, keep, release, sleep
       await drain();
       await engine.close();
       release();
+      if (!leaving) {
+        await sleep(LOOK_MS);
+      }
     }
   };
   const served = serve().catch(() => undefined);

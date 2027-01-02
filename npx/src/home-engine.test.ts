@@ -8,7 +8,7 @@ const rig = (over: { serves?: boolean[]; busy?: boolean[]; wanted?: () => boolea
   const close = vi.fn(async () => void log.push('closed'));
   const start = vi.fn(async () => ({ close }));
   const engine = homeEngine({
-    mayServe: async () => (serves.length > 1 ? serves.shift()! : serves[0]),
+    mayServe: async () => !over.wanted?.() && (serves.length > 1 ? serves.shift()! : serves[0]),
     start,
     busy: () => busy.shift() ?? false,
     wanted: over.wanted ?? (() => false),
