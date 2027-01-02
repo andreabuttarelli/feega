@@ -424,7 +424,6 @@
   const rowKey = (row: SceneRow<AllChat>): string => (row.kind === SceneRowKind.Chat ? chatKey(row.chat) : sceneKey(row.project));
   const sceneOpen = (project: string): boolean => openScene.includes(project);
   const sceneOn = (row: GroupSceneRow<AllChat>): boolean => current(row.lead);
-  const sceneIcon = (row: GroupSceneRow<AllChat>): string | null => row.lead.icon ?? row.chats.find((chat) => chat.icon)?.icon ?? null;
   const sceneLabel = (row: GroupSceneRow<AllChat>): string => `${row.title}, ${metaOf(row.lead)}`;
 
   function toggleScene(project: string) {
@@ -566,7 +565,6 @@
     {#if row.extra > 0}
       <span class="scene-more" data-testid="rail-scene-more">+{row.extra}</span>
     {/if}
-    {#if sceneIcon(row)}<span class="face-app"><img src={sceneIcon(row)} alt="" /></span>{/if}
   </span>
 {/snippet}
 
@@ -665,7 +663,7 @@
               {@const key = sceneKey(row.project)}
               {@const expanded = sceneOpen(row.project)}
               <div class="chat-row scene-row" role="group" onkeydown={(event) => sceneKeydown(event, row.project)} onpointerenter={() => hoverOn(key)} onpointerleave={() => hoverOff(key)} onfocusin={() => focusOn(key)} onfocusout={() => focusOff(key)}>
-                <div class="scene-head">
+                <div class="scene-head" class:expanded>
                   <button type="button" class="chat-item scene-item" class:current={sceneOn(row)} aria-current={sceneOn(row) ? 'true' : 'false'} aria-label={sceneLabel(row)} title={row.title} data-testid="rail-scene" data-project={row.project} onkeydown={(event) => sceneKeydown(event, row.project)} oncontextmenu={(event) => openMenu(event, row.lead)} onclick={() => pickScene(row)}>
                     {@render sceneFaces(row, key)}
                     <span class="chat-text"><span class="chat-title">{row.title}</span><span class="chat-meta">{metaOf(row.lead)}</span></span>
@@ -688,7 +686,7 @@
                       {:else}
                         <div class="scene-member" data-testid="rail-scene-chat" data-chat={chat.chat} data-project={chat.project}>
                           <button type="button" class="scene-member-main" aria-label={`Focus ${chat.title}`} onclick={() => pick(chat)}>
-                            <span class="scene-member-title">{chat.title}</span>
+                            <FeegoMark size={16} look={chatLook(chat)} life={Life.Still} /><span class="scene-member-title">{chat.title}</span>
                             {#if chat.state === ChatState.Waiting}<span class="ind waiting" role="img" aria-label="Waiting for you" data-testid="chat-dot" data-state={chat.state}></span>{:else if chat.state === ChatState.Working}<span class="ind working" role="img" aria-label="Working" data-testid="chat-dot" data-state={chat.state}></span>{/if}
                           </button>
                           <button type="button" class="scene-member-act" aria-label={`Rename ${chat.title}`} title="Rename" data-testid="rail-scene-rename" onclick={(event) => (event.stopPropagation(), beginRename(chat))}><Pencil size={12} /></button>
@@ -1264,21 +1262,29 @@
   }
 
   .scene-head {
-    display: flex;
-    align-items: center;
+    position: relative;
     width: 100%;
   }
 
-  .scene-item {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    padding-right: 2px;
+  .scene-head:hover .chat-time,
+  .scene-head:focus-within .chat-time,
+  .scene-head.expanded .chat-time {
+    visibility: hidden;
+  }
+
+  .scene-head:hover .scene-toggle,
+  .scene-head:focus-within .scene-toggle,
+  .scene-head.expanded .scene-toggle {
+    opacity: 1;
   }
 
   .scene-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
     display: grid;
-    flex: none;
+    opacity: 0;
+    transform: translateY(-50%);
     place-items: center;
     width: 26px;
     height: 26px;
@@ -1291,7 +1297,7 @@
   }
 
   .scene-toggle:hover {
-    background: #1a1a1a;
+    background: #2a2a2a;
     color: var(--ui-text, #f1efe9);
   }
 
@@ -1359,14 +1365,6 @@
     line-height: 1;
   }
 
-  .scene-faces .face-app {
-    right: -2px;
-    bottom: -2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 4px;
-  }
-
   .scene-faces .face-app img {
     width: 10px;
     height: 10px;
@@ -1376,7 +1374,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin: 0 0 4px 18px;
+    margin: 2px 0 4px 8px;
   }
 
   .scene-member {
