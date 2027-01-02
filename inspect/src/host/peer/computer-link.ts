@@ -35,7 +35,13 @@ export type LinkDeps = {
 
 type Wire = { kind?: string; [field: string]: unknown };
 
-export type ComputerLine = { say: (message: Wire) => void; next: (fits: (message: Wire) => boolean) => Promise<Wire>; close: () => void };
+export type ComputerLine = {
+  say: (message: Wire) => void;
+  next: (fits: (message: Wire) => boolean) => Promise<Wire>;
+  heard: (listener: (message: Wire) => void) => () => void;
+  ended: Promise<void>;
+  close: () => void;
+};
 
 const ATTACH_PATH = (host: string) => `/api/v1/hosts/${host}/attach`;
 const SOCKET_PATH = '/feega-host';
@@ -69,10 +75,16 @@ const openSealed = (url: string, cookie: string, hostKey: string): SealableSocke
 
 function lineOn(socket: SealableSocket, waitMs: number): ComputerLine & { opened: Promise<void> } {
   const waiting = new Set<{ fits: (message: Wire) => boolean; take: (message: Wire) => void; fail: () => void }>();
+  const listeners = new Set<(message: Wire) => void>();
   const unreachable = () => new LinkError(LinkFailure.Unreachable);
   const unread: Wire[] = [];
+  let finish: () => void = () => undefined;
+  const ended = new Promise<void>((resolve) => {
+    finish = () => resolve();
+  });
 
   const deliverOrKeep = (message: Wire) => {
+    listeners.forEach((listener) => listener(message));
     const one = [...waiting].find((each) => each.fits(message));
     if (one) {
       one.take(message);
@@ -104,7 +116,7 @@ function lineOn(socket: SealableSocket, waitMs: number): ComputerLine & { opened
     const message = parsed(event.data);
     message && deliverOrKeep(message);
   });
-  socket.addEventListener('close', () => (shut(), waiting.forEach((one) => one.fail())));
+  socket.addEventListener('close', () => (shut(), waiting.forEach((one) => one.fail()), finish()));
 
   return {
     opened,
@@ -123,7 +135,9 @@ function lineOn(socket: SealableSocket, waitMs: number): ComputerLine & { opened
 
         return () => void waiting.delete(one);
       }),
-    close: () => socket.close?.()
+    heard: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
+    ended,
+    close: () => (socket.close?.(), finish())
   };
 }
 
