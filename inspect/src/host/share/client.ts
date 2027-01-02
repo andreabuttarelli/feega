@@ -697,7 +697,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     const entry = door(visitor.userId);
-    if (entry === Entry.Closed || (entry === Entry.Proof && target !== Target.Editor)) {
+    if (entry === Entry.Closed) {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: EDITOR_NOT_YET } satisfies WsClose);
       return;
     }

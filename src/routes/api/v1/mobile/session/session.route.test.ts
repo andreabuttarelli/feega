@@ -106,7 +106,7 @@ describe('POST /api/v1/mobile/session', () => {
     expect(db.tables.mobile_session_codes).toEqual([]);
   });
 
-  it('refuses when the owner has not opened the phone icon on that computer', async () => {
+  it('refuses when an older Feega on that computer keeps its editor closed', async () => {
     const db = seed();
     as(ADA, db);
     vi.stubGlobal('fetch', async () => new Response('on your computer, click the phone icon to open it from here', { status: 502 }));

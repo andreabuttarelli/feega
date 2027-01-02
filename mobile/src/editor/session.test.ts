@@ -40,6 +40,12 @@ describe('opening the editor session', () => {
     expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Refused });
   });
 
+  it('says the computer is out of date when it refuses its own account', async () => {
+    const { api } = apiWith(reply(403, { error: 'editor_not_allowed' }));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Outdated });
+  });
+
   it.each([400, 404, 410, 429, 500, 503])('does not say refused when the server answers %i', async (status) => {
     const { api } = apiWith(reply(status, {}));
 

@@ -136,7 +136,7 @@ async function rig(grants: Record<string, { userId: string; grantId: string }>, 
     const id = streams;
     await relay.send(jsonFrame(id, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(visitor) }, protocols: [] }));
 
-    return { closed: () => relay.next((f) => f.streamId === id && f.type === FrameType.WsClose).then((frame) => jsonOf<{ code: number }>(frame)!) };
+    return { id, closed: () => relay.next((f) => f.streamId === id && f.type === FrameType.WsClose).then((frame) => jsonOf<{ code: number }>(frame)!) };
   };
 
   return { editor, relay, phones, client, connect, connectPlain, connectRaw, close: () => (client.close(), relay.close(), editor.close()) };
@@ -462,8 +462,8 @@ describe('a phone that joins by account, without a code', () => {
 });
 
 describe('a link that Feega opened by itself', () => {
-  const linked = async (byHand = false) => {
-    const opened = await rig(GRANTS, away, () => true, undefined, ownDoor('ada', () => byHand));
+  const linked = async () => {
+    const opened = await rig(GRANTS, away, () => true, undefined, ownDoor('ada'));
     rigs.push(opened);
 
     return opened;
@@ -474,25 +474,17 @@ describe('a link that Feega opened by itself', () => {
   const page = (userId: string) => jsonFrame(90, FrameType.ReqHead, { method: 'GET', path: '/', headers: { 'x-feega-visitor': encodeVisitor({ ...ada, userId }) } });
   const answered = (opened: Rig) => opened.relay.next((frame) => frame.streamId === 90);
 
-  it('gives a browser of the owner nothing and hears nothing from it', async () => {
+  it('serves the page and the editor to a browser of the owner, with nothing clicked', async () => {
     const opened = await linked();
+
     const seat = await opened.connect();
     await settle();
-
-    opened.editor.say({ kind: 'ai-chats', chats: [] });
-    await seat.say({ kind: 'ai-list' });
-    await settle();
-
-    expect(textsTo(opened, seat.id)).toHaveLength(0);
-    expect(opened.editor.heard).toEqual([]);
-  });
-
-  it('serves no page to a browser', async () => {
-    const opened = await linked();
-
+    await seat.say({ kind: ToHost.Routes });
     await opened.relay.send(page('ada'));
 
-    expect((await answered(opened)).type).toBe(FrameType.Error);
+    expect((await answered(opened)).type).toBe(FrameType.ResHead);
+    await waitFor(() => opened.editor.heard.length, 'the message of the browser');
+    expect(opened.editor.heard).toEqual([expect.stringContaining(ToHost.Routes)]);
   });
 
   it('still takes the phone of the owner', async () => {
@@ -507,21 +499,29 @@ describe('a link that Feega opened by itself', () => {
     expect(await seat.hear()).toMatchObject({ kind: 'ai-chats' });
   });
 
-  it('is closed to a teammate, also once opened by hand', async () => {
-    const opened = await linked(true);
-    const seat = await opened.connectRaw(eve);
-    await opened.relay.send(page('eve'));
+  it('still keeps out the phone the person removed', async () => {
+    const opened = await linked();
+    const publicKey = (await hostKeyPair()).publicKey;
+    const join = async (grant: string) => {
+      const seat = await opened.connect();
+      await seat.say({ kind: OwnerKind.Enroll, grant, name: 'iPhone', publicKey });
+
+      return (await seat.hear()) as { kind: string; deviceId: string };
+    };
+    opened.phones.remove((await join('grant-1')).deviceId);
+
+    expect((await join('grant-2')).kind).toBe(OwnerKind.Refused);
+  });
+
+  it.each(['eve', 'guest:eve', ''])('keeps out the account %j', async (userId) => {
+    const opened = await linked();
+    const seat = await opened.connectRaw({ ...eve, userId });
+    await opened.relay.send(page(userId));
 
     expect((await seat.closed()).code).toBeDefined();
     expect((await answered(opened)).type).toBe(FrameType.Error);
-  });
-
-  it('serves the owner browser once the link was opened by hand', async () => {
-    const opened = await linked(true);
-
-    await opened.relay.send(page('ada'));
-
-    expect((await answered(opened)).type).toBe(FrameType.ResHead);
+    expect(textsTo(opened, seat.id)).toHaveLength(0);
+    expect(opened.editor.heard).toEqual([]);
   });
 });
 

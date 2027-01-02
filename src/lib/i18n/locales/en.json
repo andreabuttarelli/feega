@@ -575,7 +575,7 @@
         "not_paired": "This computer is still waiting for its code.",
         "remote_off": "On that computer, open the project and click the phone icon.",
         "not_shared": "On that computer, open the project and click the phone icon.",
-        "editor_not_allowed": "On that computer, open the project and click the phone icon.",
+        "editor_not_allowed": "Update Feega on that computer, then try again.",
         "offline": "On that computer, open the project and click the phone icon.",
         "unavailable": "That computer did not answer. Try again.",
         "generic": "Something went wrong. Try again."

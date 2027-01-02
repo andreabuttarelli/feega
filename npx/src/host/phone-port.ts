@@ -105,7 +105,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
       link = link === opened ? null : link;
       retired && void inTurn(() => deps.retire(config.id)).catch(() => undefined);
     };
-    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person), beat: () => void (opened.beatAt = deps.now()) }).then(over, () => over());
+    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner), beat: () => void (opened.beatAt = deps.now()) }).then(over, () => over());
 
     return true;
   };

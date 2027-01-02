@@ -171,21 +171,12 @@ describe('who the phone link lets in', () => {
     return { ...made, door: (userId: string) => door!(userId) };
   };
 
-  it('asks a proof of the owner and nobody else when it opened by itself', async () => {
+  it('opens to the owner alone when it opened by itself', async () => {
     const { port, door } = await opened();
 
     await port.join();
 
-    expect([door('ada'), door('eve')]).toEqual([Entry.Proof, Entry.Closed]);
-  });
-
-  it('opens to the owner alone once the code was shown', async () => {
-    const { port, door } = await opened();
-
-    await port.join();
-    await port.show();
-
-    expect([door('ada'), door('eve')]).toEqual([Entry.Open, Entry.Closed]);
+    expect([door('ada'), door('eve'), door('guest:ada')]).toEqual([Entry.Open, Entry.Closed, Entry.Closed]);
   });
 
   it('opens nothing when the owner is not known', async () => {

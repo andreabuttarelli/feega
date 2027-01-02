@@ -52,7 +52,7 @@ describe('the Open action of a computer row', () => {
     expect(await action(seed({ remote_enabled: false }))).toMatchObject({ status: 403, data: { error: 'remote_off' } });
   });
 
-  it('says to click the phone icon on the other computer when its editor is not open to this account yet', async () => {
+  it('says an older Feega on the other computer keeps its editor closed', async () => {
     const db = seed();
     vi.stubGlobal('fetch', async () => new Response('on your computer, click the phone icon to open it from here', { status: 502 }));
 

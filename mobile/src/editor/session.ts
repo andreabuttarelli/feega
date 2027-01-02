@@ -4,6 +4,7 @@ const SESSION_PATH = '/api/v1/mobile/session';
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
 const CONFLICT = 409;
+const OUTDATED = 'editor_not_allowed';
 const REFUSALS: ReadonlySet<number> = new Set([UNAUTHORIZED, FORBIDDEN]);
 
 const attachPath = (hostId: string): string => `/api/v1/hosts/${encodeURIComponent(hostId)}/attach`;
@@ -11,6 +12,7 @@ const attachPath = (hostId: string): string => `/api/v1/hosts/${encodeURICompone
 export enum SessionFailure {
   Offline = 'offline',
   Refused = 'refused',
+  Outdated = 'outdated',
   Ended = 'ended',
   Server = 'server'
 }
@@ -62,7 +64,9 @@ async function oneTimeLink(api: Api, target: { host: string } | { sid: string })
   }
 
   if (REFUSALS.has(reply.status)) {
-    return { ok: false, failure: SessionFailure.Refused };
+    const { error } = (await reply.json().catch(() => ({}))) as { error?: unknown };
+
+    return { ok: false, failure: error === OUTDATED ? SessionFailure.Outdated : SessionFailure.Refused };
   }
 
   if (reply.status === CONFLICT) {

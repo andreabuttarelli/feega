@@ -344,7 +344,7 @@ describe('the same account on computer and phone connects with no code', () => {
     expect((await phone!.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
   });
 
-  it('serves no page to a browser of the account while no code was shown', async () => {
+  it('serves the page to a browser of the account, with nothing clicked on the computer', async () => {
     const [host] = await listHosts(apiFor(OWNER));
     const ticket = await attachHost(apiFor(OWNER), host.id);
     const entered = await fetch(ticket.url, { redirect: 'manual' });
@@ -352,8 +352,8 @@ describe('the same account on computer and phone connects with no code', () => {
 
     const page = await fetch(new URL('/', ticket.url), { headers: { cookie } });
 
-    expect(page.status).not.toBe(200);
-    expect(await page.text()).not.toContain('<html');
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<html');
   });
 
   it('gives another account of the team nothing', async () => {
@@ -626,23 +626,8 @@ describe('the same account on computer and phone connects with no code', () => {
     window.kill('SIGKILL');
   }, 120_000);
 
-  const socketTo = (url: string, headers: Record<string, string>) =>
-    new Promise<WebSocket>((resolve, reject) => {
-      const socket = new WebSocket(url, { headers });
-      socket.once('open', () => resolve(socket));
-      socket.once('error', reject);
-    });
-
-  it('starts the site of a project only when the phone opens its page', async () => {
-    const from = cliLog.length;
+  it('starts the site of a project only when a signed-in phone opens its page, with nothing clicked on the computer', async () => {
     await restarted([join(scratch, 'site')], '');
-    const local = new URL(/editor up on (http\S+)/.exec(cliLog.slice(from).join(''))![1]);
-    const computer = await socketTo(`ws://${local.host}/feega-host`, { origin: local.origin });
-    let shown = false;
-    computer.on('message', (data) => (shown ||= String(data).includes('"state":"ready"')));
-    computer.send(JSON.stringify({ kind: 'pair-show' }));
-    await until(() => shown, WAIT_MS, 'the code on the computer');
-
     const studio = join(scratch, 'studio');
     rmSync(join(studio, 'site-started'), { force: true });
     const started = siteOf(studio);
@@ -667,7 +652,6 @@ describe('the same account on computer and phone connects with no code', () => {
 
     await until(started, WAIT_MS, 'the site of the project whose page was opened');
     page.close();
-    computer.close();
   }, 120_000);
 
   it('links while the site of the open project never starts', async () => {

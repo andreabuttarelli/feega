@@ -15,7 +15,7 @@ With more than one computer on, the phone takes the one you used last, and the o
 
 When a phone connects, the computer says so and offers **Remove**. A removed phone stays out until it scans the code again.
 
-Connecting by signing in gives the chats. To open your page or the editor from the phone, or your computer in a browser, first click the phone icon on the computer. Teammates cannot connect this way.
+Signing in is the whole confirmation: your phone, tablet or browser gets the chats, your page, the files and your projects at once, with nothing to click on the computer. So keep your account as safe as the computer. Teammates and other accounts cannot connect this way. A computer with an older Feega still keeps its editor closed: update Feega on it.
 
 To connect with the code only, turn off **Connect my devices** in the settings. The code works with the setting on or off. Turning phone access off for the computer keeps it off, and so does `npx feega host revoke` until you ask for the code again.
 
@@ -31,7 +31,7 @@ A computer with an older Feega shows one row, **open what is running there**.
 
 If you close a project or quit Feega on a Mac while other devices are connected to it, Feega asks first, because closing disconnects them.
 
-If it cannot open, the home says what to do: on that computer, open the project and click the phone icon. In the browser, **Open** on a computer's row at `/app/hosts` does the same.
+If it cannot open, the home says what to do: on that computer, open the project and click the phone icon, or update Feega there. In the browser, **Open** on a computer's row at `/app/hosts` does the same.
 
 ## The same chat
 

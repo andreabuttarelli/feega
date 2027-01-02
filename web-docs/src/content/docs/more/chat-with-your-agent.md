@@ -17,7 +17,7 @@ In the Feega app on your Mac, an empty chat shows where it will run, under the f
 
 Pick a row there and write. With the first message the chat starts on that computer, with its own Claude Code, Codex or OpenCode, and that computer opens in a window here. Nothing starts until you send, and your text stays in the field if it does not arrive.
 
-- On that computer, open a project and click the phone icon once, so this one may open it.
+- That computer needs Feega open and signed in with your account. With an older Feega, open a project there and click the phone icon once.
 - Selected elements and attached files stay on this computer. Pictures go with the message.
 - To open a folder on that computer, open it there first.
 
