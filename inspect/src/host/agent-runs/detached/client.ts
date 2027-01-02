@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
+import type { AgentQuota } from '../../usage/quota';
 import { AGENT_NOT_STARTED, AGENT_UNREACHABLE, AgentEventKind, INTERRUPTED_LINE, type AgentDeps, type AgentSession, type Launch, type OpenAgent, type Picture } from '../../ai/agent-session';
 import { filesOf, type RunFiles } from './run-files';
 import { eventsOf, readRecords, type LoggedEvent } from './run-log';
@@ -51,7 +52,7 @@ const forgotten = (path: string) => {
 
 class Dropped extends Error {}
 
-type Answer = { error: string | null; injected: boolean };
+type Answer = { error: string | null; injected: boolean; code?: number; quota?: AgentQuota | null };
 
 type Pending = Map<number, (answer: Answer) => void>;
 
@@ -170,6 +171,15 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         }
       };
 
+      const quota = async (): Promise<AgentQuota | null> => {
+        const answer = await asked((rid) => ({ op: Op.Quota, rid }));
+        if (answer.error !== null) {
+          throw Object.assign(new Error(answer.error), { code: answer.code });
+        }
+
+        return answer.quota ?? null;
+      };
+
       const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
         const { error, injected } = await asked((rid) => ({ op: Op.Steer, rid, prompt, images }));
 
@@ -198,6 +208,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         },
         cancel: () => reported(request((rid) => ({ op: Op.Cancel, rid }))),
         ...(ready.steers && { steer }),
+        ...(ready.limits && { quota }),
         answer: (id, optionId) => send(socket, { op: Op.Answer, id, optionId }),
         setMode: (id) => reported(request((rid) => ({ op: Op.Mode, rid, id }))),
         setConfig: (id, value) => refused(request((rid) => ({ op: Op.Config, rid, id, value }))),
@@ -226,10 +237,13 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
           deps.emit(frame.event, frame.n);
         },
         [Frame.Reply]: (frame) => {
-          pending.get(frame.rid)?.({ error: frame.error ?? null, injected: frame.injected === true });
+          pending.get(frame.rid)?.({ error: frame.error ?? null, injected: frame.injected === true, code: frame.code, quota: frame.quota });
           pending.delete(frame.rid);
         },
         [Frame.File]: (frame) => void served(frame),
+        [Frame.Quota]: (frame) => deps.onQuota?.(frame.quota),
+        [Frame.Cost]: (frame) => deps.onCost?.(frame.cost),
+        [Frame.Tokens]: (frame) => deps.onTokens?.(frame.turn),
         [Frame.Failed]: (frame) => reject(new Error(frame.reason))
       };
 

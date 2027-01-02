@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PhoneState } from '../../../inspect/src/host/phone-port';
 import { openBook, type BookStorage } from '../../../inspect/src/host/phone/device-book';
 import { Pairing } from '../../../inspect/src/host/phone/pairing';
@@ -28,6 +28,7 @@ async function rig(over: Partial<PhonePortDeps> = {}) {
     register: async () => (calls.registered++, CONFIG),
     rejoin: async () => CONFIG,
     kept: async () => CONFIG,
+    retire: async () => undefined,
     lease: { claim: () => undefined },
     account: async () => 'ada',
     keys: async () => KEYS,
@@ -70,6 +71,18 @@ describe('the phone button in the editor', () => {
 
     expect(signal?.aborted).toBe(true);
     expect(port.linked()).toBe(false);
+  });
+
+  it('drops a closed address and links again with a new one', async () => {
+    const retired: string[] = [];
+    let links = 0;
+    const { port } = await rig({ retire: async (id) => void retired.push(id), link: async () => (++links === 1 ? LinkEnd.Closed : new Promise<LinkEnd>(() => undefined)) });
+    await port.join();
+    await vi.waitFor(() => expect(port.linked()).toBe(false));
+
+    expect(await port.join()).toBe(true);
+    expect(retired).toEqual([CONFIG.id]);
+    expect(links).toBe(2);
   });
 
   it('asks to sign in when the account is not known', async () => {

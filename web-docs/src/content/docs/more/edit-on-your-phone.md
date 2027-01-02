@@ -77,6 +77,6 @@ The **more** sheet holds the page name and address, back, forward and reload, a 
 
 The back gesture on iPhone and the back button on Android close the open sheet first. Only with no sheet open do they leave the page.
 
-In the left bar (browser, `npx feega`, macOS, Windows and Linux apps), the phone popover includes an **iOS / Android** switch: **iOS** shows a QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.
+In the left bar (browser, `npx feega`, macOS, Windows and Linux apps), the phone popover includes an **iOS / Android** switch: **iOS** always shows one QR code, and **Android** shows a **coming soon** placeholder until the Android store link is published.
 
-The iOS code and links connect the app to this computer when both use the same Feega account, and the popover says **iPhone connected**. Without the app, the page they open offers TestFlight: install, then scan the code on your computer again. Before you sign in on the computer, they only get the app from TestFlight.
+One code does both: with the app installed it opens the app and connects the phone; without it, the page it opens offers the app, to install and then scan the code on your computer again. While the code is made the popover says **getting your code**. Signed out, the page code stays and the popover says **Sign in to connect this computer** with a **sign in** button; when phone access is off or failed it says **Turn on to connect this computer** with a **turn on** button. The code connects the app to this computer when both use the same Feega account, and the popover says **iPhone connected**.

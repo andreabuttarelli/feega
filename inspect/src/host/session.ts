@@ -131,7 +131,7 @@ import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
-import { DEFAULT_FEEGO, parseFeego } from '../../../packages/faces/src';
+import { parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -177,6 +177,7 @@ import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
 import { desktopProjects } from './phone/elsewhere';
+import { desktopSelected } from './home/recents';
 import { CLOUD_FREE_NOTE, FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
 import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
@@ -244,7 +245,6 @@ import { appSwitch, plannedRoot } from './app-root';
 import type { Attached } from '../attachments';
 import type { Picture } from './ai/agent-session';
 import { NO_APP_NOTE } from './ai/no-app-note';
-import { ARTIFACT_NOTE } from './ai/artifact-note';
 import { phoneTip } from './ai/phone-tip';
 import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
@@ -253,7 +253,7 @@ import { shrinkPicture } from './phone/phone-shrink';
 import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { runStatus } from './ai/login-billing';
-import type { SavedProbes } from './ai/provider-probes';
+import { fileProbes } from './ai/helper-models';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
 import type { TreeSwitch } from './tree-switch';
@@ -264,6 +264,8 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, StartKind, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { costStore } from './usage/cost-ledger';
+import { usageDesk, UsageScope } from './usage/usage-desk';
 import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
@@ -279,7 +281,9 @@ import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host
 import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
-import { placeFiles } from './ai/attachment-files';
+import { placeFiles, removeAttachments } from './ai/attachment-files';
+import { chatAttachmentsDir, verifiedFile } from './chat-folder';
+import { saveAskOf } from './save-file';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
 import { ActionClass } from './governance/action-class';
@@ -395,7 +399,7 @@ import { heldPages } from './page-holds';
 import { WhereField } from '../webview/editor-mode';
 
 const ADAPTER_DIR = 'feega-adapters';
-const CHAT_IMAGES_DIR = 'feega-chat-images';
+const CHAT_IMAGES_DIR = 'chat-images';
 const VISUAL_DIR = '.feega/visual';
 const DICTATION_DIR = 'feega-dictation';
 const MEMORY_ASK_MS = 5 * 60_000;
@@ -801,7 +805,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     recents: () => desktopProjects(),
     current: (chat) => (chat !== undefined && isFree(ai.rows().find((row) => row.id === chat)?.cwd) ? [] : knownRoots),
     permit: (chat, title) => ai.permit(chat, title),
-    shared: () => sharedNow()
+    shared: () => sharedNow(),
+    selected: () => desktopSelected(process.platform, process.env, homedir())
   });
 
   async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string; project?: string } | { error: string }> {
@@ -836,7 +841,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
-  const chatsOnDisk = chatFilesOf(() => (app !== null && existsSync(join(project, app)) ? join(project, app) : project));
+  const chatsOnDisk = chatFilesOf(() => project, platform.keeper, () => (app ? join(project, app) : null));
   const viewing = viewingBoard(Date.now);
   const phone = phonePush({
     deliver: platform.notifyPhone ?? platform.teams?.pushPhone ?? null,
@@ -850,12 +855,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recentWords: string[] = [];
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
-  let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
+  const costs = costStore();
   const ai = aiChat({
+    ...(platform.keeper && { keeper: platform.keeper }),
     confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
-    face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
       const token = await accountToken(platform.account);
@@ -884,7 +889,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records).catch((error) => platform.log(`Feega: chats not saved: ${error}`)) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
-    images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
+    removeAttachments: (dir, chat) => removeAttachments(dir, chat),
+    images: imageStore({ dir: platform.chatImagesDir ?? join(stateDirFor(root), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
@@ -901,7 +907,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
       ]);
 
-      return [brief, folder ? NO_APP_NOTE : null, ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
+      return [brief, folder ? NO_APP_NOTE : null, checkpointsOn() ? TITLE_CLOSING : null, tip].filter(Boolean).join('\n\n');
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
@@ -928,11 +934,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
     },
     loginStatus: runStatus,
-    models: { load: () => platform.stored<SavedProbes>(Stored.HelperModels) ?? { ready: {}, failed: {} }, save: (saved) => void platform.store(Stored.HelperModels, saved) },
+    models: platform.backupHome ? fileProbes(platform.backupHome) : undefined,
     helpers: {
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    costs,
+    limitsHeard: (agents) => post({ kind: ToView.Usage, report: { agents } }),
     turns: { load: () => platform.stored<TurnEntry[]>(Stored.TurnLog) ?? [], save: (turns) => void platform.store(Stored.TurnLog, turns).catch((error) => platform.log(`Feega: turn record not saved: ${error}`)) },
     compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
@@ -949,6 +957,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await postHistory();
     }
   });
+  const showUsage = usageDesk({
+    post: (message) => post(message),
+    scope: () => (agentEnv().onlyFeega ? UsageScope.Credits : UsageScope.Own),
+    costs: () => costs.totals(),
+    tokens: () => costs.tokens(),
+    quotas: () => ai.quotas(),
+    use: async (by) => {
+      const periods = await platform.teams?.creditUse?.(by);
+
+      return periods ? { by, periods } : null;
+    }
+  });
   const prepareAgents = () => {
     if (platform.adapterDir) {
       void ai.prepare();
@@ -956,12 +976,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
   void ai.reattach();
-  const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
+  const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: (chat, author) => ai.importChat(chat, author), post: (message) => post(message) });
   const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
   const agentNotify = notifyHost({ chat: (id) => chatFacts(ai.transcripts, id), agentOf: ai.nameOf, project: () => basename(root), confirm: (question, yes) => platform.confirm(question, yes), deliver: platform.notifyUser ?? null, now: Date.now });
   const asks = askHost({
     root: () => root,
-    say: (agent, text) => ai.offer(agent, text),
+    say: async (agent, text) => (await ai.offerChat(agent, text)) ?? false,
     quiet: () => (welcomePhase !== null && SETTING_UP.includes(welcomePhase)) || !ai.written(),
     notify: async (agent, text) => void (await platform.notifyUser?.({ text, agent: (await withTeam(root, firstProvider(), team)).find((each) => each.slug === agent)?.name ?? agent, project: basename(root), chat: ai.chatIdOf(agent) ?? '' })),
     usage: (agent) => ai.usageOf(agent),
@@ -981,6 +1001,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
+  const attachedTo = (chat: string): string => chatAttachmentsDir(ai.projectOf(chat), chat);
   let repeated: string | null = null;
   let pageReady = false;
   const unheard: ViewMessage[] = [];
@@ -1209,9 +1230,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return { ok: true };
   }
 
-  async function rejectedRun(id: string) {
-    await entry.leave();
+  async function rejectedRun(id: string, userId?: string) {
     const chat = runsNow?.list().find((run) => run.id === id)?.chat;
+    if (chat && !ai.owns(chat, userId)) {
+      return;
+    }
+    await entry.leave();
     await (chat ? ai.halt(chat) : undefined);
     await runsNow?.reject(id);
   }
@@ -1349,10 +1373,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
-  async function aiImagePicked() {
+  async function aiImagePicked(forId?: string) {
     const image = await platform.pickImage?.();
     if (image) {
-      await post({ kind: ToView.AiImagePicked, name: image.name, data: Buffer.from(image.bytes).toString('base64') });
+      await post({ kind: ToView.AiImagePicked, name: image.name, data: Buffer.from(image.bytes).toString('base64'), ...(forId !== undefined && { for: forId }) });
     }
   }
 
@@ -1444,8 +1468,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const faceNow = faceStore(() => root);
   const faceShown = async () => {
-    projectFace = await faceNow.load();
-    post({ kind: ToView.FeegoFace, look: projectFace });
+    post({ kind: ToView.FeegoFace, look: await faceNow.load() });
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
@@ -1534,6 +1557,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     openChat: (card) => post({ kind: ToView.SwipesChange, card })
   });
+  const cardAllowed = (card: { chat?: string }, userId?: string): boolean => !card.chat || ai.owns(card.chat, userId);
+  const runAllowed = (id: string, userId?: string): boolean => {
+    const chat = runsNow?.list().find((run) => run.id === id)?.chat;
+
+    return !chat || ai.owns(chat, userId);
+  };
   const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
   const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
     const out = await work();
@@ -1895,19 +1924,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     remoteWatching.start();
     await gitChanges.refresh();
   };
-  async function agentFixes(agent: AcpId) {
-    return agentHandedOff(agent, await gitChanges.fixPrompt());
+  async function agentFixes(agent: AcpId, author?: string) {
+    return agentHandedOff(agent, await gitChanges.fixPrompt(), undefined, undefined, undefined, author);
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string, started?: (chat: string | undefined) => void, first?: { images: Picture[]; files: Attached[]; heard: () => void }) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string, started?: (chat: string | undefined) => void, first?: { images: Picture[]; files: Attached[]; heard: () => void }, author?: string) {
     if (!prompt) {
       return;
     }
     aiAgent = agent;
     aiStats?.started(agent);
-    await ai.start(agent);
+    await ai.start(agent, null, undefined, undefined, undefined, author);
     started?.(ai.activeId());
     aiStats?.sent();
-    await ai.send(prompt, null, first?.images ?? [], undefined, undefined, first?.files ?? [], brief, first?.heard);
+    await ai.send(prompt, null, first?.images ?? [], undefined, undefined, first?.files ?? [], brief, first?.heard, author, agent);
   }
 
   const startedFromRequest = readFirstRequest(root) !== null;
@@ -1921,48 +1950,57 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let firstChat: string | null = null;
 
-  const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>) => {
+  const authorOfRow = (row: { author?: string }): string | undefined => row.author ?? platform.keeper;
+
+  const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>, author?: string) => {
     const placing = whereOf(m.project, await projectRoots(), () => makeFreeFolder(userHome));
     if (placing.kind === Where.Refused) {
       return post({ kind: ToView.AiChat, chat: null, request: m.request, state: AiState.Idle, items: [], modes: [], mode: null, configs: [], refused: placing.project });
     }
 
-    return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening);
+    return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined, m.newChat ? StartKind.NewChat : StartKind.Opening, author);
   };
 
-  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>) => ai.adopt(m.agent, m.items, m.request, isFree(root) ? makeFreeFolder(userHome) : undefined, m.chat);
+  const adoptedIn = (m: Extract<HostMessage, { kind: ToHost.AiAdopt }>, author?: string) => {
+    const cwd = isFree(root) ? makeFreeFolder(userHome) : undefined;
+    const pictures = m.items.some((item) => item.role === 'user' && (item.images?.length ?? 0) > 0);
 
-  const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
+    return pictures ? ai.adoptPictures(m.agent, m.items, m.request, cwd, m.chat, author) : Promise.resolve(ai.adopt(m.agent, m.items, m.request, cwd, m.chat, author));
+  };
+
+  const firstRequestChat = (agent: AcpId, author?: string): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent && (author === undefined || authorOfRow(row) === author)) ? firstChat : null);
 
   let handingFirst = false;
 
-  async function firstRequestHandedOff() {
+  async function firstRequestHandedOff(userId?: string) {
     const first = readFirstRequest(root);
     if (!first || handingFirst) {
       return;
     }
     handingFirst = true;
     noteAsk(firstChat ?? undefined);
-    await welcomeOf(author?.userId).close();
+    await welcomeOf(userId).close();
     const { images = [], files = [] } = first;
     const extras = { images, files, heard: () => dropFirstRequest(root) };
     const brief = first.prompt || undefined;
-    const known = ai.rows().find((row) => row.id === firstChat);
-    const sent = known ? ai.send(first.request, null, images, known.id, undefined, files, brief, extras.heard) : agentHandedOff(first.agent, first.request, brief, (started) => (firstChat = started ?? null), extras);
+    const known = ai.rows().find((row) => row.id === firstChat && (userId === undefined || authorOfRow(row) === userId));
+    const sent = known ? ai.send(first.request, null, images, known.id, undefined, files, brief, extras.heard, userId) : agentHandedOff(first.agent, first.request, brief, (started) => (firstChat = started ?? null), extras, userId);
     await sent.finally(() => (handingFirst = false));
     const chat = ai.activeId();
     chat && (ai.dropEmpty(chat), ai.open(chat));
     await live.reported([FIRST_REQUEST_FILE]);
   }
 
-  function joinedFirst(m: Extract<HostMessage, { kind: ToHost.AiSend }>): boolean {
-    const first = firstChat !== null && !handingFirst && (m.chat ?? firstChat) === firstChat ? readFirstRequest(root) : null;
+  function joinedFirst(m: Extract<HostMessage, { kind: ToHost.AiSend }>, userId?: string): boolean {
+    const owner = firstChat === null ? undefined : ai.rows().find((row) => row.id === firstChat);
+    const mine = owner !== undefined && (userId === undefined || authorOfRow(owner) === userId);
+    const first = mine && !handingFirst && (m.chat ?? firstChat) === firstChat ? readFirstRequest(root) : null;
     if (!first) {
       return false;
     }
     const request = m.text === first.request ? first.request : `${first.request}\n\n${m.text}`;
     writeFirstRequest(root, { ...first, request, images: [...(first.images ?? []), ...m.images], files: [...(first.files ?? []), ...(m.files ?? [])] });
-    void firstRequestHandedOff();
+    void firstRequestHandedOff(userId);
 
     return true;
   }
@@ -2072,11 +2110,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let accountEpoch = 0;
   let accountShown = '';
+  let accountKnown = false;
   let listedApps: AppFilter | null = null;
   let refreshListedApps = async () => {};
 
-  const postAccount = (state: AccountState, email?: string) => {
-    const mark = email ? `${state}:${email}` : state;
+  const postAccount = (state: AccountState, email?: string, userId?: string) => {
+    const mark = email || userId ? `${state}:${email ?? ''}:${userId ?? ''}` : state;
     if (mark === accountShown) {
       return;
     }
@@ -2085,8 +2124,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signedIn = state === AccountState.SignedIn;
     if (signedIn !== was) {
       ai.refreshProviders();
+      signedIn && accountKnown && void ai.signedIn();
     }
-    return post({ kind: ToView.Account, state, email });
+    accountKnown = true;
+    return post({ kind: ToView.Account, state, email, ...(userId && { userId }) });
   };
 
   async function showAccount() {
@@ -2095,7 +2136,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (epoch !== accountEpoch) {
       return;
     }
-    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email);
+    await postAccount(account ? AccountState.SignedIn : AccountState.SignedOut, account?.user.email, account?.user.id);
   }
 
   function showAccountAgain() {
@@ -2135,7 +2176,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await platform.account.write(outcome.account);
     usage?.signedIn();
-    await postAccount(AccountState.SignedIn, outcome.account.user.email);
+    await postAccount(AccountState.SignedIn, outcome.account.user.email, outcome.account.user.id);
     await teams.show();
     await github.show();
     await profile.show();
@@ -2193,11 +2234,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     talked: () => ai.talked(),
     drawn: () => new Promise((done) => setTimeout(done, FIRST_DRAW_MS)),
     note: () => (welcomeShared ? aiNoteOf({ credential: machineCredential(process.env), credits: async () => (await platform.teams?.credits?.()) ?? null }) : Promise.resolve(null)),
-    stop: () => ai.endRun(QUICK_ASK_SLUG),
-    setup: (text) => ai.setup(QUICK_ASK_SLUG, text),
+    stop: () => ai.endRun(QUICK_ASK_SLUG, userId),
+    setup: (text) => ai.setup(QUICK_ASK_SLUG, text, userId),
     exchange: async (typed, reply) => {
-      const chat = ai.chatIdOf(QUICK_ASK_SLUG);
-      chat ? ai.exchange(chat, typed, reply, { origin: MessageOrigin.User, setup: true }) : await ai.announce(QUICK_ASK_SLUG, reply);
+      const chat = ai.chatIdOf(QUICK_ASK_SLUG, userId);
+      chat ? ai.exchange(chat, typed, reply, { origin: MessageOrigin.User, setup: true }, userId) : await ai.announce(QUICK_ASK_SLUG, reply, userId);
     },
     claim: welcomeClaim(stateDirFor(root), userId),
     shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view, ...(userId && { for: userId }) }), SETTING_UP.includes(view.phase) || proposalsHeard())
@@ -2343,7 +2384,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
-      memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
+      memory: { write: agentMemory.write, list: agentMemory.list, search: (query, limit, chat) => chatsOnDisk.search(query, limit, chat) },
       neverAgain: {
         add: async (ask) => {
           const entry = await neverAgain.add(ask);
@@ -3363,7 +3404,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.ChatReady]: () => void firstRequestHandedOff(),
+    [ToHost.ChatReady]: () => void firstRequestHandedOff(author?.userId),
     [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), void showVersion(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccountAgain(), teams.show(), github.show(), carry.show(), cloudNewer.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), void platform.phone?.list().then((view) => view.joined && phoneShown(view)), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
@@ -3421,7 +3462,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
+    [ToHost.Prefs]: (m) => {
+      const previous = platform.stored<Prefs>(Stored.Prefs);
+      const work = workOf(platform.stored(Stored.Work));
+      const { chatPanels: _panels, chatWindows: _windows, ...rest } = m.prefs;
+      const chatPanels = _panels ?? (work?.panels ? undefined : previous?.chatPanels);
+      const chatWindows = _windows ?? (work?.wins ? undefined : previous?.chatWindows);
+
+      return platform.store(Stored.Prefs, { ...rest, gitOpen: previous?.gitOpen, ...(chatPanels !== undefined && { chatPanels }), ...(chatWindows !== undefined && { chatWindows }) });
+    },
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveKeys]: async (m) => {
       const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
@@ -3531,9 +3580,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitUpdate]: () => gitChanges.update().then(() => prWatching.refresh()),
     [ToHost.GitPr]: () => prWatching.refresh(),
-    [ToHost.GitResolvePr]: (m) => agentHandedOff(m.agent, prWatching.prompt()),
+    [ToHost.GitResolvePr]: (m) => agentHandedOff(m.agent, prWatching.prompt(), undefined, undefined, undefined, author?.userId),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
-    [ToHost.GitFix]: (m) => agentFixes(m.agent),
+    [ToHost.GitFix]: (m) => agentFixes(m.agent, author?.userId),
     [ToHost.GitBranches]: () => branchesNow.show(),
     [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => showBranch(m.name)),
     [ToHost.GitBranchNew]: (m) => guarded(Reason.Switch, () => branchesNow.createBranch(m.name)),
@@ -3679,7 +3728,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FeegoFaceSet]: async (m) => {
       const look = parseFeego(m.look);
       if (m.chat) {
-        ai.setFace(m.chat, look);
+        ai.setFace(m.chat, look, author?.userId);
 
         return;
       }
@@ -3693,19 +3742,23 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
-    [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
-    [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
-    [ToHost.SwipesChange]: (m) => swipesNow.change(m.card),
+    [ToHost.SwipesRun]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
+    [ToHost.SwipesRevert]: (m) => cardAllowed(m.card, author?.userId) && swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesChange]: (m) => cardAllowed(m.card, author?.userId) && swipesNow.change(m.card),
     [ToHost.SwipesHush]: async (m) => {
+      const chat = m.chat ?? (m as { card?: { chat?: string } }).card?.chat;
+      if (chat && !ai.owns(chat, author?.userId)) {
+        return;
+      }
       await swipesNow.hush({ agent: m.agent, kind: m.cardKind });
       await swipesShown();
     },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
-      const file = await showable(root, m.path);
+      const file = await showable(root, m.path, attachedTo(m.chat));
       file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
     },
-    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, attached: attachedTo(m.chat), path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -3723,16 +3776,21 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
-    [ToHost.AiList]: () => (ai.list(), prepareAgents(), runsNow?.show()),
-    [ToHost.AiWake]: (m) => ai.wake(m.chat),
+    [ToHost.UsageOpen]: (m) => (ai.refreshProviders(), void showUsage(m.period)),
+    [ToHost.AiList]: (m) => (ai.list(m.reason), prepareAgents(), runsNow?.show()),
+    [ToHost.AiWake]: (m) => ai.wake(m.chat, author?.userId),
     [ToHost.ImportList]: () => void chatImport.list(),
-    [ToHost.ImportSession]: (m) => void chatImport.session(m),
-    [ToHost.ImportText]: (m) => void chatImport.text(m),
+    [ToHost.ImportSession]: (m) => void chatImport.session(m, author?.userId),
+    [ToHost.ImportText]: (m) => void chatImport.text(m, author?.userId),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : startedIn(m)),
-    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), adoptedIn(m), void welcomeOf(author?.userId).talked()),
-    [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug)).then(firstRequestHandedOff)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent, author?.userId) ? ai.open(firstRequestChat(m.agent, author?.userId)!, undefined, undefined, author?.userId) : startedIn(m, author?.userId)),
+    [ToHost.AiAdopt]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), await adoptedIn(m, author?.userId), void welcomeOf(author?.userId).talked()),
+    [ToHost.AiSwitch]: async (m) => {
+      const userId = author?.userId;
+      aiAgent = m.agent;
+      void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug), userId).then(() => firstRequestHandedOff(userId));
+    },
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await seedTeam(root, firstProvider(), team), await removeAgent(root, m.slug), sendAgentDefs()),
@@ -3745,13 +3803,33 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: async (m) => joinedFirst(m) || (cloudNewer.chatSent(m.chat), noteAsk(m.chat), recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
-    [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
-    [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
+    [ToHost.AiSend]: async (m) => {
+      const userId = author?.userId;
+      const welcome = welcomeOf(userId);
+      if (joinedFirst(m, userId)) {
+        return true;
+      }
+
+      cloudNewer.chatSent(m.chat);
+      noteAsk(m.chat);
+      recentWords.push(m.text);
+      recentWords.splice(0, Math.max(0, recentWords.length - 3));
+      await checkpointsNow.make(CheckpointReason.BigTurn);
+      aiStats?.sent();
+      void welcome.talked().then((brief) => sentFromPanel(m, brief, userId)).then(proposalsHeard);
+    },
+    [ToHost.AgentRunApprove]: async (m) => {
+      if (!runAllowed(m.id, author?.userId)) {
+        return;
+      }
+      await entry.leave();
+      await runsNow?.approve(m.id);
+    },
+    [ToHost.AgentRunEnter]: (m) => runAllowed(m.id, author?.userId) && entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),
-    [ToHost.AgentRunReject]: (m) => rejectedRun(m.id),
-    [ToHost.AiPickImage]: aiImagePicked,
-    [ToHost.AiImageGet]: (m) => void ai.image(m.image),
+    [ToHost.AgentRunReject]: (m) => rejectedRun(m.id, author?.userId),
+    [ToHost.AiPickImage]: () => aiImagePicked(author?.userId),
+    [ToHost.AiImageGet]: (m) => void ai.image(m.image, author?.userId),
     [ToHost.AgentAnswer]: viewAsks.answer,
     [ToHost.VisualShots]: async (m) => (await ledger.shotsLoaded, await ledger.shots.record(m.change, { before: m.before, after: m.after }), postHistory()),
     [ToHost.VisualGet]: async (m) => {
@@ -3775,9 +3853,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.Active]: () => undefined,
     [ToHost.Stay]: () => undefined,
-    [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat)),
-    [ToHost.AiQueueEdit]: (m) => ai.editQueued(m.id, m.text, m.chat),
-    [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat),
+    [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat, author?.userId)),
+    [ToHost.AiQueueEdit]: (m) => ai.editQueued(m.id, m.text, m.chat, author?.userId),
+    [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat, author?.userId),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
     [ToHost.DictateStart]: () => (ai.wake(), void voiceSetupNow.ready().then((ready) => (ready ? voice.start() : undefined))),
@@ -3786,11 +3864,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TalkStop]: (m) => talk.stop(m.events),
     [ToHost.TalkCancel]: talk.cancel,
     [ToHost.VoiceTalk]: (m) => void conversation.act(m.action),
-    [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
-    [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
-    [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
-    [ToHost.AiUpgradeSwitch]: (m) => void ai.upgradeModel(m.chat),
-    [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request, m.have),
+    [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat, author?.userId)),
+    [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat, author?.userId),
+    [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat, author?.userId),
+    [ToHost.AiUpgradeSwitch]: (m) => void ai.upgradeModel(m.chat, author?.userId),
+    [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request, m.have, author?.userId),
     [ToHost.FileRefs]: async (m) => {
       const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
       found.forEach((file) => file !== null && referenced.add(file));
@@ -3810,6 +3888,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
       file !== null && platform.showFile?.(isAbsolute(file) ? file : join(root, file), m.how);
     },
+    [ToHost.SaveFile]: async (m) => {
+      const ask = saveAskOf(m);
+      const result = ask && platform.saveFile ? await platform.saveFile(ask).catch(() => null) : null;
+      const answer = result ?? { ok: false as const, reason: ask ? 'Saving is not available here.' : 'Nothing to save.' };
+      await post({ kind: ToView.FileSaved, id: m.id, ...answer });
+    },
     [ToHost.OpenFile]: async (m) => {
       const file = await projectFile(root, m.file);
       if (file !== null) {
@@ -3819,14 +3903,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const outside = isAbsolute(m.file) ? await referencedFile(root, m.file) : null;
       outside !== null && platform.showFile?.(outside, FileShow.Reveal);
     },
-    [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title),
-    [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
-    [ToHost.AiRetry]: async (m) => (await checkpointsNow.make(CheckpointReason.BigTurn), void ai.retry(m.chat).then(firstRequestHandedOff)),
-    [ToHost.AiRelease]: (m) => ai.release(m.chat),
+    [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title, author?.userId),
+    [ToHost.AiDelete]: (m) => void ai.remove(m.chat, author?.userId),
+    [ToHost.AiArchive]: (m) => void ai.archive(m.chat, m.archived, author?.userId),
+    [ToHost.AiRetry]: async (m) => {
+      const userId = author?.userId;
+      await checkpointsNow.make(CheckpointReason.BigTurn);
+      void ai.retry(m.chat, userId).then(() => firstRequestHandedOff(userId));
+    },
+    [ToHost.AiRelease]: (m) => ai.release(m.chat, author?.userId),
     [ToHost.Viewing]: (m) => viewing.report(m.chats, m.focused),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
     [ToHost.AiHelper]: (m) => ai.setHelper(m.provider, m.allowed),
-    [ToHost.AiCompact]: (m) => ai.setCompact(m.target, m.setting),
+    [ToHost.AiCompact]: (m) => ai.setCompact(m.target, m.setting, author?.userId),
     [ToHost.AgentToolsAsk]: (m) => void projectRoots().then((roots) => agentTools(m.agent as AcpId, userHome, roots)).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),
@@ -3917,7 +4006,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.owns(id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, {
+      root,
+      ownsChat: (id) => ai.present(id),
+      sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id),
+      decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id),
+      names: async (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) || (await verifiedFile(attachedTo(chat), path)) !== null,
+      offers: offersAgent
+    });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

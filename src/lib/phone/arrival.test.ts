@@ -16,6 +16,13 @@ describe('a phone arriving on /pair', () => {
     expect(arrivalOf({ device: Device.Computer, scanned: SCANNED, pending: null, last: null, signedIn: false })).toEqual({ screen: Screen.ScanWithPhone, computer: SCANNED });
   });
 
+  it('offers the app to an iPhone with no code', () => {
+    for (const signedIn of [true, false]) {
+      expect(arrivalOf({ device: Device.Phone, scanned: null, pending: null, last: null, signedIn })).toEqual({ screen: Screen.GetApp, computer: null });
+      expect(arrivalOf({ device: Device.Phone, scanned: null, pending: null, last: KEPT, signedIn })).toEqual({ screen: Screen.GetApp, computer: signedIn ? KEPT : null });
+    }
+  });
+
   it('tells phones from computers, iPad included', () => {
     const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
 
@@ -30,8 +37,8 @@ describe('a phone arriving on /pair', () => {
     expect(arrivalOf({ device: Device.Phone, scanned: null, pending: KEPT, last: null, signedIn: true })).toEqual({ screen: Screen.Busy, computer: KEPT });
   });
 
-  it('reopens the last computer only when signed in', () => {
-    expect(arrivalOf({ device: Device.Phone, scanned: null, pending: null, last: KEPT, signedIn: true })).toEqual({ screen: Screen.Busy, computer: KEPT });
-    expect(arrivalOf({ device: Device.Phone, scanned: null, pending: null, last: KEPT, signedIn: false })).toBeNull();
+  it('reopens the last computer on a computer only when signed in', () => {
+    expect(arrivalOf({ device: Device.Computer, scanned: null, pending: null, last: KEPT, signedIn: true })).toEqual({ screen: Screen.Busy, computer: KEPT });
+    expect(arrivalOf({ device: Device.Computer, scanned: null, pending: null, last: KEPT, signedIn: false })).toBeNull();
   });
 });

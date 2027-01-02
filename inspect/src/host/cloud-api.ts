@@ -14,6 +14,7 @@ import type { TeamApi, TeamDraft } from './content/team-mode';
 import { teamPageUrl, type MobileDevice, type Team } from './teams';
 import type { AnswerInput, InviteResult, ProfileView } from './onboarding-profile';
 import type { AiCredits } from '../messages';
+import type { CreditUse, UseGroup, UsePeriod } from './usage/credit-use';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
 
@@ -213,10 +214,11 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teamUrl: teamPageUrl(base),
     gatewayUrl: `${base}${GATEWAY_PATH}`,
     credits: async (): Promise<AiCredits> => {
-      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits, popular, fresh } = await call<AiCredits>(Verb.Get, '/me/credits');
+      const { balance, buyUrl, enabled, monthly, monthlyTotal, renewsAt, plan, planUrl, machinesStopAt, edits, popular, fresh } = await call<AiCredits>(Verb.Get, '/me/credits');
 
-      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }), ...(popular && { popular }), ...(fresh && { fresh }) };
+      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(monthlyTotal !== undefined && { monthlyTotal }), ...(renewsAt && { renewsAt }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }), ...(popular && { popular }), ...(fresh && { fresh }) };
     },
+    creditUse: async (by: UseGroup) => (await call<CreditUse>(Verb.Get, `/me/credits/use?by=${by}`)).periods,
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
     onboarding: () => call<ProfileView>(Verb.Get, '/me/onboarding'),

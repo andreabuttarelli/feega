@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiState, DictationState, ToHost } from '../messages';
+import { AiState, DictationState, ToHost, type HostMessage } from '../messages';
 import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
 import AiPanel from './AiPanel.svelte';
@@ -221,6 +221,47 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     flushSync();
 
     expect([...document.querySelectorAll('.fm-sub')].map((head) => head.textContent)).toEqual(['Anthropic', 'Z.ai']);
+  });
+
+  it('shows the agent shortcuts and opens their menu pages', () => {
+    const configs = [
+      { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'opus', values: [{ id: 'opus', name: 'Opus 5', description: '' }, { id: 'sonnet', name: 'Sonnet 4', description: '' }] },
+      { id: 'effort', name: 'Effort', category: ConfigCategory.Effort, current: 'high', values: [{ id: 'low', name: 'Low', description: '' }, { id: 'high', name: 'High', description: '' }] }
+    ];
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, configs, configsHeard: true });
+    const tohost = vi.fn((message: HostMessage) => {
+      if (message.kind !== ToHost.AiConfig) {
+        return;
+      }
+      ai.configs = ai.configs.map((config) => (config.id === message.id ? { ...config, current: message.value } : config));
+    });
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+
+    const row = document.querySelector('[data-testid="ai-agent-shortcuts"]');
+    expect(row).not.toBeNull();
+    const shortcut = (id: string) => document.querySelector(`[data-shortcut="${id}"]`) as HTMLButtonElement;
+    expect([...row!.querySelectorAll('[data-shortcut]')].map((button) => button.getAttribute('data-shortcut'))).toEqual(['provider', 'model', 'reasoning']);
+    expect(shortcut('provider').textContent).toContain('Claude Code');
+    expect(shortcut('model').textContent).toContain('Opus 5');
+    expect(shortcut('reasoning').textContent).toContain('High');
+
+    shortcut('reasoning').click();
+    flushSync();
+    expect(shortcut('reasoning').getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-testid="menu-back"]')?.textContent).toContain('reasoning');
+
+    shortcut('reasoning').click();
+    flushSync();
+    expect(document.querySelector('[data-testid="feego-menu"]')).toBeNull();
+
+    shortcut('model').click();
+    flushSync();
+    (document.querySelector('[data-testid="menu-row-model-sonnet"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(shortcut('model').textContent).toContain('Sonnet 4');
+    expect(document.querySelector('[data-testid="feego-menu"]')).toBeNull();
   });
 
   it('gives the send place to the mic until there is something to send', () => {

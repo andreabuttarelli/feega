@@ -13,16 +13,17 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { EDGE, PANEL_MIN, PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, resize, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
-  import { Edge, resizeRect } from './window-geometry';
+  import { EDGE, PanelMode, PanelSide, RAIL_PX, canDock, close, forgetChat, front, move, onePlace, retarget, rectsOf, resizePanel, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, placeChats, type Point } from './chat-panels';
+  import { ChatZ, floatingZ } from './chat-stack';
+  import { EDGE_CURSORS, EDGES, Edge } from './window-geometry';
   import { lockSelect } from './no-select';
   import { LIFT_PX, NOT_DRAG } from './chat-drop';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
 
-  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
+  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null; fresh?: string[] };
 
-  let { shared, defs, fallback, chats, listed, main }: Props = $props();
+  let { shared, defs, fallback, chats, listed, main, fresh = [] }: Props = $props();
 
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   const DIVIDER_W = 14;
@@ -34,25 +35,41 @@
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
-  let resizing = $state<{ key: number; edge: Edge.W | Edge.E; x: number; rect: PanelRect } | null>(null);
+  let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
+  let standalone = $state(false);
+  let shellLeft = $state(RAIL_PX);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, main: column });
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column, left: Math.max(shellLeft, EDGE), noStage: standalone });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
+  const floating = $derived(layout.panels.filter((one) => one.mode !== PanelMode.Docked));
+
+  const zOf = (panel: Panel): number => (panel.mode === PanelMode.Docked ? ChatZ.Docked : floatingZ(1 + floating.indexOf(panel)));
+
+  function restingBox(el: HTMLElement) {
+    const parentLeft = el.offsetParent?.getBoundingClientRect().left ?? 0;
+
+    return { left: parentLeft + el.offsetLeft, width: el.getBoundingClientRect().width };
+  }
 
   function measure() {
-    const found = document.querySelector('[data-testid="chat-column"]');
+    const found = document.querySelector<HTMLElement>('[data-testid="chat-column"]');
     if (!found) {
       return;
     }
-    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : found.getBoundingClientRect();
-    const side = box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
-    const next = { x: box.left, w: box.width, side };
+    shellLeft = found.closest('.chat-shell')?.getBoundingClientRect().left ?? RAIL_PX;
+    const floated = found.closest('.chat-shell.floating') !== null;
+    const box = floated ? { left: Math.max(shellLeft, EDGE) - EDGE, width: 0 } : restingBox(found);
+    const pushed = parseFloat(getComputedStyle(found).getPropertyValue('--outer')) || 0;
+    const alone = found.closest('.chat-shell.alone') !== null;
+    const side = !floated && chatDock.side === ChatSide.Right ? PanelSide.Right : PanelSide.Left;
+    const next = { x: side === PanelSide.Left ? box.left - pushed : box.left + pushed, w: box.width, side };
+    standalone = alone;
     if (next.x !== column.x || next.w !== column.w) {
       column = next;
     }
@@ -64,17 +81,26 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
-    found && watcher.observe(found);
+    [found, found?.parentElement].forEach((el) => el && watcher.observe(el));
     untrack(measure);
 
     return () => watcher.disconnect();
   });
 
   $effect(() => {
-    chatPanels.inset(dockedInsets(layout, view));
+    const placed = placeChats(layout, view);
+    chatPanels.inset(placed.insets, placed.outer);
   });
 
-  onMount(() => openChats.hold(() => chatPanels.layout.panels.map((panel) => ({ chat: stores.get(panel.chat)?.chat ?? panel.chat, front: () => chatPanels.set(front(chatPanels.layout, panel.key)) }))));
+  onMount(() =>
+    openChats.hold(() =>
+      chatPanels.layout.panels.map((panel) => ({
+        chat: stores.get(panel.chat)?.chat ?? panel.chat,
+        front: () => chatPanels.set(front(chatPanels.layout, panel.key)),
+        drop: () => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))
+      }))
+    )
+  );
 
   $effect(() => {
     const single = onePlace(layout, main);
@@ -105,17 +131,30 @@
     forget(store);
   }
 
+  const listedOnce = new Set<string>();
+
+  const missing = (chat: string): boolean => {
+    const store = stores.get(chat);
+
+    return listedOnce.has(chat) || (store !== undefined && store.shown && store.chat === null);
+  };
+
+  $effect(() => {
+    if (!listed) {
+      return;
+    }
+    const live = new Set(chats.map((one) => one.id));
+    const gone = layout.panels.map((one) => one.chat).filter((chat) => !live.has(chat) && missing(chat));
+    live.forEach((chat) => listedOnce.add(chat));
+    gone.length > 0 && untrack(() => chatPanels.set(gone.reduce(forgetChat, layout)));
+  });
+
   $effect(() => {
     const wanted = layout.panels.map((one) => one.chat);
     if (!listed) {
       return;
     }
     untrack(() => {
-      const gone = wanted.filter((chat) => !chats.some((one) => one.id === chat));
-      if (gone.length > 0) {
-        chatPanels.set(gone.reduce(forgetChat, layout));
-        return;
-      }
       const next = new Map(stores);
       [...next].filter(([chat]) => !wanted.includes(chat)).forEach(([chat, store]) => (release(chat, store), next.delete(chat)));
       wanted
@@ -166,7 +205,7 @@
 
   const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
 
-  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: 0, w: width }) : null);
+  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: view.left!, w: width - view.left! }) : null);
 
   function drag(event: PointerEvent) {
     if (!dragging) {
@@ -198,14 +237,14 @@
     }
   }
 
-  function startResize(panel: Panel, edge: Edge.W | Edge.E, event: PointerEvent) {
+  function startResize(panel: Panel, edge: Edge, event: PointerEvent) {
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     chatPanels.held.add(panel.key);
     unlockSelect?.();
     unlockSelect = lockSelect();
-    resizing = { key: panel.key, edge, x: event.clientX, rect: rects.get(panel.key)! };
+    resizing = { key: panel.key, edge, x: event.clientX, y: event.clientY, rect: rects.get(panel.key)! };
   }
 
   function doResize(event: PointerEvent) {
@@ -213,14 +252,8 @@
       return;
     }
     const dx = event.clientX - resizing.x;
-    if (resizing.rect.docked) {
-      const delta = resizing.edge === Edge.E ? dx : -dx;
-      chatPanels.set(resize(chatPanels.layout, resizing.key, resizing.rect.w + delta, view));
-      return;
-    }
-    const area = { x: EDGE, y: EDGE, w: view.w - EDGE * 2, h: view.h - EDGE * 2 };
-    const next = resizeRect(resizing.rect, resizing.edge, dx, 0, area, { w: PANEL_MIN, h: resizing.rect.h });
-    chatPanels.set(resize(chatPanels.layout, resizing.key, next.w, view, { x: next.x, y: next.y }));
+    const dy = event.clientY - resizing.y;
+    chatPanels.set(resizePanel(chatPanels.layout, resizing.key, resizing.rect, resizing.edge, dx, dy, view));
   }
 
   function endResize(panel: Panel, event: PointerEvent) {
@@ -239,8 +272,8 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-<div class="panels" data-testid="chat-panels" style:top="{top}px">
-  {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
+<div class="panels" data-testid="chat-panels">
+  {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y + top}px" style:width="{ghost.w}px" style:height="{ghost.h}px" style:z-index={ChatZ.Over} data-testid="panel-landing"></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}
@@ -251,8 +284,9 @@
       class:resizing={resizing?.key === panel.key}
       style:width="{rect.w}px"
       style:height="{rect.h}px"
+      style:top="{top}px"
       style:transform="translate({rect.x}px, {rect.y}px)"
-      style:z-index={layout.panels.indexOf(panel) + 1}
+      style:z-index={zOf(panel)}
       aria-label={titleOf(panel.chat)}
       data-testid="chat-panel"
       data-chat={panel.chat}
@@ -280,35 +314,32 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, focusTick: fresh.includes(panel.chat) ? 1 : 0, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>
       {#if !rect.docked}
-        <span class="edge w" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-edge" data-edge={Edge.W} onpointerdown={(event) => startResize(panel, Edge.W, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
-        <span class="edge e" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-edge" data-edge={Edge.E} onpointerdown={(event) => startResize(panel, Edge.E, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
+        {#each EDGES as edge (edge)}
+          <span class="edge {edge}" role="separator" aria-label="Resize chat" data-testid="panel-edge" data-edge={edge} style:cursor={EDGE_CURSORS[edge]} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></span>
+        {/each}
       {/if}
     </section>
     {#if rect.docked}
       {@const edge = panel.side === PanelSide.Left ? Edge.E : Edge.W}
       {@const dividerX = panel.side === PanelSide.Left ? rect.x + rect.w - DIVIDER_INSET : rect.x - (DIVIDER_W - DIVIDER_INSET)}
-      <div class="panel-divider" class:resizing={resizing?.key === panel.key} role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-divider" data-edge={edge} style:left="{dividerX}px" style:top="{rect.y}px" style:height="{rect.h}px" style:z-index={layout.panels.indexOf(panel) + 1} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></div>
+      <div class="panel-divider" class:resizing={resizing?.key === panel.key} role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="panel-divider" data-edge={edge} style:left="{dividerX}px" style:top="{rect.y + top}px" style:height="{rect.h}px" style:z-index={zOf(panel)} onpointerdown={(event) => startResize(panel, edge, event)} onpointermove={doResize} onpointerup={(event) => endResize(panel, event)} onpointercancel={(event) => endResize(panel, event)}></div>
     {/if}
   {/each}
 </div>
 
 <style>
   .panels {
-    position: fixed;
-    inset: 0;
-    z-index: 43;
-    pointer-events: none;
-    isolation: isolate;
+    display: contents;
   }
 
   .landing {
-    position: absolute;
-    z-index: 100;
+    position: fixed;
+    pointer-events: none;
     box-sizing: border-box;
     transition:
       left 0.18s ease,
@@ -318,8 +349,7 @@
   }
 
   .panel {
-    position: absolute;
-    top: 0;
+    position: fixed;
     left: 0;
     display: flex;
     flex-direction: column;
@@ -348,7 +378,7 @@
   }
 
   .panel-divider {
-    position: absolute;
+    position: fixed;
     width: 14px;
     border-radius: 7px;
     cursor: col-resize;
@@ -364,20 +394,66 @@
 
   .edge {
     position: absolute;
-    top: 10px;
-    bottom: 10px;
     z-index: 2;
-    width: 8px;
-    cursor: ew-resize;
     touch-action: none;
+  }
+
+  .edge.n,
+  .edge.s {
+    left: 14px;
+    right: 14px;
+    height: 8px;
+  }
+
+  .edge.e,
+  .edge.w {
+    top: 14px;
+    bottom: 14px;
+    width: 8px;
+  }
+
+  .edge.n {
+    top: 0;
+  }
+
+  .edge.s {
+    bottom: 0;
+  }
+
+  .edge.e {
+    right: 0;
   }
 
   .edge.w {
     left: 0;
   }
 
-  .edge.e {
+  .edge.ne,
+  .edge.nw,
+  .edge.se,
+  .edge.sw {
+    width: 14px;
+    height: 14px;
+  }
+
+  .edge.ne {
+    top: 0;
     right: 0;
+  }
+
+  .edge.nw {
+    top: 0;
+    left: 0;
+  }
+
+  .edge.se {
+    bottom: 0;
+    right: 0;
+  }
+
+  .edge.sw {
+    bottom: 0;
+    left: 0;
   }
 
   header {
@@ -390,6 +466,10 @@
 
   .panel.dragging header {
     cursor: grabbing;
+  }
+
+  header :global([data-chat-grip]) {
+    z-index: 3;
   }
 
   header:hover :global([data-chat-grip]),

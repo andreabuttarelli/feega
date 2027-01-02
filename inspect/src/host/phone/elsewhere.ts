@@ -1,20 +1,19 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { ChatRow } from '../chats/chat-files';
+import { isPersonArchived, type ChatRow } from '../chats/chat-files';
+import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import { keptChats } from '../peer/kept';
 import { desktopSettingsText, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
 
+export { projectKey };
+
 const AWAY = 'away';
 const SEPARATOR = ':';
-const KEY_LENGTH = 16;
 const CHATS_PER_PROJECT = 30;
-const CHATS_DIR = join('.feega', 'chats');
-const INDEX_FILE = 'index.json';
 const IMAGES_DIR = 'chat-images';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const LIST_MARK = '"ai-chats"';
@@ -30,14 +29,13 @@ export const LOOK_AGAIN_MS = 30_000;
 export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; settle?: () => Promise<unknown> };
 
 export type Elsewhere = {
+  authorOf: (chat: string) => string | undefined;
   hears: (text: string | null) => string | null;
   says: (message: Wire, phone: AwayPhone) => boolean;
   gone: (phone: AwayPhone) => void;
 };
 
 type Project = { dir: string; listed: string; chats: string; key: string };
-
-export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
 
 export const desktopProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string[] => recentsOf(desktopSettingsText(platform, env, home)).map((recent) => recent.dir);
 
@@ -64,47 +62,24 @@ const textOf = (path: string | null): string | null => {
 };
 
 const projectAt = (dir: string): Project | null => {
-  const root = real(dir);
-  const chats = root && inside(root, CHATS_DIR);
+  const found = chatsProject(dir);
 
-  return root && chats ? { dir: root, listed: dir, chats, key: projectKey(root) } : null;
+  return found ? { ...found, listed: dir } : null;
 };
 
-const newestOf = (text: string): ChatRow[] => {
-  try {
-    return Object.values(JSON.parse(text) as Record<string, ChatRow>)
-      .filter((row) => SAFE_ID.test(row.id))
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, CHATS_PER_PROJECT);
-  } catch {
-    return [];
+const chatIn = (away: string): string => away.split(SEPARATOR).at(-1)!;
+
+const newestOfEach = <T extends { id: string; updatedAt: number }>(rows: T[]): T[] => {
+  const newest = new Map<string, T>();
+  for (const row of rows) {
+    const chat = chatIn(row.id);
+    const known = newest.get(chat);
+    if (!known || row.updatedAt > known.updatedAt) {
+      newest.set(chat, row);
+    }
   }
-};
 
-const indexReader = () => {
-  const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
-
-  return (project: Project): ChatRow[] => {
-    if (real(project.dir) === null) {
-      return read.get(project.key)?.rows ?? [];
-    }
-    const path = inside(project.chats, INDEX_FILE);
-    if (!path) {
-      return [];
-    }
-
-    const { mtimeMs, size } = statSync(path);
-    const stamp = `${mtimeMs}:${size}`;
-    const known = read.get(project.key);
-    if (known?.stamp === stamp) {
-      return known.rows;
-    }
-
-    const rows = newestOf(textOf(path) ?? '');
-    read.set(project.key, { stamp, rows });
-
-    return rows;
-  };
+  return [...newest.values()];
 };
 
 const itemsOf = (text: string): object[] =>
@@ -127,7 +102,7 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
 export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, settle }: ElsewhereDeps): Elsewhere {
-  const rowsOf = indexReader();
+  const rowsOf = indexReader(CHATS_PER_PROJECT);
   const lines = reach && awayLines(reach, retry);
 
   const known = new Map<string, Project>();
@@ -182,15 +157,17 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   const chatsOf = (project: Project): ChatRow[] => {
-    const rows = rowsOf(project);
+    const rows = rowsOf(project).filter((row) => !isPersonArchived(row));
     const kept = keptChats(project.dir);
 
     return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
   };
 
   const listed = () =>
-    others().flatMap((project) =>
-      chatsOf(project).map(({ id, agent, slug, title, createdAt, updatedAt, archived }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !archived && { reachable: true }) }))
+    newestOfEach(
+      others().flatMap((project) =>
+        chatsOf(project).map((row) => ({ id: [AWAY, project.key, row.id].join(SEPARATOR), agent: row.agent, slug: row.slug, parent: null, title: row.title, last: row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) }))
+      )
     );
 
   const resolve = (chat: string): { project: Project; id: string } | null => {
@@ -264,6 +241,11 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   return {
+    authorOf: (chat) => {
+      const found = resolve(chat);
+
+      return found ? rowsOf(found.project).find((each) => each.id === found.id)?.author : undefined;
+    },
     gone: (phone) => {
       unwatch(phone);
       lines?.gone(phone);
@@ -274,9 +256,14 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       }
 
       return attempt(() => {
-        const message = JSON.parse(text) as { kind?: string; chats?: object[] };
+        const message = JSON.parse(text) as { kind?: string; chats?: { id?: string }[] };
+        if (message.kind !== 'ai-chats') {
+          return text;
+        }
+        const here = message.chats ?? [];
+        const ids = new Set(here.map((chat) => chat.id));
 
-        return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
+        return JSON.stringify({ ...message, chats: [...here, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
       }, text);
     },
     says: (message, phone) => {

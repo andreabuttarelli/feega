@@ -91,8 +91,8 @@ function setup(reply: () => Response | Promise<Response> = upstreamReply) {
 
 const body = (extra: object = {}) => ({ model: SONNET, max_tokens: 64, messages: [{ role: 'user', content: 'hi' }], ...extra });
 
-const messages = (payload: unknown = body(), headers: Record<string, string> = {}) =>
-  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(payload) });
+const messages = (payload: unknown = body(), headers: Record<string, string> = {}, signal?: AbortSignal) =>
+  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(payload), signal });
 
 const drained = async (response: Response) => (await response.text(), response);
 
@@ -235,6 +235,39 @@ describe('reserve before, settle after', () => {
     expect([...ledger.settled.values()]).toEqual([expected]);
   });
 
+  it('settles from the reported tokens, not from the length of text and pictures', async () => {
+    const usage = { input_tokens: 1000, output_tokens: 500 };
+    const { deps, ledger } = setup(() => upstreamReply(usage));
+    const pictured = {
+      ...body(),
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'x'.repeat(50_000) },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(500_000) } }
+          ]
+        }
+      ]
+    };
+
+    await drained(await forwardMessages(messages(pictured), ORG, deps));
+
+    const expected = millicreditsFor(SONNET, { input: 1000, output: 500, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
+    expect([...ledger.settled.values()]).toEqual([expected]);
+    expect(ledger.holds[0].credits).toBeLessThan(20);
+  });
+
+  it('counts a data field that is not a server picture block as text', async () => {
+    const { deps, ledger } = setup();
+    const payload = body({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi', data: 'A'.repeat(49_900) }] }] });
+    const expected = millicreditsFor(SONNET, { input: 19_000, output: 64, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })! / MILLICREDITS_PER_CREDIT;
+
+    await drained(await forwardMessages(messages(payload), ORG, deps));
+
+    expect(ledger.holds[0].credits).toBeGreaterThanOrEqual(expected);
+  });
+
   it('makes a request id of its own, so a client key cannot make a request free', async () => {
     const { deps, ledger } = setup();
 
@@ -265,6 +298,41 @@ describe('reserve before, settle after', () => {
     expect(response.status).toBe(502);
     expect(ledger.open.size).toBe(0);
     expect(ledger.settled.size).toBe(0);
+  });
+
+  it('passes the signal of the request to the upstream, so a reader who leaves stops the model', async () => {
+    const { deps, send } = setup();
+    const stop = new AbortController();
+    const request = messages(body(), {}, stop.signal);
+
+    await drained(await forwardMessages(request, ORG, deps));
+
+    const [, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.signal).toBe(request.signal);
+  });
+
+  it('releases the hold when the reader leaves before the model answers', async () => {
+    const { deps, ledger } = setup();
+    const stop = new AbortController();
+    const started = new Promise<void>((resolve) => {
+      deps.send = vi.fn((_url: string, init: RequestInit) => {
+        ledger.calls.push('send');
+
+        return new Promise<Response>((_done, fail) => {
+          init.signal?.addEventListener('abort', () => fail(new Error('aborted')), { once: true });
+          resolve();
+        });
+      }) as unknown as typeof fetch;
+    });
+
+    const pending = forwardMessages(messages(body(), {}, stop.signal), ORG, deps);
+    await started;
+    stop.abort();
+    const response = await pending;
+
+    expect(response.status).toBe(502);
+    expect(ledger.open.size).toBe(0);
+    expect(ledger.calls).toContain('release');
   });
 });
 

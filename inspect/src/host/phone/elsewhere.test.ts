@@ -28,7 +28,7 @@ let state: string;
 
 const lane = () => elsewhere({ projects: () => listed, current: here, images: () => state });
 
-const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean }[];
+const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean; reachable?: boolean }[];
 
 const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)), relist: () => undefined });
 
@@ -68,6 +68,18 @@ describe('chats of the other opened projects', () => {
 
   it('lists them after the current ones, marked away', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
+  });
+
+  it('lists a chat kept in two projects once', () => {
+    listed = [here, there, project('copy', { c0: 'Other', c1: 'Fix the header, newer' })];
+
+    expect(listOf().map((row) => row.title)).toEqual([undefined, 'Fix the header, newer', 'Other']);
+  });
+
+  it('leaves out the copy of a chat the current project has', () => {
+    listed = [here, there, project('copy', { own: 'Mine, older' })];
+
+    expect(listOf().map((row) => row.title)).toEqual([undefined, 'Fix the header']);
   });
 
   it('skips a listed folder that is gone', () => {
@@ -214,5 +226,19 @@ describe('chats of the other opened projects', () => {
     utimesSync(index, new Date(), new Date(Date.now() + 5000));
 
     expect(listOf(away)[1].title).toBe('Renamed');
+  });
+
+  it('hides the chats the person archived and keeps the ones past the live cap', () => {
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({
+      c1: { id: 'c1', agent: 'claude', slug: null, title: 'Kept', createdAt: 1, updatedAt: 1, archived: true, archiveReason: 'cap' },
+      c2: { id: 'c2', agent: 'claude', slug: null, title: 'Hidden', createdAt: 1, updatedAt: 2, archived: true, archiveReason: 'person' }
+    }));
+    utimesSync(index, new Date(), new Date(Date.now() + 5000));
+    const reach = { present: () => true, reach: async () => null };
+    const rows = listOf(elsewhere({ projects: () => listed, current: here, images: () => state, reach }));
+
+    expect(rows.slice(1).map((row) => row.title)).toEqual(['Kept']);
+    expect(rows[1]).toMatchObject({ title: 'Kept', reachable: true });
   });
 });

@@ -20,6 +20,7 @@ import { isAway } from '../../src/transport/away';
 import { dresser } from '../../src/state/dress';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { usePhone } from '../../src/ui/use-phone';
+import { headProjectOf } from '../../src/state/chat-route';
 import { recallVoice, recentProject, rememberFace, useTeam } from '../../src/ui/use-team';
 
 enum Sheet {
@@ -28,7 +29,7 @@ enum Sheet {
   Chats = 'chats'
 }
 
-type Params = { id: string; project?: string; draft?: string; scroll?: string; fixed?: string };
+type Params = { id: string; project?: string; on?: string; draft?: string; scroll?: string; fixed?: string };
 
 export default function ThreadScreen() {
   const params = useLocalSearchParams<Params>();
@@ -43,7 +44,7 @@ export default function ThreadScreen() {
   return <Chat key={anchor.current.key} {...params} id={resolved} />;
 }
 
-function Chat({ id, project, draft, scroll, fixed }: Params) {
+function Chat({ id, project, on, draft, scroll, fixed }: Params) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
   const [sheet, setSheet] = useState(Sheet.None);
@@ -57,15 +58,16 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
   const dress = useMemo(() => dresser((look) => transport.setFace(id, look).then(() => rememberFace(leg.chat, look)), setDressed, setFailure), [transport, id, leg.chat]);
 
   const known = thread ?? recallVoice(leg.chat);
-  const where = leg.project ?? known?.project ?? project ?? recentProject();
-  const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
+  const named = leg.project ?? known?.project ?? project;
+  const where = named ?? recentProject();
+  const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, on: undefined, draft: undefined, scroll: undefined, ...params }));
   const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : NEW_CHAT;
-  const head = phone ? <ChatHead speaker={speaker} project={where} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
+  const head = phone ? <ChatHead speaker={speaker} project={headProjectOf(named)} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
   const dressable = id !== 'new' && !isAway(leg.chat) && Boolean(known?.persona);
 
   return (
     <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={where} />]} center={head}>
-      <ThreadView id={id} face={dressed} project={project} fixed={fixed !== undefined} seed={{ draft, scroll: scroll ? Number(scroll) : undefined }} onThread={setThread} onStatus={setStatus} />
+      <ThreadView id={id} face={dressed} project={project} on={on} fixed={fixed !== undefined} seed={{ draft, scroll: scroll ? Number(scroll) : undefined }} onThread={setThread} onStatus={setStatus} />
       {sheet === Sheet.Agent ? <AgentSheet thread={id} project={where} speaker={speaker} onDress={dressable ? dress : null} failure={failure} onChats={() => setSheet(Sheet.Chats)} onClose={() => setSheet(Sheet.None)} /> : null}
       {sheet === Sheet.Chats ? <ProjectChatsSheet project={where} current={id} onPick={(chat) => swap({ id: chat })} onNew={() => swap({ id: 'new', project: where })} onClose={() => setSheet(Sheet.None)} /> : null}
     </Screen>

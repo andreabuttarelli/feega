@@ -2,7 +2,7 @@ import type { AccountState, ToView, ViewMessage } from '../messages';
 import { VisitorKind } from '../messages';
 import { roleLabel } from './share-view';
 
-export type AccountView = { state: AccountState; email?: string; visitor?: Extract<ViewMessage, { kind: ToView.Account }>['visitor'] };
+export type AccountView = { state: AccountState; email?: string; userId?: string; visitor?: Extract<ViewMessage, { kind: ToView.Account }>['visitor'] };
 
 export enum AccountVia {
   Host = 'host',

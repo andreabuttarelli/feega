@@ -24,6 +24,7 @@ export type ShareHostDeps = {
   answers?: HostAnswers;
   peers?: () => Promise<PeerRuntime | null>;
   place?: Place;
+  machineOwner?: string;
   onTransport?: (id: string, transport: Transport) => void;
 };
 
@@ -44,7 +45,7 @@ const ZIP_TYPE = 'application/zip';
 const TEAM_MEMBER_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor, client: VisitorRole.Client };
 
-export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, place, onPresence, onAgents, onEnded, answers, peers, onTransport }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, place, machineOwner, onPresence, onAgents, onEnded, answers, peers, onTransport }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
   const beats = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -75,6 +76,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
       answers,
       peers: runtime,
       place,
+      machineOwner,
       onTransport: (transport) => onTransport?.(session.id, transport),
       webUrl,
       hostName,

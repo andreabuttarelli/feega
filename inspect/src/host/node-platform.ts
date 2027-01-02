@@ -25,6 +25,7 @@ import { WorktreeKind } from './agent-runs/worktrees';
 import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { catalogFile } from './library';
 import { openTarget } from './open-source';
+import { saveFileInto } from './save-file';
 import { Stored, type Platform, type Transport } from './platform';
 import type { PluginsHost } from './plugins-session';
 import { HintSurface, nodeSkillHint } from './skill-hint';
@@ -61,7 +62,7 @@ type Step = [command: string, args: string[]];
 
 export type Launch = (command: string, args: string[]) => Promise<boolean>;
 
-export type NodeHost = { root: string; launcher: string; version: string; transport: Transport; print: (line: string) => void; launch?: Launch; env?: NodeJS.ProcessEnv; account?: AccountStore; onboarding?: OnboardingStore; profile?: ProfileStore; support?: SupportStore; install?: InstallStore; firstEdit?: FirstEditFlag; cloud?: Platform['cloud']; share?: Platform['share']; projects?: Platform['projects']; carry?: Platform['carry']; teams?: Platform['teams']; plugins?: PluginsHost };
+export type NodeHost = { root: string; launcher: string; version: string; transport: Transport; print: (line: string) => void; launch?: Launch; env?: NodeJS.ProcessEnv; account?: AccountStore; onboarding?: OnboardingStore; profile?: ProfileStore; support?: SupportStore; install?: InstallStore; firstEdit?: FirstEditFlag; cloud?: Platform['cloud']; share?: Platform['share']; projects?: Platform['projects']; carry?: Platform['carry']; teams?: Platform['teams']; plugins?: PluginsHost; keeper?: string };
 
 export const launchDetached: Launch = (command, args) =>
   new Promise((resolve) => {
@@ -116,7 +117,7 @@ const nodeNotices = (launcher: string, env: NodeJS.ProcessEnv): NoticeHost => {
   return { ...base, fetchLatest: npmLatest(), updateHow: NPX_UPDATE_HOW };
 };
 
-export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding, profile = fileProfileStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, carry, teams, plugins = { root: pluginsRoot(), dev: () => [] } }: NodeHost): Platform {
+export function nodePlatform({ root, launcher, version, transport, print, launch = launchDetached, env = process.env, account = fileAccountStore(), onboarding, profile = fileProfileStore(), support = fileSupportStore(), install = fileInstallStore(), firstEdit = fileFirstEdit(), cloud, share, projects, carry, teams, plugins = { root: pluginsRoot(), dev: () => [] }, keeper }: NodeHost): Platform {
   installOauthCookies({ ready: () => print(OAUTH_READY_LINE) });
   const dir = join(root, FEEGA_DIR);
   const settingsPath = env[SETTINGS_FILE_ENV] || join(dir, SETTINGS_FILE);
@@ -224,6 +225,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
       const [command, args] = how === FileShow.Reveal && process.platform === MAC ? ([MAC_OPEN, ['-R', path]] as Step) : opener(how === FileShow.Reveal ? dirname(path) : path);
       return launch(command, args);
     },
+    saveFile: (ask) => saveFileInto(env.FEEGA_DOWNLOADS ?? join(homedir(), 'Downloads'), ask.name, ask.data),
     showDiff,
     confirm: async () => true,
     remoteWrite: async () => false,
@@ -252,6 +254,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     carry,
     teams,
     plugins,
+    ...(keeper && { keeper }),
     onboarding: onboardingStore,
     profile,
     notices: nodeNotices(launcher, env),
@@ -264,7 +267,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: dictationDirOf(env),
     dictationApp: env[DICTATION_APP_ENV],
-    backupHome: feegaHome(),
+    backupHome: feegaHome(env),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
     editJournalFile: join(stateDir, EDIT_JOURNAL_FILE),
     agents: () => machineAgents(),

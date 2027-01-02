@@ -1,4 +1,5 @@
 import { FileKind } from '../file-kind';
+import { pictureSize, type Size } from '../picture-size';
 import type { ArtifactBytes } from './file-refs.svelte';
 
 export enum Inline {
@@ -26,12 +27,17 @@ export const ARTIFACT_VIEWS: Partial<Record<FileKind, ArtifactView>> = {
 
 export type ArtifactCard = { key: string; kind: FileKind; name: string; path: string | null; bytes: ArtifactBytes | null | undefined };
 
+export type ViewerCard = { key: string; name: string; path: string | null; bytes: ArtifactBytes; full: Full };
+
 export const FRAME_WIDTH_PX = 1280;
 export const FRAME_ASPECT = '16 / 10';
 const PREVIEW_LINES = 6;
 const EXCERPT_LINES = 16;
 const HEADING = /^#{1,6}\s+(.*)$/;
 const BASE64_DATA = 'data:';
+const HEADER_BASE64_CHARS = 87_384;
+export const SOLO_MAX_HEIGHT_PX = 200;
+export const SOLO_MAX_WIDTH_PX = 240;
 
 export const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
 
@@ -42,6 +48,10 @@ export function textOf({ data }: ArtifactBytes): string {
 
   return new TextDecoder().decode(bytes);
 }
+
+export const sizeOfPicture = ({ data }: ArtifactBytes): Size | null => pictureSize(Uint8Array.from(atob(data.slice(0, HEADER_BASE64_CHARS)), (char) => char.charCodeAt(0)));
+
+export const soloWidth = ({ w, h }: Size): number => Math.min(w, SOLO_MAX_WIDTH_PX, Math.round((SOLO_MAX_HEIGHT_PX * w) / h));
 
 export function titleOf(text: string, fallback: string): string {
   const heading = text.split('\n').map((line) => line.match(HEADING)?.[1]).find(Boolean);

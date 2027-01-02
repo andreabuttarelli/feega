@@ -78,8 +78,35 @@ const unavailable = (message = 'Feega models are not available right now.') => f
 
 const unsold = (model: string) => failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Feega credits do not cover the model ${model}.`);
 
+const IMAGE_INPUT_TOKENS = 4000;
+
+type MessageBlock = { type?: unknown; source?: { type?: unknown; media_type?: unknown; data?: unknown } };
+type BuiltPicture = MessageBlock & { source: { type: 'base64'; media_type: string; data: string } };
+
+const isBuiltPicture = (block: MessageBlock): block is BuiltPicture => {
+  const source = block.source;
+  if (block.type !== 'image' || !source) {
+    return false;
+  }
+
+  return source.type === 'base64' && typeof source.media_type === 'string' && typeof source.data === 'string';
+};
+
+const inputTokensOf = (raw: string): number => {
+  try {
+    const parsed = JSON.parse(raw) as { messages?: { content?: unknown }[] };
+    const blocks = (parsed.messages ?? []).flatMap((message) => (Array.isArray(message.content) ? (message.content as MessageBlock[]) : []));
+    const pictures = blocks.filter(isBuiltPicture);
+    const chars = pictures.reduce((total, block) => total - block.source.data.length, raw.length);
+
+    return Math.ceil(chars / CHARS_PER_INPUT_TOKEN) + pictures.length * IMAGE_INPUT_TOKENS;
+  } catch {
+    return Math.ceil(raw.length / CHARS_PER_INPUT_TOKEN);
+  }
+};
+
 const worstCaseCredits = (price: ModelPrice, raw: string, maxTokens: number): number => {
-  const input = Math.min(MAX_INPUT_TOKENS, Math.ceil(raw.length / CHARS_PER_INPUT_TOKEN));
+  const input = Math.min(MAX_INPUT_TOKENS, inputTokensOf(raw));
   const usage: TokenUsage = { input, output: maxTokens, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
 
   return Math.max(1, creditsOfMillicredits(millicreditsAt(price, usage)));
@@ -163,7 +190,8 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
   const marked = deps.ledger.markForwarded(requestId).catch((error) => console.error('[ai-credits] mark forwarded failed', requestId, error));
   const reply = await send(deps, route.path, request, raw, route.scope).catch(() => null);
   await marked;
-  if (!reply) {
+  if (!reply || request.signal.aborted) {
+    await reply?.body?.cancel().catch(() => undefined);
     await release(deps, requestId);
 
     return failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
@@ -216,7 +244,7 @@ export async function forwardCountTokens(request: Request, deps: ProxyDeps): Pro
 }
 
 const send = (deps: ProxyDeps, path: string, request: Request, raw: string, scope: Scope): Promise<Response> =>
-  deps.send(`${deps.upstream.url}${path}`, { method: 'POST', headers: headersFor(request, deps.upstream), body: rewritten(deps.upstream.kind, raw, scope) });
+  deps.send(`${deps.upstream.url}${path}`, { method: 'POST', headers: headersFor(request, deps.upstream), body: rewritten(deps.upstream.kind, raw, scope), signal: request.signal });
 
 async function outOfFunds(deps: ProxyDeps, status: number): Promise<Response> {
   await deps.alert(`The AI gateway answered ${status}.`).catch((error) => console.error('[ai-credits] owner alert failed', error));

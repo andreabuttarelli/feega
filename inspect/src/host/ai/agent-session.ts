@@ -1,5 +1,8 @@
 import type { Reviewer } from '../governance/auto-reviewer';
 import type { Stance } from './permission-policy';
+import type { AgentQuota } from '../usage/quota';
+import type { CostReading } from '../usage/cost-ledger';
+import type { TurnUsage } from '../usage/tokens';
 
 export enum ToolStatus {
   Pending = 'pending',
@@ -18,9 +21,23 @@ export enum AgentEventKind {
   Config = 'config',
   Usage = 'usage',
   Notice = 'notice',
+  Task = 'task',
   Done = 'done',
   Failed = 'failed'
 }
+
+export enum TaskKind {
+  Command = 'command',
+  Subagent = 'subagent'
+}
+
+export enum TaskState {
+  Running = 'running',
+  Done = 'done',
+  Failed = 'failed'
+}
+
+export type TaskView = { id: string; kind: TaskKind; title: string; status: string; command?: string; state: TaskState };
 
 export const INTERRUPTED = 'interrupted';
 
@@ -36,7 +53,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; background?: boolean; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -63,6 +80,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Config; options: ConfigView[] }
   | { kind: AgentEventKind.Usage; used: number; size: number }
   | { kind: AgentEventKind.Notice; text: string }
+  | { kind: AgentEventKind.Task; task: TaskView }
   | { kind: AgentEventKind.Done; reason: string }
   | { kind: AgentEventKind.Failed; reason: string; covers?: true };
 
@@ -70,6 +88,7 @@ export type AgentSession = {
   id: string;
   resumed: boolean;
   images: boolean;
+  directories?: boolean;
   working: boolean;
   seen: () => number;
   send: (prompt: string, images?: Picture[]) => Promise<void>;
@@ -77,6 +96,7 @@ export type AgentSession = {
   steer?: (prompt: string, images?: Picture[]) => Promise<boolean>;
   flush?: () => void;
   answer: (id: string, optionId: string | null) => void;
+  quota?: () => Promise<AgentQuota | null>;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;
   close: () => void;
@@ -96,6 +116,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; onQuota?: (quota: AgentQuota) => void; onCost?: (cost: CostReading) => void; onTokens?: (turn: TurnUsage) => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

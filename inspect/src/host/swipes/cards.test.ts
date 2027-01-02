@@ -81,9 +81,15 @@ describe('cards from the host', () => {
   });
 });
 
-it('carries the brief of a proposal onto its card', () => {
+it('carries the brief of a proposal onto its card, without the chat words', () => {
   const brief = { asks: 'Bolder hero?', onYes: 'The hero is saved.', consequences: 'Nothing goes online.', details: '# Why' };
 
   expect(fromProposal({ ...proposal, brief }).preview).toMatchObject({ brief });
   expect(fromProposal(proposal).preview).not.toHaveProperty('brief');
+  expect(fromProposal({ ...proposal, chat: 'c1', sees: 'The title fits.' }).preview).not.toHaveProperty('sees');
+});
+
+it('marks run and question cards with the chat that made them', () => {
+  expect(fromRun({ ...run, chat: 'c1' }, 1)?.chat).toBe('c1');
+  expect(fromOffer({ id: 'o1', agent: 'Designer', text: 'Shall I fix it?', askedAt: 5, findings: [], chat: 'c2' } as never).chat).toBe('c2');
 });

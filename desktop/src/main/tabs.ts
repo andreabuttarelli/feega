@@ -1,8 +1,8 @@
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
-import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
+import { dirKey } from '../../../inspect/src/host/chats/all-chats';
 import { idleWatch, roomFor } from './behind';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { projectRootAt } from './app-tree';
@@ -19,8 +19,12 @@ import type { HeardClick } from './clicks-heard';
 import { logFaults } from './editor-faults';
 import { watchEditor, type Log } from './editor-watch';
 import { Retry, retries } from './retries';
-import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
+import { Channel, TabStatus, type TabInfo } from './types';
 import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import type { DeskTabs } from '../../../inspect/src/webview/project-menu';
+import { closeTabIn, viewsChanged } from './desk-tabs';
+import type { FrontTarget } from './desk-filter';
+import type { PlaceWindow } from './place';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -58,7 +62,7 @@ const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, 
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => FrontTarget | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -77,6 +81,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let filled = false;
   let quitting = false;
   const playing = new Set<string>();
+  const waking = new Set<string>();
 
   const homeOn = () => config.home?.on() === true;
   const shownId = () => active ?? (homeOn() && homeRoute ? spare : null);
@@ -154,12 +159,22 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (!tab) {
       return;
     }
+    config.leaving?.(id);
+    config.evicted?.(id);
     playing.delete(id);
     order.includes(id) && order.splice(order.indexOf(id), 1);
     spare = spare === id ? null : spare;
     if (active === id && !quitting) {
       active = null;
-      activate(order.filter((each) => !tabs.get(each)?.behind).at(-1) ?? null);
+      const remaining = order.filter((each) => !tabs.get(each)?.behind);
+      const next = config.pickNext?.(remaining);
+      if (next?.kind === 'activate') {
+        activate(next.key);
+      } else if (next?.kind === 'open') {
+        void open(next.folder);
+      } else {
+        activate(remaining.at(-1) ?? null);
+      }
     }
     remember();
     layout();
@@ -231,12 +246,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
   };
 
-  const seat = (dir: string, root: string, place: (id: string) => void) => {
+  const seat = (dir: string, root: string, place: (id: string) => void, carry: Partial<TabInfo> = {}) => {
     const id = spare ?? raise();
     const tab = tabs.get(id)!;
     const before = active === null ? null : (tabs.get(active)?.view ?? null);
     spare = null;
-    tab.info = { ...tab.info, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
+    tab.info = { ...tab.info, ...carry, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
     place(id);
     if (before) {
       cover = active;
@@ -244,6 +259,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       setTimeout(() => uncover(id), ARRIVED_TIMEOUT_MS);
     }
     active = id;
+    config.shown?.(id);
     void config.home?.arrival(dir, root).then((arrival) => {
       tab.arrival = arrival;
       tab.root = root;
@@ -277,25 +293,47 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   const wake = async (id: string) => {
-    const { dir } = tabs.get(id)!.info;
-    const root = await projectRootAt(dir);
-    if (!tabs.has(id)) {
+    if (waking.has(id)) {
       return;
     }
-    if (!existsSync(dir)) {
-      active = id;
-      patch(id, { status: TabStatus.Failed, message: GONE });
-      return;
+    waking.add(id);
+    try {
+      const old = tabs.get(id)!.info;
+      const { dir } = old;
+      const root = await projectRootAt(dir);
+      if (!tabs.has(id)) {
+        return;
+      }
+      if (!existsSync(dir)) {
+        active = id;
+        config.shown?.(id);
+        patch(id, { status: TabStatus.Failed, message: GONE });
+        return;
+      }
+      seat(
+        dir,
+        root,
+        (seated) => {
+          order.splice(order.indexOf(id), 1, seated);
+          tabs.delete(id);
+          config.moved?.(id, seated);
+        },
+        { views: old.views, view: old.view, branch: old.branch, mainBranch: old.mainBranch }
+      );
+    } finally {
+      waking.delete(id);
     }
-    seat(dir, root, (seated) => {
-      order.splice(order.indexOf(id), 1, seated);
-      tabs.delete(id);
-    });
   };
 
-  const doze = (dir: string) => {
+  const doze = (dir: string, saved: DeskTabs | null = null) => {
     const id = `tab-${++next}`;
-    tabs.set(id, { ...EMPTY_SEAT, info: { id, dir, name: basename(dir), status: TabStatus.Asleep, message: '', log: [], url: '', views: [], view: ViewKind.Editor }, view: null, stop: async () => undefined, origins: null });
+    tabs.set(id, {
+      ...EMPTY_SEAT,
+      info: { id, dir, name: basename(dir), status: TabStatus.Asleep, message: '', log: [], url: '', views: saved?.tabs ?? [], view: saved?.active ?? '', branch: saved?.branch ?? null, mainBranch: saved?.mainBranch ?? null },
+      view: null,
+      stop: async () => undefined,
+      origins: null
+    });
     order.push(id);
     changed();
   };
@@ -422,6 +460,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const heard = clickWatch({ log: config.log, stuck: offerReload });
     view.webContents.ipc.on(Channel.ClickHeard, (_event, click: HeardClick) => heard(click));
     logFaults(view.webContents, () => tabs.get(id)?.info.url ?? '', config.log);
+    view.webContents.on('did-start-navigation', (details) => details.isMainFrame && !details.isSameDocument && config.reloaded?.(id));
     view.webContents.on('did-finish-load', () => {
       const tab = tabs.get(id);
       if (tab) {
@@ -491,7 +530,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return null;
   };
 
-  const keyOf = (dir: string) => (existsSync(dir) ? projectKey(realpathSync(dir)) : null);
+  const keyOf = (dir: string) => (existsSync(dir) ? dirKey(dir) : null);
 
   const starting = new Map<string, Promise<void>>();
 
@@ -533,6 +572,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
     const { id, view } = add(dir);
     active = id;
+    config.shown?.(id);
     remember();
     layout();
     changed();
@@ -564,13 +604,22 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     wanted && (wanted.behind = false);
     cover = null;
     active === null && ensureSpare();
+    config.shown?.(active);
     remember();
     layout();
     changed();
   };
 
+  const windows = (): PlaceWindow[] => {
+    const open = listed().map((tab) => ({ key: tab.info.id, dir: tab.info.dir, ready: tab.loaded && tab.info.status === TabStatus.Ready }));
+    const home = spare ? tabs.get(spare) : undefined;
+
+    return home ? [...open, { key: home.info.id, dir: home.info.dir, ready: home.loaded && home.info.status === TabStatus.Ready }] : open;
+  };
+
   return {
     list: () => listed().map((t) => t.info),
+    windows,
     doze,
     ready: ensureSpare,
     landed: (contents: WebContents): Landing => {
@@ -599,11 +648,33 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     activate,
     tabOf,
     play: (id: string, on: boolean) => (on ? playing.add(id) : playing.delete(id)),
-    views: (contents: WebContents, state: { tabs: ViewInfo[]; active: string }) => {
+    views: (contents: WebContents, state: DeskTabs) => {
       const id = tabOf(contents);
-      if (id) {
-        patch(id, { views: state.tabs, view: state.active });
+      const tab = id ? tabs.get(id) : undefined;
+      if (!id || !tab) {
+        return;
       }
+      const branch = state.branch === undefined ? (tab.info.branch ?? null) : state.branch;
+      const mainBranch = state.mainBranch === undefined ? (tab.info.mainBranch ?? null) : state.mainBranch;
+      const next = { tabs: state.tabs, active: state.active, branch, mainBranch };
+      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null }, next)) {
+        return;
+      }
+      patch(id, { views: state.tabs, view: state.active, branch: next.branch, mainBranch: next.mainBranch });
+      config.saved?.(tab.info.dir, next);
+    },
+    removeView: (id: string, tabId: string) => {
+      const tab = tabs.get(id);
+      if (!tab) {
+        return;
+      }
+      const closed = closeTabIn(tab.info.views, tab.info.view, tabId);
+      const next = { tabs: closed.tabs, active: closed.active, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null };
+      if (!viewsChanged({ tabs: tab.info.views, active: tab.info.view, branch: tab.info.branch ?? null, mainBranch: tab.info.mainBranch ?? null }, next)) {
+        return;
+      }
+      patch(id, { views: closed.tabs, view: closed.active });
+      config.saved?.(tab.info.dir, next);
     },
     pickView: (id: string, view: string) => {
       activate(id);

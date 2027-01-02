@@ -477,3 +477,37 @@ describe('frames in a folder without an app', () => {
     expect((await ok({ op: 'list' })).frames).toMatchObject({ ok: true, ext: 'tsx' });
   });
 });
+
+describe('shape and connector items', () => {
+  const shape = (kind = 'rect', fill = 'blue') => JSON.stringify({ shape: kind, title: 'Box', text: 'Hello', fill });
+
+  it('keeps shape and connector content in json files', async () => {
+    const board = await created();
+    const box = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Shape, content: shape(), id: 's1' } })).item!;
+    const ends = { from: { item: 's1', side: 'e', x: 0, y: 0 }, to: { item: null, side: null, x: 200, y: 100 }, route: 'elbow', label: '', startArrow: false, endArrow: true };
+    const line = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Connector, content: JSON.stringify(ends), id: 'c1' } })).item!;
+    const dir = join(root, '.feega/boards/pricing');
+
+    expect(box.source).toBe('s1.json');
+    expect(line.source).toBe('c1.json');
+    expect(JSON.parse(readFileSync(join(dir, 's1.json'), 'utf8')).shape).toBe('rect');
+    expect(JSON.parse(readFileSync(join(dir, 'c1.json'), 'utf8')).from.item).toBe('s1');
+  });
+
+  it('refuses bad shape and connector content', async () => {
+    const board = await created();
+
+    expect(await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Shape, content: '{"shape":"blob"}' } })).toMatchObject({ ok: false });
+    expect(await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Connector, content: '{"route":"nope"}' } })).toMatchObject({ ok: false });
+  });
+
+  it('updates a shape and a connector in place', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Shape, content: shape(), id: 's1' } });
+
+    await ok({ op: 'update', board: board.id, id: 's1', patch: { content: shape('ellipse', 'green') } });
+
+    expect(JSON.parse(readFileSync(join(root, '.feega/boards/pricing/s1.json'), 'utf8'))).toMatchObject({ shape: 'ellipse', fill: 'green' });
+    expect(await answer(root, { op: 'update', board: board.id, id: 's1', patch: { content: '{"shape":"blob"}' } })).toMatchObject({ ok: false });
+  });
+});

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToHost, type ChatRow } from '../messages';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
-import { openAgent } from './agent-open';
+import { openAgent, mainInstead } from './agent-open';
 import { ai, chatState } from './ai-state.svelte';
 
 const chat = (id: string, slug: string, updatedAt: number): ChatRow => ({ id, agent: 'claude' as never, slug, title: id, updatedAt, running: false });
@@ -84,5 +84,22 @@ describe('a new chat on a computer without the role provider', () => {
     ai.agents = [found('claude', false), found('goose', false)];
 
     expect(started('claude')).toEqual(['claude', 'claude']);
+  });
+});
+
+describe('the main chat when a panel holds its chat after a reload', () => {
+  const rows = [
+    { id: 'clicked', slug: null, updatedAt: 1 },
+    { id: 'newer', slug: null, updatedAt: 2 },
+    { id: 'fresh', slug: null, updatedAt: 3 }
+  ] as never;
+
+  it('goes back to the chat it showed', () => {
+    expect(mainInstead(rows, new Set(['fresh']), 'clicked')?.id).toBe('clicked');
+  });
+
+  it('takes the latest free one when that chat is held or gone', () => {
+    expect(mainInstead(rows, new Set(['fresh']), 'fresh')?.id).toBe('newer');
+    expect(mainInstead(rows, new Set(), null)?.id).toBe('fresh');
   });
 });

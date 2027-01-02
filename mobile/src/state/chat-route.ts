@@ -1,3 +1,5 @@
+import { NO_PROJECT } from '../transport/types';
+
 export enum ChatPlace {
   NewNoProject = 'new-no-project',
   ComputerProject = 'computer-project',
@@ -14,6 +16,12 @@ export enum CloudAccess {
   None = 'none'
 }
 
+export enum FreePlace {
+  Auto = 'auto',
+  Computer = 'computer',
+  Cloud = 'cloud'
+}
+
 export enum Route {
   Computer = 'computer',
   Cloud = 'cloud',
@@ -24,10 +32,19 @@ export type RouteInput = {
   place: ChatPlace;
   computer: ComputerState;
   cloud: CloudAccess;
+  free: FreePlace;
 };
 
-export function routeOf({ place, computer, cloud }: RouteInput): Route {
+export const freePlaceOf = (on: string | undefined): FreePlace => Object.values(FreePlace).find((one) => one === on) ?? FreePlace.Auto;
+
+export const headProjectOf = (named: string | undefined): string => (named && named !== NO_PROJECT ? named : '');
+
+export function routeOf({ place, computer, cloud, free }: RouteInput): Route {
   if (place === ChatPlace.CloudProject) {
+    return Route.Cloud;
+  }
+
+  if (place === ChatPlace.NewNoProject && free === FreePlace.Cloud && cloud === CloudAccess.Has) {
     return Route.Cloud;
   }
 
@@ -35,7 +52,7 @@ export function routeOf({ place, computer, cloud }: RouteInput): Route {
     return Route.Computer;
   }
 
-  if (place === ChatPlace.NewNoProject && cloud === CloudAccess.Has) {
+  if (place === ChatPlace.NewNoProject && free !== FreePlace.Computer && cloud === CloudAccess.Has) {
     return Route.Cloud;
   }
 

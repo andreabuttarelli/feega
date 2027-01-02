@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,8 @@ import { BEHIND_LIMIT, IDLE_CLOSE_MS } from '../../../desktop/src/main/behind';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
-import { DeskAct } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { PublishMark } from '../../../inspect/src/webview/publish-button';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
@@ -23,7 +24,16 @@ let logged: unknown[][];
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 const saved = () => JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'));
+const writeChats = (dir: string, ids: string[]) => {
+  mkdirSync(join(dir, '.feega', 'chats'), { recursive: true });
+  const rows = Object.fromEntries(ids.map((id, at) => [id, { id, agent: 'claude', slug: null, title: id, createdAt: at, updatedAt: at, archived: false }]));
+  writeFileSync(join(dir, '.feega', 'chats', 'index.json'), JSON.stringify(rows));
+};
 const last = (kind: Order) => orders.filter((order) => order.do === kind).at(-1);
+const SUMMARY_FIELDS = ['working', 'waiting', 'editing', 'publishMark', 'publishDisabled', 'canPublish', 'hasGit', 'workingChats', 'waitingChats'] as const satisfies readonly (keyof DeskSummary)[];
+type MissingSummaryField = Exclude<keyof DeskSummary, (typeof SUMMARY_FIELDS)[number]>;
+const summaryCoversDesk: MissingSummaryField extends never ? true : never = true;
+const snakeOf = (field: string) => field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 const up = async (at: number, port: number) => {
   hosts[at].events.onUrl(`http://127.0.0.1:${port}/`);
   await settled();
@@ -839,5 +849,388 @@ describe('a project opened for the phone', () => {
 
     expect(at.url).toBeNull();
     expect(hostOf(dirs[3])).toEqual([]);
+  });
+});
+
+describe('the chats in the sidebar', () => {
+  it('holds a wanted chat until the page asks, then pushes it at once when ready', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toHaveLength(0);
+    expect(desk.takeChat('project-1')).toBe('one');
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toMatchObject([{ label: 'project-1', payload: 'one' }]);
+  });
+
+  const addChat = (desk: ReturnType<typeof service>, key: string, chat: string) => desk.hear({ say: 'act', label: 'project-1', act: DeskAct.AddChat, key, chat });
+  const pushedAdds = () => orders.filter((order) => order.do === Order.Push && order.event === 'add-chat');
+
+  it('hands add chat to an open project at once when its page has taken its asks', async () => {
+    writeChats(blog, ['two']);
+    const desk = service();
+    await opened(desk, blog);
+    await opened(desk, shop);
+    desk.takeTab('project-1');
+    orders = [];
+
+    addChat(desk, 'project-1', 'two');
+    await settled();
+
+    expect(pushedAdds()).toMatchObject([{ label: 'project-1', payload: 'two' }]);
+    expect(desk.takeTab('project-1')).toEqual([]);
+  });
+
+  it('holds add chat for a project that is not open yet, taken once', async () => {
+    writeChats(blog, ['two']);
+    settingsStore(data).visit(blog);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    addChat(desk, blog, 'two');
+    await settled();
+
+    expect(desk.projects().map((project) => project.dir)).toEqual([shop, blog]);
+    expect(pushedAdds()).toHaveLength(0);
+    expect(desk.takeTab('project-2')).toEqual([{ act: DeskAct.AddChat, tab: 'two' }]);
+    expect(desk.takeTab('project-2')).toEqual([]);
+  });
+
+  it('opens nothing and hands nothing when the chat to add to is gone', async () => {
+    writeChats(blog, ['two']);
+    settingsStore(data).visit(blog);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    addChat(desk, blog, 'gone');
+    await settled();
+
+    expect(hosts).toHaveLength(1);
+    expect(pushedAdds()).toHaveLength(0);
+    expect(desk.takeTab('project-1')).toEqual([]);
+  });
+
+  it('lists an empty chat that is on screen with another', async () => {
+    writeChats(shop, ['one', 'blank']);
+    const index = join(shop, '.feega', 'chats', 'index.json');
+    const rows = JSON.parse(readFileSync(index, 'utf8'));
+    writeFileSync(index, JSON.stringify({ ...rows, blank: { ...rows.blank, title: '' } }));
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ToggleRail, key: '' });
+    orders = [];
+
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['blank', 'one'] });
+    await new Promise((done) => setTimeout(done, 600));
+    const state = last(Order.State) as { state: { chats: { chat: string }[] } };
+
+    expect(state.state.chats.map((row) => row.chat)).toContain('blank');
+  });
+
+  it('leaves the project where it was when the wanted chat is gone', async () => {
+    writeChats(blog, ['two']);
+    settingsStore(data).visit(blog);
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: blog, chat: 'gone' });
+    await settled();
+
+    expect(desk.current()).toBe('project-1');
+    expect(hosts).toHaveLength(1);
+    expect(last(Order.Show)).toBeUndefined();
+  });
+
+  it('drops a picked chat that disappeared from the index', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    writeChats(shop, []);
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: 'project-1', chat: 'one' });
+    await settled();
+    const state = last(Order.State) as { state: { chats: unknown[] } };
+
+    expect(state.state.chats).toEqual([]);
+  });
+
+  it('finds a wanted chat through a symlinked folder', async () => {
+    writeChats(shop, ['one']);
+    const link = join(data, 'shop-link');
+    symlinkSync(shop, link);
+    settingsStore(data).visit(link);
+    const desk = service();
+    await opened(desk, shop);
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: link, chat: 'one' });
+    await settled();
+    const openedLink = desk.projects().find((project) => project.dir === link);
+
+    expect(openedLink).toBeDefined();
+    expect(desk.takeChat(openedLink!.label)).toBe('one');
+  });
+
+  it('does not treat the home spare as ready for chats', async () => {
+    writeChats(shop, ['one', 'two']);
+    const { desk, label } = await atHome();
+
+    expect(desk.takeChat(label)).toBeNull();
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+    orders = [];
+
+    desk.hear({ say: 'act', label, act: DeskAct.Switch, key: label, chat: 'two' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'open-chat')).toEqual([]);
+    expect(desk.takeChat(label)).toBe('two');
+    expect(desk.takeChat(label)).toBeNull();
+  });
+
+  it('remembers the sidebar open in the desktop settings', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: false, railWidth: 288 } });
+
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ToggleRail, key: '' });
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.SetRailWidth, key: '360' });
+
+    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true, railWidth: 360 } });
+    expect(saved().railOpen).toBe(true);
+    expect(saved().railWidth).toBe(360);
+    const again = service();
+    await opened(again, shop);
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: true, railWidth: 360 } });
+  });
+
+  it('keeps the project selection in the state and brings forward a selected project', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const shopKey = desk.projects()[0]!.label;
+    const blogKey = desk.projects()[1]!.label;
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey });
+    await settled();
+    const state = last(Order.State) as { state: { filter: { keys: string[] } } };
+
+    expect(state.state.filter.keys).toEqual([shopKey]);
+    expect(desk.current()).toBe(shopKey);
+    expect(saved().projectFilter.keys).toEqual([shopKey]);
+    expect(blogKey).not.toBe(shopKey);
+  });
+
+  it('adds a project brought forward from outside the selection', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const [shopKey, blogKey] = desk.projects().map((project) => project.label);
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.Switch, key: blogKey! });
+    await settled();
+
+    expect(desk.current()).toBe(blogKey);
+    expect(saved().projectFilter.keys).toEqual([shopKey!, blogKey!]);
+  });
+
+  it('saves a named selection by folder and skips a folder that is gone', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const [shopKey, blogKey] = desk.projects().map((project) => project.label);
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterToggle, key: blogKey! });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterSave, key: 'work' });
+    await settled();
+
+    expect(saved().projectSelections).toEqual([{ name: 'work', folders: [shop, blog] }]);
+
+    rmSync(blog, { recursive: true, force: true });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterAll, key: '' });
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterNamed, key: 'work' });
+    await settled();
+    const state = last(Order.State) as { state: { filter: { keys: string[]; name: string | null } } };
+
+    expect(state.state.filter).toMatchObject({ keys: [shopKey], name: 'work' });
+  });
+
+  it('leaves the selection when its last project closes and goes back to all', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    const shopKey = desk.projects()[0]!.label;
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.FilterOnly, key: shopKey });
+    await settled();
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.CloseProject, key: shopKey });
+    await settled();
+
+    expect(saved().projectFilter.keys).toEqual([]);
+    expect(desk.current()).toBe(desk.projects()[0]?.label);
+  });
+
+  it('recovers the selection by folder when open project labels move on restart', async () => {
+    const store = settingsStore(data);
+    store.remember([shop, blog], blog);
+    store.setProjectFilter({ keys: ['project-1'], folders: [blog], name: null });
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+
+    expect(saved().projectFilter).toEqual({ keys: ['project-2'], folders: [blog], name: null });
+  });
+
+  it('keeps the name of a saved selection when a folder opens at start', async () => {
+    const store = settingsStore(data);
+    store.setProjectSelections([{ name: 'work', folders: [shop] }]);
+    store.setProjectFilter({ keys: ['project-1'], folders: [shop], name: 'work' });
+    const desk = service({ store, home });
+    desk.rest();
+    await settled();
+    await up(0, 4100);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+    desk.hear({ say: 'start', dir: shop });
+    await vi.waitFor(() => expect(desk.projects()).toHaveLength(1));
+
+    expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
+  });
+
+  it('saves a chat rail change and broadcasts it to every open project', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    orders = [];
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.ChatRail, key: JSON.stringify({ op: 'pin', id: 'one' }) });
+    await settled();
+
+    expect(saved().chatRail.pins).toEqual(['one']);
+    const states = orders.filter((order) => order.do === Order.State) as { label: string; state: { chatRail: { pins: string[] } } }[];
+    expect(new Set(states.map((order) => order.label))).toEqual(new Set(['project-1', 'project-2']));
+    expect(states.every((order) => order.state.chatRail.pins[0] === 'one')).toBe(true);
+  });
+
+  it('seeds one chat group once and never forgets chats missing from a scene', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['one', 'two'] });
+    await settled();
+    const seeded = saved().chatRail;
+    expect(seeded.groups).toHaveLength(1);
+    expect(seeded.groups[0].chats).toEqual(['one', 'two']);
+
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['three', 'four'] });
+    await settled();
+
+    expect(saved().chatRail).toEqual(seeded);
+  });
+
+  it('pushes no state when nothing changed', async () => {
+    writeChats(shop, ['one']);
+    const desk = service();
+    await opened(desk, shop);
+    const before = orders.filter((order) => order.do === Order.State).length;
+
+    desk.refresh();
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false });
+    await settled();
+
+    expect(orders.filter((order) => order.do === Order.State)).toHaveLength(before);
+  });
+
+  it('remembers the tabs of every project and shows them for a project not woken yet', async () => {
+    const first = service();
+    await opened(first, shop);
+    await opened(first, blog);
+    const remembered = [{ id: 'home', title: 'Home', closable: true, kind: 'page' }];
+    first.hear({ say: 'views', label: 'project-1', tabs: remembered, active: 'home', branch: 'main', mainBranch: 'main' });
+    await first.close();
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: remembered, active: 'home' });
+    hosts = [];
+    orders = [];
+
+    const second = service();
+    second.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    second.hear({ say: 'loaded', label: 'project-2' });
+    const state = last(Order.State) as { state: { projects: { key: string; tabs?: { id: string }[] }[] } };
+
+    expect(state.state.projects.find((project) => project.key === 'project-1')?.tabs?.map((tab) => tab.id)).toEqual(['home']);
+  });
+
+  it('closes a tab of a project not woken yet at once, without waking it', async () => {
+    const store = settingsStore(data);
+    store.setTabs(shop, {
+      tabs: [
+        { id: 'home', title: 'Home', closable: true, kind: 'page' },
+        { id: 'about', title: 'About', closable: true, kind: 'page' }
+      ],
+      active: 'home'
+    });
+    store.remember([shop, blog], blog);
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4101);
+    desk.hear({ say: 'loaded', label: 'project-2' });
+    const before = hosts.length;
+
+    desk.hear({ say: 'act', label: 'project-2', act: DeskAct.CloseTab, key: 'project-1', tab: 'about' });
+    await settled();
+
+    expect(hosts).toHaveLength(before);
+    expect(saved().projectTabs[shop]).toMatchObject({ tabs: [{ id: 'home' }], active: 'home' });
+  });
+
+  it('holds tab actions again while an editor reloads', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.takeTab('project-1');
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'home' });
+    expect(last(Order.Push)).toMatchObject({ event: 'show-tab', payload: 'home' });
+    orders = [];
+
+    await desk.reload();
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ShowTab, key: 'project-1', tab: 'about' });
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'show-tab')).toEqual([]);
+    expect(desk.takeTab('project-1')).toEqual([{ act: DeskAct.ShowTab, tab: 'about' }]);
+  });
+
+  it('forwards every summary field to the state', async () => {
+    writeChats(shop, ['one', 'two']);
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'summary', label: 'project-1', working: true, waiting: 2, editing: true, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true, workingChats: ['one'], waitingChats: ['two'] });
+    await new Promise((done) => setTimeout(done, 600));
+    const state = last(Order.State) as { state: { projects: { key: string; waiting: number; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean }[]; chats: { chat: string; state: string }[] } };
+
+    expect(state.state.projects.find((project) => project.key === 'project-1')).toMatchObject({ waiting: 2, publishMark: PublishMark.Running, publishDisabled: true, canPublish: true, hasGit: true });
+    expect(state.state.chats.find((row) => row.chat === 'one')?.state).toBe('working');
+    expect(state.state.chats.find((row) => row.chat === 'two')?.state).toBe('waiting');
+  });
+
+  it('keeps the bridge and Rust summary fields equal to DeskSummary', () => {
+    const bridge = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
+    const rust = readFileSync(new URL('../src/desk.rs', import.meta.url), 'utf8');
+    const bridgeSummary = bridge.split('\n').find((line) => line.includes('summary:')) ?? '';
+    const rustStart = rust.indexOf('pub fn desk_summary');
+    const rustSummary = rust.slice(rustStart, rust.indexOf('desk.tell', rustStart));
+
+    expect(summaryCoversDesk).toBe(true);
+    SUMMARY_FIELDS.forEach((field) => {
+      expect(bridgeSummary).toContain(field);
+      expect(rustSummary).toContain(`${snakeOf(field)}:`);
+    });
   });
 });

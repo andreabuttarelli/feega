@@ -57,10 +57,17 @@ describe('cloud api client Feega credits', () => {
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/credits', method: 'GET', auth: 'Bearer jwt-1' });
   });
 
-  it('carries the month and the plan page when the account has monthly plans', async () => {
-    const { api } = recorder(200, { balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+  it('reads the credit use of the account by period', async () => {
+    const { api, calls } = recorder(200, { by: 'week', periods: [{ start: '2026-12-28', credits: 6 }] });
 
-    expect(await api.credits()).toEqual({ balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+    expect(await api.creditUse('week' as never)).toEqual([{ start: '2026-12-28', credits: 6 }]);
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/credits/use?by=week', method: 'GET' });
+  });
+
+  it('carries the month and the plan page when the account has monthly plans', async () => {
+    const { api } = recorder(200, { balance: 900, monthly: 500, monthlyTotal: 800, renewsAt: '2027-01-23T12:00:00.000Z', plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+
+    expect(await api.credits()).toEqual({ balance: 900, monthly: 500, monthlyTotal: 800, renewsAt: '2027-01-23T12:00:00.000Z', plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
   });
 
   it('carries the models that stand out', async () => {

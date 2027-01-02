@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { KeptStatus, keptChatId, type KeptTurnInput } from './kept-chats';
 import { Result, type Outcome } from './open';
-import { Phase, startInCloud, startsIn, wakeOf, type WakeStore, type Waiting } from './wake';
+import { loadPicturesFor, type CloudFetch } from './pictures';
+import { Phase, startInCloud, startsIn, wakeOf, type KeptPending, type KeptPort, type WakeStore, type Waiting } from './wake';
 
 const message = (mid: string, chat: string | null = null): Waiting => ({ mid, text: mid, chat, at: 1 });
 const READY: Outcome = { result: Result.Ready, sid: 's' };
@@ -424,5 +426,531 @@ describe('a new chat that is still leaving for the Cloud', () => {
     await late;
 
     expect(calls).toEqual(['adopt:new:a', 'adopt:cloud-p1|c-new:b']);
+  });
+});
+
+function fakeKept(options: {
+  saveStatus?: () => KeptStatus;
+  pendingData?: (uuid: string) => KeptPending | null;
+  pendingError?: () => Error | null;
+  movedError?: () => Error | null;
+  findData?: (project: string, machineChat: string) => Promise<string | null> | string | null;
+} = {}) {
+  let seq = 0;
+  const saves: { project: string; uuid: string; turns: KeptTurnInput[]; machineChat?: string | null }[] = [];
+  const moves: { uuid: string; machineChat: string; mids: string[] }[] = [];
+  const port: KeptPort = {
+    newId: () => `uuid-${++seq}`,
+    save: async (project, uuid, turns, machineChat) => {
+      saves.push({ project, uuid, turns, machineChat });
+
+      return options.saveStatus ? options.saveStatus() : KeptStatus.Ok;
+    },
+    pending: async (uuid) => {
+      const error = options.pendingError?.();
+      if (error) {
+        throw error;
+      }
+
+      return options.pendingData ? options.pendingData(uuid) : null;
+    },
+    moved: async (uuid, machineChat, mids) => {
+      const error = options.movedError?.();
+      if (error) {
+        throw error;
+      }
+
+      moves.push({ uuid, machineChat, mids });
+    },
+    find: async (project, machineChat) => (options.findData ? options.findData(project, machineChat) : null)
+  };
+
+  return { port, saves, moves };
+}
+
+describe('kept cloud chats', () => {
+  it('saves question and direct answer without opening the machine', async () => {
+    const opened: string[] = [];
+    const delivered: Waiting[] = [];
+    const kept = fakeKept();
+    let resolveAnswer!: (text: string | null) => void;
+    const answer = new Promise<string | null>((resolve) => {
+      resolveAnswer = resolve;
+    });
+
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      deliver: async (_project, one) => (delivered.push(one), 'cloud-p1|c1')
+    });
+
+    const sending = wake.send('p1', message('m1'), answer);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(kept.saves).toEqual([
+      { project: 'p1', uuid: 'uuid-1', turns: [{ mid: 'm1', role: 'user', text: 'm1' }], machineChat: undefined }
+    ]);
+    expect(opened).toEqual([]);
+
+    resolveAnswer('direct reply');
+    await sending;
+
+    expect(kept.saves).toEqual([
+      { project: 'p1', uuid: 'uuid-1', turns: [{ mid: 'm1', role: 'user', text: 'm1' }], machineChat: undefined },
+      { project: 'p1', uuid: 'uuid-1', turns: [{ mid: 'm1:a', role: 'assistant', text: 'direct reply' }], machineChat: undefined }
+    ]);
+    expect(opened).toEqual([]);
+    expect(delivered).toEqual([]);
+    expect(wake.of('p1').waiting).toEqual([]);
+    expect(wake.sentAs('p1')).toBe(keptChatId('p1', 'uuid-1'));
+  });
+
+  it('opens once on needs work and hands over unmoved turns in order', async () => {
+    const opened: string[] = [];
+    const adopted: { messages: Waiting[]; chat: string | null }[] = [];
+    const delivered: Waiting[] = [];
+    const kept = fakeKept({
+      pendingData: () => ({
+        machineChat: null,
+        turns: [{ mid: 'm1', text: 'q1', reply: 'a1', mids: ['m1', 'm1:a'] }]
+      })
+    });
+
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      adopt: async (_project, messages, chat) => {
+        adopted.push({ messages, chat });
+
+        return 'cloud-p1|machine-1';
+      },
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return one.chat ?? 'cloud-p1|machine-1';
+      }
+    });
+
+    await wake.send('p1', message('m2', keptChatId('p1', 'uuid-1')), Promise.resolve(null));
+
+    expect(opened).toEqual(['p1']);
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0].messages.map((one) => [one.mid, one.reply])).toEqual([['m1', 'a1']]);
+    expect(kept.moves).toEqual([
+      { uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m1', 'm1:a'] },
+      { uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m2'] }
+    ]);
+    expect(delivered.map((one) => [one.mid, one.chat])).toEqual([['m2', 'cloud-p1|machine-1']]);
+    expect(wake.of('p1').waiting).toEqual([]);
+  });
+
+  it('keeps a failed save on the phone and retries without opening', async () => {
+    let failing = true;
+    const opened: string[] = [];
+    const store = memory();
+    const kept = fakeKept({
+      saveStatus: () => (failing ? KeptStatus.Failed : KeptStatus.Ok)
+    });
+
+    const first = wakeOf({
+      store,
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await first.send('p1', message('m1'), Promise.resolve('reply-1'));
+
+    expect(opened).toEqual([]);
+    expect(first.of('p1').waiting).toHaveLength(1);
+    expect(first.of('p1').waiting[0]).toMatchObject({ mid: 'm1', reply: 'reply-1', kept: 'uuid-1' });
+
+    failing = false;
+    const second = wakeOf({
+      store,
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await second.load();
+    await second.retry('p1');
+
+    expect(opened).toEqual([]);
+    expect(second.of('p1').waiting).toEqual([]);
+    expect(kept.saves.at(-1)).toEqual({
+      project: 'p1',
+      uuid: 'uuid-1',
+      turns: [
+        { mid: 'm1', role: 'user', text: 'm1' },
+        { mid: 'm1:a', role: 'assistant', text: 'reply-1' }
+      ],
+      machineChat: undefined
+    });
+  });
+
+  it('falls back to opening and adopting when the server returns not_offered', async () => {
+    const opened: string[] = [];
+    const adopted: Waiting[][] = [];
+    const kept = fakeKept({ saveStatus: () => KeptStatus.NotOffered });
+
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        adopted.push(messages);
+
+        return 'cloud-p1|c1';
+      },
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await wake.send('p1', message('m1'), Promise.resolve('reply-1'));
+
+    expect(opened).toEqual(['p1']);
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0]).toMatchObject([{ mid: 'm1', reply: 'reply-1' }]);
+    expect(wake.of('p1').waiting).toEqual([]);
+  });
+
+  it('puts two quick messages in a new chat into the same kept chat', async () => {
+    const opened: string[] = [];
+    const kept = fakeKept();
+
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async (project) => (opened.push(project), READY),
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await Promise.all([
+      wake.send('p1', message('m1', null), Promise.resolve('r1')),
+      wake.send('p1', message('m2', null), Promise.resolve('r2'))
+    ]);
+
+    expect(opened).toEqual([]);
+    expect([...new Set(kept.saves.map((entry) => entry.uuid))]).toEqual(['uuid-1']);
+    expect(wake.sentAs('p1')).toBe(keptChatId('p1', 'uuid-1'));
+  });
+
+  it('saves later direct answers on a moved chat and hands them over on next work', async () => {
+    const adopted: { messages: Waiting[]; chat: string | null }[] = [];
+    const delivered: Waiting[] = [];
+    const kept = fakeKept({
+      pendingData: () => ({
+        machineChat: 'cloud-p1|m-existing',
+        turns: [{ mid: 'm2', text: 'q2', reply: 'a2', mids: ['m2', 'm2:a'] }]
+      })
+    });
+
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages, chat) => {
+        adopted.push({ messages, chat });
+
+        return chat ?? 'cloud-p1|m-new';
+      },
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return one.chat ?? 'cloud-p1|m-new';
+      }
+    });
+
+    await wake.send('p1', { ...message('m2', 'cloud-p1|m-existing'), kept: 'uuid-9', machineChat: 'cloud-p1|m-existing' }, Promise.resolve('a2'));
+    expect(kept.saves[0]).toMatchObject({ uuid: 'uuid-9', machineChat: 'cloud-p1|m-existing' });
+
+    await wake.send('p1', { ...message('m3', 'cloud-p1|m-existing'), kept: 'uuid-9', machineChat: 'cloud-p1|m-existing' });
+    expect(adopted).toEqual([{ messages: [expect.objectContaining({ mid: 'm2', reply: 'a2' })], chat: 'cloud-p1|m-existing' }]);
+    expect(kept.moves).toEqual([
+      { uuid: 'uuid-9', machineChat: 'cloud-p1|m-existing', mids: ['m2', 'm2:a'] },
+      { uuid: 'uuid-9', machineChat: 'cloud-p1|m-existing', mids: ['m3'] }
+    ]);
+    expect(delivered.map((one) => [one.mid, one.chat])).toEqual([['m3', 'cloud-p1|m-existing']]);
+  });
+
+  it('clears saved and in-memory state on clear', async () => {
+    const store = memory();
+    const kept = fakeKept({ saveStatus: () => KeptStatus.Failed });
+    const wake = wakeOf({
+      store,
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|c1'
+    });
+
+    await wake.send('p1', message('m1'), Promise.resolve('r1'));
+    expect(wake.of('p1').waiting).toHaveLength(1);
+
+    await wake.clear();
+    expect(wake.of('p1').waiting).toEqual([]);
+    expect(store.text).toBe('{}');
+  });
+
+  it('links a kept chat after deliver even when nothing was adopted and retries failed links', async () => {
+    let failMove = true;
+    const store = memory();
+    const delivered: Waiting[] = [];
+    const kept = fakeKept({
+      movedError: () => (failMove ? new Error('offline') : null)
+    });
+
+    const first = wakeOf({
+      store,
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|machine-1';
+      }
+    });
+
+    await first.send('p1', message('m1', keptChatId('p1', 'uuid-1')), Promise.resolve(null));
+
+    expect(delivered).toHaveLength(1);
+    expect(first.of('p1').waiting).toEqual([]);
+    expect(kept.moves).toEqual([]);
+
+    failMove = false;
+    const second = wakeOf({
+      store,
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|machine-2';
+      }
+    });
+
+    await second.load();
+    await second.retry('p1');
+
+    expect(delivered).toHaveLength(1);
+    expect(kept.moves).toEqual([{ uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m1'] }]);
+  });
+
+  it('keeps queued messages of one kept chat in the machine chat already moved', async () => {
+    let failOnce = true;
+    const delivered: Waiting[] = [];
+    const kept = fakeKept({
+      pendingData: () => ({ machineChat: null, turns: [] }),
+      movedError: () => {
+        if (failOnce) {
+          failOnce = false;
+
+          return new Error('offline');
+        }
+
+        return null;
+      }
+    });
+    let seq = 0;
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return one.chat ?? `cloud-p1|machine-${++seq}`;
+      }
+    });
+    const chat = keptChatId('p1', 'uuid-1');
+
+    await Promise.all([wake.send('p1', message('m1', chat)), wake.send('p1', message('m2', chat))]);
+
+    expect(delivered.map((one) => [one.mid, one.chat])).toEqual([
+      ['m1', null],
+      ['m2', 'cloud-p1|machine-1']
+    ]);
+    expect(kept.moves).toEqual([{ uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m2'] }]);
+  });
+
+  it('keeps the message waiting when kept pending throws', async () => {
+    const delivered: Waiting[] = [];
+    const kept = fakeKept({ pendingError: () => new Error('down') });
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|machine-1';
+      }
+    });
+
+    await wake.send('p1', message('m1', keptChatId('p1', 'uuid-1')), Promise.resolve(null));
+
+    expect(delivered).toEqual([]);
+    expect(wake.of('p1').phase).toBe(Phase.Refused);
+    expect(wake.of('p1').waiting.map((one) => one.mid)).toEqual(['m1']);
+  });
+
+  it('keeps the hand over waiting until its pictures can be loaded, then marks it moved on retry', async () => {
+    let signedIn = false;
+    const kept = fakeKept({
+      pendingData: () => ({
+        machineChat: null,
+        turns: [{ mid: 'm1', text: 'q1', reply: 'a1', mids: ['m1', 'm1:a'], pictures: [{ id: 'pic-1', mimeType: 'image/png' }] }]
+      })
+    });
+    const adopted: string[][] = [];
+    const api = { base: 'https://oh.feega.app', token: 'tok' };
+    const send: CloudFetch = async () => ({ ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => Uint8Array.from([1]).buffer });
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        const loaded: string[][] = [];
+        for (const one of messages) {
+          const pictures = await loadPicturesFor(signedIn ? api : undefined, one.pictures, send);
+          if (pictures.length > 0) {
+            loaded.push(pictures.map((picture) => picture.data));
+          }
+        }
+        adopted.push(...loaded);
+
+        return 'cloud-p1|machine-1';
+      },
+      deliver: async () => 'cloud-p1|machine-1'
+    });
+
+    await wake.send('p1', message('m2', keptChatId('p1', 'uuid-1')), Promise.resolve(null));
+
+    expect(adopted).toEqual([]);
+    expect(wake.of('p1').waiting.map((one) => one.mid)).toEqual(['m2']);
+    expect(kept.moves).toEqual([]);
+
+    signedIn = true;
+    await wake.retry('p1');
+
+    expect(adopted).toEqual([['AQ==']]);
+    expect(kept.moves).toContainEqual({ uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m1', 'm1:a'] });
+  });
+
+  it('hands over and marks moved when a waiting kept entry already has a reply', async () => {
+    const store = memory();
+    store.text = JSON.stringify({
+      p1: [{ mid: 'm1', text: 'q1', chat: keptChatId('p1', 'uuid-1'), at: 1, reply: 'a1', kept: 'uuid-1' }]
+    });
+    const adopted: Waiting[][] = [];
+    const kept = fakeKept();
+    const wake = wakeOf({
+      store,
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      adopt: async (_project, messages) => {
+        adopted.push(messages);
+
+        return 'cloud-p1|machine-1';
+      },
+      deliver: async () => 'cloud-p1|machine-1'
+    });
+
+    await wake.load();
+    await wake.retry('p1');
+
+    expect(adopted).toHaveLength(1);
+    expect(adopted[0].map((one) => [one.mid, one.reply])).toEqual([['m1', 'a1']]);
+    expect(kept.moves).toEqual([{ uuid: 'uuid-1', machineChat: 'cloud-p1|machine-1', mids: ['m1', 'm1:a'] }]);
+    expect(wake.movedTo(keptChatId('p1', 'uuid-1'))).toBe('cloud-p1|machine-1');
+  });
+
+  it('records movedTo instead of made for an existing kept chat', async () => {
+    const keptChat = keptChatId('p1', 'uuid-1');
+    const kept = fakeKept();
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|machine-1'
+    });
+
+    await wake.send('p1', message('m1', keptChat), Promise.resolve(null));
+
+    expect(wake.sentAs('p1')).toBeUndefined();
+    expect(wake.movedTo(keptChat)).toBe('cloud-p1|machine-1');
+  });
+
+  it('finds one uuid for two quick direct messages on a machine chat', async () => {
+    const found: string[] = [];
+    const kept = fakeKept({
+      findData: async (_project, machineChat) => {
+        found.push(machineChat);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        return 'found-uuid';
+      }
+    });
+    const wake = wakeOf({
+      store: memory(),
+      kept: kept.port,
+      open: async () => READY,
+      enter: async () => undefined,
+      deliver: async () => 'cloud-p1|m1'
+    });
+
+    await Promise.all([
+      wake.send('p1', message('m1', 'cloud-p1|m1'), Promise.resolve('r1')),
+      wake.send('p1', message('m2', 'cloud-p1|m1'), Promise.resolve('r2'))
+    ]);
+
+    expect(found).toEqual(['cloud-p1|m1']);
+    expect([...new Set(kept.saves.map((entry) => entry.uuid))]).toEqual(['found-uuid']);
+    expect(kept.saves.every((entry) => entry.machineChat === 'cloud-p1|m1')).toBe(true);
+  });
+
+  it('ignores a flush that finishes after clear', async () => {
+    const store = memory();
+    let finishOpen!: (outcome: Outcome) => void;
+    const delivered: Waiting[] = [];
+    const wake = wakeOf({
+      store,
+      open: () =>
+        new Promise<Outcome>((resolve) => {
+          finishOpen = resolve;
+        }),
+      enter: async () => undefined,
+      deliver: async (_project, one) => {
+        delivered.push(one);
+
+        return 'cloud-p1|m1';
+      }
+    });
+
+    const sending = wake.send('p1', message('m1'));
+    await new Promise((resolve) => setTimeout(resolve));
+    await wake.clear();
+    finishOpen(READY);
+    await sending;
+
+    expect(delivered).toEqual([]);
+    expect(wake.of('p1').waiting).toEqual([]);
+    expect(store.text).toBe('{}');
   });
 });

@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentEventKind, ConfigCategory, TaskKind, TaskState, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
+import type { TurnUsage } from '../usage/tokens';
 import { openAcpAgent } from './acp-session';
 import { ActionClass } from '../governance/action-class';
 import { Mode, allMode } from '../governance/policy-table';
@@ -215,6 +216,57 @@ describe('the ACP session', () => {
     await session.send('plan');
 
     expect(events.find((e) => e.kind === AgentEventKind.Plan)).toEqual({ kind: AgentEventKind.Plan, entries: [{ content: 'step one', status: 'in_progress' }] });
+  });
+
+  it('marks a background subagent from standard tool call data, without Claude metadata', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('standardagent');
+
+    const tool = events.flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : [])).find((one) => one.id === 'agent-std');
+    expect(tool).toMatchObject({ subagent: 'Audit accessibility', background: true });
+  });
+
+  it('reports a background subagent the standard subagent_update announces and ends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('subagentupdate');
+
+    expect(events.filter((e) => e.kind === AgentEventKind.Task).map((e) => e.task)).toEqual([
+      { id: 'child-1', kind: TaskKind.Subagent, title: 'Audit headings', status: 'running', state: TaskState.Running },
+      { id: 'child-1', kind: TaskKind.Subagent, title: 'Audit headings', status: 'idle', state: TaskState.Done }
+    ]);
+  });
+
+  it('never delivers an async task update the SDK schema rejects, and keeps the session alive', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { events, session } = await open();
+      sessions.push(session);
+
+      await session.send('asynctask');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Task)).toBe(false);
+      expect(events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toBe('after');
+      expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reports a command that outlives its tool call until its process exits', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('outlive 1');
+    await eventually(() => events.filter((e) => e.kind === AgentEventKind.Task).length >= 2);
+
+    expect(events.filter((e) => e.kind === AgentEventKind.Task).map((e) => e.task)).toEqual([
+      { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 1', status: 'sleep 1', command: 'sleep 1', state: TaskState.Running },
+      { id: 'bg-1', kind: TaskKind.Command, title: 'sleep 1', status: 'sleep 1', command: 'sleep 1', state: TaskState.Done }
+    ]);
   });
 
   it('marks the Task calls as subagents and their child calls with the parent', async () => {
@@ -512,13 +564,21 @@ describe('the ACP session', () => {
     await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
   });
 
-  it('signs in with the login method the agent offers when it asks for authentication', async () => {
-    const { events, session } = await open(Policy.Ask, ['login']);
+  it('never signs in a background start, and still signs in the start a person asked for', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'acp-auth-')), 'calls.log');
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const deps = { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, probe: true as const, emit: () => undefined, files: { read: async () => '', write: async () => undefined } };
+
+    await expect(openAcpAgent({ command: process.execPath, args: [FAKE, 'login', `authlog=${log}`] }, deps)).rejects.toThrow();
+    expect(existsSync(log) ? readFileSync(log, 'utf8') : '').toBe('');
+
+    const { events, session } = await open(Policy.Ask, ['login', `authlog=${log}`]);
     sessions.push(session);
 
     await session.send('hello');
 
     expect(events.at(-1)).toEqual({ kind: AgentEventKind.Done, reason: 'end_turn' });
+    expect(readFileSync(log, 'utf8')).toBe('fake_login\n');
   });
 
   it('resumes the agent session without replaying its history into the transcript', async () => {
@@ -579,9 +639,9 @@ describe('the ACP session', () => {
   });
 
   describe('remote tool servers', () => {
-    const REMOTE = [
-      { name: 'web', type: 'http' as const, url: 'https://web.dev/mcp', headers: { Authorization: 'Bearer t' } },
-      { name: 'old', type: 'sse' as const, url: 'https://old.dev/sse', headers: {} }
+    const REMOTE: McpServerSpec[] = [
+      { name: 'web', type: 'http', url: 'https://web.dev/mcp', headers: { Authorization: 'Bearer t' } },
+      { name: 'old', type: 'sse', url: 'https://old.dev/sse', headers: {} }
     ];
 
     it('hands over the http servers with their headers and drops the kinds the agent does not take', async () => {
@@ -779,5 +839,68 @@ describe('a file an import just wrote', () => {
 
     expect(asked).toHaveLength(1);
     expect(written).toHaveLength(1);
+  });
+});
+
+describe('an agent that reports its limits', () => {
+  const openAsking = async (flags: string[]) => {
+    const heard: unknown[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE, ...flags] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onQuota: (quota) => heard.push(quota), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    return { session, heard };
+  };
+
+  it('answers when asked and passes on what it sends by itself', async () => {
+    const { session, heard } = await openAsking(['quota']);
+
+    expect(await session.quota?.()).toEqual({ windows: [{ window: 'PT5H', percent: 41 }] });
+    await session.send('limits', []);
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ windows: [{ window: 'PT5H', percent: 90 }] }]);
+  });
+
+  it('is not asked when it does not say it can', async () => {
+    const { session } = await openAsking([]);
+
+    expect(session.quota).toBeUndefined();
+  });
+});
+
+describe('an agent that says what a session cost', () => {
+  it('passes on the running total with its session', async () => {
+    const heard: unknown[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onCost: (cost) => heard.push(cost), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    await session.send('priced', []);
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ session: session.id, amount: 0.4, currency: 'USD', carried: false }]);
+  });
+
+  it('hands over what an answer used, with its model and a fresh id', async () => {
+    const heard: TurnUsage[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onTokens: (turn) => heard.push(turn), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    await session.send('billed', []);
+    await session.send('billed', []);
+
+    expect(heard.map((turn) => turn.rows.map((row) => row.model))).toEqual([['claude-sonnet-5-6'], ['claude-sonnet-5-6']]);
+    expect(heard[0]!.id).not.toBe(heard[1]!.id);
   });
 });

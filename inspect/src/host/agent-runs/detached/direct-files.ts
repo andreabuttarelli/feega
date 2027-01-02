@@ -10,7 +10,7 @@ export const directFiles = (cwd: string, directories: string[]): AgentFiles => (
     return slice(await readFile(join(root, rel), 'utf8'), from, count);
   },
   write: async (path, content) => {
-    const { root, rel } = placed([cwd], path);
+    const { root, rel } = placed([cwd, ...directories], path);
     await mkdir(dirname(join(root, rel)), { recursive: true });
     await writeFile(join(root, rel), content);
   }

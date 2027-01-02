@@ -31,7 +31,9 @@ Until you save, the project exists only in the tab: it counts as unsaved changes
 
 Feega Cloud opens a project in a remote sandbox on every device, a computer or a phone. Opening the project card goes straight to it. If a live session of the project already exists, you join it instead.
 
-The editor and the chat open first, while your files arrive and the site gets ready. Feega answers what you write right away, with your team's credits. A request that needs your files, or that has an attachment, leaves by itself when the project is ready. Both stay in the same chat. If you reload the page before the project is ready, the answers you got so far are lost.
+The editor and the chat open first, while your files arrive and the site gets ready. Feega answers what you write right away, with your team's credits. A request that needs your files, or that has an attachment, leaves by itself when the project is ready. Both stay in the same chat. A chat in Cloud is seen only by who wrote it; what it changes stays visible to the team. If you reload the page before the project is ready, the answers you got so far are lost.
+
+In a Cloud chat you can add pictures from the plus menu, paste or drop them. They can be PNG, JPEG, WebP or GIF, up to four in a message and 4 MB each after shrinking; a phone shrinks them to 1568 px before sending. Each picture shows a small preview you can remove, progress while it goes up, and a clear error that keeps your text and other pictures if it cannot be sent. Reopening the chat shows the pictures with the full screen viewer. When the chat moves on to the open project, its pictures go with it. Deleting the chat or the project removes them, and a picture never sent in a message goes after a day. If pictures are not enabled, the chat says it takes text only.
 
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 

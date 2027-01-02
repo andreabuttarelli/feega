@@ -19,7 +19,7 @@ export type AskHost = {
   root: () => string;
   run: Runners;
   now?: () => number;
-  say?: (agent: string, text: string) => Promise<boolean>;
+  say?: (agent: string, text: string) => Promise<boolean | string>;
   notify?: (agent: string, text: string) => Promise<void>;
   usage?: (agent: string) => number[];
   quiet?: () => boolean;

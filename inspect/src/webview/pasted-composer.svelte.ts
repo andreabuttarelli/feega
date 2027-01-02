@@ -74,6 +74,10 @@ export class PastedComposer {
     return from === -1 ? field : field.slice(0, from).trimEnd() + field.slice(from + undo.put!.length);
   }
 
+  prepend(items: Pasted[]): void {
+    this.#held.pasted = [...items, ...this.items];
+  }
+
   clear(): void {
     this.#held.pasted = [];
     this.#undo = null;

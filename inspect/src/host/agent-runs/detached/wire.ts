@@ -1,6 +1,9 @@
 import type { Socket } from 'node:net';
 import type { AgentEvent, Launch, McpServerSpec, Picture } from '../../ai/agent-session';
 import type { Stance } from '../../ai/permission-policy';
+import type { CostReading } from '../../usage/cost-ledger';
+import type { TurnUsage } from '../../usage/tokens';
+import type { AgentQuota } from '../../usage/quota';
 
 export enum Op {
   Attach = 'attach',
@@ -11,6 +14,7 @@ export enum Op {
   Mode = 'mode',
   Config = 'config',
   Policy = 'policy',
+  Quota = 'quota',
   Detach = 'detach',
   Stop = 'stop',
   FileResult = 'file-result'
@@ -21,7 +25,10 @@ export enum Frame {
   Record = 'record',
   Reply = 'reply',
   File = 'file',
-  Failed = 'failed'
+  Failed = 'failed',
+  Quota = 'quota',
+  Cost = 'cost',
+  Tokens = 'tokens'
 }
 
 export enum FileCall {
@@ -38,16 +45,20 @@ export type Command =
   | { op: Op.Mode; rid: number; id: string }
   | { op: Op.Config; rid: number; id: string; value: string }
   | { op: Op.Policy; policy: Stance }
+  | { op: Op.Quota; rid: number }
   | { op: Op.Detach }
   | { op: Op.Stop }
   | { op: Op.FileResult; id: number; content?: string; error?: string };
 
-export type Hello = { pid: number; id: string; resumed: boolean; images: boolean; steers: boolean; working: boolean; last: number };
+export type Hello = { pid: number; id: string; resumed: boolean; images: boolean; steers: boolean; limits?: boolean; working: boolean; last: number };
 
 export type Message =
   | ({ frame: Frame.Hello } & Hello)
   | { frame: Frame.Record; n: number; event: AgentEvent }
-  | { frame: Frame.Reply; rid: number; error?: string; injected?: boolean }
+  | { frame: Frame.Reply; rid: number; error?: string; code?: number; injected?: boolean; quota?: AgentQuota | null }
+  | { frame: Frame.Quota; quota: AgentQuota }
+  | { frame: Frame.Cost; cost: CostReading }
+  | { frame: Frame.Tokens; turn: TurnUsage }
   | { frame: Frame.File; id: number; call: FileCall; path: string; from?: number; count?: number; content?: string }
   | { frame: Frame.Failed; reason: string };
 

@@ -7,8 +7,8 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
-  import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
-  import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
+  import { FLOAT_MIN, defaultFloat, floatFrom, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
+  import { EDGE_CURSORS, EDGES, Edge, clampRect, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
@@ -17,6 +17,7 @@
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { ChatZ } from './chat-stack';
 
   type Props = {
     plan: ShellPlan;
@@ -44,10 +45,12 @@
     floating: boolean;
     alone?: boolean;
     floatKey: string;
+    resumedFloat?: Float | null;
+    onfloatchange?: (one: Float) => void;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, resumedFloat = null, onfloatchange = () => undefined, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -76,11 +79,12 @@
   const right = $derived(side === ChatSide.Right);
   const dockPx = $derived(dragged ?? plannedWidth(plan.widths[width], shellPx));
   const columnPx = $derived(floating ? 0 : dockPx);
+  const outerPx = $derived(floating || alone ? 0 : chatPanels.outer);
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
     left = shell?.getBoundingClientRect().left ?? 0;
-    room = { w: shellPx - chatPx, h: shellH - barPx };
+    room = { w: shellPx - chatPx - outerPx, h: shellH - barPx };
   });
 
   function grab(event: PointerEvent) {
@@ -96,7 +100,7 @@
       return;
     }
     const box = shell.getBoundingClientRect();
-    dragged = clampChat(Math.min(right ? box.right - event.clientX : event.clientX - box.left, box.width * CHAT_SHELL_SHARE));
+    dragged = clampChat(Math.min((right ? box.right - event.clientX : event.clientX - box.left) - outerPx, box.width * CHAT_SHELL_SHARE));
   }
 
   function release() {
@@ -112,17 +116,17 @@
     dragged = resumed ?? (widthKey === null ? null : savedChatWidth(widthKey));
   });
 
-  const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
   const GRIP = '[data-chat-grip]';
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
   type DragKind = (typeof DragKind)[keyof typeof DragKind];
   let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });
+  let remembered = $state.raw<Float | null>(null);
   let frame = $state<HTMLElement | null>(null);
   let holding = $state(false);
   let settling = $state(false);
 
-  const areaOf = (): Rect => ({ x: 0, y: barPx, w: shell?.clientWidth ?? 1200, h: (shell?.clientHeight ?? 800) - barPx });
+  const areaOf = (): Rect => ({ x: 0, y: barPx, w: shell?.clientWidth || 1200, h: (shell?.clientHeight || 800) - barPx });
   const shown = $derived(shownRect(float));
 
   $effect(() => {
@@ -134,7 +138,26 @@
     if (!floating) {
       return;
     }
-    float = savedFloat(floatKey, areaOf(), untrack(() => side));
+    const saved = untrack(() => remembered) ?? resumedFloat;
+    const next = saved ? floatFrom(JSON.stringify(saved), areaOf(), untrack(() => side)) : savedFloat(floatKey, areaOf(), untrack(() => side));
+    float = next;
+    untrack(() => onfloatchange(next));
+  });
+
+  $effect(() => {
+    const w = shellPx;
+    const h = shellH;
+    if (!floating || w <= 0 || h <= barPx) {
+      return;
+    }
+    const area = { x: 0, y: barPx, w, h: h - barPx };
+    const currentFloat = untrack(() => float);
+    const next = { ...clampRect(currentFloat, area, FLOAT_MIN), shrunk: currentFloat.shrunk };
+    if (next.x === currentFloat.x && next.y === currentFloat.y && next.w === currentFloat.w && next.h === currentFloat.h) {
+      return;
+    }
+    float = next;
+    untrack(() => onfloatchange(next));
   });
 
   $effect(() => {
@@ -179,9 +202,15 @@
     }
   };
 
+  const keepFloat = (next: Float) => {
+    remembered = next;
+    saveFloat(floatKey, next);
+    onfloatchange(next);
+  };
+
   const commit = (rect: Rect) => {
     float = { ...rect, shrunk: float.shrunk };
-    saveFloat(floatKey, float);
+    keepFloat(float);
   };
 
   function capturePointer(target: EventTarget | null, id: number) {
@@ -296,7 +325,7 @@
   }
 
   function floatUnder(event: PointerEvent, box: DOMRect) {
-    saveFloat(floatKey, { ...floatAtPointer(event, box), shrunk: false });
+    keepFloat({ ...floatAtPointer(event, box), shrunk: false });
     onfloat?.();
   }
 
@@ -395,7 +424,7 @@
 
   const shrink = () => {
     float = { ...float, shrunk: !float.shrunk };
-    saveFloat(floatKey, float);
+    keepFloat(float);
   };
 
   $effect(() => {
@@ -433,14 +462,14 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" style:--outer="{outerPx}px" style:--float-z={ChatZ.Floating} data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk ? '' : undefined}>
-      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
+      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} style:cursor={EDGE_CURSORS[edge]} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
       {#if float.shrunk}
         <div class="float-actions">
           <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
@@ -451,7 +480,7 @@
     </div>
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
-  <ViewArea {...views} {stage} {over} />
+  <ViewArea {...views} {stage} {over} inert={alone} />
   {#if lifting}<div class="lift-shield"></div>{/if}
   {#if landing}<div class="landing dock-hint" style={ghostStyle(landing, dockPx, barPx)} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
@@ -466,7 +495,7 @@
     position: relative;
     display: grid;
     flex: 1 1 0;
-    grid-template-columns: min(var(--cl-chat), var(--cl-chat-max)) minmax(0, 1fr);
+    grid-template-columns: calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--outer)) minmax(0, 1fr);
     grid-template-rows: calc(var(--sh-h32) + 2 * var(--sh-gap)) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
@@ -556,12 +585,16 @@
   }
 
   .chat-right {
-    grid-template-columns: minmax(0, 1fr) calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--sh-gap));
+    grid-template-columns: minmax(0, 1fr) calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--sh-gap) + var(--outer));
   }
 
   .chat-right > :global(.chat-column) {
     grid-column: 2;
-    margin-inline: 0 var(--sh-gap);
+    margin-inline: 0 calc(var(--sh-gap) + var(--outer));
+  }
+
+  .chat-shell:not(.chat-right) > :global(.chat-column) {
+    margin-left: calc(var(--rail-gap) + var(--outer));
   }
 
   .chat-right > :global(.view-area) {
@@ -659,7 +692,8 @@
   }
 
   .chat-shell.alone > :global(.chat-column) {
-    margin-right: var(--sh-gap);
+    margin-right: calc(var(--sh-gap) + var(--dock-r));
+    margin-left: calc(var(--rail-gap) + var(--dock-l));
   }
 
   .chat-shell.alone :global(.chat-column .head-slot) {
@@ -693,7 +727,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 40;
+    z-index: var(--float-z);
     width: var(--fw);
     height: var(--fh);
     margin: 0;
@@ -733,7 +767,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 41;
+    z-index: var(--float-z);
     width: var(--fw);
     height: var(--fh);
     transform: translate3d(var(--fx), var(--fy), 0);
@@ -779,17 +813,17 @@
     touch-action: none;
   }
 
-  .grip.n, .grip.s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
-  .grip.e, .grip.w { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+  .grip.n, .grip.s { left: 10px; right: 10px; height: 8px; }
+  .grip.e, .grip.w { top: 10px; bottom: 10px; width: 8px; }
   .grip.n { top: -4px; }
   .grip.s { bottom: -4px; }
   .grip.e { right: -4px; }
   .grip.w { left: -4px; }
   .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 14px; height: 14px; }
-  .grip.ne { top: -5px; right: -5px; cursor: nesw-resize; }
-  .grip.nw { top: -5px; left: -5px; cursor: nwse-resize; }
-  .grip.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
-  .grip.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+  .grip.ne { top: -5px; right: -5px; }
+  .grip.nw { top: -5px; left: -5px; }
+  .grip.se { bottom: -5px; right: -5px; }
+  .grip.sw { bottom: -5px; left: -5px; }
 
   @keyframes settle {
     from {

@@ -8,6 +8,7 @@ import { AppCategory, AppsStep } from '../apps-view';
 import type { Adapters } from './adapters';
 import { homeApps } from '../home/home-apps';
 import { homeAi, HomeAiMode, waitTransport } from './home-ai';
+import { chatLedger } from '../share/chat-ledger';
 import type { Transport } from '../platform';
 
 const TEST_ENV = () => ({
@@ -106,6 +107,20 @@ describe('homeAi', () => {
       expect(sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config)).toBe(true);
     });
 
+    await home.stop();
+  });
+
+  it('routes the first event of a waiting-room chat to the person who started it, not the keeper', async () => {
+    const sent: ViewMessage[] = [];
+    const home = homeAi({ root: '/tmp', env: TEST_ENV, open: vi.fn(async () => fakeSession('sess-room', [])), keeper: 'ada', post: (m) => sent.push(m) });
+
+    await home.hear({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request: 'hi', by: { userId: 'bo', name: 'Bo' } } as unknown as HostMessage);
+
+    const first = sent.find((m): m is Extract<ViewMessage, { kind: ToView.AiChat }> => m.kind === ToView.AiChat && m.chat !== null)!;
+    const ledger = chatLedger({ authorOf: () => undefined, fallbackOwner: 'ada' });
+    expect(first.author).toBe('bo');
+    expect(ledger.hears('bo', JSON.stringify(first))).not.toBeNull();
+    expect(ledger.hears('ada', JSON.stringify(first))).toBeNull();
     await home.stop();
   });
 

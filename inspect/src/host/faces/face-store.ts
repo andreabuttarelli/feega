@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DEFAULT_FEEGO, lookForChat, parseFeego, type FeegoLook } from '../../../../packages/faces/src';
@@ -19,10 +18,7 @@ export function faceStore(root: () => string) {
     async load(): Promise<FeegoLook> {
       const text = await readFile(file(), 'utf8').catch(() => null);
       if (text === null) {
-        const born = lookForChat(randomUUID());
-        await save(born);
-
-        return born;
+        return lookForChat(root());
       }
 
       try {

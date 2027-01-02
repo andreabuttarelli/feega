@@ -4,7 +4,7 @@ const WINDOWS_DRIVE = /^\/[A-Za-z]:/;
 
 export const MAX_IMAGE_BYTES = 5 * MB;
 export const MAX_FILE_BYTES = 20 * MB;
-export const LIMITS = { files: 10, images: 5 };
+export const LIMITS = { files: 10, images: 4 };
 
 export enum Kind {
   Image = 'image',
@@ -117,6 +117,10 @@ export const mentionOf = (kind: Kind, path: string): string => {
 
   return note ? `@${path} (${note})` : `@${path}`;
 };
+
+const STORED_FOLDER = /^@.*[\\/]\.feega[\\/]attachments[\\/][0-9a-f]{16}[\\/][\w-]+[\\/]/gm;
+
+export const shortMentions = (text: string): string => text.replace(STORED_FOLDER, '@');
 
 export type DropData = { uriList?: string; vscodeUriList?: string; resourceUrls?: string };
 

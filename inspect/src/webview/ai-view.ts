@@ -2,7 +2,7 @@ import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, LOGO_IDS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
+import { ConfigCategory, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
 import { BOARD_CONTEXT_HEAD } from './board-context';
 
@@ -188,10 +188,6 @@ export const isStarting = (state: AiState, items: Item[]): boolean => {
   return state === AiState.Starting && (last?.kind === ItemKind.User || last?.kind === ItemKind.Peer);
 };
 
-export const RULES_OFF_NOTICE = 'Rules off: this agent runs in its own auto mode.';
-
-export const rulesOff = (mode: string | null): boolean => mode !== null && RULES_OFF_MODES.has(mode);
-
 export const isDanger = (policy: Policy): boolean => POLICY_ROWS.find((row) => row.id === policy)?.danger ?? false;
 
 const AGO_UNITS: [number, string][] = [
@@ -303,10 +299,10 @@ export enum Sheet {
 const PERCENT = 100;
 
 export function creditsUsedPercent(credits: AiCredits | null): number | null {
-  if (!credits?.enabled || !credits.monthly) {
+  if (!credits?.enabled || !credits.monthlyTotal) {
     return null;
   }
-  const spent = Math.round(PERCENT * (1 - credits.balance / credits.monthly));
+  const spent = Math.round(PERCENT * (1 - (credits.monthly ?? 0) / credits.monthlyTotal));
 
   return Math.min(PERCENT, Math.max(0, spent));
 }

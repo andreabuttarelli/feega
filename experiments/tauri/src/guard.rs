@@ -200,6 +200,11 @@ pub fn picture_name(name: &str) -> bool {
     !stem.is_empty() && stem.len() <= LONGEST_NAME && !stem.starts_with('.') && stem.chars().all(plain)
 }
 
+pub fn file_name(name: &str) -> bool {
+    let plain = |letter: char| !letter.is_control() && !"/\\:".contains(letter);
+    !name.is_empty() && name.chars().count() <= LONGEST_NAME && !name.starts_with('.') && name.chars().all(plain)
+}
+
 unsafe fn text<'a>(raw: *const c_char) -> &'a str {
     if raw.is_null() {
         return "";
@@ -262,6 +267,11 @@ pub unsafe extern "C" fn feega_guard_snap(url: *const c_char, width: f64, height
 #[no_mangle]
 pub unsafe extern "C" fn feega_guard_picture(name: *const c_char) -> bool {
     picture_name(text(name))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn feega_guard_file(name: *const c_char) -> bool {
+    file_name(text(name))
 }
 
 pub fn blocklist() -> String {
@@ -402,6 +412,18 @@ mod tests {
         assert!(!picture_name("../../x.png"));
         assert!(!picture_name(".zshrc"));
         assert!(!picture_name("run.command"));
+    }
+
+    #[test]
+    fn a_saved_file_keeps_a_plain_name_of_any_type() {
+        assert!(file_name("notes.md"));
+        assert!(file_name("clip.mp4"));
+        assert!(file_name("Pasted text.txt"));
+        assert!(file_name("città (1).png"));
+        assert!(file_name("deploy.sh"));
+        assert!(file_name("Makefile"));
+        assert!(!file_name("../../x.png"));
+        assert!(!file_name(".zshrc"));
     }
 
     #[test]

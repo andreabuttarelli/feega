@@ -1,20 +1,20 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
   import WorkingDot from './WorkingDot.svelte';
-  import { elapsedText } from './background-agents';
+  import { elapsedText, ownedBy } from './background-agents';
   import { BACKGROUND_KINDS, Placement, workingLine } from './background-kinds';
   import { background, backgroundItems, backgroundPorts } from './background.svelte';
 
-  type Props = { placement: Placement };
+  type Props = { placement: Placement; chat?: string | null };
 
-  let { placement }: Props = $props();
+  let { placement, chat = null }: Props = $props();
 
   const TICK_MS = 1000;
 
   let open = $state(false);
   let now = $state(Date.now());
 
-  const items = $derived(backgroundItems());
+  const items = $derived(placement === Placement.Chat ? ownedBy(backgroundItems(), chat) : backgroundItems());
   const label = $derived(workingLine(items));
 
   $effect(() => {
@@ -38,7 +38,7 @@
   <Popover.Root bind:open>
     <Popover.Trigger class={placement === Placement.Chat ? 'bg-line' : 'bg-rail'} aria-label={label} title={label} data-testid="background-indicator" data-placement={placement}>
       {#if placement === Placement.Chat}
-        {label}
+        <span class="bg-shimmer">{label}</span>
       {:else}
         <WorkingDot />
         <span class="bg-count" data-testid="background-count">{items.length}</span>
@@ -46,7 +46,7 @@
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="agent-menu bg-menu" align="start" side={placement === Placement.Chat ? 'top' : 'right'} sideOffset={6} collisionPadding={8} data-testid="background-menu">
-        <p class="bg-head">{label}</p>
+        <p class="bg-head"><span class="bg-shimmer">{label}</span></p>
         {#if background.awake}
           <p class="bg-head" data-testid="background-awake">Keeping your {background.awake} awake</p>
         {/if}
@@ -55,7 +55,7 @@
           {@const stop = rule.stop(item)}
           <div class="bg-row" data-testid="background-row" data-kind={item.kind}>
             <button type="button" class="bg-open" data-testid="background-open" onclick={() => ((open = false), backgroundPorts.show(item))}>
-              <rule.icon size={14} />
+              <rule.icon size={20} />
               <span class="bg-main">
                 <span class="bg-title">{item.title}</span>
                 <span class="bg-meta" data-testid="background-meta">{rule.label} · {item.parent} · {elapsedText(now - item.startedAt)}</span>
@@ -73,6 +73,33 @@
 {/if}
 
 <style>
+  .bg-shimmer {
+    background: linear-gradient(100deg, var(--ui-text-2) 30%, var(--ui-text) 50%, var(--ui-text-2) 70%) 0 0 / 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: bg-shimmer 1.4s linear infinite;
+  }
+
+  @keyframes bg-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+
+    to {
+      background-position: -100% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bg-shimmer {
+      background: none;
+      color: inherit;
+      -webkit-text-fill-color: currentColor;
+      animation: none;
+    }
+  }
+
   .bg-count {
     font-size: var(--ui-text-xs);
     font-variant-numeric: tabular-nums;
@@ -118,6 +145,9 @@
   :global(.bg-menu) {
     min-width: 280px;
     max-width: 340px;
+    max-height: calc(var(--bits-popover-content-available-height) - 2 * 4px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .bg-head {
@@ -150,6 +180,13 @@
 
   .bg-open:hover {
     background: var(--ui-input-hover);
+  }
+
+  .bg-open :global(svg) {
+    flex: none;
+    width: var(--sh-icon);
+    height: var(--sh-icon);
+    color: var(--ui-text-2);
   }
 
   .bg-main {

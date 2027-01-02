@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { AgentEventKind, type AgentEvent, type Launch, type McpServerSpec, type OpenAgent, type ToolView } from '../ai/agent-session';
+import { type AgentDeps, AgentEventKind, type AgentEvent, type Launch, type McpServerSpec, type OpenAgent, type ToolView } from '../ai/agent-session';
 import { Policy } from '../ai/permission-policy';
 import type { Brief, Job } from './wake';
 
@@ -44,9 +44,9 @@ export const promptOf = (instructions: string, { request, variant, brief }: Job,
     BRIEF_ASK
   ].join('\n\n');
 
-export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void; signal?: AbortSignal; model?: string };
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void; signal?: AbortSignal; model?: string; onTokens?: AgentDeps['onTokens'] };
 
-export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage, signal, model }: AgentRun, prompt: string): Promise<string> {
+export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage, signal, model, onTokens }: AgentRun, prompt: string): Promise<string> {
   let reply = '';
   let counted = 0;
   let ended: (error: Error | null) => void = () => undefined;
@@ -89,6 +89,7 @@ export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, s
     directories: [],
     policy: () => Policy.Ask,
     emit: heard,
+    onTokens,
     files: { read: (path) => readFile(path, 'utf8'), write: async () => Promise.reject(new Error(WRITES_REFUSED)) }
   });
   answer = session.answer;

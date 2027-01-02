@@ -6,6 +6,7 @@
   "scripts": {
     "predev": "node scripts/cloud-vm-assets.mjs",
     "dev": "vite dev",
+    "tauri": "experiments/tauri/launch.sh",
     "prebuild": "svelte-kit sync && node scripts/cloud-vendor-packs.ts && node npx/build.mjs --release-version && node scripts/cloud-vm-assets.mjs",
     "build": "vite build",
     "preview": "vite preview",

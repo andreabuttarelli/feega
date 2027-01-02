@@ -82,6 +82,7 @@ private enum How: UInt8 { case other, link }
 @_silgen_name("feega_guard_shot") private func guardShot(_ url: UnsafePointer<CChar>, _ width: Double, _ height: Double, _ scale: Double) -> Bool
 @_silgen_name("feega_guard_snap") private func guardSnap(_ url: UnsafePointer<CChar>, _ width: Double, _ height: Double, _ scale: Double, _ tallest: Double) -> Bool
 @_silgen_name("feega_guard_picture") private func guardPicture(_ name: UnsafePointer<CChar>) -> Bool
+@_silgen_name("feega_guard_file") private func guardFile(_ name: UnsafePointer<CChar>) -> Bool
 @_silgen_name("feega_guard_blocklist") private func guardBlocklist() -> UnsafeMutablePointer<CChar>
 
 private func originOf(_ origin: WKSecurityOrigin) -> String {
@@ -633,14 +634,16 @@ private final class Pictures: NSObject, WKScriptMessageHandlerWithReply {
 
     private func save(_ facts: Facts, _ reply: @escaping (Any?, String?) -> Void) {
         let name = ((facts["name"] as? String ?? "") as NSString).lastPathComponent
-        guard guardPicture(name), let bytes = (facts["png"] as? String).flatMap({ Data(base64Encoded: $0) }), !bytes.isEmpty, let window = editor?.window else { return reply(nil, nil) }
+        let data = (facts["data"] as? String) ?? (facts["png"] as? String)
+        guard guardFile(name) || guardPicture(name), let bytes = data.flatMap({ Data(base64Encoded: $0) }), !bytes.isEmpty, let window = editor?.window else { return reply(["ok": false, "reason": "Could not save the file."], nil) }
         let panel = NSSavePanel()
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panel.nameFieldStringValue = name
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url, (try? bytes.write(to: url)) != nil else { return reply(nil, nil) }
+            guard response == .OK, let url = panel.url else { return reply(["ok": false, "cancelled": true], nil) }
+            guard (try? bytes.write(to: url)) != nil else { return reply(["ok": false, "reason": "Could not save the file."], nil) }
             self?.saved.insert(url.path)
-            reply(url.path, nil)
+            reply(["ok": true, "file": url.path], nil)
         }
     }
 }

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { costStore } from '../usage/cost-ledger';
+import type { UseGroup, UsePeriod } from '../usage/credit-use';
+import { usageDesk, UsageScope } from '../usage/usage-desk';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ToHost, ToView, type AiCredits, type HostMessage, type ViewMessage } from '../../messages';
+import { ToHost, ToView, type AiCredits, type Authored, type HostMessage, type ViewMessage } from '../../messages';
 import { machineEnv, type AgentEnv } from '../agents';
 import type { Transport } from '../platform';
 import { acpAgents, AcpId, billingOf } from './acp-agents';
@@ -32,7 +35,8 @@ const HOME_AI_KINDS = new Set<ToHost>([
   ToHost.AiStart,
   ToHost.AiWake,
   ToHost.AiSwitch,
-  ToHost.AiConfig
+  ToHost.AiConfig,
+  ToHost.UsageOpen
 ]);
 
 export enum HomeAiMode {
@@ -43,9 +47,11 @@ export enum HomeAiMode {
 export type HomeAccount = {
   gateway: () => Promise<GatewayAccess | null>;
   credits: () => Promise<AiCredits | null>;
+  creditUse?: (by: UseGroup) => Promise<UsePeriod[]>;
 };
 
 export type HomeAiDeps = {
+  keeper?: string;
   account?: HomeAccount;
   adapterDir?: string;
   root?: string;
@@ -126,7 +132,10 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     updates: () => true
   });
 
+  const costs = costStore();
   const ai = aiChat({
+    costs,
+    ...(deps.keeper && { keeper: deps.keeper }),
     idleMs: IDLE_MS,
     root: () => root,
     env: homeEnv,
@@ -157,6 +166,19 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     alerts: { raise: async () => undefined, clear: () => undefined }
   });
 
+  const showUsage = usageDesk({
+    post: (message) => stopped || deps.post(message),
+    scope: () => (env().onlyFeega ? UsageScope.Credits : UsageScope.Own),
+    costs: () => costs.totals(),
+    tokens: () => costs.tokens(),
+    quotas: () => ai.quotas(),
+    use: async (by) => {
+      const periods = await deps.account?.creditUse?.(by);
+
+      return periods ? { by, periods } : null;
+    }
+  });
+
   const handles = (message: HostMessage): boolean => HOME_AI_KINDS.has(message.kind);
 
   const feegaReady = async (): Promise<void> => {
@@ -172,22 +194,27 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     if (message.kind === ToHost.AiStart || message.kind === ToHost.AiSwitch) {
       chosen = message.agent;
     }
+    if (message.kind === ToHost.UsageOpen) {
+      ai.refreshProviders();
+      return showUsage(message.period);
+    }
     if (message.kind === ToHost.AiList) {
-      ai.list();
+      ai.list(message.reason);
       return;
     }
     if (message.kind === ToHost.AiStart) {
-      ai.hold(message.agent, null, message.request, undefined, message.newChat ? StartKind.NewChat : StartKind.Opening);
+      const author = (message as Authored).by?.userId;
+      ai.hold(message.agent, null, message.request, undefined, message.newChat ? StartKind.NewChat : StartKind.Opening, author);
       return;
     }
     if (message.kind === ToHost.AiWake) {
-      return feegaReady().then(() => ai.wake(message.chat));
+      return feegaReady().then(() => ai.wake(message.chat, (message as Authored).by?.userId));
     }
     if (message.kind === ToHost.AiSwitch) {
-      return feegaReady().then(() => ai.switchAgent(message.agent, message.chat));
+      return feegaReady().then(() => ai.switchAgent(message.agent, message.chat, null, (message as Authored).by?.userId));
     }
     if (message.kind === ToHost.AiConfig) {
-      return ai.setConfig(message.id, message.value, message.chat);
+      return ai.setConfig(message.id, message.value, message.chat, (message as Authored).by?.userId);
     }
   };
 

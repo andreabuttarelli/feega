@@ -49,6 +49,7 @@ const HOST_RETRY: &str = "host";
 const LINK_SCHEME: &str = "feega://";
 const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
 const STATE_EVENT: &str = "desk:state";
+const PLACE_EVENT: &str = "desk:place";
 const SERVICE_ENV: &str = "FEEGA_DESK";
 const QUIT_LIMIT: Duration = Duration::from_secs(8);
 const QUIT_POLL: Duration = Duration::from_millis(50);
@@ -89,6 +90,7 @@ enum Order {
     Focus,
     Say { why: String },
     Confirm { id: u64, kind: String, title: String, message: String, confirm: String, cancel: String },
+    Place { label: String, draft: Value },
 }
 
 pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
@@ -109,18 +111,51 @@ pub fn desk_state<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>) -> Opt
 }
 
 #[tauri::command]
-pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String) {
+pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String, chat: Option<String>, tab: Option<String>) {
     let again = desk.again.lock().unwrap().take();
     if let Some(again) = again {
         again();
         return;
     }
-    desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key }));
+    let chat = chat.filter(|value| !value.is_empty());
+    let tab = tab.filter(|value| !value.is_empty());
+    desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key, "chat": chat, "tab": tab }));
 }
 
 #[tauri::command]
-pub fn desk_summary<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, working: bool, waiting: u32, editing: bool) {
-    desk.tell(json!({ "say": "summary", "label": webview.label(), "working": working, "waiting": waiting, "editing": editing }));
+pub fn desk_summary<R: Runtime>(
+    webview: Webview<R>,
+    desk: State<'_, Desk>,
+    working: bool,
+    waiting: u32,
+    editing: bool,
+    publish_mark: Option<String>,
+    publish_disabled: Option<bool>,
+    can_publish: Option<bool>,
+    has_git: Option<bool>,
+    chats: Option<Vec<String>>,
+    working_chats: Option<Vec<String>>,
+    waiting_chats: Option<Vec<String>>,
+) {
+    desk.tell(json!({
+        "say": "summary",
+        "label": webview.label(),
+        "working": working,
+        "waiting": waiting,
+        "editing": editing,
+        "publishMark": publish_mark,
+        "publishDisabled": publish_disabled,
+        "canPublish": can_publish,
+        "hasGit": has_git,
+        "chats": chats.unwrap_or_default(),
+        "workingChats": working_chats.unwrap_or_default(),
+        "waitingChats": waiting_chats.unwrap_or_default()
+    }));
+}
+
+#[tauri::command]
+pub async fn place_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, calls: State<'_, home::Calls>, method: String, args: Vec<Value>) -> home::Answer {
+    home::ask(&webview, &desk, &calls, method, args).await
 }
 
 #[tauri::command]
@@ -219,7 +254,7 @@ fn screen(app: &AppHandle, said: Value) -> tauri::Result<()> {
     if app.get_webview_window(LAUNCH).is_none() {
         launch_window(app)?;
     }
-    let mut state = json!({ "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false });
+    let mut state = json!({ "projects": [], "cloud": [], "chats": [], "railOpen": false, "railWidth": 288, "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false, "filter": { "keys": [], "folders": [], "name": null }, "selections": [], "chatRail": { "groups": [], "pins": [] } });
     if let (Some(state), Value::Object(said)) = (state.as_object_mut(), said) {
         state.extend(said);
     }
@@ -267,6 +302,9 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
             app.state::<Desk>().tell(json!({ "say": "confirmed", "id": id, "ok": ok }));
         }
         Order::Launch { why, retry, back, waits } => screen(app, json!({ "why": why, "retry": retry, "back": back, "starting": waits }))?,
+        Order::Place { label, draft } => {
+            let _ = app.emit_to(EventTarget::webview_window(&label), PLACE_EVENT, draft);
+        }
     }
 
     Ok(())

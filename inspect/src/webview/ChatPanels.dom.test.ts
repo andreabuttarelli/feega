@@ -1,10 +1,12 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChatPanels from './ChatPanels.svelte';
-import { EMPTY_PANELS, PanelMode, PanelSide, openBeside } from './chat-panels';
+import { aiHeard } from './ai-state.svelte';
+import { EDGE, EMPTY_PANELS, PanelMode, PanelSide, front, leadRedocked, open, openBeside } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
+import { ChatZ } from './chat-stack';
 import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
-import type { ChatRow } from '../messages';
+import { AiState, ToView, type ChatRow, type HostMessage } from '../messages';
 
 const fallback = { name: 'Feego', slug: QUICK_ASK_SLUG, role: 'lead' } as AgentDef;
 const chats: ChatRow[] = [{ id: 'c1', agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: 'Giulia', updatedAt: 1, running: false }];
@@ -93,5 +95,134 @@ describe('chat panels header drag', () => {
     expect(panel().style.width).toBe('440px');
     at(west, 'pointercancel', 140);
     expect(document.documentElement.style.userSelect).toBe('');
+  });
+});
+
+describe('a floating chat that is not among the live ones', () => {
+  const panels = () => chatPanels.layout.panels.length;
+
+  const float = (chat: string) => {
+    const sent: HostMessage[] = [];
+    chatPanels.restore(openBeside(EMPTY_PANELS, chat, PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared: { ...shared, tohost: (message: HostMessage) => void sent.push(message) }, defs: [fallback], fallback, chats, listed: true, main: null } });
+    flushSync();
+
+    return () => (sent.find((one) => one.kind === 'ai-open') as { request?: string } | undefined)?.request;
+  };
+
+  it('stays open while it is read from disk', () => {
+    const request = float('old');
+
+    expect(panels()).toBe(1);
+    expect(request()).toBeDefined();
+  });
+
+  it('goes once the host says there is no such chat', () => {
+    const request = float('old');
+    aiHeard({ kind: ToView.AiChat, request: request()!, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] });
+    flushSync();
+
+    expect(panels()).toBe(0);
+  });
+});
+
+describe('chat panels stacking', () => {
+  it('draws a floating panel above a docked one, even after the docked one is touched', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    chatPanels.restore(front(open(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), 'c2'), 1), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const z = (chat: string) => Number(document.querySelector<HTMLElement>(`[data-testid=chat-panel][data-chat=${chat}]`)!.style.zIndex);
+
+    expect(z('c2')).toBeGreaterThan(z('c1'));
+    expect(z('c2')).toBeGreaterThan(ChatZ.Window);
+    expect(z('c1')).toBeLessThan(ChatZ.Floating);
+  });
+});
+
+describe('chat panels beside a main chat pushed inward', () => {
+  it('keeps the main chat on its side once pushed past the middle', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1720 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const column = document.createElement('section');
+    column.dataset.testid = 'chat-column';
+    column.style.setProperty('--outer', '388px');
+    Object.defineProperty(column, 'offsetLeft', { value: 676 });
+    column.getBoundingClientRect = () => ({ left: 676, width: 530 }) as DOMRect;
+    document.body.append(column);
+    chatPanels.restore(leadRedocked(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left)), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    expect(chatPanels.outer).toBe(388);
+  });
+
+  it('measures where the main chat rests, not where it is mid animation', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1720 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const column = document.createElement('section');
+    column.dataset.testid = 'chat-column';
+    Object.defineProperty(column, 'offsetLeft', { value: 288 });
+    column.getBoundingClientRect = () => ({ left: 274, width: 530 }) as DOMRect;
+    document.body.append(column);
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    expect(document.querySelector<HTMLElement>('[data-testid=chat-panel]')!.style.transform).toContain(`${288 + 530 + EDGE}px`);
+  });
+});
+
+describe('chat panels beside the side bar', () => {
+  it('follows the side bar as it closes while the main chat floats', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1720 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const observed = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private told: () => void) {}
+        observe(target: Element) {
+          observed.set(target, this.told);
+        }
+        disconnect() {}
+      }
+    );
+    let side = 288;
+    const shell = document.createElement('main');
+    shell.className = 'chat-shell floating';
+    shell.getBoundingClientRect = () => ({ left: side, width: 1720 - side }) as DOMRect;
+    const column = document.createElement('section');
+    column.dataset.testid = 'chat-column';
+    shell.append(column);
+    document.body.append(shell);
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = () => document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+    expect(panel().style.transform).toContain(`translate(${288}px`);
+
+    side = 52;
+    observed.get(shell)!();
+    flushSync();
+
+    expect(panel().style.transform).toContain(`translate(${52}px`);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a docked panel squeezed into an overlay', () => {
+  it('stays below floating chats', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+
+    expect(Number(panel.style.zIndex)).toBe(ChatZ.Docked);
   });
 });

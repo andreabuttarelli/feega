@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { costStore, tally } from '../usage/cost-ledger';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createVariant, discardVariant, overridesOf } from '../../../../packages/source-map/src/variants-store';
@@ -140,7 +141,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
         const provider = job.provider ?? def.provider;
         const launch = await launchFor(provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage, model: job.model }, promptOf(def.instructions, job, await memoryFor(root, def.slug), await standing()));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage, model: job.model, onTokens: (turn) => tally(costStore(), provider, false, turn) }, promptOf(def.instructions, job, await memoryFor(root, def.slug), await standing()));
       }
     },
     save: (proposal) => saveProposal(root, proposal),

@@ -11,6 +11,7 @@
   import ChatWindow from './ChatWindow.svelte';
   import ExpandedChats from './ExpandedChats.svelte';
   import { openChats } from './open-chats.svelte';
+  import { ChatZ } from './chat-stack';
   import { Side, dockedRect, type Rect } from './window-geometry';
 
   type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
@@ -39,7 +40,7 @@
           windows.list.flatMap((one) => {
             const def = defOf(one.slug);
 
-            return def ? [{ chat: windows.store(one.slug)?.chat, front: () => windows.open(def) }] : [];
+            return def ? [{ chat: one.chat ?? windows.store(one.slug)?.chat, front: () => windows.open(def), drop: () => windows.close(one.slug) }] : [];
           })
         )
   );
@@ -78,7 +79,7 @@
         {store}
         {rect}
         {area}
-        z={windows.order.indexOf(one.slug)}
+        z={windows.stack(one.slug)}
         front={windows.front === one.slug}
         onfocus={() => windows.front !== one.slug && windows.focus(one.slug)}
         onminimise={() => windows.minimise(one.slug)}
@@ -102,7 +103,7 @@
       />
     {/if}
   {/each}
-  {#if ghost}<div class="ghost dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
+  {#if ghost}<div class="ghost dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" style:z-index={ChatZ.Over} data-testid="snap-ghost"></div>{/if}
   {#if !phone && windows.expanded && expandedStore}
     <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
@@ -110,12 +111,11 @@
 
 <style>
   .layer {
-    position: fixed;
+    position: absolute;
     top: 0;
     left: 0;
     width: 100vw;
     height: calc(100vh - var(--row, 0px));
-    z-index: 44;
     pointer-events: none;
   }
 

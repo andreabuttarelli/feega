@@ -11,6 +11,7 @@ export type OpeningReply = {
   name?: string;
   steps?: Step[];
   problem?: { message: string } | null;
+  pictures?: boolean;
   back?: string;
   next?: string;
 };
@@ -40,6 +41,7 @@ export const opening = $state({
   name: null as string | null,
   stepLine: DEFAULT_STEP,
   problem: null as { message: string } | null,
+  pictures: true,
   back: null as string | null
 });
 
@@ -93,6 +95,9 @@ async function pollOnce() {
     opening.stepLine = stepLineOf(body.steps);
   }
   opening.problem = body.problem ?? null;
+  if (typeof body.pictures === 'boolean') {
+    opening.pictures = body.pictures;
+  }
   if (typeof body.back === 'string') {
     opening.back = body.back;
   }

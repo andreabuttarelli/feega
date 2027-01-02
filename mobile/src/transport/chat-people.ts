@@ -1,4 +1,4 @@
-import { DEFAULT_FEEGO, identityOf, nameOf, type FeegoLook, type NamedChat } from '../../../packages/faces/src';
+import { identityOf, nameOf, type FeegoLook, type NamedChat } from '../../../packages/faces/src';
 import { isAway } from './away';
 
 type Listed = NamedChat & { cwd?: string };
@@ -12,7 +12,7 @@ export function peopleIn<T extends Listed>(chats: T[]): (T & Person)[] {
 
   return chats.map((chat, at) => {
     const project = native.filter((one) => one.cwd === chat.cwd);
-    const found = identityOf(project, native[at].id, DEFAULT_FEEGO);
+    const found = identityOf(project, native[at].id);
 
     return found ? { ...chat, persona: nameOf(project, native[at].id), face: found.face } : chat;
   });

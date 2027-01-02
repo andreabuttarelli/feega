@@ -4,6 +4,9 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Agenti e adapter
 
+### A computer shows online and the phone still cannot reach it
+**Signal:** the heartbeat is seconds old, the computer prints "connected", and the phone fails every time. **Cause:** the heartbeat goes to the web app, the phone goes through the relay. A `Close` frame marks the host's relay session closed forever, and versions before #4832 sent it whenever the link ended (remote access off, `feega host` stopped). The relay then answers 410 and the computer dropped that answer. **Move:** read the refusal status (Bun's `ws` has no `unexpected-response`, so `refusal.ts` asks again), give the computer a new address on 410. Reproduce with `relay/e2e/same-account.e2e.test.ts`.
+
 ### A new model is in the CLI, not in the adapter
 **Signal:** a model exists (Opus 5.6) and the picker still says the old one. **Cause:** the model list and the `opus` alias come from the Claude Code that the adapter runs, which is the SDK's bundled copy unless `CLAUDE_CODE_EXECUTABLE` names another. The adapter pin and the bundled CLI move apart, and the exact id (`claude-opus-5-6`) works on old CLIs while the alias does not. **Move:** check with a raw ACP `session/new` which `configOptions` model values a given CLI reports (`own-claude-live.mts` shows the real path), prefer the user's own CLI through the env var in `acp-agents.ts`, and treat the bundled one as a fallback. Replacing the CLI file mid-turn (unlink, in-place write, remove) did not break a running turn on macOS.
 
@@ -2835,3 +2838,24 @@ looking at the server.
 **Signal:** every trial passes, but a picture taken three seconds after the editor appears shows the
 notice over everything and the message still in the field. **Move:** in a trial check what covers
 the screen during the whole wait, not only at the start and at the end.
+
+## Works in tests, does nothing in the app: agent runs go through the supervisor
+
+Signal: a new `AgentDeps` callback or `AgentSession` method works with `openAcpAgent` and never
+shows up in the app. `keepRunning` is `always` by default, so sessions are the proxy in
+`agent-runs/detached/client.ts`. Move: carry it over `wire.ts`, `supervisor.ts` and `client.ts`,
+and test it in `client.test.ts`.
+
+## A webview component looks right in its test and broken in the app: global class names
+
+Signal: rows centred, a bar with no width, only in the running app. `ChatFooter.svelte` declares
+`:global(.meter)`, which hit a new `.meter` elsewhere. Move: search `:global(.name)` before using a
+short class name, and look at the component in the built app.
+
+## The main chat opens a chat that a panel already shows
+
+**Signal:** after a reload the main column shows a chat that was in a side panel, and that panel is gone. **Cause:** `AiPanel` and `chat-dock` each pick the latest free chat on their own, before `ChatPanels` mounts and claims its chats; saved prefs can also arrive after the pick. **Move:** claim panel chats in `App.svelte` at init with `openChats.hold`, and let the main chat step aside in `restore`. `inspect/test/new-chat-beside-e2e.mts` covers both load orders.
+
+## Two docked chats touch and the gap shows up on the other side
+
+**Signal:** the second docked chat sits 14px off, after a reload or after docking the main chat. **Cause:** `getBoundingClientRect` includes the running `settle` animation, and `ResizeObserver` does not fire when a transform ends, so the wrong place stays. **Move:** measure layout with `offsetLeft`, never a box that may be mid animation.

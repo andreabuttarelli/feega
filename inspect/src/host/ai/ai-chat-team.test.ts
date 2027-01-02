@@ -9,7 +9,7 @@ import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
 import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, ReplyTo, type Answer, type ChatRecord, type Sent } from './ai-chat';
+import { aiChat, ReplyTo, StartKind, type Answer, type ChatRecord, type Sent } from './ai-chat';
 import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
@@ -17,10 +17,13 @@ import { ItemKind } from './transcript';
 import { Hold, holdOf } from '../../welcome/setup-guard';
 import { Mode } from '../governance/policy-table';
 import { PRESETS, Policy, answerOf } from './permission-policy';
+import type { ToolFacts } from '../governance/action-class';
+import type { OptionView } from './agent-session';
 import type { Alert } from './agent-alert';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
+const IDLE_MS = 60_000;
 const POLL_MS = 3000;
 const IMAGE_CAP_BYTES = 1024 * 1024;
 
@@ -40,10 +43,10 @@ const eventually = async (check: () => boolean) => {
 
 type Opening = { denied: string[] | undefined; mode: Mode };
 
-const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
-const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
+const APP_EDIT: ToolFacts = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
+const CHOICES: OptionView[] = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
 
-function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?: (paths: string[]) => Promise<boolean>) {
+function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?: (paths: string[]) => Promise<boolean>, keeper?: string) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
   const sent: ViewMessage[] = [];
   const raised: Alert[] = [];
@@ -51,15 +54,20 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
   let members = team;
   let clock = 1000;
   let ids = 0;
-  const open: OpenAgent = (_launch, deps) => (openings.push({ denied: deps.denied, mode: answerOf(deps.policy(), APP_EDIT, CHOICES).mode }), openAcpAgent)({ command: process.execPath, args: [FAKE] }, deps);
+  const open: OpenAgent = (_launch, deps) => {
+    openings.push({ denied: deps.denied, mode: answerOf(deps.policy(), APP_EDIT, CHOICES).mode });
+
+    return openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+  };
   const chat = aiChat({
+    ...(keeper && { keeper }),
     root: () => root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p.startsWith('/bin/'), appName: '', extensions: [] }),
     open,
     confirm: async () => true,
     confirmChange,
     where: () => 'project: /work/app',
-    adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) },
+    adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }), runtime: () => ({ kind: 'private' }) },
     post: (message) => void sent.push(message),
     write: async () => undefined,
     record: async () => undefined,
@@ -73,7 +81,8 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
     images: imageStore({ dir: join(root, 'images'), maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [],
     agents: async () => members,
-    view: () => null
+    view: () => null,
+    idleMs: IDLE_MS
   });
   writeFileSync(join(root, 'a.txt'), 'x');
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
@@ -92,7 +101,7 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?
 
 type Rig = ReturnType<typeof setup>;
 
-const delivered = async (t: Rig, from: string, to: string, text: string, reply = ReplyTo.Poll): Promise<Extract<Sent, { ok: true }>> => {
+const delivered = async (t: Rig, from: string, to: string, text: string, reply: ReplyTo = ReplyTo.Poll): Promise<Extract<Sent, { ok: true }>> => {
   const result = await t.chat.message({ from, to, text, reply });
   if (!result.ok) {
     throw new Error(result.error);
@@ -584,6 +593,73 @@ describe('agent states', () => {
     t.setState('ui-polisher', AgentState.Off);
 
     expect(await t.chat.delegate({ from: polisher, task: 'x', isolation: 'project' as never })).toMatchObject({ ok: false, error: expect.stringContaining('off') });
+    t.chat.close();
+  });
+});
+
+describe('agents of two owners', () => {
+  const role = { slug: 'ui-polisher', prompt: '', team: '' };
+
+  it('never lets one owner reach the agent chat of another', async () => {
+    const t = setup();
+    const ada = (await t.chat.start(AcpId.OpenCode, role, undefined, undefined, undefined, 'ada'))!;
+    await t.chat.announce('ui-polisher', 'hello from bo', 'bo');
+
+    expect(t.rows().filter((row) => row.slug === 'ui-polisher').map((row) => row.author).sort()).toEqual(['ada', 'bo']);
+    expect(JSON.stringify(t.chat.transcripts.of(ada)?.items)).not.toContain('hello from bo');
+    t.chat.close();
+  });
+
+  it('never reuses the agent thread of another owner when an agent asks', async () => {
+    const t = setup();
+    const ada = (await t.chat.start(AcpId.OpenCode, role, undefined, undefined, undefined, 'ada'))!;
+    const bo = (await t.chat.start(AcpId.OpenCode, role, undefined, undefined, undefined, 'bo'))!;
+
+    await answered(t, (await delivered(t, ada, 'copy-editor', 'from ada')).handle);
+    await answered(t, (await delivered(t, bo, 'copy-editor', 'from bo')).handle);
+
+    const threads = t.records('copy-editor');
+    expect(threads).toHaveLength(2);
+    expect(new Set(threads.map((one) => one.author))).toEqual(new Set(['ada', 'bo']));
+    expect(JSON.stringify(threads.find((one) => one.author === 'ada')!.items)).not.toContain('from bo');
+    t.chat.close();
+  });
+
+  it('gives a delegated chat the author of the chat that asked', async () => {
+    const t = setup();
+    const parent = (await t.chat.start(AcpId.OpenCode, role, undefined, undefined, undefined, 'ada'))!;
+    const out = await t.chat.delegate({ from: parent, task: 'echo', isolation: 'project' as never });
+
+    expect(out.ok).toBe(true);
+    expect(t.rows().find((row) => row.id === (out.ok ? out.chat : ''))?.author).toBe('ada');
+    await eventually(() => t.events().some((event) => event.kind === AgentEventKind.Done));
+    t.chat.close();
+  });
+
+  it('keeps a phone draft of a held agent for its own owner', async () => {
+    const t = setup();
+    const ada = t.chat.hold(AcpId.OpenCode, role, 'phone-1', undefined, StartKind.Opening, 'ada');
+    const bo = t.chat.hold(AcpId.OpenCode, role, 'phone-2', undefined, StartKind.Opening, 'bo');
+
+    expect(bo).not.toBe(ada);
+    t.chat.close();
+  });
+
+  it('offers from a routine to the keeper, not to the last colleague who wrote to that agent', async () => {
+    const t = setup(TEAM, [], undefined, 'ada');
+
+    expect(await t.chat.offer('copy-editor', 'for bo', 'bo')).toBe(true);
+    expect(await t.chat.offer('copy-editor', 'hello from a routine')).toBe(true);
+    expect(t.chat.rows().filter((row) => row.slug === 'copy-editor').map((row) => row.author).sort()).toEqual(['ada', 'bo']);
+    t.chat.close();
+  });
+
+  it('gives a chat started by a routine alone to the keeper', async () => {
+    const t = setup(TEAM, [], undefined, 'ada');
+
+    expect(await t.chat.offer('copy-editor', 'hello from a routine')).toBe(true);
+    expect(t.rowOf('copy-editor').author).toBe('ada');
+    expect(t.records('copy-editor')[0]?.author).toBe('ada');
     t.chat.close();
   });
 });

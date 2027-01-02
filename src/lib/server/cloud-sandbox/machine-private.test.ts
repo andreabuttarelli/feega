@@ -53,17 +53,36 @@ describe('what only the machine holds, on a rebuild', () => {
   it('goes to the new machine: chats, attachments and the keys a person wrote', async () => {
     const old = oldMachine();
     old.write(CHAT, '{"said":"hello"}');
+    old.write('.feega/chats/index.json', '{"one":{"author":"ada"}}');
     old.write(PICTURE, 'png');
     old.write('.env.local', 'KEY=mine\n');
 
     const fresh = await rebuiltWith((await privateOf(old.run))!);
 
     expect(readFileSync(join(fresh.app, CHAT), 'utf8')).toBe('{"said":"hello"}');
+    expect(readFileSync(join(fresh.app, '.feega/chats/index.json'), 'utf8')).toBe('{"one":{"author":"ada"}}');
     expect(readFileSync(join(fresh.app, PICTURE), 'utf8')).toBe('png');
     expect(readFileSync(join(fresh.app, '.env.local'), 'utf8')).toBe('KEY=mine\n');
     expect(existsSync(join(fresh.app, 'index.html'))).toBe(false);
     expect(existsSync(join(fresh.app, '.env'))).toBe(false);
     expect(await arrived(fresh)).toBe(true);
+  });
+
+  it('carries chat files kept in the home folder to the new machine', async () => {
+    const old = oldMachine();
+    const key = '0123456789abcdef';
+    putAt(old, '/vercel/.cache/feega/' + key + '/state.json', JSON.stringify({ 'feegaInspect.aiChats': [{ id: 'c1', agent: 'claude', title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] }] }));
+    putAt(old, '/vercel/.feega/attachments/' + key + '/c1/brief.pdf', 'pdf');
+    putAt(old, '/vercel/.feega/artifacts/' + key + '/shots/made.png', 'png');
+    const kept = (await privateOf(old.run))!;
+
+    const fresh = boxOf(Fetched.Nothing);
+    writeFileSync(at(fresh, PRIVATE_LIST), kept.list);
+    writeFileSync(at(fresh, CHATS_FILE), kept.chats!);
+    await fresh.run(unpackPrivate());
+
+    expect(readFileSync(at(fresh, '/vercel/.feega/attachments/' + key + '/c1/brief.pdf'), 'utf8')).toBe('pdf');
+    expect(readFileSync(at(fresh, '/vercel/.feega/artifacts/' + key + '/shots/made.png'), 'utf8')).toBe('png');
   });
 
   it('counts as arrived when there was nothing to carry', async () => {

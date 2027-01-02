@@ -7,6 +7,16 @@ sidebar:
 
 In the chat layout every view opens in a tab. Put two or more together and they become one tab, a group. The icon of the group draws how its views are arranged.
 
+## Tabs of every open project
+
+In the desktop app the tab bar shows the tabs of every open project, grouped by project. Each group starts with the project's favicon and sits in its own pill; the project in view is bright, the others are dimmer. The favicon stays with one project open too.
+
+Click a tab of another project and that project comes forward with that tab active, its canvas, layers, properties and branch. Click a project's favicon to open its menu: the branch and worktrees, **publish**, and **Close project**. The branch name sits beside the favicon only when it is not the main branch, shortened in the middle; hover it for the full name. Close a tab of another project without leaving the one in view; closing the last tab of a group closes the group, not the project's running work.
+
+Each group has its own plus button at its end. Its menu adds a page, board or flow. In a repository with several apps the menu starts with the apps; pick one to see its pages and open one as a tab of that app. The desktop top bar no longer shows the project and branch pill: `⇧⌘O` opens the menu of the project in view.
+
+Groups follow the order projects were opened, and tabs keep their project's order. Drag a tab only inside its own group, and split views only inside one project. The bar scrolls sideways and keeps the active tab in view; other groups shrink to their favicon and a count when there is no room, never the active one. Cmd or Ctrl with 1 to 9, Ctrl+Tab and Ctrl+Shift+Tab, and Cmd or Ctrl+W move over all tabs in the order shown. Hover a tab to see its page and project.
+
 ## Put views together
 
 Drag a tab onto an edge of the open view. A blue preview shows where it lands: left, right, above or below. You can also right click a tab and choose where to split, or press `⌥⌘\` to put the next tab beside the open one and `⇧⌥⌘\` to put it below.
@@ -29,6 +39,10 @@ In VS Code and in Feega Cloud one page or board is live at a time. Every other v
 
 When the window has no room for the group you see one of its views at a time, with a small switch between them. The arrangement comes back when the window is wide again.
 
+## Close every tab
+
+Close the last tab, or every tab in a group, and no tab is left: the chat takes the whole window, and any chat opened beside it shares the space. The tab bar stays, with the plus and the recently closed tabs. Open a page, a board or a link and its tab comes back, with the chat back on its side and width. A project remembers that you closed every tab.
+
 ## Move the chat
 
 Drag the chat by its header to the other side of the window. The width of the chat is kept.
@@ -49,4 +63,4 @@ The agent asks for a picture with `feega_show` and the `present` step. Pictures 
 
 ## From the agent
 
-Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.
+Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move, says which agent is asking, and waits for your click.

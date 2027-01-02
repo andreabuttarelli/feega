@@ -200,11 +200,15 @@ const adoptItem = (item: unknown): Wire | null => {
   if (!isShort(row.text, MAX_TEXT)) {
     return null;
   }
+  const images = row.images === undefined ? undefined : vettedPictures(row.images);
+  if (images === null) {
+    return null;
+  }
   if (row.role === 'user') {
-    return isId(row.mid) ? { role: row.role, text: row.text, mid: row.mid } : null;
+    return isId(row.mid) ? { role: row.role, text: row.text, mid: row.mid, ...(images?.length && { images }) } : null;
   }
 
-  return row.role === 'agent' ? { role: row.role, text: row.text } : null;
+  return row.role === 'agent' && row.images === undefined ? { role: row.role, text: row.text } : null;
 };
 
 const aiAdopt: Said = (message) => {

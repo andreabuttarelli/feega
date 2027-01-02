@@ -19,7 +19,7 @@ const sse = (event: Record<string, unknown>): string => `event: ${event.type}\nd
 const bytes = (text: string): Uint8Array => encoder.encode(text);
 
 describe('direct answers while the space wakes up', () => {
-  it('posts the expected Anthropic request with the bearer token', async () => {
+  it('posts the turns to the direct route with the bearer token', async () => {
     const seen: { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
     const send: StreamFetch = async (url, init) => {
       seen.push({ url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
@@ -37,17 +37,43 @@ describe('direct answers while the space wakes up', () => {
 
     expect(result).toEqual({ outcome: DirectOutcome.Answered, text: 'Hi' });
     expect(seen).toHaveLength(1);
-    expect(seen[0].url).toBe('https://api.feega.app/api/v1/ai/v1/messages');
+    expect(seen[0].url).toBe('https://api.feega.app/api/v1/ai/direct');
     expect(seen[0].method).toBe('POST');
     expect(seen[0].headers).toEqual({ authorization: 'Bearer tok-1', 'x-feega-project': 'p1', 'content-type': 'application/json' });
-    expect(seen[0].body).toMatchObject({
+    expect(seen[0].body).toEqual({ turns: [{ role: 'user', content: 'hello' }] });
+  });
+
+  it('falls back to the messages route when the direct route is not there', async () => {
+    const seen: { url: string; body: Record<string, unknown> }[] = [];
+    const send: StreamFetch = async (url, init) => {
+      seen.push({ url, body: JSON.parse(init.body) });
+      if (seen.length === 1) {
+        return streamOf([], false, 404);
+      }
+
+      return streamOf([bytes(sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } }) + sse({ type: 'message_stop' }))]);
+    };
+
+    const result = await askDirect({
+      api: { base: 'https://api.feega.app', token: 'tok-1' },
+      project: 'p1',
+      turns: [{ role: 'user', content: 'hello' }],
+      onText: () => undefined,
+      send
+    });
+
+    expect(result).toEqual({ outcome: DirectOutcome.Answered, text: 'Hi' });
+    expect(seen).toHaveLength(2);
+    expect(seen[0].url).toBe('https://api.feega.app/api/v1/ai/direct');
+    expect(seen[0].body).toEqual({ turns: [{ role: 'user', content: 'hello' }] });
+    expect(seen[1].url).toBe('https://api.feega.app/api/v1/ai/v1/messages');
+    expect(seen[1].body).toMatchObject({
       model: 'claude-sonnet-5-6',
       max_tokens: 4096,
       stream: true,
       messages: [{ role: 'user', content: 'hello' }],
       tools: [{ name: 'start_work', input_schema: { type: 'object', properties: {} } }]
     });
-    expect(typeof seen[0].body.system).toBe('string');
   });
 
   it('parses events split anywhere across chunks, including inside a multibyte character', async () => {

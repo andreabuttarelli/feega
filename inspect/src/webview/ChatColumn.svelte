@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
   import type { AgentDef } from '../agents/agent-def';
   import type { LogoPlace } from './logo-menu';
@@ -9,7 +9,7 @@
   import { nameOf, shownDefName } from './chat-face';
   import MainChatExtras from './MainChatExtras.svelte';
   import { chatDock } from './float-bar.svelte';
-  import { PanelSide } from './chat-panels';
+  import { EMPTY_PANELS, PanelSide, openBeside } from './chat-panels';
   import { ChatSide } from '../view-places';
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
@@ -20,15 +20,17 @@
   import AllChats from './AllChats.svelte';
   import ChatPanels from './ChatPanels.svelte';
   import { ai } from './ai-state.svelte';
-  import { freshIn, openIn } from './chat-actions';
+  import { freshBeside, freshIn, openIn } from './chat-actions';
+  import { QUICK_ASK_SLUG } from '../agents/agent-def';
   import { openChats } from './open-chats.svelte';
   import { chatFaces } from './chat-faces.svelte';
+  import { chatPanels } from './chat-panels-state.svelte';
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; alone?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; alone?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null; atHome?: boolean; phone?: boolean };
 
-  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, alone = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, alone = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, atHome = false, phone = false, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   const inChat = $derived(column.face === Kind.Chat || (sheet && column.face === Kind.Controls));
   let columnH = $state(0);
@@ -44,8 +46,53 @@
   const current = $derived(store?.chat ?? null);
   const chatName = $derived((current && nameOf(ai.chats, current)) || shownDefName(def));
   const side = $derived(chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right);
+  const forwarded = $derived(panels ? { ...shared, onnew: newChat } : shared);
+  let born = $state<string[]>([]);
+  let fresh = $state<string[]>([]);
 
   $effect.pre(() => chatFaces.hear(ai.chats));
+
+  $effect(() => {
+    const ready = born.filter((id) => ai.chats.some((one) => one.id === id));
+    if (ready.length === 0) {
+      return;
+    }
+    untrack(() => {
+      born = born.filter((id) => !ready.includes(id));
+      chatPanels.set(ready.reduce((layout, id) => openBeside(layout, id, side), chatPanels.layout));
+    });
+  });
+
+  export function newChat() {
+    if (!panels || !store || !store.chat || store.items.length === 0) {
+      store && freshIn(store, shared.tohost, def);
+      return;
+    }
+    startBeside(def, store.agent ?? def.provider);
+  }
+
+  export function addChat(chat: string) {
+    if (!panels || !store) {
+      return;
+    }
+    const row = ai.chats.find((one) => one.id === chat);
+    const from = defs.find((one) => one.slug === (row?.slug ?? QUICK_ASK_SLUG)) ?? def;
+    const preferred = row?.agent ?? store.agent ?? from.provider;
+    if (!openChats.scene().includes(chat)) {
+      chatPanels.held.clear();
+      chatPanels.set(EMPTY_PANELS);
+      openIn(store, shared.tohost, chat);
+    }
+    showFace(Kind.Chat);
+    startBeside(from, preferred);
+  }
+
+  function startBeside(from: AgentDef, preferred: string) {
+    freshBeside(shared.tohost, from, preferred, (chat) => {
+      born = [...born, chat];
+      fresh = [...fresh, chat];
+    });
+  }
 
   function pickChat(chat: string) {
     store && !openChats.bring(chat, current) && openIn(store, shared.tohost, chat);
@@ -59,7 +106,7 @@
 </script>
 
 {#snippet allChats()}
-  <AllChats chats={ai.chats} {current} agent={store?.agent ?? null} onpick={pickChat} onnew={() => store && freshIn(store, shared.tohost, def)} onclose={() => (allOpen = false)} tohost={shared.tohost} />
+  <AllChats chats={ai.chats} {current} agent={store?.agent ?? null} onpick={pickChat} onnew={newChat} onclose={() => (allOpen = false)} tohost={shared.tohost} />
 {/snippet}
 
 <section class="chat-column" aria-label="Chat with {chatName}" data-testid="chat-column" bind:clientHeight={columnH}>
@@ -73,7 +120,7 @@
     {/if}
   </div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} {shared} /></div>
+  <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} shared={forwarded} placeProject={atHome ? undefined : project} placeMain={!phone} placeAtHome={atHome} /></div>
   {#if !inChat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
   {#if panels && barred}
     <Popover.Root bind:open={allOpen}>
@@ -83,7 +130,7 @@
     </Popover.Root>
   {:else if panels && allOpen}{@render allChats()}{/if}
 </section>
-{#if panels}<ChatPanels {shared} {defs} fallback={def} chats={ai.chats} listed={ai.listed} main={current} />{/if}
+{#if panels}<ChatPanels {shared} {fresh} {defs} fallback={def} chats={ai.chats} listed={ai.listed} main={current} />{/if}
 
 <style>
   :global(.review-popover.chats-popover > .all-chats) {

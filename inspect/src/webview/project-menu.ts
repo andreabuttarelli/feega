@@ -1,3 +1,7 @@
+import type { ChatRail } from './chat-groups';
+import type { PublishMark } from './publish-button';
+import type { NamedSelection, ProjectFilterState } from './project-filter';
+
 export enum ProjectStatus {
   Starting = 'starting',
   Ready = 'ready',
@@ -9,21 +13,57 @@ export enum ProjectKind {
   Recent = 'recent'
 }
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null };
+export type DeskTab = { id: string; title: string; closable: boolean; kind?: string; split?: boolean; pinned?: boolean };
+
+export type DeskTabs = { tabs: DeskTab[]; active: string; branch?: string | null; mainBranch?: string | null };
+
+export type DeskTabAsk = { act: DeskAct.ShowTab | DeskAct.CloseTab | DeskAct.ProjectMenu | DeskAct.AddChat; tab: string };
+
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null; tabs?: DeskTab[]; activeTab?: string; branch?: string | null; mainBranch?: string | null; folder?: string | null; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean };
 
 export type CloudProject = { id: string; name: string };
+
+export enum ChatState {
+  Idle = 'idle',
+  Working = 'working',
+  Waiting = 'waiting'
+}
+
+export type DeskChat = {
+  project: string;
+  projectName: string;
+  icon: string | null;
+  chat: string;
+  title: string;
+  last?: string;
+  agent: string;
+  slug: string | null;
+  face: { shape: string; color: string; face: string } | null;
+  author?: string;
+  archived?: boolean;
+  open?: boolean;
+  updatedAt: number;
+  state: ChatState;
+};
 
 export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
+  chats: DeskChat[];
+  railOpen: boolean;
+  railWidth: number;
   signedIn: boolean;
   fullScreen: boolean;
   platform: string;
   updateReady: boolean;
+  filter?: ProjectFilterState;
+  selections?: NamedSelection[];
+  chatRail?: ChatRail;
 };
 
 export enum DeskAct {
   Switch = 'switch',
+  AddChat = 'add-chat',
   PickFolder = 'pick-folder',
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
@@ -35,7 +75,21 @@ export enum DeskAct {
   CheckUpdates = 'check-updates',
   CloseProject = 'close-project',
   OpenBrowser = 'open-browser',
-  ShowFolder = 'show-folder'
+  ShowFolder = 'show-folder',
+  ToggleRail = 'toggle-rail',
+  SetRailWidth = 'set-rail-width',
+  ShowTab = 'show-tab',
+  CloseTab = 'close-tab',
+  ProjectMenu = 'project-menu',
+  FilterAll = 'filter-all',
+  FilterOnly = 'filter-only',
+  FilterToggle = 'filter-toggle',
+  FilterNamed = 'filter-named',
+  FilterSave = 'filter-save',
+  FilterRename = 'filter-rename',
+  FilterDelete = 'filter-delete',
+  FilterRestore = 'filter-restore',
+  ChatRail = 'chat-rail'
 }
 
 export enum DropPage {
@@ -43,14 +97,23 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number; editing?: boolean };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean; publishMark?: PublishMark; publishDisabled?: boolean; canPublish?: boolean; hasGit?: boolean; chats?: string[]; workingChats?: string[]; waitingChats?: string[] };
+
+export type { NamedSelection, ProjectFilterState };
 
 export type DeskBridge = {
   shell?: 'tauri';
   foldersOnly?: true;
   state: () => Promise<DeskState>;
   onState: (handle: (state: DeskState) => void) => void;
-  act: (act: DeskAct, key?: string) => void;
+  act: (act: DeskAct, key?: string, chat?: string, tab?: string) => void;
+  onChat?: (handle: (chat: string) => void) => void;
+  takeChat?: () => Promise<string | null>;
+  onShowTab?: (handle: (tab: string) => void) => void;
+  onCloseTab?: (handle: (tab: string) => void) => void;
+  onProjectMenu?: (handle: (part: string | null) => void) => void;
+  takeTab?: () => Promise<DeskTabAsk[]>;
+  onAddChat?: (handle: (chat: string) => void) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks?: () => Promise<string[]>;
   onAsk?: (handle: (text: string) => void) => void;

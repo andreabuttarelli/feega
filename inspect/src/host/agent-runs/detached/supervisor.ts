@@ -3,6 +3,9 @@ import { createServer, type Socket } from 'node:net';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type OpenAgent } from '../../ai/agent-session';
 import type { Stance } from '../../ai/permission-policy';
 import type { Keeper } from '../../awake/keeper';
+import type { CostReading } from '../../usage/cost-ledger';
+import type { TurnUsage } from '../../usage/tokens';
+import type { AgentQuota } from '../../usage/quota';
 import { directFiles } from './direct-files';
 import type { RunFiles } from './run-files';
 import { appendRecord, eventsOf, lastOf, readRecords } from './run-log';
@@ -36,6 +39,8 @@ type Host = { socket: Socket; relay: boolean };
 
 type Waiting = { call: FileCall; path: string; from?: number; count?: number; content?: string; resolve: (content: string) => void; reject: (error: Error) => void };
 
+const ANSWERS_KEPT = 50;
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }: SupervisorOptions): Promise<Supervisor> => {
@@ -53,6 +58,8 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
   let tookTurn = false;
   let unseenEnd = false;
   let asked = 0;
+  let spent: CostReading | null = null;
+  let answered: TurnUsage[] = [];
   let settle: (exit: Exit) => void = () => undefined;
   const closed = new Promise<Exit>((resolve) => (settle = resolve));
   const waiting = new Map<number, Waiting>();
@@ -108,6 +115,18 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
       unseenEnd = host === null;
       saveMeta({ phase: RunPhase.Idle, endedAt: now() });
       rest();
+    }
+  };
+
+  const metered = {
+    onQuota: (quota: AgentQuota) => void (host && send(host.socket, { frame: Frame.Quota, quota })),
+    onCost: (cost: CostReading) => {
+      spent = cost;
+      host && send(host.socket, { frame: Frame.Cost, cost });
+    },
+    onTokens: (turn: TurnUsage) => {
+      answered = [...answered, turn].slice(-ANSWERS_KEPT);
+      host && send(host.socket, { frame: Frame.Tokens, turn });
     }
   };
 
@@ -167,7 +186,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     settle(exit);
   }
 
-  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, fork: spec.fork, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, denied: spec.denied, files: relayed, policy: () => policy, emit: logged }).then(
+  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, fork: spec.fork, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, denied: spec.denied, files: relayed, policy: () => policy, emit: logged, ...metered }).then(
     (agent) => {
       session = agent;
       saveMeta({ phase: RunPhase.Idle, sessionId: agent.id });
@@ -201,7 +220,9 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     host = { socket, relay: command.relay };
     unseenEnd = false;
     unrest();
-    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, working: meta.phase === RunPhase.Working, last });
+    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, limits: ready.quota !== undefined, working: meta.phase === RunPhase.Working, last });
+    spent && send(socket, { frame: Frame.Cost, cost: spent });
+    answered.forEach((turn) => send(socket, { frame: Frame.Tokens, turn }));
   };
 
   const reply = (socket: Socket, rid: number, work: Promise<unknown>) =>
@@ -234,6 +255,10 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     [Op.Mode]: (socket, command) => reply(socket, command.rid, session!.setMode(command.id)),
     [Op.Config]: (socket, command) => reply(socket, command.rid, session!.setConfig(command.id, command.value)),
     [Op.Policy]: (_socket, command) => void (policy = command.policy),
+    [Op.Quota]: (socket, command) => void session!.quota?.().then(
+      (quota) => send(socket, { frame: Frame.Reply, rid: command.rid, quota }),
+      (error: unknown) => send(socket, { frame: Frame.Reply, rid: command.rid, error: messageOf(error), code: (error as { code?: number }).code })
+    ),
     [Op.Detach]: (socket) => lost(socket),
     [Op.Stop]: () => shutdown(Exit.Stopped),
     [Op.FileResult]: (_socket, command) => {

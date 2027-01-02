@@ -106,6 +106,8 @@ export const SWITCH_WORDS = {
   nobody: 'nobody is here now',
   waiting: 'getting your code',
   phone: 'only devices signed in with your account can connect',
+  phoneSignIn: 'Sign in to connect this computer',
+  phoneTurnOn: 'Turn on to connect this computer',
   unreachable: 'this computer is not reachable from outside, so your phone cannot connect',
   noDevices: 'no phone paired yet',
   noTeam: 'you are not in a team yet',

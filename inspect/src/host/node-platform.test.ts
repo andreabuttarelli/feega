@@ -61,6 +61,18 @@ describe('nodePlatform saves', () => {
   });
 });
 
+describe('nodePlatform saving a chat attachment', () => {
+  it('writes the exact bytes to Downloads under a cleaned name', async () => {
+    const downloads = join(mkdtempSync(join(tmpdir(), 'feega-dl-')), 'Downloads');
+    const { platform } = platformWith({ FEEGA_DOWNLOADS: downloads });
+    const bytes = Buffer.from([0, 1, 2, 255]);
+    const saved = await platform.saveFile!({ name: '../../notes.txt', data: bytes.toString('base64'), mimeType: 'text/plain' });
+
+    expect(saved).toEqual({ ok: true, file: join(downloads, 'notes.txt') });
+    expect(readFileSync(join(downloads, 'notes.txt'))).toEqual(bytes);
+  });
+});
+
 describe('nodePlatform opening the editor without the code command', () => {
   const calls: string[][] = [];
   const sent: unknown[] = [];

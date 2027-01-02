@@ -5,8 +5,17 @@
   }
   const invoke = (command, args) => internals.invoke(command, args);
   const label = internals.metadata.currentWindow.label;
-  const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
+  const listen = (event, handle) => {
+    let active = true;
+    const id = invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
+
+    return () => {
+      active = false;
+      void Promise.resolve(id).then((eventId) => invoke('plugin:event|unlisten', { event, eventId }));
+    };
+  };
   const call = (method, ...args) => invoke('home_call', { method, args });
+  const placeCall = (method, ...args) => invoke('place_call', { method, args });
   const send = (method, ...args) => void call(method, ...args);
   const on = (event) => (handle) => void listen(`home:${event}`, handle);
   const SAME_MOMENT_MS = 1000;
@@ -24,14 +33,30 @@
     pathOf: (file) => dropped.find(came(file))?.path,
     opensFolder: (file) => dropped.find(came(file))?.folder === true,
     immersive: (on) => void invoke('immersive', { on }),
+    views: (state) => void call('views', state.tabs, state.active, state.branch ?? null, state.mainBranch ?? null),
     desk: {
       shell: 'tauri',
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
-      act: (act, key = '') => void invoke('desk_act', { act, key }),
-      summary: ({ working, waiting, editing = false }) => void invoke('desk_summary', { working, waiting, editing }),
+      act: (act, key = '', chat = '', tab = '') => void invoke('desk_act', { act, key, chat, tab }),
+      summary: ({ working, waiting, editing = false, publishMark, publishDisabled, canPublish, hasGit, chats = [], workingChats = [], waitingChats = [] }) => void invoke('desk_summary', { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats }),
       takeAsks: () => call('takeAsks'),
-      onAsk: on('ask')
+      takeChat: () => call('takeChat'),
+      takeTab: () => call('takeTab'),
+      onAsk: on('ask'),
+      onChat: on('open-chat'),
+      onShowTab: on('show-tab'),
+      onCloseTab: on('close-tab'),
+      onProjectMenu: on('project-menu'),
+      onAddChat: on('add-chat')
+    },
+    place: {
+      toHome: (draft) => placeCall('placeHome', draft),
+      toProject: (key, draft) => placeCall('placeProject', key, draft),
+      toFolder: (draft) => placeCall('placeFolder', draft),
+      take: () => placeCall('placeTake'),
+      on: (handle) => listen('desk:place', handle),
+      url: (url) => void placeCall('placeUrl', url)
     }
   }));
   const ARRIVED = 'feega-arrived';

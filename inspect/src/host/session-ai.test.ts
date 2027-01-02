@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, Approver, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AdapterState, AiState, Approver, FileShow, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
-import { Stored, type Platform } from './platform';
+import { ProjectChoice, Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { writeFirstRequest } from './first-request';
+import { placeFiles } from './ai/attachment-files';
+import { chatAttachmentsDir } from './chat-folder';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
@@ -187,6 +189,124 @@ describe('the AI panel in the session', () => {
     expect(asked[0]).toMatchObject({ text: expect.stringContaining('brief.txt') });
     expect(readdirSync(imagesDir)).toHaveLength(1);
     expect(exists('.feega/first-request.json')).toBe(false);
+    await session.stop();
+  });
+
+  it('resolves project files, global attachments and a file outside the project', async () => {
+    const shown: string[] = [];
+    const opened: string[] = [];
+    const { send, dir, sent, session } = setup(['/bin/opencode'], true, [], undefined, undefined, {
+      showFile: (path: string) => void shown.push(path),
+      openSource: async (_root: string, at: { file: string }) => void opened.push(at.file)
+    });
+    const oldDir = join(dir, '.feega/attachments/chat-1');
+    mkdirSync(oldDir, { recursive: true });
+    const old = '.feega/attachments/chat-1/brief.md';
+    writeFileSync(join(dir, old), '# old');
+    const [mention] = await placeFiles({ root: dir, chat: 'c1', files: [{ name: 'new.md', data: Buffer.from('# new').toString('base64') }] });
+    const fresh = mention!.slice(1);
+    const outside = join(mkdtempSync(join(tmpdir(), 'outside-')), 'secret.md');
+    writeFileSync(outside, '# secret');
+
+    await send({ kind: ToHost.FileRefs, paths: [old, fresh, outside] });
+
+    const refs = sent.filter((m) => m.kind === ToView.FileRefs).at(-1);
+    expect(refs && refs.kind === ToView.FileRefs && refs.resolved).toEqual({ [old]: old, [fresh]: fresh, [outside]: outside });
+
+    await send({ kind: ToHost.ArtifactGet, file: old });
+    await send({ kind: ToHost.ArtifactGet, file: fresh });
+    await send({ kind: ToHost.ArtifactGet, file: outside });
+    const arts = sent.filter((m) => m.kind === ToView.ArtifactData);
+    expect(arts.map((m) => (m.kind === ToView.ArtifactData ? [m.file, m.artifact?.data] : []))).toEqual([
+      [old, Buffer.from('# old').toString('base64')],
+      [fresh, Buffer.from('# new').toString('base64')],
+      [outside, Buffer.from('# secret').toString('base64')]
+    ]);
+
+    await send({ kind: ToHost.ShowFile, file: fresh, how: FileShow.Reveal });
+    await send({ kind: ToHost.OpenFile, file: outside });
+    await send({ kind: ToHost.OpenFile, file: old });
+    expect(shown).toEqual([fresh, outside]);
+    expect(opened).toEqual([old]);
+    await session.stop();
+  });
+
+  it('lets the phone read an attachment of its chat and refuses a typed path or another chat attachment', async () => {
+    const t = setup();
+    const typed = join(t.dir, 'src', 'Page.svelte');
+    const adopted = async (request: string, mid: string) => {
+      await t.send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request, items: [{ role: 'user', text: `look at @${typed}`, mid }, { role: 'agent', text: 'ok' }] });
+      await eventually(() => t.sent.some((m) => m.kind === ToView.AiChat && m.request === request));
+      const snap = t.sent.findLast((m): m is Extract<ViewMessage, { kind: ToView.AiChat }> => m.kind === ToView.AiChat && m.request === request)!;
+
+      return snap.chat!;
+    };
+    const fromPhone = async (message: Record<string, unknown>) => {
+      const before = t.sent.length;
+      await t.send({ ...message, via: 'phone' } as unknown as HostMessage);
+      await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused));
+
+      return t.sent.slice(before).find((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused)!;
+    };
+    const attach = async (chat: string, name: string) => {
+      const [mention] = await placeFiles({ root: t.dir, chat, files: [{ name, data: Buffer.from('from chat').toString('base64') }] });
+
+      return mention!.slice(1);
+    };
+    const chat = await adopted('p1', 'm1');
+    const other = await adopted('p2', 'm2');
+    const mine = await attach(chat, 'note.txt');
+    const theirs = await attach(other, 'note.txt');
+    const ask = (id: string, path: string) => ({ kind: ToHost.PhoneFile, chat: id, path, line: 1, rid: 'r1' });
+
+    const typedReply = await fromPhone(ask(chat, typed));
+    expect(typedReply.kind).toBe(ToView.MessageRefused);
+
+    const mineReply = await fromPhone(ask(chat, mine));
+    expect(mineReply).toMatchObject({ kind: ToView.PhoneFileData, ok: true, text: 'from chat' });
+
+    const theirsReply = await fromPhone(ask(chat, theirs));
+    expect(theirsReply.kind).toBe(ToView.MessageRefused);
+    await t.session.stop();
+  });
+
+  it('uses the chat folder key for placing, the phone and deleting when the chat has its own folder', async () => {
+    const t = setup();
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, project: NO_PROJECT, newChat: true });
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiChats && m.chats.some((row) => row.id)));
+    const row = t.sent.findLast((m): m is Extract<ViewMessage, { kind: ToView.AiChats }> => m.kind === ToView.AiChats)!.chats.at(-1)!;
+    const chat = row.id;
+    const cwd = row.cwd!;
+    const at = join(chatAttachmentsDir(cwd, chat), 'note.txt');
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [], chat, files: [{ name: 'note.txt', data: Buffer.from('hello').toString('base64') }] });
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Done));
+    expect(existsSync(at)).toBe(true);
+    expect(existsSync(join(chatAttachmentsDir(t.dir, chat), 'note.txt'))).toBe(false);
+
+    const before = t.sent.length;
+    await t.send({ kind: ToHost.PhoneFile, chat, path: at, line: 1, rid: 'r1', via: 'phone' } as unknown as HostMessage);
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.PhoneFileData || m.kind === ToView.MessageRefused));
+    expect(t.sent.slice(before).find((m) => m.kind === ToView.PhoneFileData)).toMatchObject({ ok: true, text: 'hello' });
+
+    await t.send({ kind: ToHost.AiDelete, chat });
+    await eventually(() => !existsSync(at));
+    await t.session.stop();
+  });
+
+
+  it('sends an agent that cannot take extra folders to the git-ignored project folder for artifacts', async () => {
+    const { send, dir, sent, session } = setup(['/bin/opencode'], true, ['nodirs']);
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+    await eventually(() => sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
+
+    const reply = sent.flatMap((m) => (m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Text ? [m.event.text] : [])).join('');
+    const local = join(dir, '.feega', 'artifacts');
+    expect(reply).toContain(local);
+    expect(reply).toContain('git-ignored');
+    expect(readFileSync(join(local, '.gitignore'), 'utf8')).toContain('*');
     await session.stop();
   });
 
@@ -558,6 +678,49 @@ describe('files an agent changes without asking us', () => {
     await t.send({ kind: ToHost.Undo });
     expect(t.read('src/Page.svelte')).toBe('<h1>Hi</h1>\n');
     expect(t.exists('src/Direct.txt')).toBe(false);
+    await t.session.stop();
+  });
+});
+
+describe('who wrote a chat', () => {
+  const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+  const authors = (read: (path: string) => string, exists: (path: string) => boolean) => (exists('.feega/chats/index.json') ? Object.values(JSON.parse(read('.feega/chats/index.json')) as Record<string, { author?: string }>).map((row) => row.author) : []);
+
+  it('keeps the person who started, sent, adopted or welcomed it', async () => {
+    const t = setup(undefined, undefined, undefined, undefined, undefined, { projectChoice: ProjectChoice.Host });
+
+    await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, newChat: true, ...by('ada') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('ada'));
+
+    await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [], run: AcpId.OpenCode, ...by('dave') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('dave'));
+
+    await t.send({ kind: ToHost.AiAdopt, agent: AcpId.OpenCode, request: 'phone-1', items: [{ role: 'user', text: 'hi', mid: 'm1' }, { role: 'agent', text: 'hello' }], ...by('bob') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('bob'));
+
+    await t.send({ kind: ToHost.WelcomeStart, ask: { goals: [], steps: [], facts: { framework: null, pages: [], components: [], colours: [], fonts: [], dataFiles: [], running: true }, wish: '' }, ...by('carol') } as unknown as HostMessage);
+    await eventually(() => authors(t.read, t.exists).includes('carol'));
+
+    expect(new Set(authors(t.read, t.exists))).toEqual(new Set(['ada', 'dave', 'bob', 'carol']));
+    await t.session.stop();
+  });
+});
+
+describe('swipes of another owner chat', () => {
+  it('does nothing when someone hushes a card of a chat that is not theirs', async () => {
+    const chat = { id: 'c1', agent: AcpId.OpenCode, slug: null, title: '', createdAt: 1, updatedAt: 1, author: 'ada', sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+    const by = (userId: string) => ({ by: { userId, name: userId, approver: Approver.Self } });
+    const t = setup(undefined, undefined, undefined, undefined, undefined, {
+      keeper: 'ada',
+      stored: ((key: string) => (key === Stored.AiChats ? [chat] : undefined)) as Platform['stored']
+    } as Partial<Platform>);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('bo') } as unknown as HostMessage);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.exists('.feega/swipes.json')).toBe(false);
+
+    await t.send({ kind: ToHost.SwipesHush, agent: 'Designer', chat: 'c1', ...by('ada') } as unknown as HostMessage);
+    await eventually(() => t.exists('.feega/swipes.json'));
     await t.session.stop();
   });
 });

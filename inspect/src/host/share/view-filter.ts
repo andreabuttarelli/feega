@@ -52,9 +52,9 @@ const toEditorFlags: Filter = (message, _origin, visitor) => (canEdit(visitor.ro
 
 const toClientWritten = forClient((message) => (isClientView(message) ? message : null));
 
-const MEMBER = (visitor: VisitorInfo, webUrl: string, host?: string) => ({ state: AccountState.SignedIn, email: visitor.name, visitor: { role: visitor.role, kind: VisitorKind.Member, url: `${webUrl}${PROFILE_PATH}`, host } });
+const MEMBER = (visitor: VisitorInfo, webUrl: string, host?: string) => ({ state: AccountState.SignedIn, email: visitor.name, userId: visitor.userId, visitor: { role: visitor.role, kind: VisitorKind.Member, url: `${webUrl}${PROFILE_PATH}`, host } });
 
-const GUEST = (visitor: VisitorInfo, webUrl: string, origin: string, host?: string) => ({ state: AccountState.SignedOut, email: visitor.name, visitor: { role: visitor.role, kind: VisitorKind.Guest, url: `${webUrl}/s/${sidOf(origin)}`, host } });
+const GUEST = (visitor: VisitorInfo, webUrl: string, origin: string, host?: string) => ({ state: AccountState.SignedOut, email: visitor.name, userId: visitor.userId, visitor: { role: visitor.role, kind: VisitorKind.Guest, url: `${webUrl}/s/${sidOf(origin)}`, host } });
 
 const toSelf = (_message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered => ({
   text: JSON.stringify({ kind: ToView.Account, ...(isGuest(visitor.userId) ? GUEST(visitor, webUrl, origin, host) : MEMBER(visitor, webUrl, host)) })
@@ -244,6 +244,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ClientPreview]: Show.Nobody,
   [ToView.AiAgents]: Show.Nobody,
   [ToView.AiCredits]: Show.Nobody,
+  [ToView.Usage]: Show.Nobody,
   [ToView.AgentDefs]: Show.Nobody,
   [ToView.AgentsFound]: Show.Nobody,
   [ToView.AgentTools]: Show.Nobody,
@@ -272,6 +273,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.FilesFound]: Show.Nobody,
   [ToView.MessageRefused]: Show.Nobody,
   [ToView.ArtifactData]: Show.Nobody,
+  [ToView.FileSaved]: Show.Nobody,
   [ToView.PreviewFresh]: Show.Nobody,
   [ToView.AiChats]: Show.Nobody,
   [ToView.ImportSessions]: Show.Nobody,

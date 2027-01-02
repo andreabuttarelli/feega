@@ -7,6 +7,7 @@ export type Source = { id: string; label: string; project?: string | null; reach
 
 const SEPARATOR = '|';
 const SOURCE_TIMEOUT_MS = 8000;
+const COMPUTER_OFF = 'That computer is off.';
 
 const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -74,9 +75,13 @@ export class Hub implements Transport {
   }
 
   async start(text: string, target?: StartTarget, attach?: Attach): Promise<string> {
-    const source = this.first();
+    const { computer, ...asked } = target ?? {};
+    const source = computer === undefined ? this.first() : this.sources.find((candidate) => candidate.id === computer && !candidate.scoped);
+    if (!source || (computer !== undefined && source.reachable === false)) {
+      throw new Error(COMPUTER_OFF);
+    }
 
-    return join(source.id, await source.transport.start(text, target, attach));
+    return join(source.id, await source.transport.start(text, target && (asked as StartTarget), attach));
   }
 
   async adopt(agent: string, items: AdoptItem[], chat?: string): Promise<string> {

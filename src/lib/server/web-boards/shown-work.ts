@@ -1,4 +1,5 @@
 import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
+import type { Deps } from '$lib/server/cloud-sandbox/service';
 import type { TeamProject } from '$lib/server/cloud/project-access';
 import type { Snapshot } from '$lib/server/mcp/ports';
 import { Editing } from '$lib/web-boards/types';
@@ -8,9 +9,8 @@ import { snapshotOver } from './work-files';
 
 export type Shown = { snapshot: Snapshot; how: Editing };
 
-export async function shownWork(project: TeamProject, branch: Snapshot): Promise<Shown> {
+export async function shownWork(project: TeamProject, branch: Snapshot, deps: Deps | null = sandboxDeps()): Promise<Shown> {
   try {
-    const deps = sandboxDeps();
     const gh = await deps?.github?.(project.orgId);
     if (!deps?.saved || !gh || !project.repo) {
       return { snapshot: branch, how: Editing.Off };

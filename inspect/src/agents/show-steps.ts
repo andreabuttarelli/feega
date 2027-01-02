@@ -82,7 +82,7 @@ export enum Outcome {
 
 export type StepResult = { action: ShowAction; outcome: Outcome; note?: string; path?: string };
 
-export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null };
+export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null; chat?: string };
 
 export type Who = { source: ShowSource; askedAgoMs: number | null };
 
@@ -123,5 +123,5 @@ export function parseSteps(raw: string | null): ShowStep[] {
 }
 
 export function requestOf(query: URLSearchParams, id: string, who: Who): ShowRequest {
-  return { id, steps: parseSteps(query.get('steps')), why: (query.get('why') ?? '').slice(0, 120), ...who };
+  return { id, steps: parseSteps(query.get('steps')), why: (query.get('why') ?? '').slice(0, 120), chat: query.get('chat') ?? undefined, ...who };
 }

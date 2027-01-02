@@ -203,7 +203,7 @@ pub fn build_remote(app: &AppHandle, label: &str, url: &Url, editor: &Url, site:
 }
 
 fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![desk::desk_state, desk::desk_act, desk::desk_summary, desk::immersive, home::home_call]
+    tauri::generate_handler![desk::desk_state, desk::desk_act, desk::desk_summary, desk::place_call, desk::immersive, home::home_call]
 }
 
 fn context<R: Runtime>() -> tauri::Context<R> {

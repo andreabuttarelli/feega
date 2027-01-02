@@ -9,6 +9,7 @@ import { Column, openTarget, revealColumn } from './open-source';
 import { accountToken, extensionAccount } from './account';
 import { CLOUD_BASE, cloudApi } from './cloud-api';
 import { IMAGE_EXTENSIONS } from './image-copy';
+import { cleanFileName } from './save-file';
 import { nodeGit } from './node-git';
 import { gitRepo } from './git-session/git-cli';
 import { gitWorktrees } from './agent-runs/git-worktrees';
@@ -130,6 +131,22 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
 
   const showFile = (path: string, how: FileShow) => vscode.commands.executeCommand(SHOW_COMMAND[how], vscode.Uri.file(path));
 
+  async function saveFile(ask: { name: string; data: string }): Promise<{ ok: true; file: string } | { ok: false; cancelled?: true; reason?: string }> {
+    const name = cleanFileName(ask.name);
+    const suggested = join(homedir(), 'Downloads', name);
+    const picked = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(suggested), saveLabel: 'Save' });
+    if (!picked) {
+      return { ok: false, cancelled: true };
+    }
+    try {
+      await vscode.workspace.fs.writeFile(picked, Buffer.from(ask.data, 'base64'));
+
+      return { ok: true, file: picked.fsPath };
+    } catch {
+      return { ok: false, reason: `Could not save ${name}.` };
+    }
+  }
+
   async function showDiff(path: string, before: string) {
     const key = `${befores.size}${path}`;
     befores.set(key, before);
@@ -159,7 +176,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
   const alerts: AlertPort = {
     looking: () => panel.visible && vscode.window.state.focused,
     show: async (alert) => {
-      const clicked = (await alertWindows[alert.kind](`Feega: ${alert.text}`, OPEN_ACTION)) === OPEN_ACTION;
+      const clicked = (await alertWindows[alert.kind](`Feega: ${alert.title}. ${alert.text}`, OPEN_ACTION)) === OPEN_ACTION;
       if (clicked) {
         panel.reveal(undefined, false);
       }
@@ -192,6 +209,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     copyText: async (text) => vscode.env.clipboard.writeText(text),
     revealSource,
     showFile,
+    saveFile,
     showDiff,
     confirm: approveInModal,
     remoteWrite: (path) => approveInModal(`A remote agent wants to change ${path} on this computer.`, 'Allow'),

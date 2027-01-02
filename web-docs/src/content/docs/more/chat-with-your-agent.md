@@ -29,9 +29,13 @@ The same findings are not asked again. Feega waits 7 days after asking, a day af
 
 ## See what works in the background
 
-A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
+A line above the message box, such as **2 subagents working**, appears while a chat has work in the background. Each chat counts only its own: the subagents and commands its agent runs, its run in a worktree, and the agents it delegated to. It is hidden when there is none.
 
-Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; subagents and routines cannot be stopped one by one.
+The agent rail, where it is shown, has a green dot with the count of the whole project. That one also includes running routines and team agents working in a chat you are not looking at.
+
+Every agent gets command rows from the standard tool calls: a command still running in a turn appears after 15 seconds, and a command that keeps running after its tool call returns (on macOS and Linux) stays listed while its process is alive. Background subagents stay listed after the turn ends until the agent reports they ended. Agents that send their own task updates give the task's own title and exact end. Claude Code's async task stream is not enabled because it changes how the chat draws tool calls, so its background commands are found by their process.
+
+Click it for the list, which scrolls when it is longer than the window. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; commands, subagents and routines cannot be stopped one by one.
 
 ## Keep working while a subagent runs
 
@@ -55,9 +59,11 @@ When it finishes, its summary arrives in the chat that started it as a message w
 
 ## Supported agents
 
-Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker shows each provider's logo and lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them. Providers and models also load on the Home screen before you open a project.
+Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker shows each provider's logo and lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them. Providers and models also load on the Home screen before you open a project. Feega checks each installed agent once per computer in the background and keeps the answer for every project. A ready agent is not checked again when you pick it. A signed-out or failed agent is not started again on later openings; a signed-out agent gets one more start when you come back to Feega after signing in to it in a terminal, while picking a signed-out or failed one, pressing **check again**, a CLI version change, or signing in to Feega for the Feega agent checks it again. The next real chat with it refreshes its models. Antigravity and Grok Build start only when you pick them, because starting them opens their sign-in page in the browser; every other agent starts in the background without opening a browser page.
 
 The **model** menu includes search by model name or id, cached instant loading, and progressive pagination (30 models at a time with **show more** and scroll-to-load for long lists such as OpenCode). The **reasoning** menu stays visible even while models load; agents that do not expose a model list settle to **default** (`managed by <agent>`).
+
+Under the prompt a quiet row shows the provider, model and reasoning the chat uses; click one to open its menu on that page. It updates as soon as you pick another value.
 
 | Agent | Started as |
 | --- | --- |
@@ -110,12 +116,12 @@ The screenshot is drawn inside your page and goes from the editor to the agent o
 
 When the agent accepts images, **+ > Add image** picks PNG, JPG, WebP or GIF files. You can also paste an image with Cmd/Ctrl+V or drop image files on the message box. Attached images show as thumbnails above the text; remove one with its **×**. A message carries up to 5 images of up to 5 MB each, screenshots included, and Feega says so when you go over.
 
-Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to enlarge it. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
+Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to open it in the image viewer. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
 
 
 ## Pasted text
 
-Paste a long text, about 10 lines or 800 characters, and it becomes an attachment above the message box instead of filling it. The chip shows the first line, the line count and whether it looks like text or code. Click it to read and edit; **Put in message** moves it back into the box, **×** removes it, and **Undo** brings it back. A message takes up to 8 pasted texts of up to 100,000 characters each, and Feega says so when you go over. Hold Shift while pasting to put the text in the box as before. Pasted texts stay with the unsent message when you reopen the chat. The agent receives the full text between clear markers, and the sent message shows each one as an attachment you can click to read.
+Paste a long text, about 10 lines or 800 characters, and it becomes an attachment above the message box instead of filling it. The chip shows the first line, the line count and whether it looks like text or code. Click it to read and edit; **Put in message** moves it back into the box, **Download** saves it as a text file, **×** removes it, and **Undo** brings it back. A message takes up to 8 pasted texts of up to 100,000 characters each, and Feega says so when you go over. Hold Shift while pasting to put the text in the box as before. Pasted texts stay with the unsent message when you reopen the chat. The agent receives the full text between clear markers, and the sent message shows each one as an attachment you can click to read.
 
 ## Pull requests, branches and commits
 
@@ -133,7 +139,7 @@ Fenced code in the chat, from the agent and from you, shows its language next to
 
 - Replies stream in as the agent writes them, with its plan and tool calls.
 - Before a tool that changes something, the agent asks: **Allow** or **Reject**. A file write shows its diff first.
-- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Auto**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default, **Auto** unless you change it. A choice you made is kept. Feega's own tools (pointing, screenshots, reading the selection) never ask, and read-only commands such as `git status` count as reads. An answered permission leaves the chat. Feega starts the agent in its mode that asks, so these rules always apply. If the agent was set to its own auto mode, Feega switches it back and picks **Auto** for the project: no prompts in normal work, and hard blocks, your rules and untrusted content still apply. Pick the agent's own auto or bypass mode in the picker to turn the rules off; the chat then says so. A project that saved **Allow all** now shows **Auto**.
+- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Auto**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default, **Auto** unless you change it. A choice you made is kept. Feega's own tools (pointing, screenshots, reading the selection) never ask, and read-only commands such as `git status` count as reads. An answered permission leaves the chat. Feega starts the agent in its mode that asks, so these rules always apply. If the agent was set to its own auto mode, Feega switches it back and picks **Auto** for the project: no prompts in normal work, and hard blocks, your rules and untrusted content still apply. Pick the agent's own auto or bypass mode in the picker to turn the rules off. A project that saved **Allow all** now shows **Auto**.
 - Next to it, the **Model** and **Effort** pickers show the choices the agent advertises, with its own names (for Codex, "Reasoning effort"). Agents that list their models separately, such as Gemini CLI, still get the **Model** picker; their effort picker appears only if they offer one. They are hidden when the agent offers none. Each chat remembers its choice and restores it when you reopen the chat; a new chat starts with what you last picked for that agent.
 - Click an agent in the rail and its chat opens docked beside the rail; the canvas makes room. Click another agent and its chat takes the dock, and the first one goes back to its face in the rail, still working. Drag the dock's right edge to resize it; Feega remembers the width.
 - Drag the chat's header away from the edge to detach it as a floating window, and drag it back to the left or right edge to dock it again. A floating window opens clear of the Properties bar, and smaller when the editor is small. You can drag or resize it anywhere in the editor, over the Properties bar too; it docks only when the pointer reaches the edge of the editor.
@@ -153,7 +159,7 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 
 ## Chat detail
 
-By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
+By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "editing +page.svelte", "running npm run build", "searching for Header" or the step of its plan under way, and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
 In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line. **Undo** takes back just the files that turn changed; if one changed since, nothing is touched and Feega names it. It is not shown when the turn cannot be taken back, for example when two chats were working at once. Files you edit in another editor while a turn is running count as the turn's, and go back too.
 
@@ -169,13 +175,17 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 
 | File | In the chat | Click |
 | --- | --- | --- |
-| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Lightbox with previous and next, **Reveal in Finder**, **Open**, and `Esc` to close |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | One image uses the width of the chat, up to a height limit, never larger than it is. Several form a grid. | Full-window viewer with previous and next, **Reveal in Finder**, **Open**, **Download**, and `Esc` to close |
 | Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
 | HTML (`html`) | Preview card, scaled to fit | Opens at full size |
 | Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
 | Anything else | File chip | Opens in the editor, or reveals in Finder |
 
 Images a tool returns, such as a screenshot tool, show the same way.
+
+The image viewer opens over the whole window, with the picture centred and kept at its own size, never cropped or enlarged past it. Click the dark backdrop, the close button or press `Esc` to close it; the arrow keys step through the images. Your own images open in the same viewer.
+
+Every attachment has a **Download** button: in the viewer, and a small one on each card and thumbnail when you point at it or focus it (always visible on touch). It works for images from the agent, images you sent, tool images, video, HTML, Markdown, pasted text and attached files that can be read. The file is saved to the folder you choose, or Downloads in `npx feega`; if saving fails, the chat says so.
 
 In the chat layout, a Markdown file is a document card with its title, file name and a formatted preview, and the whole card opens it. File chips are neutral. **Add to board** is an icon that appears when you point at or focus a card, and only on images and notes.
 
@@ -185,7 +195,9 @@ Each card has an **Add to board** button. For an image or a Markdown note it lis
 
 ## Notifications
 
-When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The message names the agent and the project, never code or your prompt: "Claude Code finished in shop", "Claude Code needs permission to run a command". Stopping a turn yourself sends nothing.
+When an agent finishes a turn or asks for permission and you are not looking at Feega, Feega tells you. The title says who and what happened, with the name the agent has in its chat: "Ada finished", "Ada needs permission to run a command". Below it are the chat title and the project, never code. Stopping a turn yourself sends nothing.
+
+The Mac app and `npx feega` also show the agent's face. On macOS it sits beside the text, next to the Feega icon. VS Code messages, the Windows and Linux desktop apps and proposals from proactive agents show text only.
 
 You are not looking when the panel is hidden or the window is in the background. In the desktop app, another tab being active counts too.
 
@@ -216,6 +228,8 @@ Click a row to continue it:
 Every chat is saved on your machine, per project, with its agent, mode and messages. Close Feega and reopen it: the chats are still there.
 
 The clock icon at the top right of the chat opens the list. Each row shows the agent, the first prompt as the title, how long ago it was active, and a green dot while the agent is working. **New chat** starts another one; hover a row to rename or delete it. Deleting asks first.
+
+On the desktop app, a new, empty chat shows a chip above the prompt with the project in view and the name of the computer, or **No project**. Use it to choose another recent project, open a folder, or start without a project. What you have written and attached moves with you, unsent. The chip goes away after the first message.
 
 Chats run in parallel. Switching to another chat does not stop the one that is working. At most four agents run at once; an idle one is parked to make room, and if all four are busy Feega says so.
 
@@ -276,15 +290,17 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. The project has a face too. Feega writes it in `.feega/face.json` only when you change it. **routines** opens your routines.
 
 ## Several chats at once
 
-The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting. A new chat opens beside the open one, docked if there is room, otherwise floating.
 
-Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or either side of a floating one, to resize it.
+Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or any edge or corner of a floating one, to resize it. A floating panel keeps its size after a reload.
 
-**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat.
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat. A floating chat always stays above docked ones. A chat you float and dock again on the same side goes to the right of the chats already docked there.
+
+In the sidebar, right-click an agent and choose **add chat** to open a new chat beside it. The two show as one row. On a row that already groups chats, the new one joins them, and **rename**, **archive** and **delete** ask which chat. On a row that is not on screen, its chat opens first and the others close. `Shift+F10` opens the same menu from the keyboard.
 
 A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
 

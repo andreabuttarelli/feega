@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
@@ -32,6 +33,10 @@ const configOptions = () => [
 const SESSION_MODELS = process.argv.includes('models');
 const UNCATEGORIZED = process.argv.includes('uncategorized');
 const NO_MODELS = process.argv.includes('no-models');
+const QUOTA = process.argv.includes('quota');
+const BILL_COUNT = { inputTokens: 100, outputTokens: 20, cachedReadTokens: 900, totalTokens: 1020 };
+const BILL = { usage: BILL_COUNT, _meta: { quota: { model_usage: [{ model: 'claude-sonnet-5-6', token_count: BILL_COUNT }] } } };
+const quotaPools = (usedPercent) => ({ pools: [{ poolId: 'plan', label: 'Plan usage', meters: [{ meterId: 'five_hour', window: 'PT5H', usedPercent }] }] });
 const uncategorizedOptions = () => [
   { id: 'model', name: 'Model', type: 'select', currentValue: chosen.model, options: MODELS },
   { id: 'reasoning_effort', name: 'Reasoning effort', type: 'select', currentValue: chosen.effort, options: EFFORTS },
@@ -187,6 +192,29 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk('Audited the footer: two contrast issues and one dead link.'));
     return 'end_turn';
   },
+  standardagent: async (cx) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'agent-std', name: 'Agent', title: 'Audit', kind: 'think', status: 'in_progress', rawInput: { description: 'Audit accessibility', run_in_background: true } } });
+    return 'end_turn';
+  },
+  subagentupdate: async (cx) => {
+    const note = (update) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update });
+    await note({ sessionUpdate: 'subagent_update', sessionId: 'child-1', title: 'Audit headings', state: { state: 'running' } });
+    await note({ sessionUpdate: 'subagent_update', sessionId: 'child-1', state: { state: 'idle', stopReason: 'end_turn' } });
+    return 'end_turn';
+  },
+  asynctask: async (cx) => {
+    const note = (update) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update });
+    await note({ sessionUpdate: 'async_task_spawned', asyncTaskId: 'task-1', name: 'sleep 30', taskType: 'shell', canStop: true });
+    await cx.client.notify(methods.client.session.update, chunk('after'));
+    return 'end_turn';
+  },
+  outlive: async (cx, seconds) => {
+    const command = `sleep ${seconds}`;
+    spawn('sleep', [String(seconds)], { stdio: 'ignore' }).unref();
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'bg-1', title: command, kind: 'execute', status: 'in_progress', rawInput: { command } } });
+    await finish(cx, 'bg-1');
+    return 'end_turn';
+  },
   model: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk(`on ${chosen.model} at ${chosen.effort}`));
     return 'end_turn';
@@ -324,6 +352,19 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } });
     return 'end_turn';
   },
+  limits: async (cx) => {
+    await cx.client.notify('quota/status_update', quotaPools(90));
+    return 'end_turn';
+  },
+  billed: async (cx, ms = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    return 'end_turn';
+  },
+  priced: async (cx, ms = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: 0.4, currency: 'USD' } } });
+    return 'end_turn';
+  },
   usage: async (cx) => {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'usage_update', used: 53000, size: 200000 } });
     return 'end_turn';
@@ -376,6 +417,7 @@ const CAN_FORK = process.argv.includes('fork');
 const FORKED = 'forked-session';
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
+const TAKES_DIRS = !process.argv.includes('nodirs');
 const STEERS = process.argv.includes('steering');
 const REFUSES_STEER = process.argv.includes('refuse-steer');
 let running = 0;
@@ -423,7 +465,7 @@ if (flagValue('received')) {
 }
 
 const app = agent({ name: 'fake' })
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {}, ...(CAN_FORK && { fork: {} }) }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { ...(QUOTA && { quota: {} }), loadSession: CAN_LOAD, sessionCapabilities: { ...(TAKES_DIRS && { additionalDirectories: {} }), ...(CAN_FORK && { fork: {} }) }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
   .onRequest('_session/steering', (params) => params, async (cx) => {
     if (running === 0 || REFUSES_STEER) {
       return { outcome: 'promptRequired', reason: 'noRunningTurn' };
@@ -433,6 +475,8 @@ const app = agent({ name: 'fake' })
   })
   .onRequest(methods.agent.authenticate, (cx) => {
     signedIn = cx.params.methodId === 'fake_login';
+    const log = flagValue('authlog');
+    log && appendFileSync(log, `${cx.params.methodId}\n`);
     return {};
   })
   .onRequest(methods.agent.session.new, (cx) => {
@@ -468,6 +512,7 @@ const app = agent({ name: 'fake' })
     }
     return { modes: { currentModeId: 'plan', availableModes: MODES }, configOptions: configOptions() };
   })
+  .onRequest('quota/status', (params) => params, () => quotaPools(41))
   .onRequest('session/fork', (params) => params, async (cx) => {
     mcpServers = cx.params.mcpServers;
     directories = cx.params.additionalDirectories ?? [];
@@ -509,7 +554,9 @@ const app = agent({ name: 'fake' })
     running += 1;
     cancelNow = false;
     try {
-      return { stopReason: await handler(cx, arg) };
+      const stopReason = await handler(cx, arg);
+
+      return name === 'billed' ? { stopReason, ...BILL } : { stopReason };
     } finally {
       running -= 1;
     }

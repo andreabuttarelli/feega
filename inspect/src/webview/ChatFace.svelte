@@ -7,7 +7,9 @@
   import { designLinkIn } from './design-link';
   import { ItemKind } from '../host/ai/transcript';
 
-  let { def, store, shared }: FaceProps = $props();
+  type Props = FaceProps & { placeProject?: string; placeMain?: boolean; placeAtHome?: boolean };
+
+  let { def, store, shared, placeProject, placeMain = false, placeAtHome = false }: Props = $props();
 
   const lastUser = $derived(store?.items.findLast((item) => item.kind === ItemKind.User));
   const link = $derived(lastUser && 'text' in lastUser ? designLinkIn(lastUser.text) : null);
@@ -17,5 +19,5 @@
 {#snippet bringing()}{#if link}<DesignLinkCard {link} />{/if}{/snippet}
 
 {#if store}
-  <AiPanel phone column {store} {title} role={def.role} seed={def.slug} slug={def.slug} pageChip={false} feegoMenu {...shared} extra={bringing} />
+  <AiPanel phone column {store} {title} role={def.role} seed={def.slug} slug={def.slug} pageChip={false} feegoMenu {...shared} extra={bringing} {placeProject} {placeMain} {placeAtHome} />
 {/if}
