@@ -112,7 +112,7 @@ export function alertOf(event: AgentEvent, subject: () => Subject): Alert | null
   const once = () => (who ??= subject());
   const words = row.words(event, once);
 
-  return words && { kind: row.kind, chat: once().chat, ...words };
+  return words && { kind: row.kind, chat: once().chat, agent: once().agent, ...words };
 }
 
 export type AlertsDeps = { port: AlertPort | undefined; settings: () => Settings; opened: (chat: string) => void };

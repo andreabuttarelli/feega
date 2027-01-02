@@ -75,7 +75,7 @@ export function groupLink({ settings, editors, keeper, send = fetch }: GroupLink
       }
       const identity = identifyRows(all).get(chat)!;
 
-      return { chat, project: project.key, projectName: basename(project.dir), name: identity.name, face: identity.face, provider: found.agent, open: false };
+      return { chat, project: project.key, projectName: basename(project.dir), name: found.named ? found.title : identity.name, face: identity.face, provider: found.agent, open: false };
     }
 
     return null;

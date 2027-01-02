@@ -212,7 +212,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     if (row) {
       return awayOf(project, row, state, { title: '', last: '', agent: item.agent, face: item.face });
     }
-    const identity = identifyRows([...rowsOf(project), { id: item.chat, title: '', createdAt: 0 }]).get(item.chat)!;
+    const identity = identifyRows([...rowsOf(project), { id: item.chat, title: '', createdAt: Number.MAX_SAFE_INTEGER }]).get(item.chat)!;
 
     return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), face: item.face ?? identity.face, name: identity.name, away: true, ...(reach?.present() && { reachable: true }) };
   };

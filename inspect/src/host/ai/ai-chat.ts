@@ -479,8 +479,8 @@ export function aiChat(deps: AiChatDeps) {
     const ready = chatsNow.filter((chat) => !chat.draft).map((chat) => chat.record);
     const drafts = chatsNow.filter((chat) => chat.draft).map((chat) => chat.record);
     const all = [...ready, ...drafts];
-    const missing = all.some((record) => record.name === undefined || record.face === undefined);
-    if (!missing) {
+    const missing = ready.some((record) => record.name === undefined || record.face === undefined);
+    if (!all.some((record) => record.name === undefined || record.face === undefined)) {
       return false;
     }
     const dir = chatsProject(deps.root())?.chats;
@@ -1045,9 +1045,18 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const alertName = (record: ChatRecord): string => {
-    const seats = [...chats.values()].filter((chat) => !chat.draft).map((chat) => chat.record);
+    if (record.parent) {
+      return labelOf(record.agent);
+    }
+    if (record.named) {
+      return record.title;
+    }
+    if (record.name) {
+      return record.name;
+    }
+    const seats = [...chats.values()].filter((chat) => !chat.draft).map((chat) => ({ ...chat.record, title: '' }));
 
-    return (!record.parent && shownName(seats, record.id)) || labelOf(record.agent);
+    return shownName(seats, record.id) || labelOf(record.agent);
   };
 
   const silenced = (chat: Chat, alert: Alert): boolean => chat.quiet && SILENCED.includes(alert.kind);
