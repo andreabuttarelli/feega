@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { desktopSettingsText, recentsOf } from '../../../inspect/src/host/home/recents';
 import type { Reach } from '../../../inspect/src/host/peer/away-lines';
-import { desktopProjects, elsewhere, projectKey, type Elsewhere } from '../../../inspect/src/host/phone/elsewhere';
+import { desktopProjects, elsewhere, projectKey, type Elsewhere, type ElsewhereDeps } from '../../../inspect/src/host/phone/elsewhere';
 import type { HostProject } from './api';
 
 type Computer = { env: NodeJS.ProcessEnv; platform: NodeJS.Platform; home: string };
@@ -63,7 +63,7 @@ export function computerProjects(current: string, extra: string[] = [], { env, p
   return projects;
 }
 
-export const computerChats = (current: string, { env, platform, home }: Computer = thisComputer(), reach?: Reach): Elsewhere => elsewhere({ projects: () => desktopProjects(env, platform, home), current, reach });
+export const computerChats = (current: string, { env, platform, home }: Computer = thisComputer(), reach?: Reach, sidebar?: ElsewhereDeps['sidebar']): Elsewhere => elsewhere({ projects: () => desktopProjects(env, platform, home), current, reach, sidebar, home });
 
 export async function hostChats(roots: string[], current: string, appRootOf: (dir: string) => Promise<string | null>): Promise<Elsewhere> {
   const found = new Map<string, string>();
@@ -78,5 +78,5 @@ export async function hostChats(roots: string[], current: string, appRootOf: (di
     );
   await settle();
 
-  return elsewhere({ projects: () => roots.flatMap((root) => found.get(root) ?? []), current, settle });
+  return elsewhere({ projects: () => roots.flatMap((root) => found.get(root) ?? []), current, settle, home: null });
 }

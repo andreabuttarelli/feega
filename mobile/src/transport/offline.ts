@@ -2,7 +2,7 @@ import { isAway } from './away';
 import type { Outbox } from './outbox';
 import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
-import { EventKind, Route, type ThreadEvent, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
+import { EventKind, Route, type ThreadEvent, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Rail, type Roster, type Routine, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
 export type Shelf = {
   load: (name: string) => Promise<string | null>;
@@ -18,7 +18,7 @@ enum Stored {
 
 type Entry = { kind: Stored; bytes: number; at: number };
 
-type Index = { threads: Thread[]; entries: Record<string, Entry> };
+type Index = { threads: Thread[]; rail?: Rail | null; entries: Record<string, Entry> };
 
 export const WRITE_EVERY_MS = 5000;
 
@@ -65,6 +65,10 @@ export class Snapshots {
     return this.index.threads;
   }
 
+  rail(): Rail | null {
+    return this.index.rail ?? null;
+  }
+
   async history(id: string): Promise<Item[]> {
     const fresh = this.fresh.get(id);
     if (fresh) {
@@ -82,6 +86,15 @@ export class Snapshots {
     await this.writing;
 
     return this.shelf.load(nameOf(Stored.Picture, hash)).catch(() => null);
+  }
+
+  keepRail(rail: Rail | null): void {
+    if (JSON.stringify(rail) === JSON.stringify(this.rail())) {
+      return;
+    }
+
+    this.index.rail = rail;
+    this.queue(() => this.saveIndex());
   }
 
   keepThreads(threads: Thread[]): void {
@@ -213,6 +226,16 @@ const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => un
 
     return threads;
   },
+  watchThreads: (target, snapshots) => {
+    const watch = target.watchThreads?.bind(target);
+
+    return watch && ((listener: (list: { threads: Thread[]; rail: Rail | null }) => void) =>
+      watch((list) => {
+        snapshots.keepThreads(list.threads);
+        snapshots.keepRail(list.rail);
+        listener(list);
+      }));
+  },
   history: (target, snapshots) => async (id: string) => {
     const items = await target.history(id);
     snapshots.keepHistory(id, items);
@@ -258,6 +281,16 @@ export class OfflineTransport implements Transport {
   ) {}
 
   async listThreads(): Promise<Thread[]> {
+    return this.seen();
+  }
+
+  watchThreads(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): Unsubscribe {
+    listener({ threads: this.seen(), rail: this.snapshots.rail() });
+
+    return () => undefined;
+  }
+
+  private seen(): Thread[] {
     return this.snapshots.threads().map((thread) => ({ ...thread, running: false, reachable: undefined, offline: true }));
   }
 

@@ -35,11 +35,33 @@ describe('which chats of other projects a computer gives its phone', () => {
     expect(titles(computerChats(tmp(), { env: {}, platform: 'linux', home }))).toEqual([]);
   });
 
+  it('gives the chats started by the home process with no project', () => {
+    const home = tmp();
+    const free = join(home, 'Feega');
+    mkdirSync(join(free, '.feega/chats'), { recursive: true });
+    writeFileSync(join(free, '.feega/chats/index.json'), JSON.stringify({ h1: { id: 'h1', agent: 'claude', slug: null, title: 'Home chat', createdAt: 1, updatedAt: 1, free: true, cwd: free } }));
+
+    expect(titles(computerChats(tmp(), { env: {}, platform: 'linux', home }))).toEqual(['Home chat']);
+  });
+
   it('gives a host every root it was started with, and no other', async () => {
     const [first, second] = [project('First root'), project('Second root')];
     const away = await hostChats([first, second, tmp()], first, async (dir) => dir);
 
     expect(titles(away)).toEqual(['Second root']);
+  });
+
+  it('gives the phone the rail of the desktop sidebar', () => {
+    const home = tmp();
+    const env = { XDG_CONFIG_HOME: join(home, 'config') };
+    const settings = desktopSettingsPath('linux', env, home);
+    mkdirSync(dirname(settings), { recursive: true });
+    writeFileSync(settings, JSON.stringify({ recents: [{ dir: project('Opened'), at: 1 }] }));
+    const rail = { groups: [{ id: 'g1', name: 'work', chats: ['c1', 'c2'] }], pins: ['g1'] };
+    const sidebar = { now: () => ({ rail, states: {} }), changed: () => () => undefined };
+    const away = computerChats(tmp(), { env, platform: 'linux', home }, undefined, sidebar);
+
+    expect(JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!).rail).toEqual(rail);
   });
 
   it('finds a root that could not be read at the start', async () => {

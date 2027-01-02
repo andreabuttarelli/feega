@@ -7,9 +7,9 @@ import { color, face, font, space } from '../theme';
 const DRAG_START_PX = 10;
 const SNAP_MS = 160;
 
-type Props = { children: ReactNode; open: boolean; onOpen: () => void; onClose: () => void; onRename: () => void; onDelete: () => void; name: string };
+type Props = { children: ReactNode; open: boolean; onOpen: () => void; onClose: () => void; onRename: () => void; onDelete: () => void; name: string; ground?: string };
 
-export function SwipeRow({ children, open, onOpen, onClose, onRename, onDelete, name }: Props) {
+export function SwipeRow({ children, open, onOpen, onClose, onRename, onDelete, name, ground = color.panel }: Props) {
   const x = useRef(new Animated.Value(0)).current;
   const rest = useRef(Rest.Closed);
   const latest = useRef({ onOpen, onClose });
@@ -38,7 +38,7 @@ export function SwipeRow({ children, open, onOpen, onClose, onRename, onDelete, 
   );
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { backgroundColor: ground }]}>
       <View style={styles.actions}>
         <Pressable style={[styles.action, styles.rename]} onPress={onRename} accessibilityRole="button" accessibilityLabel={`Rename ${name}`}>
           <Pencil size={18} color={color.text} />
@@ -49,7 +49,7 @@ export function SwipeRow({ children, open, onOpen, onClose, onRename, onDelete, 
           <Text style={[styles.label, styles.removeLabel]}>Delete</Text>
         </Pressable>
       </View>
-      <Animated.View style={[styles.front, { transform: [{ translateX: x }] }]} {...pan.panHandlers}>
+      <Animated.View style={[styles.front, { backgroundColor: ground }, { transform: [{ translateX: x }] }]} {...pan.panHandlers}>
         {children}
       </Animated.View>
     </View>

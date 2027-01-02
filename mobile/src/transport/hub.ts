@@ -1,7 +1,7 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
-import { AWAY_NOTICE, isAway, withoutCopies } from './away';
+import { ItemKind, NO_PROJECT, Route, type AdoptItem, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Rail, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { AWAY_NOTICE, isAway, rawIdOf, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
 
@@ -23,9 +23,35 @@ const projectOf = (source: Source, reported: string): string => (isFreeSpace(sou
 
 const projectFor = (source: Source, { id, project, free }: Thread): string => ((free && !isFreeSpace(source)) || isAway(id) ? project : projectOf(source, project));
 
+const joinThread = (source: Source, thread: Thread): Thread => ({ ...thread, ...(isFreeSpace(source) && { free: true as const }), id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null });
+
+const joinRail = (source: Source, threads: Thread[], rail: Rail | null): Rail | null => {
+  if (!rail) {
+    return null;
+  }
+
+  const ids = new Map<string, string>();
+  threads.forEach((thread) => {
+    const raw = rawIdOf(thread.id);
+    if (!ids.has(raw)) {
+      ids.set(raw, join(source.id, thread.id));
+    }
+  });
+  const groupIds = new Set(rail.groups.map((group) => group.id));
+  const chatId = (raw: string): string => ids.get(raw) ?? join(source.id, raw);
+  const pinId = (id: string): string => (groupIds.has(id) ? join(source.id, id) : chatId(id));
+
+  return {
+    groups: rail.groups.map((group) => ({ id: join(source.id, group.id), name: group.name, chats: group.chats.map(chatId) })),
+    pins: rail.pins.map(pinId)
+  };
+};
+
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 
 export const projectNames = (threads: Thread[], proposals: Proposal[]): string[] => [...new Set([...threads, ...proposals].map((item) => item.project))];
+
+const FIRST_LIST_MS = 1000;
 
 export class Hub implements Transport {
   readonly route = Route.Host;
@@ -59,9 +85,57 @@ export class Hub implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, ...(isFreeSpace(source) && { free: true as const }), id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null })));
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => joinThread(source, thread)));
 
     return withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  watchThreads(listener: (list: { threads: Thread[]; rail: Rail | null }) => void): Unsubscribe {
+    const latest = new Map<string, { threads: Thread[]; rail: Rail | null }>();
+    let stopped = false;
+    let waited = false;
+    const late = setTimeout(() => {
+      waited = true;
+      latest.size > 0 && emit();
+    }, FIRST_LIST_MS);
+    const emit = (): void => {
+      if (stopped || (!waited && !this.sources.every((source) => latest.has(source.id)))) {
+        return;
+      }
+
+      const rows = this.sources.flatMap((source) => latest.get(source.id)?.threads ?? []);
+      const rails = this.sources.flatMap((source) => {
+        const rail = latest.get(source.id)?.rail;
+
+        return rail ? [rail] : [];
+      });
+      const rail: Rail | null = rails.length > 0 ? { groups: rails.flatMap((one) => one.groups), pins: rails.flatMap((one) => one.pins) } : null;
+      listener({ threads: withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt), rail });
+    };
+    const take = (source: Source, threads: Thread[], rail: Rail | null): void => {
+      latest.set(source.id, { threads: threads.map((thread) => joinThread(source, thread)), rail: joinRail(source, threads, rail) });
+      emit();
+    };
+    const seed = async (source: Source): Promise<void> => {
+      const threads = await within(this.timeoutMs, source.transport.listThreads()).catch(() => []);
+      latest.has(source.id) || take(source, threads, null);
+    };
+    const stops = this.sources.map((source) => {
+      const watch = source.transport.watchThreads?.bind(source.transport);
+      if (!watch) {
+        return () => undefined;
+      }
+
+      return watch((list) => take(source, list.threads, list.rail));
+    });
+
+    this.sources.forEach((source) => void seed(source));
+
+    return () => {
+      stopped = true;
+      clearTimeout(late);
+      stops.forEach((stop) => stop());
+    };
   }
 
   private first(): Source {
