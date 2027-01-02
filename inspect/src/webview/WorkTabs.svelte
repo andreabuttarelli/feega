@@ -2,7 +2,6 @@
   import { Edge, fadesOf, revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
   import Columns2 from '@lucide/svelte/icons/columns-2';
-  import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -75,7 +74,6 @@
     onscatter: (id: string) => void;
     onbar?: (does: BarDo) => void;
     onwide: () => void;
-    onadd: () => void;
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
@@ -96,7 +94,7 @@
     hasGit?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onback, onforward, onreload, canback = false, canforward = false, pageActions = [], apps = [], currentApp = null, onpickapp, appNow = null, mainBranch = null, publishMark, canPublish, publishDisabled, onpublish, onmanage, oncompare, hasGit }: Props = $props();
 
   const markOf = (group: TabGroup): PublishMark => (group.current && publishMark !== undefined ? publishMark : group.publishMark);
   const canPublishOf = (group: TabGroup): boolean => (group.current && canPublish !== undefined ? canPublish : group.canPublish);
@@ -643,7 +641,6 @@
           {#if found.length === 0}<p class="fm-note">Nothing found</p>{/if}
         </div>
       {:else}
-        <button type="button" class="fm-row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
         {#each kinds as one (one)}
           {@const Icon = TABS[one].icon}
           <button type="button" class="fm-row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
