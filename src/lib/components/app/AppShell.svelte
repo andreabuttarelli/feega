@@ -12,21 +12,18 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import PlusIcon from '@lucide/svelte/icons/plus';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import Wordmark from './Wordmark.svelte';
   import Face from './Face.svelte';
-  import NewTeamDialog from './NewTeamDialog.svelte';
   import '$lib/app/desktop-look.css';
   import '../../../../packages/desktop-ui/tokens.css';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { signOutForm } from '$lib/auth/sign-out-form';
-  import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
-  import { activeNav, MACHINES_PATH, NAV_ITEMS, NavItem, PHONE_BAR, PHONE_MENU } from '$lib/app/nav';
+    import { activeNav, MACHINES_PATH, NavItem, navEntries, PHONE_BAR, PHONE_MENU, SHOWN_NAV } from '$lib/app/nav';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { chooseWorkspace } from '$lib/dashboard/api';
-  import { teamMenu, TeamMenuKind } from '$lib/app/team-menu';
-  import { DASHBOARD_PATH, DASHBOARD_SETTINGS_HOME, TEAM_PATH } from '$lib/settings/paths';
+  import { teamMenu } from '$lib/app/team-menu';
+  import { DASHBOARD_PATH, DASHBOARD_SETTINGS_HOME } from '$lib/settings/paths';
   import { dashboardSettingsHref } from '$lib/components/settings/platforms';
   import { SettingsSection } from '$lib/settings/sections';
   import type { AppShell as Shell } from '$lib/server/dashboard/app-shell';
@@ -46,12 +43,11 @@
 
   let switching = $state(false);
   let menuHost = $state<HTMLElement | null>(null);
-  let newTeamOpen = $state(false);
 
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
   const teamEntries = $derived(teamMenu(workspaces, org.id));
-  const phoneMenu = $derived(NAV_ITEMS.filter((item) => PHONE_MENU.includes(item.id)));
+  const makes = SHOWN_NAV.includes(NavItem.Projects);
 
   async function switchTeam(orgId: string) {
     if (orgId === org.id) {
@@ -74,40 +70,36 @@
   {/if}
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
-      <span class="team-face"><Face name={org.name} url={null} /></span>
-      <span class="team-name">{org.name}</span>
-      <ChevronsUpDownIcon size={14} />
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
-      <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
-      {#each teamEntries as entry, index (index)}
-        {#if entry.kind === TeamMenuKind.Team}
+  {#if workspaces.length > 1}
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger class="team" data-testid="team-switcher" disabled={switching}>
+        <span class="team-face"><Face name={org.name} url={null} /></span>
+        <span class="team-name">{org.name}</span>
+        <ChevronsUpDownIcon size={14} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost ?? undefined }}>
+        <DropdownMenu.Label>{$_('app.team.switch')}</DropdownMenu.Label>
+        {#each teamEntries as entry (entry.id)}
           <DropdownMenu.Item class="team-entry" data-testid="team-option" onSelect={() => switchTeam(entry.id)}>
             <span class="team-entry-name">{entry.name}</span>
             {#if entry.current}<CheckIcon size={16} aria-label={$_('app.team.current')} />{/if}
           </DropdownMenu.Item>
-        {:else if entry.kind === TeamMenuKind.Separator}
-          <DropdownMenu.Separator />
-        {:else if entry.kind === TeamMenuKind.New}
-          <DropdownMenu.Item data-testid="team-new" onSelect={() => (newTeamOpen = true)}><PlusIcon size={16} />{$_('app.team.menu.new')}</DropdownMenu.Item>
-        {:else}
-          <DropdownMenu.Item><a class="entry cased" href={entry.href}>{$_('app.team.menu.settings')}</a></DropdownMenu.Item>
-        {/if}
-      {/each}
-    </DropdownMenu.Content>
-  </DropdownMenu.Root>
+        {/each}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+  {/if}
 
   <nav class="nav" data-testid="app-nav" aria-label="Feega">
-    {#each NAV_ITEMS as item (item.id)}
+    {#each navEntries(SHOWN_NAV) as item (item.id)}
       {@const Icon = ICONS[item.id]}
       <a href={item.href} data-nav={item.id} data-phone={PHONE_BAR.includes(item.id) ? 'bar' : 'off'} aria-current={item.id === active ? 'page' : undefined}>
         <Icon size={18} />
         <span class="nav-text">{$_(item.labelKey)}</span>
       </a>
     {/each}
-    <a class="feego" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.home.make')} data-testid="feego-make"><Feego size={60} /></a>
+    {#if makes}
+      <a class="feego" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.home.make')} data-testid="feego-make"><Feego size={60} /></a>
+    {/if}
   </nav>
 
   <DropdownMenu.Root>
@@ -118,13 +110,11 @@
         <span class="email">{profile.email}</span>
       </DropdownMenu.Label>
       <DropdownMenu.Separator />
-      {#each phoneMenu as item (item.id)}
+      {#each navEntries(PHONE_MENU) as item (item.id)}
         <DropdownMenu.Item class="phone-only"><a class="entry" href={item.href}>{$_(item.labelKey)}</a></DropdownMenu.Item>
       {/each}
       <DropdownMenu.Item><a class="entry" href={DASHBOARD_SETTINGS_HOME}>{$_('app.account.settings')}</a></DropdownMenu.Item>
-      <DropdownMenu.Item><a class="entry" href={TEAM_PATH}>{$_('app.account.team')}</a></DropdownMenu.Item>
       <DropdownMenu.Item><a class="entry" href={dashboardSettingsHref(SettingsSection.Billing)}>{$_('app.account.billing')}</a></DropdownMenu.Item>
-      <DropdownMenu.Item><a class="entry" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.account.tour')}</a></DropdownMenu.Item>
       <DropdownMenu.Item>
         <form method="POST" action="/auth/signout" use:signOutForm>
           <button type="submit" class="entry">{$_('app.account.signOut')}</button>
@@ -140,8 +130,6 @@
   </main>
 
   <div class="menu-host" bind:this={menuHost}></div>
-
-  <NewTeamDialog bind:open={newTeamOpen} host={menuHost} />
 </div>
 
 <style>
@@ -316,10 +304,6 @@
     background: var(--sx-pill);
   }
 
-  .entry.cased {
-    text-transform: none;
-  }
-
   .shell :global(.team-entry) {
     justify-content: space-between;
   }
@@ -454,7 +438,8 @@
       display: none;
     }
 
-    .nav a[data-nav='projects'] {
+    .nav a[data-nav='projects'],
+    .nav a[data-nav='download'] {
       grid-column: 1;
     }
 
@@ -478,6 +463,14 @@
     .nav a[aria-current='page'] {
       background: none;
       color: #f1efe9;
+    }
+
+    .nav:not(:has(.feego)) {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .nav:not(:has(.feego)) a[data-nav='settings'] {
+      grid-column: 2;
     }
 
     .nav .feego {

@@ -2,17 +2,15 @@ import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { DASHBOARD_PATH, isReachable } from '$lib/app-routes';
 import { ORG_COOKIE } from '$lib/server/tenancy/context';
-import { TOUR_PATH } from '$lib/onboarding/tour';
-import { tourSeen } from '$lib/server/onboarding/tour';
+import { ENTRY_DEPS, enterApp } from '$lib/server/tenancy/entry';
 import { sendsToStudio } from '$lib/server/org-access';
 import { emailUnproven } from '$lib/server/auth/old-account';
-import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
 
 const SEE_OTHER = 303;
 const STUDIO_PATH = '/studio';
 
 export const load: LayoutServerLoad = async ({ url, untrack, cookies, locals: { safeGetSession, db } }) => {
-  const { pathname, search } = untrack(() => ({ pathname: url.pathname, search: url.search }));
+  const pathname = untrack(() => url.pathname);
   if (!isReachable(pathname)) {
     throw redirect(SEE_OTHER, DASHBOARD_PATH);
   }
@@ -24,22 +22,9 @@ export const load: LayoutServerLoad = async ({ url, untrack, cookies, locals: { 
   }
 
   const chosenOrg = cookies.get(ORG_COOKIE) ?? null;
-  const [onboarding, toStudio, seenTour] = await Promise.all([
-    onboardingPathFor(client, user, chosenOrg, `${pathname}${search}`),
-    sendsToStudio(client, user.id, chosenOrg),
-    tourSeen(client, user.id)
-  ]);
-
-  if (onboarding) {
-    throw redirect(SEE_OTHER, onboarding);
-  }
-
-  if (toStudio) {
+  await enterApp(client, ENTRY_DEPS, user, chosenOrg);
+  if (await sendsToStudio(client, user.id, chosenOrg)) {
     throw redirect(SEE_OTHER, STUDIO_PATH);
-  }
-
-  if (!seenTour) {
-    throw redirect(SEE_OTHER, TOUR_PATH);
   }
 
   return { emailUnproven: emailUnproven(user) };

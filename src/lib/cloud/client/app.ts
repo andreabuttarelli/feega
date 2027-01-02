@@ -2,7 +2,7 @@ import type { Vivari, FileSystemTree } from '@vivari/core';
 import { byId } from './root';
 import { accountMessageOf, cloudStateOf, onCloudAction, onEditorReady, onEditorSignOut, type CloudHandlers } from './cloud-actions';
 import { CloudAction, ToHost } from '../../../../inspect/src/messages';
-import { DASHBOARD_PATH } from '$lib/settings/paths';
+import { PROJECTS_PATH } from '$lib/settings/paths';
 import { version } from '$app/environment';
 import { bootCloudVm } from '../vm';
 import { CLOUD_API, COMMIT_HEADER } from './api-paths';
@@ -806,7 +806,7 @@ async function reboot() {
 
 function toProjects() {
   unload.release();
-  window.location.assign(DASHBOARD_PATH);
+  window.location.assign(PROJECTS_PATH);
 }
 
 const LEAVES = { [Leaving.Projects]: { ask: Ask.WhenPending, run: toProjects }, [Leaving.Reboot]: { ask: Ask.Always, run: reboot } };

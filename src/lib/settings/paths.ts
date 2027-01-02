@@ -1,5 +1,7 @@
 export const DASHBOARD_PATH = '/app';
 
+export const PROJECTS_PATH = `${DASHBOARD_PATH}/projects`;
+
 export const TEAM_PATH = `${DASHBOARD_PATH}/team`;
 
 export const DASHBOARD_SETTINGS_PATH = `${DASHBOARD_PATH}/settings`;

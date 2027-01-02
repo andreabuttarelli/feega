@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
-vi.mock('$lib/server/onboarding/onboarding', () => ({ onboardingPathFor: async () => null }));
+vi.mock('$lib/server/tenancy/entry', () => ({ ENTRY_DEPS: {}, enterApp: async () => ({ orgId: 'o1' }) }));
 vi.mock('$lib/server/org-access', () => ({ sendsToStudio: async () => false }));
 vi.mock('$lib/server/cloud/visitor-db', async () => {
   const { fakeDb } = await import('$lib/server/cloud/testing/fake-db');
