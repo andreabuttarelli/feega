@@ -12,8 +12,13 @@ export enum PanelSide {
   Right = 'right'
 }
 
+export enum ChatOrder {
+  Before = 'before',
+  After = 'after'
+}
+
 export type Point = { x: number; y: number };
-export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number; height?: number };
+export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null; width?: number; height?: number; order?: ChatOrder };
 export type Panels = { panels: Panel[] };
 export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide }; noStage?: boolean };
 export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
@@ -35,6 +40,7 @@ export const EMPTY_PANELS: Panels = { panels: [] };
 
 const PANEL_MODES = new Set<string>(Object.values(PanelMode));
 const PANEL_SIDES = new Set<string>(Object.values(PanelSide));
+const OUTER_ORDER = { [PanelSide.Left]: ChatOrder.Before, [PanelSide.Right]: ChatOrder.After };
 const numberValue = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 export function panelsOf(value: unknown): Panels | null {
@@ -64,7 +70,9 @@ export function panelsOf(value: unknown): Panels | null {
     const rawWidth = one.width;
     const width = numberValue(rawWidth) && rawWidth > 0 ? rawWidth : undefined;
 
-    return [{ key, chat, mode: mode as PanelMode, side: side as PanelSide, at, ...(width !== undefined && { width }) }];
+    const order = Object.values(ChatOrder).find((each) => each === one.order);
+
+    return [{ key, chat, mode: mode as PanelMode, side: side as PanelSide, at, ...(width !== undefined && { width }), ...(order && { order }) }];
   });
 
   return { panels };
@@ -122,7 +130,15 @@ export function setMode(layout: Panels, key: number, mode: PanelMode): Panels {
     return layout;
   }
 
-  return change(layout, key, (panel) => ({ ...panel, mode, at: null }));
+  return change(layout, key, ({ order, ...panel }) => ({ ...panel, mode, at: null, ...(mode === PanelMode.Docked && { order: ChatOrder.After }) }));
+}
+
+export function leadRedocked(layout: Panels): Panels {
+  if (!layout.panels.some((one) => one.mode === PanelMode.Docked)) {
+    return layout;
+  }
+
+  return { ...layout, panels: layout.panels.map((one) => (one.mode === PanelMode.Docked ? { ...one, order: ChatOrder.Before } : one)) };
 }
 
 export const setSide = (layout: Panels, key: number, side: PanelSide): Panels => change(layout, key, (panel) => ({ ...panel, side, at: null }));
@@ -184,14 +200,24 @@ function dockedX(side: PanelSide, width: number, view: Viewport): number {
   return view.main.side === side ? span.left + EDGE : RAIL_PX;
 }
 
-export function placeChats(layout: Panels, view: Viewport): { rects: Map<number, PanelRect>; insets: Insets; stage: { x: number; w: number } } {
+const isOuter = (panel: Panel, view: Viewport): boolean => !view.noStage && view.main.w > 0 && panel.side === view.main.side && panel.order === OUTER_ORDER[view.main.side];
+
+const edgeX = (side: PanelSide, width: number, { main }: Viewport): number => (side === PanelSide.Left ? main.x : main.x + main.w - width);
+
+export function placeChats(layout: Panels, view: Viewport): { rects: Map<number, PanelRect>; insets: Insets; outer: number; stage: { x: number; w: number } } {
   const span = spanOf(view);
   const rects = new Map<number, PanelRect>();
   const insets = { left: 0, right: 0 };
+  let outer = 0;
 
   layout.panels.forEach((panel, at) => {
     const w = Math.min(Math.max(widthOf(panel), minWidth(panel.mode)), view.w - EDGE * 2);
     if (panel.mode === PanelMode.Docked && fitsDocked(view, w)) {
+      if (isOuter(panel, view)) {
+        rects.set(panel.key, { x: edgeX(panel.side, w, view), y: EDGE, w, h: view.h - EDGE * 2, docked: true });
+        outer += w + EDGE;
+        return;
+      }
       const x = view.noStage ? (view.main.side === PanelSide.Left ? view.w - w - EDGE : RAIL_PX) : dockedX(panel.side, w, view);
       rects.set(panel.key, { x, y: EDGE, w, h: view.h - EDGE * 2, docked: true });
       const side = view.noStage ? (view.main.side === PanelSide.Left ? PanelSide.Right : PanelSide.Left) : panel.side;
@@ -206,18 +232,21 @@ export function placeChats(layout: Panels, view: Viewport): { rects: Map<number,
     rects.set(panel.key, { x: clamp(wanted.x, EDGE, view.w - w - EDGE), y: clamp(wanted.y, EDGE, view.h - h - EDGE), w, h, docked: false });
   });
 
-  return { rects, insets, stage: { x: span.left + insets.left, w: span.right - insets.right - span.left - insets.left } };
+  const pushed = view.main.side === PanelSide.Left ? outer : 0;
+
+  return { rects, insets, outer, stage: { x: span.left + insets.left + pushed, w: span.right - insets.right - span.left - insets.left - outer } };
 }
 
 export const rectsOf = (layout: Panels, view: Viewport): Map<number, PanelRect> => placeChats(layout, view).rects;
-
-export const dockedInsets = (layout: Panels, view: Viewport): Insets => placeChats(layout, view).insets;
 
 export function openBeside(layout: Panels, chat: string, side: PanelSide = PanelSide.Left): Panels {
   const opened = open(layout, chat);
   const key = opened.panels.find((one) => one.chat === chat)!.key;
 
-  return setMode(setSide(opened, key, side), key, PanelMode.Docked);
+  const beside = setMode(setSide(opened, key, side), key, PanelMode.Docked);
+  const shown = layout.panels.find((one) => one.chat === chat);
+
+  return shown?.mode === PanelMode.Docked ? beside : change(beside, key, ({ order, ...panel }) => panel);
 }
 
 export function dropPanel(layout: Panels, key: number, side: PanelSide | null, at: Point): Panels {

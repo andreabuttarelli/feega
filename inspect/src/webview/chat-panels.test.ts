@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dockedInsets, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, resizePanel, setMode, setSide, searchChats, onePlace, type Panels } from './chat-panels';
+import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, resizePanel, setMode, setSide, searchChats, onePlace, leadRedocked, panelsOf, RAIL_PX, type Panels } from './chat-panels';
 import { FLOAT_MIN } from './chat-float';
 import { Edge } from './window-geometry';
 
@@ -36,9 +36,9 @@ describe('the chat panels', () => {
     const [a] = three.panels;
     const docked = setSide(setMode(three, a.key, PanelMode.Docked), a.key, PanelSide.Right);
 
-    expect(dockedInsets(docked, VIEW).left).toBe(0);
-    expect(dockedInsets(docked, VIEW).right).toBeGreaterThan(300);
-    expect(dockedInsets(three, VIEW)).toEqual({ left: 0, right: 0 });
+    expect(placeChats(docked, VIEW).insets.left).toBe(0);
+    expect(placeChats(docked, VIEW).insets.right).toBeGreaterThan(300);
+    expect(placeChats(three, VIEW).insets).toEqual({ left: 0, right: 0 });
   });
 
   it('keeps an overlay on screen wherever it is dragged', () => {
@@ -103,7 +103,7 @@ describe('a saved layout', () => {
     const rect = rectsOf(saved, VIEW).get(1)!;
 
     expect(rect.w).toBe(PANEL_WIDTH);
-    expect(dockedInsets(saved, VIEW).right).toBe(PANEL_WIDTH + EDGE);
+    expect(placeChats(saved, VIEW).insets.right).toBe(PANEL_WIDTH + EDGE);
   });
 });
 
@@ -127,7 +127,7 @@ describe('panel width', () => {
     const hint = dockHint(floated, 1, PanelSide.Right, { x: 1200, y: 40 }, WIDE);
     const redocked = dropPanel(floated, 1, PanelSide.Right, { x: 1200, y: 40 });
 
-    expect(dockedInsets(docked, WIDE).right).toBe(500 + EDGE);
+    expect(placeChats(docked, WIDE).insets.right).toBe(500 + EDGE);
     expect(rectsOf(floated, WIDE).get(1)!.w).toBe(500);
     expect(hint?.w).toBe(500);
     expect(rectsOf(redocked, WIDE).get(1)!.w).toBe(500);
@@ -189,5 +189,44 @@ describe('a floating panel size', () => {
     const sized = resizePanel(floating(), 1, start, Edge.SE, 60, 40, WIDE);
 
     expect(rectOf(move(sized, 1, { x: 200, y: 150 }))).toMatchObject({ x: 200, y: 150, w: start.w + 60, h: start.h + 40 });
+  });
+});
+
+describe('the order of docked chats', () => {
+  const RIGHT = { ...VIEW, main: { x: VIEW.w - 520, w: 512, side: PanelSide.Right } };
+  const beside = openBeside(EMPTY_PANELS, 'a', PanelSide.Left);
+
+  it('puts the main chat, docked again, right of the chat docked before it', () => {
+    const placed = placeChats(leadRedocked(beside), VIEW);
+
+    expect(placed.rects.get(1)!.x).toBe(RAIL_PX);
+    expect(placed.outer).toBe(PANEL_WIDTH + EDGE);
+    expect(placed.insets.left).toBe(0);
+  });
+
+  it('puts a panel, docked again, right of the main chat', () => {
+    const floated = setMode(leadRedocked(beside), 1, PanelMode.Overlay);
+    const placed = placeChats(setMode(floated, 1, PanelMode.Docked), VIEW);
+
+    expect(placed.rects.get(1)!.x).toBe(VIEW.main.x + VIEW.main.w + EDGE);
+    expect(placed.outer).toBe(0);
+  });
+
+  it('puts a panel, docked again, right of a main chat on the right side', () => {
+    const opened = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
+    expect(placeChats(opened, RIGHT).outer).toBe(0);
+    const placed = placeChats(setMode(setMode(opened, 1, PanelMode.Overlay), 1, PanelMode.Docked), RIGHT);
+
+    expect(placed.rects.get(1)!.x).toBe(VIEW.w - PANEL_WIDTH - EDGE);
+    expect(placed.outer).toBe(PANEL_WIDTH + EDGE);
+  });
+
+  it('keeps the order through a restart and leaves older layouts where they were', () => {
+    const redocked = leadRedocked(beside);
+    const older = { panels: [{ key: 1, chat: 'a', mode: PanelMode.Docked, side: PanelSide.Right, at: null }] };
+
+    expect(panelsOf(JSON.parse(JSON.stringify(redocked)))).toEqual(redocked);
+    expect(panelsOf(older)).toEqual(older);
+    expect(placeChats(older, RIGHT).outer).toBe(0);
   });
 });

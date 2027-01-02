@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Action, RailMark, WINDOW_STATES, WindowState } from './chat-window-states';
-import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, withChat, withoutGone, savedWindows, type Windows } from './chat-windows';
+import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, withChat, withoutGone, savedWindows, stackOf, type Windows } from './chat-windows';
 import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, OVERLAY_BELOW_PX, Side } from './window-geometry';
 
 const AREA = { x: 48, y: 0, w: 1392, h: 900 };
@@ -274,5 +274,15 @@ describe('chat windows', () => {
     const windows = close(open(withPreview(EMPTY, false), 'a', AREA), 'a');
 
     expect(previewing(windows)).toBe(false);
+  });
+});
+
+describe('the stacking of agent windows', () => {
+  it('draws a floating window above a docked one focused after it', () => {
+    const area = { x: 0, y: 0, w: 1600, h: 900 };
+    const two = open(float(open(EMPTY, 'a', area), 'a', { x: 400, y: 200 }, area), 'b', area);
+    const touched = focus(two, 'b');
+
+    expect(stackOf(touched, 'a')).toBeGreaterThan(stackOf(touched, 'b'));
   });
 });

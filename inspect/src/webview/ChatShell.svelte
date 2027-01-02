@@ -17,6 +17,7 @@
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { ChatZ } from './chat-stack';
 
   type Props = {
     plan: ShellPlan;
@@ -78,11 +79,12 @@
   const right = $derived(side === ChatSide.Right);
   const dockPx = $derived(dragged ?? plannedWidth(plan.widths[width], shellPx));
   const columnPx = $derived(floating ? 0 : dockPx);
+  const outerPx = $derived(floating || alone ? 0 : chatPanels.outer);
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
     left = shell?.getBoundingClientRect().left ?? 0;
-    room = { w: shellPx - chatPx, h: shellH - barPx };
+    room = { w: shellPx - chatPx - outerPx, h: shellH - barPx };
   });
 
   function grab(event: PointerEvent) {
@@ -98,7 +100,7 @@
       return;
     }
     const box = shell.getBoundingClientRect();
-    dragged = clampChat(Math.min(right ? box.right - event.clientX : event.clientX - box.left, box.width * CHAT_SHELL_SHARE));
+    dragged = clampChat(Math.min((right ? box.right - event.clientX : event.clientX - box.left) - outerPx, box.width * CHAT_SHELL_SHARE));
   }
 
   function release() {
@@ -460,7 +462,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" style:--outer="{outerPx}px" style:--float-z={ChatZ.Floating} data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -493,7 +495,7 @@
     position: relative;
     display: grid;
     flex: 1 1 0;
-    grid-template-columns: min(var(--cl-chat), var(--cl-chat-max)) minmax(0, 1fr);
+    grid-template-columns: calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--outer)) minmax(0, 1fr);
     grid-template-rows: calc(var(--sh-h32) + 2 * var(--sh-gap)) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
@@ -583,12 +585,16 @@
   }
 
   .chat-right {
-    grid-template-columns: minmax(0, 1fr) calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--sh-gap));
+    grid-template-columns: minmax(0, 1fr) calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--sh-gap) + var(--outer));
   }
 
   .chat-right > :global(.chat-column) {
     grid-column: 2;
-    margin-inline: 0 var(--sh-gap);
+    margin-inline: 0 calc(var(--sh-gap) + var(--outer));
+  }
+
+  .chat-shell:not(.chat-right) > :global(.chat-column) {
+    margin-left: calc(var(--rail-gap) + var(--outer));
   }
 
   .chat-right > :global(.view-area) {
@@ -728,7 +734,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 40;
+    z-index: var(--float-z);
     width: var(--fw);
     height: var(--fh);
     margin: 0;
@@ -768,7 +774,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 41;
+    z-index: var(--float-z);
     width: var(--fw);
     height: var(--fh);
     transform: translate3d(var(--fx), var(--fy), 0);
