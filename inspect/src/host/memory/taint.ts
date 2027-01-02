@@ -36,6 +36,9 @@ export function taintOf(items: Item[], peerTainted: (slug: string) => boolean): 
     if (read) {
       return `it read ${read}`;
     }
+    if (item.kind === ItemKind.Peer && item.from.address) {
+      return `it heard from ${item.from.name}, another chat`;
+    }
     if (item.kind === ItemKind.Peer && peerTainted(item.from.slug)) {
       return `${item.from.name} read untrusted content`;
     }

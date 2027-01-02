@@ -1164,8 +1164,10 @@ export function deskService({ store, platform, send, closed, start, home, access
       if (!project) {
         return;
       }
+      const shownBefore = project.summary?.chats;
       project.summary = { working, waiting, editing, publishMark, publishDisabled, canPublish, hasGit, chats, workingChats, waitingChats };
       rail.seed(chats);
+      rail.meet(shownBefore, chats);
       refreshChats();
       tell();
     }

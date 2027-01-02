@@ -192,7 +192,7 @@ describe('a chat started from one computer on another of the same account', () =
       throw new Error(`not started: ${started.failure}\n${log.join('')}`);
     }
 
-    return started.address.chat;
+    return started.chat;
   };
 
   beforeAll(async () => {

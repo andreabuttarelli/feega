@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ChatPlace } from '../../../../packages/share-protocol/src/chat-address';
+import { ChatPlace, readAddress, writeAddress } from '../../../../packages/chat-address/src';
 import type { SealableSocket } from '../../../../packages/share-protocol/src/sealed-socket';
 import { LinkFailure, startChatOn, type LinkDeps, type StartAsk } from './computer-link';
 
@@ -71,7 +71,9 @@ describe('starting a chat on another computer', () => {
 
     const started = await startChatOn(ask(), deps(there));
 
-    expect(started).toEqual({ ok: true, address: { at: ChatPlace.Computer, host: 'h1', project: PROJECT, chat: 'chat-9' } });
+    const address = { place: ChatPlace.Computer, computer: 'h1', project: PROJECT, chat: 'chat-9' } as const;
+    expect(started).toEqual({ ok: true, chat: 'chat-9', address });
+    expect(readAddress(writeAddress(address))).toEqual(address);
     expect(there.opened).toEqual([`wss://abcdefghij.sessions.test/feega-host?project=${PROJECT}&device=1`]);
     expect(there.heard.map((message) => message.kind)).toEqual(['owner-enroll', 'ai-list', 'ai-start', 'ai-send']);
     expect(there.heard[3]).toMatchObject({ chat: 'chat-9', text: 'fix it', images: [] });

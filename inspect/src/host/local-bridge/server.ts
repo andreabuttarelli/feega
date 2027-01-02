@@ -17,6 +17,7 @@ import { propRoutes, type PropsBridge } from '../prop-routes';
 import { pluginRoutes, type PluginsBridge } from '../plugin-routes';
 import type { BranchHost } from '../branches/branch-host';
 import { teamRoutes, type TeamState } from './team-routes';
+import { groupRoutes, type GroupState } from './group-routes';
 import { worktreeRoutes, type WorktreeState } from './worktree-routes';
 import { otherProjectRoutes, type OtherProjectsState } from './other-project-routes';
 import { delegateRoutes, type DelegateState } from './delegate-routes';
@@ -49,7 +50,7 @@ const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in t
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { starting?: () => boolean; root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; neverAgain?: NeverState; notify?: NotifyState; outbox?: OutboxState; worktree?: WorktreeState; otherProjects?: OtherProjectsState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; plugins?: PluginsBridge; point?: PointState; show?: ShowState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState; designs?: DesignState; routines?: RoutineState };
+export type BridgeState = { starting?: () => boolean; root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; group?: GroupState; memory?: MemoryState; neverAgain?: NeverState; notify?: NotifyState; outbox?: OutboxState; worktree?: WorktreeState; otherProjects?: OtherProjectsState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; plugins?: PluginsBridge; point?: PointState; show?: ShowState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState; designs?: DesignState; routines?: RoutineState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -96,6 +97,7 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.loop ? loopRoutes(state.loop) : {}),
     ...(state.score ? { '/score': (query: URLSearchParams) => state.score!({ route: query.get('route') ?? undefined, chat: query.get('chat') ?? undefined, agent: query.get('agent') ?? undefined }) } : {}),
     ...teamRoutes(state.team),
+    ...(state.group ? groupRoutes(state.group) : {}),
     ...(state.memory ? memoryRoutes(state.memory) : {}),
     ...(state.neverAgain ? neverRoutes(state.neverAgain) : {}),
     ...(state.notify ? notifyRoutes(state.notify) : {}),

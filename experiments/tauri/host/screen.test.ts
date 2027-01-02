@@ -1,5 +1,5 @@
 import { LinkFailure } from '../../../inspect/src/host/peer/computer-link';
-import { ChatPlace } from '../../../packages/share-protocol/src/chat-address';
+import { ChatPlace } from '../../../packages/chat-address/src';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -308,7 +308,7 @@ describe('a first message for another computer', () => {
   const ONE = { id: 'other', name: 'Studio Mac', online: true };
   const ASK = { computer: 'other', project: '0123456789abcdef', text: 'fix it', images: [], agent: 'claude' };
   const LINK = { ok: true as const, url: 'https://abcdefghij.sessions.test/enter', editorOrigin: 'https://abcdefghij.sessions.test' };
-  const STARTED = { ok: true as const, address: { at: ChatPlace.Computer, host: 'other', project: ASK.project, chat: 'c9' } };
+  const STARTED = { ok: true as const, chat: 'c9', address: { place: ChatPlace.Computer as const, computer: 'other', project: ASK.project, chat: 'c9' } };
 
   const signedIn = async (over: Partial<HomeDeps>) => {
     const home = service({ computers: async () => [ONE], openComputer: async () => LINK, ...over });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
-import { ChatPlace, type ChatAddress } from '../../../../packages/share-protocol/src/chat-address';
+import { ChatPlace, type ChatAddress } from '../../../../packages/chat-address/src';
 import { sealedSocket, type SealableSocket } from '../../../../packages/share-protocol/src/sealed-socket';
 import type { AwayAsk } from '../../webview/away-ask';
 import { AcpId } from '../ai/acp-agents';
@@ -21,7 +21,7 @@ export enum LinkFailure {
 
 export type StartAsk = AwayAsk;
 
-export type Started = { ok: true; address: ChatAddress } | { ok: false; failure: LinkFailure };
+export type Started = { ok: true; chat: string; address: ChatAddress | null } | { ok: false; failure: LinkFailure };
 
 export type LinkDeps = {
   base: string;
@@ -245,7 +245,7 @@ export async function startChatOn(ask: StartAsk, deps: LinkDeps): Promise<Starte
     const chat = await chatThere(line, await agentThere(line, ask.agent), ask.project);
     await deliver(line, chat, ask);
 
-    return { ok: true, address: { at: ChatPlace.Computer, host: ask.computer, project: ask.project, chat } };
+    return { ok: true, chat, address: ask.project === null ? null : { place: ChatPlace.Computer, computer: ask.computer, project: ask.project, chat } };
   } catch (error) {
     return { ok: false, failure: error instanceof LinkError ? error.failure : LinkFailure.Unreachable };
   } finally {
