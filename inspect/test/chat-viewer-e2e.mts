@@ -107,9 +107,6 @@ try {
 
   await page.getByTestId('rail-toggle').click();
   await page.getByTestId('rail-new-chat').click();
-  await page.waitForTimeout(800);
-  await page.getByTestId('rail-chat').first().hover();
-  await page.getByTestId('rail-chat-row-beside').first().click();
   const side = page.getByTestId('chat-panel');
   await side.getByTestId('ai-input').fill(`say ${pathOf('say.md')}`);
   await side.getByTestId('ai-send').click();
