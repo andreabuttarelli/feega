@@ -85,6 +85,6 @@ A message takes up to 10 attachments, 5 of them images. Images can be up to 5 MB
 
 ## Ask by voice
 
-On the canvas, a small mic sits inside the Ask agent pill. Click it, say what you want, click again: the words are transcribed locally in whatever language you spoke and sent with the element attached. Set up as in [Dictation](/more/chat-with-your-agent/#dictation).
+On the canvas, a small mic sits inside the Ask agent pill. Click it, say what you want, click again: the words are transcribed locally with blood-stt (falling back to Apple speech, your cloud provider or Whisper when needed) and sent with the element attached. Set up as in [Dictation](/more/chat-with-your-agent/#dictation).
 
 In the floating bar at the bottom, **Ask agent** does the same for the current selection. With nothing selected it opens the Designer chat.

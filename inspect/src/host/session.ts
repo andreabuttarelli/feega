@@ -271,6 +271,7 @@ import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
 import { modelOffer } from './dictation/model-offer';
+import { ModelState } from './dictation/dictation-events';
 import { macInstallModel, macModel } from './dictation/dictation-macos';
 import { voiceEngine } from './dictation/voice-engine';
 import { recordingExtOf } from './dictation/voice-machine';
@@ -1034,8 +1035,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const awakeBy = turnSources(awake);
   const viewAsks = viewAsker(post);
-  const { port: dictationPort, speechLocale, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
-  const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
+  const { port: dictationPort, speechLocale, bloodReady, setup: voiceSetupNow, recordingPath, captureOf, warmOf, transcribe, stream, voice } = voiceEngine({ dir: platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), app: platform.dictationApp, post });
+  const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, warm: warmOf, model: dictationPort.platform === 'darwin' ? async () => ({ state: (await bloodReady()) ? ModelState.Ready : await macModel(dictationPort, speechLocale)(), offer: modelOffer(speechLocale) }) : undefined, installModel: dictationPort.platform === 'darwin' ? macInstallModel(dictationPort, speechLocale) : undefined, after: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
   let personasWatching = personasNow.watch();

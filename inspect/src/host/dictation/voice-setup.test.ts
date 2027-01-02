@@ -330,3 +330,174 @@ describe('Apple speech instead of Whisper', () => {
     expect(t.downloads).toEqual([MODEL.url]);
   });
 });
+
+describe('blood-stt setup through the offer', () => {
+  const BLOOD_BUILD = { what: 'blood-stt speech engine', url: 'https://github.com/forktheseguys/blood-stt/releases/download/v0.1.2/blood-stt-mac-arm64.tar.gz', file: 'blood-stt-mac-arm64.tar.gz', bytes: 916373, sha256: 'bin-sha' };
+  const BLOOD_MODEL_LIST = [
+    { what: 'TinyASR speech model', url: 'https://huggingface.co/m/en-es-it-pt.tzf.gz', file: 'en-es-it-pt.tzf.gz', bytes: 3200, sha256: 'm1' },
+    { what: 'Voice activity detector', url: 'https://huggingface.co/m/silero_vad.onnx.gz', file: 'silero_vad.onnx.gz', bytes: 1900, sha256: 'm2' },
+    { what: 'Language detector', url: 'https://huggingface.co/m/tinylid.bin.gz', file: 'tinylid.bin.gz', bytes: 3800, sha256: 'm3' }
+  ];
+
+  type BloodRigOptions = {
+    platform?: NodeJS.Platform;
+    apple?: boolean;
+    binaryReady?: boolean;
+    presentModels?: string[];
+    badHashFor?: string;
+    badSizeFor?: string;
+    unpackSucceeds?: boolean;
+    micReady?: boolean;
+    micInstalls?: boolean;
+  };
+
+  function bloodRig(options: BloodRigOptions = {}) {
+    const {
+      platform = 'darwin',
+      apple = true,
+      binaryReady = false,
+      presentModels = [],
+      badHashFor,
+      badSizeFor,
+      unpackSucceeds = true,
+      micReady = true,
+      micInstalls = true
+    } = options;
+    let hasBin = binaryReady;
+    let hasMic = micReady;
+    const present = new Set(presentModels.map((file) => `${HOME}/.feega/blood-stt/models/${file}`));
+    const downloads: string[] = [];
+    const offers: VoiceDownload[][] = [];
+    const posted: ViewMessage[] = [];
+    const unpacked: string[] = [];
+    const expected = new Map([BLOOD_BUILD, ...BLOOD_MODEL_LIST].map((item) => [item.url, item]));
+
+    const port: SetupPort = {
+      platform,
+      whisper: {
+        home: HOME,
+        env: {},
+        exists: async (path) => present.has(path),
+        list: async () => [],
+        exec: async () => undefined,
+        read: async () => '',
+        remove: async (path) => void present.delete(path)
+      },
+      apple: async () => apple,
+      offer: (list) => void offers.push(list),
+      lock: { take: async () => true, release: async () => undefined },
+      model: MODEL,
+      engineSource: { what: 'npm packages @fugood/whisper.node', bytes: 5_000_000 },
+      binding: { ready: async () => false, install: async () => false },
+      brewPath: async () => null,
+      exec: async () => undefined,
+      download: async (url, to, onBytes) => {
+        downloads.push(url);
+        const spec = expected.get(url)!;
+        onBytes(spec.bytes);
+        present.add(to);
+
+        return {
+          bytes: badSizeFor === spec.file ? spec.bytes - 1 : spec.bytes,
+          sha256: badHashFor === spec.file ? 'wrong-hash' : spec.sha256
+        };
+      },
+      place: async (from, to) => {
+        present.delete(from);
+        present.add(to);
+      },
+      post: (message) => void posted.push(message),
+      blood: {
+        build: BLOOD_BUILD,
+        models: BLOOD_MODEL_LIST,
+        binaryReady: async () => hasBin,
+        modelReady: async (file) => present.has(`${HOME}/.feega/blood-stt/models/${file}`),
+        archivePath: () => `${HOME}/.feega/blood-stt/${BLOOD_BUILD.file}`,
+        modelPath: (file) => `${HOME}/.feega/blood-stt/models/${file}`,
+        unpack: async (archive) => {
+          unpacked.push(archive);
+          if (unpackSucceeds) {
+            hasBin = true;
+          }
+
+          return unpackSucceeds;
+        },
+        ...(platform === 'darwin'
+          ? {}
+          : {
+              mic: {
+                ready: async () => hasMic,
+                install: async () => {
+                  hasMic = micInstalls;
+
+                  return micInstalls;
+                },
+                source: { what: 'npm package node-web-audio-api', bytes: 46_800_000 }
+              }
+            })
+      }
+    };
+
+    const setup = voiceSetup(port);
+    const last = () => posted.at(-1) as Extract<ViewMessage, { kind: ToView.Dictation }>;
+
+    return { setup, downloads, offers, posted, unpacked, present, last };
+  }
+
+  it('offers blood-stt binary and models before downloading, even on a Mac with Apple speech', async () => {
+    const t = bloodRig({ apple: true });
+
+    expect(await t.setup.readiness()).toBe(DictationState.NeedsSetup);
+    expect(await t.setup.ready()).toBe(false);
+    expect(t.downloads).toEqual([]);
+    expect(t.offers).toEqual([[
+      { what: 'blood-stt speech engine', source: 'github.com', bytes: BLOOD_BUILD.bytes },
+      { what: 'TinyASR speech model', source: 'huggingface.co', bytes: 3200 },
+      { what: 'Voice activity detector', source: 'huggingface.co', bytes: 1900 },
+      { what: 'Language detector', source: 'huggingface.co', bytes: 3800 }
+    ]]);
+  });
+
+  it('downloads and verifies binary and models only after the user accepts', async () => {
+    const t = bloodRig();
+    await t.setup.ready();
+    expect(t.downloads).toEqual([]);
+
+    await t.setup.accept();
+
+    expect(t.downloads).toEqual([BLOOD_BUILD.url, ...BLOOD_MODEL_LIST.map((m) => m.url)]);
+    expect(t.unpacked).toHaveLength(1);
+    expect(await t.setup.readiness()).toBe(DictationState.Ready);
+    expect(await t.setup.ready()).toBe(true);
+  });
+
+  it('refuses a binary with the wrong sha256 and unpacks nothing', async () => {
+    const t = bloodRig({ badHashFor: BLOOD_BUILD.file });
+    await t.setup.ready();
+    await t.setup.accept();
+
+    expect(t.unpacked).toEqual([]);
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect(await t.setup.readiness()).toBe(DictationState.NeedsSetup);
+  });
+
+  it('refuses a model with the wrong byte size and keeps no partial file', async () => {
+    const t = bloodRig({ binaryReady: true, badSizeFor: 'tinylid.bin.gz' });
+    await t.setup.ready();
+    await t.setup.accept();
+
+    expect(t.last().state).toBe(DictationState.NeedsSetup);
+    expect([...t.present].some((path) => path.includes('tinylid'))).toBe(false);
+  });
+
+  it('offers and installs the microphone package on Linux alongside blood-stt', async () => {
+    const t = bloodRig({ platform: 'linux', apple: false, micReady: false });
+    await t.setup.ready();
+
+    expect(t.offers[0].at(-1)).toEqual({ what: 'Microphone capture', source: 'npm package node-web-audio-api', bytes: 46_800_000 });
+
+    await t.setup.accept();
+
+    expect(await t.setup.readiness()).toBe(DictationState.Ready);
+  });
+});

@@ -1,6 +1,7 @@
 import type { Transcript } from './whisper';
 
 export enum Engine {
+  Blood = 'blood',
   Apple = 'apple',
   Cloud = 'cloud',
   Whisper = 'whisper'
@@ -29,15 +30,16 @@ export class EngineFailure extends Error {
 
 export type Runners = Record<Engine, (audio: string) => Promise<Transcript | null>>;
 
-type Setup = { platform: NodeJS.Platform; cloud: boolean };
+type Setup = { platform: NodeJS.Platform; cloud: boolean; blood: boolean };
 
 const AVAILABLE: Record<Engine, (setup: Setup) => boolean> = {
+  [Engine.Blood]: ({ blood }) => blood,
   [Engine.Apple]: ({ platform }) => platform === 'darwin',
   [Engine.Cloud]: ({ cloud }) => cloud,
   [Engine.Whisper]: () => true
 };
 
-const PREFERENCE = [Engine.Apple, Engine.Cloud, Engine.Whisper];
+const PREFERENCE = [Engine.Blood, Engine.Apple, Engine.Cloud, Engine.Whisper];
 
 export const enginesFor = (setup: Setup): Engine[] => PREFERENCE.filter((engine) => AVAILABLE[engine](setup));
 

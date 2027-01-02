@@ -49,6 +49,22 @@ const ENGINE_BYTES = 11_500_000;
 const PREBUILT_BYTES = 4_400_000;
 const MIC_BYTES = 46_800_000;
 
+export function micInstallArgsOf(prefix: string, platform: string): string[] | null {
+  if (!CAPTURING_HOSTS.includes(platform)) {
+    return null;
+  }
+
+  return ['install', '--prefix', prefix, '--omit=optional', '--no-audit', '--no-fund', '--no-package-lock', `${MIC_PACKAGE}@${MIC_VERSION}`];
+}
+
+export function micSourceOf(platform: string): { what: string; bytes: number } | null {
+  if (!CAPTURING_HOSTS.includes(platform)) {
+    return null;
+  }
+
+  return { what: `npm package ${MIC_PACKAGE}`, bytes: MIC_BYTES };
+}
+
 export function engineSourceOf(platform: string, arch: string): { what: string; bytes: number } {
   const prebuilt = platformPackageOf(platform, arch);
   const mic = CAPTURING_HOSTS.includes(platform);
