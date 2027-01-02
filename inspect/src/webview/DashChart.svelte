@@ -1,11 +1,11 @@
 <script lang="ts">
   import { ChartStyle } from '../host/data/dashboard-spec';
-  import { BOX, type ChartSize, areaOf, barsOf, compact, frameOf, lineOf, peakOf, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
+  import { BOX, ChartReading, type ChartSize, areaOf, barsOf, compact, frameOf, lineOf, loneIndex, peakOf, rankedAt, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
 
   type Series = Seriesed & { dashed?: boolean; colour?: string };
-  type Props = { labels: string[]; series: Series[]; chart: ChartStyle; title: string };
+  type Props = { labels: string[]; series: Series[]; chart: ChartStyle; title: string; reading?: ChartReading };
 
-  let { labels, series, chart, title }: Props = $props();
+  let { labels, series, chart, title, reading = ChartReading.AsGiven }: Props = $props();
 
   let hovered = $state<number | null>(null);
   let boxW = $state(0);
@@ -20,6 +20,15 @@
   const tick = (name: string) => (/^\d{4}-\d{2}-\d{2}/.test(name) ? name.slice(5, 10) : name.length > 10 ? name.slice(5) : name);
   const colourOf = (index: number) => series[index]?.colour ?? seriesColour(index);
   const at = $derived(hovered === null ? null : hovered);
+  const ranked = $derived(reading === ChartReading.Ranked);
+  const marked = $derived(ranked ? [...new Set([loneIndex(series), at])].filter((i) => i !== null) : []);
+  const HALF_TIP = 92;
+  const tipX = (x: number) => {
+    const beside = ranked ? x + (x < size.w / 2 ? HALF_TIP : -HALF_TIP) : x;
+
+    return Math.min(Math.max(beside, 90), size.w - 90);
+  };
+  const colourIn = (name: string) => colourOf(series.findIndex((each) => each.name === name));
 </script>
 
 {#if labels.length}
@@ -51,6 +60,11 @@
           <rect x={bar.x} y={bar.y} width={Math.max(0, bar.w)} height={Math.max(0, bar.h)} rx="2" style={`--c: ${colourOf(bar.series)}`} class="bar" class:hot={at === bar.index} />
         {/each}
       {/if}
+      {#each marked as i (i)}
+        {#each series as one, s (one.name)}
+          <circle cx={frame.xs[i]} cy={frame.yOf(one.values[i]!)} r="3" style={`--c: ${colourOf(s)}`} class="dot" />
+        {/each}
+      {/each}
       {#each labels as _, i (i)}
         <rect x={frame.xs[i] - frame.step / 2} y={BOX.top} width={frame.step} height={frame.floor - BOX.top} class="hit" onpointerenter={() => (hovered = i)} role="presentation" />
       {/each}
@@ -58,13 +72,15 @@
         <text x={frame.xs[i]} y={size.h - 8} class="axis" text-anchor="middle">{tick(labels[i])}</text>
       {/each}
       {#if at !== null}
-        {@const x = Math.min(Math.max(frame.xs[at], 90), size.w - 90)}
+        {@const x = tipX(frame.xs[at])}
+        {@const rows = ranked ? rankedAt(series, at) : series}
         <line x1={frame.xs[at]} x2={frame.xs[at]} y1={BOX.top} y2={frame.floor} class="cursor" />
         <g class="tip" transform={`translate(${x},${BOX.top + 4})`} data-testid="chart-tip">
           <rect x="-84" y="0" width="168" height={18 + series.length * 14} rx="6" />
           <text x="-76" y="13" class="tip-head">{labels[at]}</text>
-          {#each series as one, s (one.name)}
-            <text x="-76" y={27 + s * 14}>{one.name}: {compact(one.values[at])}</text>
+          {#each rows as one, s (one.name)}
+            {#if ranked}<circle cx="-74" cy={23 + s * 14} r="3" style={`--c: ${colourIn(one.name)}`} class="dot" />{/if}
+            <text x={ranked ? -66 : -76} y={27 + s * 14}>{one.name}: {compact(one.values[at])}</text>
           {/each}
         </g>
       {/if}
@@ -149,6 +165,16 @@
   .area {
     fill: var(--c);
     opacity: 0.16;
+  }
+
+  .dot {
+    fill: var(--c);
+  }
+
+  .tip .dot {
+    fill: var(--c);
+    stroke: var(--ui-panel);
+    stroke-width: 0.75;
   }
 
   .bar {

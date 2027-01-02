@@ -344,7 +344,7 @@ body:has(.shell.chat-layout) {
   gap: var(--sh-menu-pad);
   box-sizing: border-box;
   width: var(--sh-menu-w);
-  max-height: 70vh;
+  max-height: var(--sh-menu-h, 70vh);
   padding: var(--sh-menu-pad);
   overflow: auto;
   border-radius: var(--sh-r-menu);

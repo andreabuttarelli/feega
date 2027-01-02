@@ -61,20 +61,62 @@ describe('the usage panel', () => {
     expect(onbuy).toHaveBeenCalledOnce();
   });
 
-  it('keeps the graph closed until asked, then draws one provider or all of them', () => {
-    const tokens = { codex: { [new Date().toLocaleDateString('en-CA')]: { input: 1000, output: 500, cachedRead: 0, cachedWrite: 0 } } };
+  const today = new Date().toLocaleDateString('en-CA');
+  const used = (input: number, output = 0, cachedRead = 0) => ({ [today]: { input, output, cachedRead, cachedWrite: 0 } });
+  const tokens = { codex: used(1000, 500), feega: used(4000, 0, 90_000) };
+  const choices = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-testid=usage-choice]')];
+  const words = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+  const choose = (name: string) => {
+    choices().find((each) => words(each).startsWith(name))!.click();
+    flushSync();
+  };
+  const strokes = () => panel().querySelectorAll('path.stroke').length;
+
+  it('draws the graph first and open, then every provider with Feega at the top', () => {
     show({ report: { ...EMPTY_REPORT, tokens } });
 
-    expect(panel().querySelector('[data-testid=usage-graph]')).toBeNull();
-    panel().querySelector<HTMLButtonElement>('[data-testid=usage-over-time]')!.click();
+    const blocks = [...panel().querySelectorAll('section')];
+    expect(blocks[0]!.querySelector('[data-testid=usage-graph]')).not.toBeNull();
+    expect(blocks[1]!.textContent).toContain('Feega');
+    expect(blocks[1]!.textContent).toContain('sign in to see your credits');
+    expect(blocks[2]!.textContent).toContain('Codex');
+  });
+
+  it('draws one line per provider, with no line or bar for all', () => {
+    show({ report: { ...EMPTY_REPORT, tokens } });
+
+    expect(strokes()).toBe(2);
+    expect(panel().querySelector('rect.bar')).toBeNull();
+    expect(choices().map(words)).toEqual(['all 96k', 'Feega 94k', 'Codex 1.5k']);
+    expect(panel().textContent).toContain(`${(95_500).toLocaleString()} tokens in the last 30 days`);
+  });
+
+  it('marks a single day with dots and ranks the providers in the tooltip', () => {
+    show({ report: { ...EMPTY_REPORT, tokens } });
+
+    expect(panel().querySelectorAll('circle.dot')).toHaveLength(2);
+
+    const hits = panel().querySelectorAll('rect.hit');
+    hits[hits.length - 1]!.dispatchEvent(new Event('pointerenter'));
     flushSync();
 
-    const choices = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-testid=usage-choice]')];
-    expect(choices().map((each) => each.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['all 1.5k', 'Codex 1.5k']);
-    choices()[1]!.click();
+    const rows = [...panel().querySelectorAll('.tip text:not(.tip-head)')].map(words);
+    expect(rows).toEqual(['Feega: 94k', 'Codex: 1.5k']);
+  });
+
+  it('leaves cached off for one provider until asked, its number always shown', () => {
+    show({ report: { ...EMPTY_REPORT, tokens } });
+    choose('Feega');
+
+    const cached = () => panel().querySelector<HTMLButtonElement>('[data-testid=usage-cached]')!;
+    expect(strokes()).toBe(2);
+    expect(cached().getAttribute('aria-pressed')).toBe('false');
+    expect(words(cached())).toContain((90_000).toLocaleString());
+
+    cached().click();
     flushSync();
 
-    expect(choices()[1]!.getAttribute('aria-pressed')).toBe('true');
-    expect(panel().textContent).toContain(`${(1500).toLocaleString()} tokens in the last 30 days`);
+    expect(strokes()).toBe(3);
+    expect(cached().getAttribute('aria-pressed')).toBe('true');
   });
 });
