@@ -21,9 +21,9 @@
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
 
-  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
+  type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null; fresh?: string[] };
 
-  let { shared, defs, fallback, chats, listed, main }: Props = $props();
+  let { shared, defs, fallback, chats, listed, main, fresh = [] }: Props = $props();
 
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   const DIVIDER_W = 14;
@@ -34,16 +34,16 @@
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
-  let edge = $state(RAIL_PX);
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
   let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
   let standalone = $state(false);
+  let shellLeft = $state(RAIL_PX);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, left: edge, main: column, noStage: standalone });
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column, left: Math.max(shellLeft, EDGE), noStage: standalone });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
@@ -51,16 +51,20 @@
 
   const zOf = (panel: Panel): number => (panel.mode === PanelMode.Docked ? ChatZ.Docked : floatingZ(1 + floating.indexOf(panel)));
 
-  const freeEdge = (shell: Element | null): number => (shell ? shell.getBoundingClientRect().left + (parseFloat(getComputedStyle(shell).getPropertyValue('--rail-gap')) || 0) : RAIL_PX);
+  function restingBox(el: HTMLElement) {
+    const parentLeft = el.offsetParent?.getBoundingClientRect().left ?? 0;
+
+    return { left: parentLeft + el.offsetLeft, width: el.getBoundingClientRect().width };
+  }
 
   function measure() {
-    const found = document.querySelector('[data-testid="chat-column"]');
+    const found = document.querySelector<HTMLElement>('[data-testid="chat-column"]');
     if (!found) {
       return;
     }
-    edge = freeEdge(found.closest('.chat-shell'));
+    shellLeft = found.closest('.chat-shell')?.getBoundingClientRect().left ?? RAIL_PX;
     const floated = found.closest('.chat-shell.floating') !== null;
-    const box = floated ? { left: edge, width: 0 } : found.getBoundingClientRect();
+    const box = floated ? { left: Math.max(shellLeft, EDGE) - EDGE, width: 0 } : restingBox(found);
     const pushed = parseFloat(getComputedStyle(found).getPropertyValue('--outer')) || 0;
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = !floated && chatDock.side === ChatSide.Right ? PanelSide.Right : PanelSide.Left;
@@ -77,16 +81,10 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
-    const shell = found?.closest('.chat-shell');
-    found && watcher.observe(found);
-    shell && watcher.observe(shell);
-    found?.addEventListener('animationend', measure);
+    [found, found?.parentElement].forEach((el) => el && watcher.observe(el));
     untrack(measure);
 
-    return () => {
-      watcher.disconnect();
-      found?.removeEventListener('animationend', measure);
-    };
+    return () => watcher.disconnect();
   });
 
   $effect(() => {
@@ -207,7 +205,7 @@
 
   const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
 
-  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: edge, w: width - edge }) : null);
+  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.moved ? dropSide(event.clientX, { x: view.left!, w: width - view.left! }) : null);
 
   function drag(event: PointerEvent) {
     if (!dragging) {
@@ -316,7 +314,7 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, focusTick: fresh.includes(panel.chat) ? 1 : 0, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>

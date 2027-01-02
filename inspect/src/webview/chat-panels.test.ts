@@ -82,6 +82,21 @@ describe('the chat panels', () => {
     expect(arranged(docked, chats, { target: 'b', mode: 'docked' }, new Set()).problem).toContain('two');
   });
 
+  it('starts an overlay past the docked panel on its side, whatever the panel order', () => {
+    const WIDE = { w: 1800, h: 1000, main: { x: 52, w: 512, side: PanelSide.Left } };
+
+    for (const side of [PanelSide.Left, PanelSide.Right]) {
+      const opened = openBeside(openBeside(EMPTY_PANELS, 'a', side), 'b', side);
+      const [a, b] = opened.panels;
+      for (const layout of [opened, front(opened, a.key)]) {
+        const rects = rectsOf(layout, WIDE);
+        expect(rects.get(a.key)!.docked).toBe(true);
+        expect(rects.get(b.key)!.docked).toBe(false);
+        expect(side === PanelSide.Left ? rects.get(b.key)!.x >= rects.get(a.key)!.x + rects.get(a.key)!.w : rects.get(b.key)!.x + rects.get(b.key)!.w <= rects.get(a.key)!.x).toBe(true);
+      }
+    }
+  });
+
   it('lets an agent arrange every panel but the one the person is using', () => {
     const [a, b] = three.panels;
     const after = arrange(three, [{ chat: 'a', close: true }, { chat: 'b', mode: PanelMode.Docked, side: PanelSide.Right }, { chat: 'd' }], new Set([a.key]));
@@ -247,9 +262,9 @@ describe('the chats beside a wide side bar', () => {
     const moved = move(floating, 1, { x: 0, y: 40 });
     const stretched = resizePanel(moved, 1, rectsOf(moved, floated).get(1)!, Edge.W, -600, 0, floated);
 
-    expect(rectsOf(floating, floated).get(1)!.x).toBeGreaterThanOrEqual(SIDE + EDGE);
-    expect(rectsOf(moved, floated).get(1)!.x).toBe(SIDE + EDGE);
-    expect(rectsOf(stretched, floated).get(1)!.x).toBe(SIDE + EDGE);
+    expect(rectsOf(floating, floated).get(1)!.x).toBeGreaterThanOrEqual(SIDE);
+    expect(rectsOf(moved, floated).get(1)!.x).toBe(SIDE);
+    expect(rectsOf(stretched, floated).get(1)!.x).toBe(SIDE);
   });
 
   it('keeps the stage in a narrow window', () => {
@@ -259,4 +274,13 @@ describe('the chats beside a wide side bar', () => {
     expect(rect.x).toBeGreaterThanOrEqual(SIDE + EDGE);
     expect(rect.x + rect.w).toBeLessThanOrEqual(narrow.w - EDGE);
   });
+});
+
+it('starts an overlay past a docked panel kept before the main chat', () => {
+  const view = { w: 1800, h: 1000, left: 52, main: { x: 52, w: 512, side: PanelSide.Left } };
+  const layout = open(leadRedocked(openBeside(EMPTY_PANELS, 'a', PanelSide.Left)), 'b');
+  const [a, b] = layout.panels;
+  const placed = rectsOf({ panels: [a, { ...b, side: PanelSide.Left }] }, view);
+
+  expect(placed.get(b.key)!.x).toBeGreaterThanOrEqual(placed.get(a.key)!.x + placed.get(a.key)!.w + view.main.w);
 });

@@ -32,7 +32,15 @@ const HASH_START = 2166136261;
 
 export const hashOf = (text: string): number => [...text].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), HASH_PRIME) >>> 0, HASH_START);
 
-const pickBy = <T>(choices: T[], text: string): T => choices[hashOf(text) % choices.length];
+const MIX_PRIME = 0x45d9f3b;
+
+const mixed = (hash: number): number => {
+  const spread = Math.imul(hash ^ (hash >>> 16), MIX_PRIME);
+
+  return (spread ^ (spread >>> 16)) >>> 0;
+};
+
+const pickBy = <T>(choices: T[], text: string): T => choices[mixed(hashOf(text)) % choices.length];
 
 export const lookForChat = (chat: string): FeegoLook => ({
   shape: pickBy(SHAPE_IDS, `shape:${chat}`),

@@ -1,6 +1,7 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { lookForChat } from '../../../../packages/faces/src';
 import type { ChatMeta } from '../ai/ai-chat';
 import { ItemKind, type Item } from '../ai/transcript';
 import { writeAtomic } from '../settings-safe/atomic-write';
@@ -104,7 +105,11 @@ function firstMatch(item: Item, wanted: string): string | null {
   return null;
 }
 
-export function chatFiles(root: string, keeper?: string) {
+type OlderHome = () => string | null;
+
+const noOlderHome: OlderHome = () => null;
+
+export function chatFiles(root: string, keeper?: string, older: OlderHome = noOlderHome) {
   let line: Promise<unknown> = Promise.resolve();
 
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -122,14 +127,27 @@ export function chatFiles(root: string, keeper?: string) {
     return id;
   };
 
-  const pathOf = (id: string): string => join(root, DIR, `${safe(id)}.jsonl`);
+  const transcriptIn = (home: string, id: string): string => join(home, DIR, `${safe(id)}.jsonl`);
 
-  const index = async (): Promise<Record<string, ChatRow>> => {
+  const pathOf = (id: string): string => {
+    const own = transcriptIn(root, id);
+    const home = older();
+
+    return home !== null && !existsSync(own) && existsSync(transcriptIn(home, id)) ? transcriptIn(home, id) : own;
+  };
+
+  const indexIn = async (home: string): Promise<Record<string, ChatRow>> => {
     try {
-      return JSON.parse(await readFile(join(root, DIR, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
+      return JSON.parse(await readFile(join(home, DIR, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
     } catch {
       return {};
     }
+  };
+
+  const index = async (): Promise<Record<string, ChatRow>> => {
+    const home = older();
+
+    return { ...(home !== null && (await indexIn(home))), ...(await indexIn(root)) };
   };
 
   async function read(id: string): Promise<Item[]> {
@@ -138,9 +156,11 @@ export function chatFiles(root: string, keeper?: string) {
     return text.split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
   }
 
+  const keepOutOfGit = (): Promise<void> => writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
+
   async function writeTranscript(id: string, items: Item[]): Promise<void> {
-    await writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
-    await writeAtomic(pathOf(id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
+    await keepOutOfGit();
+    await writeAtomic(transcriptIn(root, id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
   }
 
   const archiveOf = (row: ChatRow | undefined, change: ArchiveChange | null): ArchiveChange => {
@@ -152,7 +172,7 @@ export function chatFiles(root: string, keeper?: string) {
   };
 
   const remember = async (metas: ChatMeta[], change: ArchiveChange | null): Promise<void> => {
-    const rows = await index();
+    const rows = await indexIn(root);
     for (const meta of metas) {
       const archive = archiveOf(rows[meta.id], change);
       const row: ChatRow = { ...rows[meta.id], ...meta, ...archive };
@@ -161,6 +181,10 @@ export function chatFiles(root: string, keeper?: string) {
       }
       rows[meta.id] = row;
     }
+    for (const row of Object.values(rows)) {
+      row.face ??= lookForChat(row.id);
+    }
+    await keepOutOfGit();
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
 
@@ -169,7 +193,7 @@ export function chatFiles(root: string, keeper?: string) {
 
     return serial(async () => {
       safe(meta.id);
-      if (items.length === 0 && !(meta.id in (await index()))) {
+      if (items.length === 0 && !(meta.id in (await indexIn(root)))) {
         await remember([meta], null);
         return;
       }
@@ -177,6 +201,19 @@ export function chatFiles(root: string, keeper?: string) {
       await remember([meta], null);
     });
   };
+
+  const adopt = (metas: ChatMeta[], items: Record<string, Item[]>): Promise<void> =>
+    serial(async () => {
+      const rows = await indexIn(root);
+      const missing = metas.filter((meta) => !Object.hasOwn(rows, meta.id));
+      if (missing.length === 0 && Object.values(rows).every((row) => row.face)) {
+        return;
+      }
+      for (const meta of missing) {
+        await writeTranscript(meta.id, items[meta.id] ?? []);
+      }
+      await remember(missing, null);
+    });
 
   const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}, reason: ArchiveReason = ArchiveReason.Cap): Promise<void> => {
     rememberAuthors(metas);
@@ -237,19 +274,19 @@ export function chatFiles(root: string, keeper?: string) {
     return hits;
   }
 
-  return { save, shelve, archive, read, index, search, pathOf };
+  return { save, adopt, shelve, archive, read, index, search, pathOf };
 }
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
 
-export function chatFilesOf(root: () => string, keeper?: string): ChatFiles {
+export function chatFilesOf(root: () => string, keeper?: string, older?: OlderHome): ChatFiles {
   const at = new Map<string, ChatFiles>();
   const here = (): ChatFiles => {
-    const found = at.get(root()) ?? chatFiles(root(), keeper);
+    const found = at.get(root()) ?? chatFiles(root(), keeper, older);
     at.set(root(), found);
 
     return found;
   };
 
-  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), archive: (meta, archived, items) => here().archive(meta, archived, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
+  return { save: (meta, items) => here().save(meta, items), adopt: (metas, items) => here().adopt(metas, items), shelve: (metas, items) => here().shelve(metas, items), archive: (meta, archived, items) => here().archive(meta, archived, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
 }

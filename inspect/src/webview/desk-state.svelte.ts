@@ -20,7 +20,7 @@ export const startDesk = () => {
   bridge.onState((state) => (desk.state = state));
 };
 
-let summary: DeskSummary = { working: false, waiting: 0, editing: false };
+let summary: DeskSummary = { working: false, waiting: 0, editing: false, workingChats: [], waitingChats: [] };
 let lastSummary = '';
 
 export const report = (part: Partial<DeskSummary>) => {

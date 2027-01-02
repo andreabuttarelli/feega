@@ -149,6 +149,7 @@ describe('chat panels beside a main chat pushed inward', () => {
     const column = document.createElement('section');
     column.dataset.testid = 'chat-column';
     column.style.setProperty('--outer', '388px');
+    Object.defineProperty(column, 'offsetLeft', { value: 676 });
     column.getBoundingClientRect = () => ({ left: 676, width: 530 }) as DOMRect;
     document.body.append(column);
     chatPanels.restore(leadRedocked(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left)), () => {});
@@ -158,20 +159,16 @@ describe('chat panels beside a main chat pushed inward', () => {
     expect(chatPanels.outer).toBe(388);
   });
 
-  it('measures the main chat again once it has settled', () => {
+  it('measures where the main chat rests, not where it is mid animation', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1720 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    let left = 274;
     const column = document.createElement('section');
     column.dataset.testid = 'chat-column';
-    column.getBoundingClientRect = () => ({ left, width: 530 }) as DOMRect;
+    Object.defineProperty(column, 'offsetLeft', { value: 288 });
+    column.getBoundingClientRect = () => ({ left: 274, width: 530 }) as DOMRect;
     document.body.append(column);
     chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
     mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
-    flushSync();
-
-    left = 288;
-    column.dispatchEvent(new Event('animationend'));
     flushSync();
 
     expect(document.querySelector<HTMLElement>('[data-testid=chat-panel]')!.style.transform).toContain(`${288 + 530 + EDGE}px`);
@@ -206,13 +203,13 @@ describe('chat panels beside the side bar', () => {
     flushSync();
 
     const panel = () => document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
-    expect(panel().style.transform).toContain(`translate(${288 + EDGE}px`);
+    expect(panel().style.transform).toContain(`translate(${288}px`);
 
     side = 52;
     observed.get(shell)!();
     flushSync();
 
-    expect(panel().style.transform).toContain(`translate(${52 + EDGE}px`);
+    expect(panel().style.transform).toContain(`translate(${52}px`);
     vi.unstubAllGlobals();
   });
 });

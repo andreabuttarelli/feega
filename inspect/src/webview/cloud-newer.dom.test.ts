@@ -30,8 +30,7 @@ describe('the Cloud newer notice', () => {
     open?.click();
     expect(onopen).toHaveBeenCalledWith(URL);
 
-    const dismiss = document.querySelector('[data-testid="notice-other"]') as HTMLButtonElement | null;
-    expect(dismiss?.textContent).toBe('Dismiss');
+    const dismiss = document.querySelector('[data-testid="notice-close"]') as HTMLButtonElement | null;
     dismiss?.click();
     expect(ondismiss).toHaveBeenCalledTimes(1);
   });
