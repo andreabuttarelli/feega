@@ -3497,6 +3497,8 @@
 
   textarea::placeholder {
     color: var(--ui-text-3);
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .send {
