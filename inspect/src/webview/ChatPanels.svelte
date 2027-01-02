@@ -33,6 +33,7 @@
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
+  let rail = $state(RAIL_PX);
   let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
   let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
@@ -41,7 +42,7 @@
   let standalone = $state(false);
 
   const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
-  const view = $derived<Viewport>({ w: width, h: height - top, main: column, noStage: standalone });
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column, noStage: standalone, rail });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
@@ -51,11 +52,17 @@
     if (!found) {
       return;
     }
-    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : found.getBoundingClientRect();
+    const shell = found.closest('.shell');
+    const now = shell ? parseFloat(getComputedStyle(shell).getPropertyValue('--rail-now')) : Number.NaN;
+    const railPx = Number.isFinite(now) && now > 0 ? now : RAIL_PX;
+    const box = found.closest('.chat-shell.floating') ? { left: railPx, width: 0 } : found.getBoundingClientRect();
     const alone = found.closest('.chat-shell.alone') !== null;
     const side = alone ? (chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right) : box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
     const next = { x: box.left, w: box.width, side };
     standalone = alone;
+    if (railPx !== rail) {
+      rail = railPx;
+    }
     if (next.x !== column.x || next.w !== column.w) {
       column = next;
     }
@@ -67,7 +74,9 @@
     chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
+    const frame = found?.closest('.chat-shell');
     found && watcher.observe(found);
+    frame && watcher.observe(frame);
     untrack(measure);
 
     return () => watcher.disconnect();

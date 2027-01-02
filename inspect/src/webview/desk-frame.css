@@ -26,7 +26,15 @@
 }
 
 .shell.chat-layout.rail-open {
-  --rail-now: 288px;
+  --rail-now: var(--rail-width);
+}
+
+.shell.chat-layout.rail-resizing {
+  transition: none;
+}
+
+.shell.chat-layout:has(.rail.dragging) iframe {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

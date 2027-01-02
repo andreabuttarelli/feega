@@ -31,17 +31,17 @@ In the chat layout, open the plus at the end of a project's tab group and pick a
 
 When two or more chats of a project are open on the scene, the sidebar shows them as one row where the most recent one would sit. The faces share one avatar, up to three, with a count like `+1` for the others; the project favicon sits on the corner. The title joins their names and the tip lists them all, with the project below and the time of the most recent chat. A waiting chat shows its dot ahead of a running one.
 
-Click the row to bring the scene back and focus the leading chat, or use the chevron to list the chats below: each can be focused, renamed or taken off the scene. The right arrow opens the list, the left arrow closes it. While searching, each matching chat shows as its own row, and the closed sidebar draws the same cell in its tile.
+Click the row to bring the scene back and focus the leading chat, or use the chevron to list the chats below: each can be focused, renamed or taken off the scene. The right arrow opens the list, the left arrow closes it. While searching, each matching chat shows as its own row, and the closed sidebar draws the same cell in its tile. Drag the right edge of the sidebar to resize it; double-click the edge to reset it. With the edge focused, the arrow keys resize it too, and the width is remembered across projects.
 
 ## Filter chats and tabs by project
 
-The filter above the chat list narrows the whole window: chats and faces in the sidebar, and the project tab groups in the bar. Projects outside the selection keep running, only out of sight. The button says **all projects**, the project's name, **3 projects**, or the name of a saved selection.
+The filter icon in the sidebar header narrows the whole window: chats and faces in the sidebar, and the project tab groups in the bar. Projects outside the selection keep running, only out of sight. The tooltip and label name **all projects**, the project's name, **3 projects**, or the name of a saved selection, and the icon reads as active while a filter is on.
 
 Pick a project to see only it, or click its check (or `⌘`/`Ctrl`-click the row) to add and remove projects without closing the menu. **archived** combines with the selection. With more than one project picked, **save as…** keeps the selection by project folder; saved selections can be renamed or deleted, and a folder that is gone is skipped. The choice is remembered across restarts.
 
 The project in front is always visible. If the selection leaves it out, Feega brings forward the first open selected project, or opens the most recent one. A project brought forward by a link, a notification, **open project** or a chat on the phone joins the selection. Closing a project removes it from the selection, and an empty selection returns to all projects.
 
-Search looks inside the selection and says **N in other projects** when matches wait elsewhere; one click shows them. A dot on the filter button says how many chats wait in other projects. A new chat still starts in the project in front, and the place chip lists the selected projects first, with the others under **other projects**. An agent asking to look into other projects sees only the selection while one is active.
+The search icon opens a field in the same header row; **Esc** or an empty blur closes it and clears the query. Search looks inside the selection and says **N in other projects** when matches wait elsewhere; one click shows them. A dot on the filter icon says how many chats wait in other projects. A new chat still starts in the project in front, and the place chip lists the selected projects first, with the others under **other projects**. An agent asking to look into other projects sees only the selection while one is active.
 
 ## Undo and redo across projects
 

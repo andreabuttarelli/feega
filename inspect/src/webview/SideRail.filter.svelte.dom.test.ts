@@ -81,6 +81,8 @@ const type = (input: HTMLInputElement, value: string) => {
 };
 
 const filterButton = () => document.querySelector<HTMLButtonElement>('[data-testid=rail-filter]')!;
+const filterName = () => filterButton().getAttribute('aria-label') ?? '';
+const searchButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Search chats"]')!;
 const menu = () => document.querySelector<HTMLElement>('[data-testid=rail-filter-menu]');
 const options = (kind: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid=rail-filter-option][data-kind=${kind}]`)];
 const openMenu = () => {
@@ -93,7 +95,7 @@ describe('the project filter menu', () => {
   it('puts all projects first, draws projects with favicons and checks, and picks or toggles them', () => {
     const { onact } = show();
 
-    expect(filterButton().textContent).toContain('all projects');
+    expect(filterName()).toContain('Filter chats');
     openMenu();
 
     expect(options('all')[0]?.textContent).toContain('all projects');
@@ -121,15 +123,15 @@ describe('the project filter menu', () => {
 
   it('says the project name, the count or the named selection', () => {
     const { props } = show({ filter: { keys: ['shop'], folders: ['/work/shop'], name: null } });
-    expect(filterButton().textContent).toContain('shop');
+    expect(filterName()).toContain('Filter: shop');
 
     props.filter = { keys: ['shop', 'blog', 'docs'], folders: ['/work/shop', '/work/blog', '/work/docs'], name: null };
     flushSync();
-    expect(filterButton().textContent).toContain('3 projects');
+    expect(filterName()).toContain('Filter: 3 projects');
 
     props.filter = { keys: ['shop', 'blog'], folders: ['/work/shop', '/work/blog'], name: 'work' };
     flushSync();
-    expect(filterButton().textContent).toContain('work');
+    expect(filterName()).toContain('Filter: work');
   });
 
   it('moves through rows with the keyboard and closes on Escape', () => {
@@ -158,12 +160,16 @@ describe('the waiting and search hints', () => {
     const dot = document.querySelector<HTMLElement>('[data-testid=rail-filter-wait]')!;
     expect(dot.getAttribute('aria-label')).toBe('2 chats wait in other projects');
     expect(dot.classList.contains('waiting')).toBe(true);
-    expect(filterButton().getAttribute('title')).toBe('2 chats wait in other projects');
+    expect(filterButton().getAttribute('title')).toContain('2 chats wait in other projects');
+    expect(filterButton().getAttribute('title')).toContain('Filter: shop');
   });
 
-  it('searches inside the selection and offers the matches in other projects', () => {
+  it('searches inside the selection and offers the matches in other projects', async () => {
     const { props } = show({ filter: { keys: ['shop'], folders: ['/work/shop'], name: null } });
+    click(searchButton());
+    await Promise.resolve();
     const input = document.querySelector<HTMLInputElement>('[data-testid=rail-search]')!;
+    expect(document.activeElement).toBe(input);
     type(input, 'pricing');
     expect(document.querySelectorAll('[data-testid=rail-chat]')).toHaveLength(0);
 
@@ -175,6 +181,10 @@ describe('the waiting and search hints', () => {
     props.filter = { keys: ['shop', 'blog'], folders: ['/work/shop', '/work/blog'], name: null };
     flushSync();
     expect(props.filter.keys).toHaveLength(2);
+
+    press(input, 'Escape');
+    expect(document.querySelector('[data-testid=rail-search]')).toBeNull();
+    expect(document.querySelector('[data-testid=rail-chat][data-chat=other]')).not.toBeNull();
   });
 });
 

@@ -3,7 +3,6 @@
   import Archive from '@lucide/svelte/icons/archive';
   import Blocks from '@lucide/svelte/icons/blocks';
   import Check from '@lucide/svelte/icons/check';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import Columns2 from '@lucide/svelte/icons/columns-2';
@@ -11,6 +10,7 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Folder from '@lucide/svelte/icons/folder';
   import LogIn from '@lucide/svelte/icons/log-in';
+  import ListFilter from '@lucide/svelte/icons/list-filter';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
@@ -43,11 +43,15 @@
   import { machineNameOf } from '../host/awake/machine-name';
   import type { AllChat } from '../host/chats/all-chats';
   import { chatLook } from './chat-look';
+  import { RAIL_DEFAULT_PX, RAIL_MIN_PX, RAIL_STEP_PX, clampRail, railMax } from './rail-width';
   import { ChatState, DeskAct, ringArc, type MenuProject } from './project-menu';
   import { FILTER_NAME_MAX, cleanName, emptyFilter, filterLabelOf, filterOn, inFilter, nameOk, waitTip, waitingOutside, type NamedSelection, type ProjectFilterState } from './project-filter';
 
   type Props = {
     open?: boolean;
+    width?: number;
+    onsave?: (px: number) => void;
+    ondrag?: (on: boolean) => void;
     projects: MenuProject[];
     chats?: AllChat[];
     currentChat?: string | null;
@@ -80,7 +84,7 @@
   const MENU_H = 190;
   const CALM = '(prefers-reduced-motion: reduce)';
 
-  let { open = $bindable(false), projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), width = $bindable(RAIL_DEFAULT_PX), onsave = () => undefined, ondrag = () => undefined, projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
@@ -91,6 +95,10 @@
   let query = $state('');
   let limit = $state(PAGE_ROWS);
   let searchElsewhere = $state(false);
+  let searching = $state(false);
+  let searchField = $state<HTMLInputElement>();
+  let draggingRail = $state(false);
+  let viewportW = $state(globalThis.innerWidth);
   let picked = $state<{ project: string; chat: string } | null>(null);
   let shownProject = currentProject;
   let shownChat = currentChat;
@@ -99,6 +107,7 @@
   let focused = $state<string | null>(null);
   let menu = $state<{ chat: AllChat; x: number; y: number } | null>(null);
   let renaming = $state<string | null>(null);
+  let railStart = { x: 0, width: RAIL_DEFAULT_PX };
   let renameField = $state<HTMLInputElement>();
   let draft = $state('');
   let filterMenu = $state<HTMLElement | null>(null);
@@ -165,6 +174,10 @@
   const waitMessage = $derived(waitTip(waitingCount));
   const accountState = $derived(waiting ? AccountState.Waiting : account ? AccountState.SignedIn : AccountState.SignedOut);
   const importAgent = $derived(list.find((chat) => current(chat))?.agent ?? null);
+  const shownWidth = $derived(clampRail(width, viewportW));
+  const filterActive = $derived(local ? archivedOnly || localProject !== '' : filterOn(shownFilter));
+  const filterTitle = $derived(filterActive ? `Filter: ${filterLabel}` : 'Filter chats');
+  const filterTip = $derived(waitingCount > 0 ? `${filterTitle}, ${waitMessage}` : filterTitle);
 
   $effect(() => {
     query;
@@ -467,6 +480,82 @@
     importing = true;
   }
 
+  function openSearch() {
+    filterOpen = false;
+    searching = true;
+  }
+
+  function closeSearch() {
+    searching = false;
+    query = '';
+  }
+
+  function searchKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      closeSearch();
+    }
+  }
+
+  function searchBlur() {
+    if (query.trim() === '') {
+      closeSearch();
+    }
+  }
+
+  function railDragStart(event: PointerEvent) {
+    if (!open) {
+      return;
+    }
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    railStart = { x: event.clientX, width: shownWidth };
+    draggingRail = true;
+    ondrag(true);
+  }
+
+  function railDragMove(event: PointerEvent) {
+    if (!draggingRail) {
+      return;
+    }
+    width = clampRail(railStart.width + event.clientX - railStart.x, globalThis.innerWidth);
+  }
+
+  function railDragEnd(event?: PointerEvent) {
+    if (!draggingRail) {
+      return;
+    }
+    draggingRail = false;
+    ondrag(false);
+    const handle = event?.currentTarget as HTMLElement | null;
+    const id = event?.pointerId;
+    if (handle && id !== undefined && handle.hasPointerCapture?.(id)) {
+      handle.releasePointerCapture(id);
+    }
+    width = clampRail(width, globalThis.innerWidth);
+    onsave(width);
+  }
+
+  const RAIL_KEYS: Record<string, number> = { ArrowLeft: -RAIL_STEP_PX, ArrowRight: RAIL_STEP_PX, ArrowUp: -RAIL_STEP_PX, ArrowDown: RAIL_STEP_PX };
+
+  function resizeRail(px: number) {
+    width = clampRail(px, globalThis.innerWidth);
+    onsave(width);
+  }
+
+  function railKey(event: KeyboardEvent) {
+    const step = RAIL_KEYS[event.key];
+    if (!step) {
+      return;
+    }
+    event.preventDefault();
+    resizeRail(shownWidth + step);
+  }
+
+  function resetRail() {
+    resizeRail(RAIL_DEFAULT_PX);
+  }
+
   function pick(chat: AllChat) {
     if (inView(chat) && openChats.bring(chat.chat, currentChat)) {
       return;
@@ -496,6 +585,19 @@
   $effect(() => {
     if (renaming) {
       renameField?.focus();
+    }
+  });
+
+  $effect(() => {
+    if (searching) {
+      queueMicrotask(() => searchField?.focus());
+    }
+  });
+
+  $effect(() => {
+    if (!open) {
+      searching = false;
+      query = '';
     }
   });
 
@@ -530,7 +632,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={(event) => {
+<svelte:window bind:innerWidth={viewportW} onpointerdown={outside} onpointerup={() => railDragEnd()} onpointercancel={() => railDragEnd()} onkeydown={(event) => {
   if (event.key === 'Escape') {
     closePop();
     adding = false;
@@ -544,14 +646,6 @@
       <svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg>
     </button>
   </RailTip>
-{/snippet}
-
-{#snippet filterButton()}
-  <button type="button" class="filter-btn" aria-label="Filter chats by project" aria-expanded={filterOpen} data-testid="rail-filter" title={waitingCount > 0 ? waitMessage : undefined} onclick={() => (filterOpen = !filterOpen)}>
-    <span>{filterLabel}</span>
-    {#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}
-    <ChevronDown size={12} />
-  </button>
 {/snippet}
 
 {#snippet sceneFaces(row: GroupSceneRow<AllChat>, key: string)}
@@ -569,21 +663,25 @@
 {/snippet}
 
 <Tooltip.Provider delayDuration={400}>
-  <nav class="rail" class:open aria-label="Chats" data-testid="side-rail">
+  <nav class="rail" class:open class:dragging={draggingRail} aria-label="Chats" data-testid="side-rail" style:width={open ? `${shownWidth}px` : undefined}>
     <div class="drag-top" aria-hidden="true"></div>
     <div class="inner">
-      <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
-
       {#if open}
-        <div class="rail-actions">
-          <button type="button" class="new-chat" data-testid="rail-new-chat" onclick={onnewchat}><Plus size={14} /><span>new chat</span></button>
-          <RailTip label="Import conversation"><button type="button" class="rail-icon" aria-label="Import conversation" data-testid="rail-import" onclick={openImport}><Download size={15} /></button></RailTip>
+        <div class="rail-head">
+          <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
+          <div class="rail-tools">
+            {#if searching}
+              <label class="search-box"><Search size={16} /><input bind:this={searchField} type="search" placeholder="search chats" aria-label="Search chats" bind:value={query} data-testid="rail-search" onblur={searchBlur} onkeydown={searchKey} /></label>
+            {:else}
+              <RailTip label="Search chats"><button type="button" class="rail-icon" aria-label="Search chats" onclick={openSearch}><Search size={16} /></button></RailTip>
+              <RailTip label={filterTip}><button type="button" class="rail-icon" class:active={filterActive} class:on={filterActive} aria-label={filterTip} aria-expanded={filterOpen} title={filterTip} data-testid="rail-filter" onclick={() => (filterOpen = !filterOpen)}><ListFilter size={16} />{#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}</button></RailTip>
+              <RailTip label="Import conversation"><button type="button" class="rail-icon" aria-label="Import conversation" data-testid="rail-import" onclick={openImport}><Download size={16} /></button></RailTip>
+              <RailTip label="New chat"><button type="button" class="rail-icon new" aria-label="New chat" data-testid="rail-new-chat" onclick={onnewchat}><Plus size={16} /></button></RailTip>
+            {/if}
+          </div>
         </div>
-        <label class="search-box"><Search size={14} /><input type="search" placeholder="search chats" aria-label="Search chats" bind:value={query} data-testid="rail-search" /></label>
-        <div class="filter-wrap">
-          {#if waitingCount > 0}<RailTip label={waitMessage}>{@render filterButton()}</RailTip>{:else}{@render filterButton()}{/if}
-          {#if filterOpen}
-            <div class="fmenu filter-menu" role="menu" data-testid="rail-filter-menu" bind:this={filterMenu} onkeydown={filterKeys}>
+        {#if filterOpen}
+          <div class="fmenu filter-menu" role="menu" data-testid="rail-filter-menu" bind:this={filterMenu} onkeydown={filterKeys}>
               {#if local}
                 <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="all" aria-checked={!archivedOnly && localProject === ''} onclick={() => ((localProject = ''), (archivedOnly = false), (filterOpen = false))}><span class="fm-name">all projects</span></button>
                 {#each localNames as name (name)}
@@ -627,8 +725,7 @@
                 </button>
               {/if}
             </div>
-          {/if}
-        </div>
+        {/if}
         <div class="chat-list" data-testid="rail-chats">
           {#each rows as row (rowKey(row))}
             {#if row.kind === SceneRowKind.Chat}
@@ -714,6 +811,7 @@
           </div>
         </div>
       {:else}
+        <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
         <div class="face-list" data-testid="rail-chats">
           {#each recentRows as row (rowKey(row))}
             {#if row.kind === SceneRowKind.Chat}
@@ -749,6 +847,7 @@
         </div>
       {/if}
     </div>
+    {#if open}<div class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuenow={shownWidth} aria-valuemin={RAIL_MIN_PX} aria-valuemax={railMax(viewportW)} data-testid="rail-edge" onpointerdown={railDragStart} onpointermove={railDragMove} onpointerup={railDragEnd} onpointercancel={railDragEnd} onlostpointercapture={railDragEnd} ondblclick={resetRail} onkeydown={railKey}></div>{/if}
   </nav>
 </Tooltip.Provider>
 
@@ -813,8 +912,41 @@
     transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  .rail.open {
-    width: 288px;
+  .rail.dragging {
+    transition: none;
+  }
+
+  .edge {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    -webkit-app-region: no-drag;
+  }
+
+  .edge::after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--ui-accent, #1f5eff);
+    opacity: 0;
+    content: '';
+  }
+
+  .edge:hover::after,
+  .edge:focus-visible::after,
+  .rail.dragging > .edge::after {
+    opacity: 1;
+  }
+
+  .edge:focus-visible {
+    outline: none;
   }
 
   .drag-top {
@@ -858,8 +990,26 @@
 
   .rail.open .inner {
     align-items: stretch;
-    width: 288px;
+    width: 100%;
     padding: 16px 12px 12px;
+  }
+
+  .rail-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    margin-bottom: 10px;
+  }
+
+  .rail-tools {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 0;
   }
 
   .logo {
@@ -872,9 +1022,10 @@
   }
 
   .rail.open .logo {
-    justify-content: start;
-    padding-left: 4px;
-    margin-bottom: 8px;
+    justify-content: center;
+    width: 34px;
+    padding-left: 6px;
+    margin-bottom: 0;
   }
 
   .face-list {
@@ -951,70 +1102,58 @@
     object-fit: contain;
   }
 
-  .rail-actions {
-    display: flex;
-    flex: none;
-    gap: 6px;
-    width: 100%;
-  }
-
   .rail-icon {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
-    background: var(--ui-input, #1a1a1a);
+    border-radius: 9px;
+    background: none;
     color: var(--ui-text-2, #a09b92);
     cursor: pointer;
   }
 
-  .rail-icon:hover {
-    background: var(--ui-input-hover, #222);
+  .rail-icon:hover,
+  .rail-icon.active,
+  .rail-icon.on {
+    background: var(--ui-input, #1a1a1a);
     color: var(--ui-text, #f1efe9);
   }
 
-  .new-chat {
+  .rail-icon.new {
+    margin-left: 4px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .rail-icon.new:hover {
+    background: var(--ui-input-hover, #222);
+  }
+
+  .rail-icon:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
+  .rail-icon :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+
+  .search-box {
     display: flex;
     flex: 1;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    height: 36px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--ui-input, #1a1a1a);
-    color: var(--ui-text, #f1efe9);
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .new-chat:hover {
-    background: var(--ui-input-hover, #222);
-  }
-
-  .new-chat :global(svg) {
-    width: 14px;
-    height: 14px;
-    color: var(--ui-text-2, #a09b92);
-  }
-
-  .search-box {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    margin-top: 8px;
+    height: 30px;
     padding: 0 10px;
-    border-radius: 12px;
-    background: #1a1a1a;
+    border-radius: 9px;
+    background: var(--ui-input, #1a1a1a);
     box-shadow: inset 0 0 0 1px rgb(241 239 233 / 0.08);
     color: var(--ui-text-3, #8b877f);
   }
@@ -1025,8 +1164,8 @@
 
   .search-box :global(svg) {
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 
   .search-box input {
@@ -1046,43 +1185,13 @@
     color: #7c7872;
   }
 
-  .filter-wrap {
-    position: relative;
-    flex: none;
-  }
-
-  .filter-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    margin-top: 10px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--ui-text-3, #8b877f);
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-  }
-
-  .filter-btn:hover {
-    background: var(--ui-input, #1a1a1a);
-    color: var(--ui-text, #f1efe9);
-  }
-
-  .filter-btn :global(svg) {
-    width: 12px;
-    height: 12px;
-  }
-
-  .filter-menu {
+  .rail.open .filter-menu {
     position: absolute;
     z-index: 90;
-    top: calc(100% + 4px);
-    left: 0;
-    width: 220px;
+    top: 56px;
+    left: 12px;
+    width: min(220px, calc(100% - 24px));
+    max-height: calc(100% - 64px);
     margin: 0;
   }
 
@@ -1177,10 +1286,13 @@
     background: var(--ui-divider, rgb(255 255 255 / 0.08));
   }
 
-  .filter-btn .filter-wait {
+  .filter-wait {
+    position: absolute;
+    top: 1px;
+    right: 1px;
     width: 12px;
     height: 12px;
-    flex: none;
+    background: var(--ui-bg, #080808);
   }
 
   .chat-menu {
