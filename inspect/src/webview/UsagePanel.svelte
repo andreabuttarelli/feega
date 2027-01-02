@@ -46,9 +46,11 @@
   const costWords = ({ id, cost }: ProviderRow): string => `${spentWords(cost!.amounts, agents.find((each) => each.id === id)?.billing)} since ${dayText(cost!.since)}`;
 </script>
 
+<div class="usage-pop">
 <RailPopover label="usage" testid="usage-panel" onclose={closed}>
   <h2>usage</h2>
   <div class="list">
+    <UsageGraph {chart} {by} onpick={(next) => (pick = next)} {onperiod} />
     <section class="block" data-testid="usage-provider">
       <div class="top">
         {@render mark('feega', 'Feega')}
@@ -67,7 +69,6 @@
         <CtaButton data-testid="usage-buy" onclick={onbuy}>{buyWords}</CtaButton>
       {/if}
     </section>
-    <UsageGraph {chart} {by} onpick={(next) => (pick = next)} {onperiod} />
     {#each rows as row (row.id)}
       <section class="block" class:quiet={row.meters.length === 0 && !row.cost} data-testid="usage-provider">
         <div class="top">
@@ -82,6 +83,7 @@
     {/each}
   </div>
 </RailPopover>
+</div>
 
 {#snippet mark(id: string, label: string)}
   {@const found = markOf(id, label)}
@@ -93,6 +95,7 @@
 {/snippet}
 
 <style>
+  .usage-pop { display: contents; --pop-w: 460px; }
   h2 { margin: 4px 6px 8px; font-size: 20px; font-weight: 600; }
   .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 14px; border-radius: var(--sh-r-row); background: var(--sh-hover); }
@@ -104,7 +107,7 @@
   .figure { font-size: 15px; font-variant-numeric: tabular-nums; }
   .aside { color: var(--ui-text-3); font-size: 12px; }
   p { margin: 0; font-size: 13px; }
-  .note { color: var(--ui-text-3); }
+  .note { color: var(--ui-text-3); text-wrap: pretty; }
   .quiet .note { padding-left: 28px; }
   .action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .action :global(.cta) { flex: none; white-space: nowrap; }

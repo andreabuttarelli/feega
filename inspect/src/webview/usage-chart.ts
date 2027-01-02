@@ -12,15 +12,17 @@ export const CHART_CREDITS = 'credits';
 
 export type ChartChoice = { id: string; label: string; value: string; colour?: string };
 
-export type ChartSeries = { name: string; values: number[]; colour: string };
+export type ChartSeries = { name: string; values: number[]; colour: string; dashed?: boolean };
 
 export type UsageChart = { pick: string; choices: ChartChoice[]; labels: string[]; series: ChartSeries[]; lines: string[]; notes: string[]; title: string };
 
 export type ChartAsk = { report: UsageReport; agents: AcpAgent[]; pick: string; by: UseGroup; now: number };
 
-type Provider = { id: string; label: string; colour: string; billing?: Billing; days: DailyTokens };
+type Provider = { id: string; label: string; colour: string; dashed: boolean; billing?: Billing; days: DailyTokens };
 
+export const CACHED_KIND = 'cached';
 const FEEGA_LABEL = 'Feega';
+const SOLID_LINES = 3;
 const CREDITS_LABEL = 'Feega credits';
 const NOTHING_YET = 'nothing counted yet, tokens are counted from the next answer';
 
@@ -36,7 +38,7 @@ const COLOURS = [
 const KINDS: { name: string; of: (tokens: Tokens) => number; colour: string }[] = [
   { name: 'input', of: (t) => t.input, colour: COLOURS[0]! },
   { name: 'output', of: (t) => t.output, colour: COLOURS[1]! },
-  { name: 'cached', of: (t) => t.cachedRead + t.cachedWrite, colour: COLOURS[4]! }
+  { name: CACHED_KIND, of: (t) => t.cachedRead + t.cachedWrite, colour: COLOURS[4]! }
 ];
 
 const PERIODS: Record<UseGroup, { count: number; words: string; startOf: (day: Date) => Date; back: (start: Date, steps: number) => Date }> = {
@@ -46,8 +48,8 @@ const PERIODS: Record<UseGroup, { count: number; words: string; startOf: (day: D
 };
 
 const PARTIAL: Record<string, string> = {
-  opencode: 'OpenCode reports only the last step of each answer',
-  [FEEGA_ID]: 'Feega models other than Claude report only the last step of each answer'
+  opencode: 'OpenCode',
+  [FEEGA_ID]: 'Feega models other than Claude'
 };
 
 const dayOf = (date: Date): string => date.toLocaleDateString('en-CA');
@@ -81,7 +83,7 @@ const bucketed = (days: DailyTokens, starts: string[], by: UseGroup, of: (tokens
 const providersOf = ({ tokens }: UsageReport, agents: AcpAgent[]): Provider[] => {
   const known = [{ id: FEEGA_ID, label: FEEGA_LABEL, billing: undefined as Billing | undefined }, ...agents.filter(({ id }) => id !== FEEGA_ID)];
 
-  return known.filter(({ id }) => tokens[id]).map(({ id, label, billing }, i) => ({ id, label, billing, days: tokens[id]!, colour: COLOURS[i % COLOURS.length]! }));
+  return known.filter(({ id }) => tokens[id]).map(({ id, label, billing }, i) => ({ id, label, billing, days: tokens[id]!, colour: COLOURS[i % COLOURS.length]!, dashed: i >= SOLID_LINES }));
 };
 
 export const spentWords = (amounts: Money, billing: Billing | undefined): string => {
@@ -102,6 +104,12 @@ const spentSince = (days: Record<string, Money>, from: string): Money => {
   }
 
   return amounts;
+};
+
+const partialNote = (providers: Provider[]): string[] => {
+  const names = providers.flatMap(({ id }) => (PARTIAL[id] ? [PARTIAL[id]!] : []));
+
+  return names.length ? [`last step only: ${names.join(', ')}`] : [];
 };
 
 const countingSince = (providers: Provider[]): string[] => {
@@ -145,10 +153,10 @@ export function usageChart({ report, agents, pick, by, now }: ChartAsk): UsageCh
   const shown = one ? [one] : providers;
   const series = one
     ? KINDS.map(({ name, of, colour }) => ({ name, colour, values: bucketed(one.days, starts, by, of) }))
-    : providers.map(({ label, colour, days }) => ({ name: label, colour, values: bucketed(days, starts, by, totalOf) }));
+    : providers.map(({ label, colour, dashed, days }) => ({ name: label, colour, dashed, values: bucketed(days, starts, by, totalOf) }));
   const total = sum(series.flatMap(({ values }) => values));
   const spent = one && one.id !== FEEGA_ID ? spentSince(report.costs[one.id]?.days ?? {}, starts[0]!) : {};
-  const notes = [...countingSince(shown), ...shown.flatMap(({ id }) => (PARTIAL[id] ? [PARTIAL[id]!] : []))];
+  const notes = [...countingSince(shown), ...partialNote(shown)];
 
   return {
     pick: chosen,

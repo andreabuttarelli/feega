@@ -27,7 +27,7 @@
     z-index: 90;
     bottom: 12px;
     left: calc(var(--rail-now, 0px) + 4px);
-    width: min(340px, calc(100vw - var(--rail-now, 0px) - 8px));
+    width: min(var(--pop-w, 340px), calc(100vw - var(--rail-now, 0px) - 8px));
     max-height: calc(100vh - 24px);
     box-sizing: border-box;
     padding: 8px;

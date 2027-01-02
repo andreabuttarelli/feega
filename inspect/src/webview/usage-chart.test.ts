@@ -66,12 +66,19 @@ describe('the graph of what each provider used', () => {
   it('says where a count is partial', () => {
     const tokens = { opencode: { '2027-01-09': used(5) } };
 
-    expect(chart('opencode', UseGroup.Day, { tokens }).notes).toContain('OpenCode reports only the last step of each answer');
+    expect(chart('opencode', UseGroup.Day, { tokens }).notes).toContain('last step only: OpenCode');
+    expect(chart(CHART_ALL, UseGroup.Day, { tokens: { ...tokens, feega: tokens.opencode } }).notes).toContain('last step only: Feega models other than Claude, OpenCode');
   });
 
   it('shows the credits when no tokens are counted', () => {
     const use = { by: UseGroup.Day, periods: [{ start: '2027-01-10', credits: 40 }] };
 
     expect(chart(CHART_ALL, UseGroup.Day, { tokens: {}, costs: {}, use }).pick).toBe(CHART_CREDITS);
+  });
+
+  it('tells apart the providers beyond the third by a dashed line', () => {
+    const tokens = Object.fromEntries(['feega', 'claude', 'codex', 'opencode'].map((id) => [id, { '2027-01-09': used(1) }]));
+
+    expect(chart(CHART_ALL, UseGroup.Day, { tokens }).series.map(({ dashed }) => Boolean(dashed))).toEqual([false, false, false, true]);
   });
 });
