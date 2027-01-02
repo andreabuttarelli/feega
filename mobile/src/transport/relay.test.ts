@@ -27,6 +27,12 @@ describe('listHosts', () => {
     ]);
   });
 
+  it('names a computer without its network ending', async () => {
+    const { send } = api({ '/api/v1/hosts': { machines: [{ id: 'h1', name: 'andreas-mac-mini.home', kind: 'own', online: true }] } });
+
+    expect((await listHosts({ base: 'https://oh.feega.app', token: 'jwt', send }))[0].name).toBe('andreas mac mini');
+  });
+
   it('carries the project a machine is linked to', async () => {
     const { send } = api({ '/api/v1/hosts': { machines: [{ id: 'h1', name: 'Studio Mac', kind: 'own', online: true, projectId: 'p1' }] } });
     const [host] = await listHosts({ base: 'https://oh.feega.app', token: 'jwt', send });
