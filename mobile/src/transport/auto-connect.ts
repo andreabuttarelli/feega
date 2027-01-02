@@ -3,6 +3,7 @@ import { HostKind, type Host } from './relay';
 
 export const LAST_HOST_KEY = 'feega.lastHost';
 const LEFT_KEY = 'feega.left';
+const SEEK_EVERY_MS = 5_000;
 
 type Store = { get: (key: string) => Promise<string | null>; set: (key: string, value: string) => Promise<void> };
 
@@ -53,5 +54,14 @@ export async function connectOwnComputer({ hosts, store, use, scanFirst, still }
 
     await left.add(host.id);
     scanFirst(error.message);
+  }
+}
+
+export type SeekPorts = { join: () => Promise<unknown>; sleep: (ms: number) => Promise<void>; stopped: () => boolean };
+
+export async function seekComputer({ join, sleep, stopped }: SeekPorts): Promise<void> {
+  while (!stopped()) {
+    await join().catch(() => false);
+    await sleep(SEEK_EVERY_MS);
   }
 }

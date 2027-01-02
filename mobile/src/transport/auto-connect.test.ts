@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { connectOwnComputer, leftComputers, pickComputer } from './auto-connect';
+import { connectOwnComputer, leftComputers, pickComputer, seekComputer } from './auto-connect';
 import { OwnerRefused } from './owner-claim';
 import { HostKind, type Host } from './relay';
 
@@ -64,5 +64,17 @@ describe('connecting by itself after sign in', () => {
 
     expect(p.use).not.toHaveBeenCalled();
     expect(p.scanFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('looking for the computer while the app is open', () => {
+  it('asks again every few seconds, through failures, until signed out', async () => {
+    const naps: number[] = [];
+    const join = vi.fn(async () => (join.mock.calls.length === 1 ? Promise.reject(new Error('offline')) : false));
+
+    await seekComputer({ join, sleep: async (ms) => void naps.push(ms), stopped: () => naps.length === 3 });
+
+    expect(join).toHaveBeenCalledTimes(3);
+    expect(naps).toEqual([5_000, 5_000, 5_000]);
   });
 });

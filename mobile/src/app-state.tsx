@@ -14,7 +14,7 @@ import { persisted } from './persisted';
 import { AWAY_MS, Reachable, Search, reachableOf } from './cloud/away';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
-import { connectOwnComputer, leftComputers } from './transport/auto-connect';
+import { connectOwnComputer, leftComputers, seekComputer } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
@@ -468,6 +468,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       reached.some((result) => result.status === 'fulfilled') || (await latestJoin.current());
     })().finally(() => setSettled(true));
   }, [session]);
+
+  useEffect(() => {
+    if (!session || !settled) {
+      return;
+    }
+
+    let over = false;
+    void seekComputer({ join: () => latestJoin.current(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped: () => over });
+
+    return () => void (over = true);
+  }, [session?.user.id, settled]);
 
   const leaveRemote = useCallback(() => {
     linksNow.current.filter((link) => !isLan(link.connection)).forEach((link) => (dropped.current.add(link.id), link.host?.close()));
