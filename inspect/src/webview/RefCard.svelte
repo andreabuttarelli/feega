@@ -43,14 +43,17 @@
     }
   }
 
+  let scrim = $state<HTMLElement>();
+
   function placeAt(node: HTMLElement, initial: OpenCard) {
     let current = initial;
 
     const place = () => {
+      const field = scrim!.getBoundingClientRect();
       spot = placeCard({
-        anchor: { x: current.anchor.left, y: current.anchor.top, width: CARD_WIDTH_PX, height: current.anchor.bottom - current.anchor.top },
-        card: { width: CARD_WIDTH_PX, height: node.scrollHeight },
-        view: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
+        anchor: { x: current.anchor.left - field.left, y: current.anchor.top - field.top, width: CARD_WIDTH_PX, height: current.anchor.bottom - current.anchor.top },
+        card: { width: CARD_WIDTH_PX, height: node.scrollHeight + node.offsetHeight - node.clientHeight },
+        view: { x: 0, y: 0, width: field.width || window.innerWidth, height: field.height || window.innerHeight }
       });
     };
 
@@ -75,7 +78,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if open}
-  <div class="scrim" role="presentation" data-testid="ref-scrim" onclick={closeCard}></div>
+  <div class="scrim" role="presentation" bind:this={scrim} data-testid="ref-scrim" onclick={closeCard}></div>
   <div class="card" role="dialog" aria-label="Reference {open.token}" data-testid="ref-card" use:placeAt={open} style="left:{spot?.left ?? 0}px;top:{spot?.top ?? 0}px;max-width:{spot ? `${spot.maxWidth}px` : 'none'};max-height:{spot ? `${spot.maxHeight}px` : 'none'};visibility:{spot ? 'visible' : 'hidden'}">
     <div class="head"><span class="token">{open.token}</span>{#if card?.state}<span class="state" data-testid="ref-state">{card.state.toLowerCase()}</span>{/if}</div>
     {#if open.state === CardState.Loading}
