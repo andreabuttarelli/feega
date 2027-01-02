@@ -121,10 +121,11 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   const freeDir = (): string | null => (home === null ? null : real(freeFolder(home)));
 
+  const folders = (): string[] => [...new Set([...projects(), ...(home === null ? [] : [freeFolder(home)])])];
+
   const others = (): Project[] => {
     const own = real(current);
-    const homeDirs = home === null ? [] : [freeFolder(home)];
-    const found = [...new Set([...projects(), ...homeDirs])].flatMap((dir) => projectAt(dir) ?? lastSeen(dir) ?? []);
+    const found = folders().flatMap((dir) => projectAt(dir) ?? lastSeen(dir) ?? []);
     found.forEach((project) => known.set(project.listed, project));
 
     return found.filter((project) => project.dir !== own);
@@ -307,7 +308,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     if (kind !== OPENS_LINE && !lines.carries(phone, project.key)) {
       return false;
     }
-    lines.send(phone, message, { key: project.key, chat: id, away: chat, listed: () => projects().includes(project.listed) });
+    lines.send(phone, message, { key: project.key, chat: id, away: chat, listed: () => folders().includes(project.listed) });
 
     return true;
   };
@@ -323,7 +324,8 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   const unsent = (message: Wire, chat: string, phone: AwayPhone): void => {
-    if (message.kind === OPENS_LINE && typeof message.cid === 'string') {
+    const deliverable = !lines || resolve(chat) !== null;
+    if (message.kind === OPENS_LINE && typeof message.cid === 'string' && deliverable) {
       phone.tell(heldNotice(message.cid, chat));
 
       return;
