@@ -5,7 +5,7 @@ sidebar:
   order: 24
 ---
 
-The Feega mobile app talks to the agents running on your computer. You pair the two once, over your local network. The pairing lasts until you remove the phone.
+The Feega mobile app talks to the agents running on your computer. You pair the two once, over your local network. The pairing lasts until you remove the phone. The phone needs no account here. It gets the chats, not the editor, and only on that network. Signed in with your account, it gets both from anywhere: see [Edit on your phone](/more/edit-on-your-phone).
 
 ## Pair
 

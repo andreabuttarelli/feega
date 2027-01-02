@@ -14,7 +14,8 @@ import { Field } from '../kit/Inputs';
 import { PixelWave } from '../pixel/PixelWave';
 import { CAMERA_ASK, CLOUD_LINE, DONE_NOTE, DONE_TITLE, PASTE_LINE, PASTE_PLACEHOLDER, SCAN_NOTE, SCAN_TITLE, STEPS, TERMINAL_COMMAND, TERMINAL_STEP, TITLE, WAY_LABEL, Way } from './pair-words';
 import { SIGN_IN_FIRST } from '../../transport/pair-flow';
-import { JoinEnd, TakeAction, joinEndOf, takeActionOf } from './take';
+import { parsePairing } from '../../transport/host-pair';
+import { CodeSource, JoinEnd, TakeAction, joinEndOf, takeActionOf } from './take';
 
 const STAGE = { width: 390, height: 330, cx: 195, cy: 165 };
 const CAMERA_SIZE = 300;
@@ -70,15 +71,20 @@ function Steps({ way }: { way: Way }) {
 export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: { link?: string | null; why?: string; cloud?: CloudWay }) {
   const { linked, session, joinOwnComputer } = useApp();
   const signedIn = session !== null;
-  const { attempt, note, attachCode, say, clear } = useAttach();
+  const { attempt, note, attach, attachCode, say, clear } = useAttach();
   const [mode, setMode] = useState(Mode.Intro);
   const [way, setWay] = useState(Way.App);
   const [pasted, setPasted] = useState('');
   const [permission, askPermission] = useCameraPermissions();
 
-  const take = async (text: string) => {
+  const take = async (text: string, from: CodeSource) => {
     setMode(Mode.Intro);
-    const action = takeActionOf(text, API_BASE, signedIn);
+    const action = takeActionOf(text, API_BASE, signedIn, from);
+    if (action === TakeAction.Pair) {
+      void attach(parsePairing(text)!);
+      return;
+    }
+
     if (action === TakeAction.Attach) {
       void attachCode(text);
       return;
@@ -100,7 +106,7 @@ export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: 
       return;
     }
 
-    void take(link);
+    void take(link, CodeSource.Link);
   }, [link, signedIn]);
 
   const scan = () => {
@@ -110,11 +116,11 @@ export function PairScreen({ link = null, why = '', cloud = CloudWay.Offered }: 
   };
 
   const scanned = ({ data }: { data: string }) => {
-    void take(data);
+    void take(data, CodeSource.Scan);
   };
 
   const connect = () => {
-    void take(pasted);
+    void take(pasted, CodeSource.Scan);
   };
 
   if (attempt === Attempt.Done) {
