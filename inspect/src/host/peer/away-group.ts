@@ -79,11 +79,21 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
 
   const boxes = new Map<string, Box>();
   const where = new Map<string, string>();
+  const wakes = new Set<() => void>();
   let listed: AwayComputer[] | null = null;
   let listedAt = -Infinity;
   let listing: Promise<AwayComputer[]> | null = null;
+  let closed = false;
 
-  const wait = (ms: number) => new Promise<void>((resolve) => void later(ms, () => resolve()));
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const wake = () => {
+        wakes.delete(wake);
+        resolve();
+      };
+      wakes.add(wake);
+      later(ms, wake);
+    });
 
   async function readMachines(): Promise<AwayComputer[]> {
     const bearer = await deps.token().catch(() => null);
@@ -179,6 +189,9 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
   };
 
   async function lineFor(computer: string): Promise<ComputerLine | null> {
+    if (closed) {
+      return null;
+    }
     const box = boxOf(computer);
     if (box.line) {
       return box.line;
@@ -216,9 +229,7 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
     }
   }
 
-  function roundTrip(line: ComputerLine, call: GroupCall, body: unknown): Promise<RoundReply> {
-    const cid = randomUUID();
-
+  function roundTrip(line: ComputerLine, call: GroupCall, body: unknown, cid: string): Promise<RoundReply> {
     return new Promise((resolve) => {
       let done = false;
       let stop = () => undefined as void;
@@ -255,7 +266,7 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
     }
     const box = boxOf(computer);
     begin(box);
-    const reply = await roundTrip(line, GroupCall.Chat, { chat });
+    const reply = await roundTrip(line, GroupCall.Chat, { chat }, randomUUID());
     end(box);
     if (reply.how !== Round.Answer) {
       return null;
@@ -269,18 +280,25 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
   }
 
   async function find(chat: string): Promise<Member | null> {
+    if (closed) {
+      return null;
+    }
     const known = where.get(chat);
     if (known) {
       const member = await probe(known, chat);
-
-      return member ? { ...member, computer: known, open: true } : null;
+      if (member) {
+        return { ...member, computer: known, open: true };
+      }
+      where.delete(chat);
     }
     const found = await Promise.all(
-      (await online()).map(async (each) => {
-        const member = await probe(each.id, chat);
+      (await online())
+        .filter((each) => each.id !== known)
+        .map(async (each): Promise<Member | null> => {
+          const member = await probe(each.id, chat);
 
-        return member ? { ...member, computer: each.id, open: true } : null;
-      })
+          return member ? { ...member, computer: each.id, open: true } : null;
+        })
     );
     const hit = found.find((each): each is Member => each !== null) ?? null;
     if (hit?.computer) {
@@ -301,17 +319,27 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
   }
 
   async function ask(chat: string, call: GroupCall, body: unknown): Promise<unknown | null> {
+    if (closed) {
+      return null;
+    }
     if (call === GroupCall.Chat) {
       return find(chat);
     }
     const target = await targetOf(chat);
-    if (!target) {
+    if (!target || closed) {
       return null;
     }
+    const cid = randomUUID();
     let offAt: number | null = null;
     for (;;) {
+      if (closed) {
+        return null;
+      }
       const line = await lineFor(target);
       if (!line) {
+        if (closed) {
+          return null;
+        }
         offAt ??= now();
         if (now() - offAt >= offMs) {
           return { error: GROUP_OFFLINE };
@@ -319,12 +347,15 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
         await wait(retryMs);
         continue;
       }
-      offAt = null;
       const box = boxOf(target);
       begin(box);
-      const reply = await roundTrip(line, call, body);
+      const reply = await roundTrip(line, call, body, cid);
       end(box);
+      if (closed) {
+        return null;
+      }
       if (reply.how === Round.Answer) {
+        offAt = null;
         return reply.body ?? null;
       }
       if (reply.how === Round.Refused) {
@@ -337,10 +368,13 @@ export function awayGroup(deps: AwayGroupDeps): GroupAway & { close: () => void 
       if (now() - offAt >= offMs) {
         return { error: GROUP_OFFLINE };
       }
+      await wait(retryMs);
     }
   }
 
   const close = () => {
+    closed = true;
+    wakes.forEach((wake) => wake());
     boxes.forEach(closeLine);
     boxes.clear();
   };

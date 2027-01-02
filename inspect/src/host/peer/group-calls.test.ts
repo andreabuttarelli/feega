@@ -58,18 +58,18 @@ describe('validating a group call', () => {
 describe('answering a group call', () => {
   it('uses the local link and never answers a closed chat to find', async () => {
     const link = fakeLink({ find: vi.fn(async () => ({ ...CARD, open: false })) });
-    expect(await groupCalls(link).answer(GroupCall.Chat, { chat: 'c2' })).toBeNull();
+    expect(await groupCalls(link).answer(GroupCall.Chat, { chat: 'c2' }, 'cid1')).toBeNull();
   });
 
   it('delivers, spends and stops on the local link', async () => {
     const link = fakeLink();
     const calls = groupCalls(link);
 
-    expect(await calls.answer(GroupCall.Deliver, NOTE)).toEqual({ ok: true, handle: 'h1' });
+    expect(await calls.answer(GroupCall.Deliver, NOTE, 'cid1')).toEqual({ ok: true, handle: 'h1' });
     expect(link.deliver).toHaveBeenCalledWith(NOTE);
-    expect(await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' })).toEqual({ messages: 1, stopped: false });
+    expect(await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, 'cid2')).toEqual({ messages: 1, stopped: false });
     expect(link.spend).toHaveBeenCalledWith('c2', 'r1');
-    await calls.answer(GroupCall.Stop, { chat: 'c2', run: 'r1' });
+    await calls.answer(GroupCall.Stop, { chat: 'c2', run: 'r1' }, 'cid3');
     expect(link.stop).toHaveBeenCalledWith('c2', 'r1');
   });
 
@@ -79,11 +79,43 @@ describe('answering a group call', () => {
     const waiting = new Promise<{ reply: string }>((resolve) => (done = () => resolve({ reply: 'Hello' })));
     link.answer = vi.fn(async () => waiting);
     const calls = groupCalls(link);
-    const first = calls.answer(GroupCall.Reply, { chat: 'c2', handle: 'h1' });
-    const second = calls.answer(GroupCall.Reply, { chat: 'c2', handle: 'h1' });
+    const first = calls.answer(GroupCall.Reply, { chat: 'c2', handle: 'h1' }, 'cid1');
+    const second = calls.answer(GroupCall.Reply, { chat: 'c2', handle: 'h1' }, 'cid2');
     done();
 
     expect(await Promise.all([first, second])).toEqual([{ reply: 'Hello' }, { reply: 'Hello' }]);
     expect(link.answer).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the promise of one deliver, spend and stop cid', async () => {
+    const link = fakeLink();
+    let done = () => {};
+    const waiting = new Promise<{ ok: true; handle: string }>((resolve) => (done = () => resolve({ ok: true, handle: 'h1' })));
+    link.deliver = vi.fn(async () => waiting);
+    const calls = groupCalls(link);
+    const first = calls.answer(GroupCall.Deliver, NOTE, 'cid-d');
+    const second = calls.answer(GroupCall.Deliver, NOTE, 'cid-d');
+    done();
+
+    expect(await Promise.all([first, second])).toEqual([{ ok: true, handle: 'h1' }, { ok: true, handle: 'h1' }]);
+    expect(link.deliver).toHaveBeenCalledTimes(1);
+    expect(await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, 'cid-s')).toEqual({ messages: 1, stopped: false });
+    expect(await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, 'cid-s')).toEqual({ messages: 1, stopped: false });
+    expect(link.spend).toHaveBeenCalledTimes(1);
+    await calls.answer(GroupCall.Stop, { chat: 'c2', run: 'r1' }, 'cid-x');
+    await calls.answer(GroupCall.Stop, { chat: 'c2', run: 'r1' }, 'cid-x');
+    expect(link.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the newest three hundred call cids', async () => {
+    const link = fakeLink();
+    const calls = groupCalls(link);
+    for (let i = 0; i <= 300; i += 1) {
+      await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, `cid-${i}`);
+    }
+    await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, 'cid-300');
+    expect(link.spend).toHaveBeenCalledTimes(301);
+    await calls.answer(GroupCall.Spend, { chat: 'c2', run: 'r1' }, 'cid-0');
+    expect(link.spend).toHaveBeenCalledTimes(302);
   });
 });

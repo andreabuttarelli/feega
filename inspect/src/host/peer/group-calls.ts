@@ -12,13 +12,36 @@ const SAFE_PART = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_LABEL = 200;
 const MAX_FACE = 40;
 const MAX_CHATS = 64;
-const MAX_HANDLES = 300;
+const MAX_KEPT = 300;
 
 export { GroupCall };
 
 export type VettedCall = { cid: string; call: GroupCall; body: unknown };
 
-export type GroupCalls = { answer: (call: GroupCall, body: unknown) => Promise<unknown> };
+export type GroupCalls = { answer: (call: GroupCall, body: unknown, cid: string) => Promise<unknown> };
+
+const keepBy = <T>() => {
+  const kept = new Map<string, Promise<T>>();
+  let seen = 0;
+
+  return (key: string, run: () => Promise<T>): Promise<T> => {
+    const known = kept.get(key);
+    if (known) {
+      return known;
+    }
+    const running = run();
+    kept.set(key, running);
+    seen += 1;
+    if (seen > MAX_KEPT) {
+      const oldest = kept.keys().next().value;
+      if (oldest !== undefined) {
+        kept.delete(oldest);
+      }
+    }
+
+    return running;
+  };
+};
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
 
@@ -106,26 +129,8 @@ export function vettedCall(message: { kind?: unknown; cid?: unknown; call?: unkn
 
 export function groupCalls(link: GroupLink): GroupCalls {
   const local = link.local ?? link;
-  const replies = new Map<string, Promise<GroupReply>>();
-  let repliesSeen = 0;
-
-  const replyOn = (chat: string, handle: string): Promise<GroupReply> => {
-    const known = replies.get(handle);
-    if (known) {
-      return known;
-    }
-    const running = local.answer(chat, handle);
-    replies.set(handle, running);
-    repliesSeen += 1;
-    if (repliesSeen > MAX_HANDLES) {
-      const oldest = replies.keys().next().value;
-      if (oldest !== undefined) {
-        replies.delete(oldest);
-      }
-    }
-
-    return running;
-  };
+  const replyOn = keepBy<GroupReply>();
+  const callOn = keepBy<unknown>();
 
   const openChat = async (chat: string): Promise<Member | null> => {
     const found = await local.find(chat);
@@ -133,19 +138,27 @@ export function groupCalls(link: GroupLink): GroupCalls {
     return found?.open ? found : null;
   };
 
-  async function answer(call: GroupCall, body: unknown): Promise<unknown> {
+  async function answer(call: GroupCall, body: unknown, cid: string): Promise<unknown> {
     switch (call) {
       case GroupCall.Chat:
         return openChat((body as { chat: string }).chat);
       case GroupCall.Deliver:
-        return local.deliver(body as GroupNote);
-      case GroupCall.Reply:
-        return replyOn((body as { chat: string; handle: string }).chat, (body as { handle: string }).handle);
-      case GroupCall.Spend:
-        return local.spend((body as { chat: string; run: string }).chat, (body as { run: string }).run);
-      case GroupCall.Stop:
-        await local.stop((body as { chat: string; run: string }).chat, (body as { run: string }).run);
-        return null;
+        return callOn(cid, () => local.deliver(body as GroupNote));
+      case GroupCall.Reply: {
+        const { chat, handle } = body as { chat: string; handle: string };
+        return replyOn(handle, () => local.answer(chat, handle));
+      }
+      case GroupCall.Spend: {
+        const { chat, run } = body as { chat: string; run: string };
+        return callOn(cid, () => local.spend(chat, run));
+      }
+      case GroupCall.Stop: {
+        const { chat, run } = body as { chat: string; run: string };
+        return callOn(cid, async () => {
+          await local.stop(chat, run);
+          return null;
+        });
+      }
     }
 
     return null;
