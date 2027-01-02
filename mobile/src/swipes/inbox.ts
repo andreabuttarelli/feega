@@ -21,6 +21,10 @@ export class Inbox {
     return [...this.cards];
   }
 
+  waiting(): number {
+    return this.cards.length - this.deferred.length;
+  }
+
   find(id: string): DeckCard | undefined {
     const at = this.indexOf(id);
 

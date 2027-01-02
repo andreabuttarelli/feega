@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../../packages/swipe-model/src';
+import { CardKind, Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../../packages/swipe-model/src';
 import { useApp } from '../app-state';
 import { chunkedStorage } from '../auth/secure-chunks';
 import { matchesFocus } from '../notify/push-link';
@@ -36,7 +36,7 @@ type Shown = {
   cancel: () => void;
   undo: () => void;
   neverAgain: (id: string) => void;
-  say: (id: string, text: string) => void;
+  say: (id: string, text: string) => Promise<boolean>;
   dismissTrouble: () => void;
 };
 
@@ -56,7 +56,7 @@ const NOTHING: Shown = {
   cancel: () => undefined,
   undo: () => undefined,
   neverAgain: () => undefined,
-  say: () => undefined,
+  say: async () => false,
   dismissTrouble: () => undefined
 };
 
@@ -181,7 +181,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
     return {
       items,
-      waiting: items.length,
+      waiting: held.waiting(),
       undecided: items.length,
       ready: true,
       confirmingId: held.confirmingId(),
@@ -243,29 +243,29 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           )
         );
       },
-      say: (id, text) => {
-        const trimmed = text.trim();
-        if (!trimmed) {
-          return;
+      say: async (id, text) => {
+        const card = held.find(id);
+        if (!card || !text.trim()) {
+          return false;
         }
 
-        const card = held.remove(id);
-        if (!card) {
-          return;
+        const first = card.members[0];
+        try {
+          await transport.decide(first, Verdict.Reply, text.trim());
+        } catch (error) {
+          setTrouble((error as Error).message);
+
+          return false;
         }
 
-        card.members.forEach((memberId) => decided.current.add(memberId));
-        after();
-        card.members.forEach((memberId) =>
-          transport.decide(memberId, Verdict.Tweak, trimmed).then(
-            () => void refresh(),
-            (error: Error) => {
-              decided.current.delete(memberId);
-              setTrouble(error.message);
-              sync();
-            }
-          )
-        );
+        if (card.kind === CardKind.Offer) {
+          held.remove(id);
+          decided.current.add(first);
+          after();
+        }
+        void refresh();
+
+        return true;
       },
       dismissTrouble: () => setTrouble(null)
     };

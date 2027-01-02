@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowUp, Clock, FileDiff, MessageSquare } from 'lucide-react-native';
+import { ArrowUp, Clock, FileDiff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CardKind as ModelKind, Decision, Step } from '../../../packages/swipe-model/src';
@@ -12,6 +12,7 @@ import { TAP, color, face, font, radius, space, type } from '../../src/theme';
 import { CardKind } from '../../src/transport/types';
 import { AgentFace } from '../../src/ui/AgentFace';
 import { useDeck } from '../../src/ui/DeckProvider';
+import { TroubleNote } from '../../src/ui/DeckNotices';
 import { InboxPictures } from '../../src/ui/InboxPictures';
 import { Markdown } from '../../src/ui/Markdown';
 import { Lead } from '../../src/ui/kit/Header';
@@ -31,8 +32,10 @@ const PRESSED = 0.8;
 export default function InboxMessageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { go } = useBack();
-  const { ready, findCard, proposalOf, chatOf, confirmingId, decide, confirm, cancel, neverAgain, say } = useDeck();
+  const { ready, findCard, proposalOf, chatOf, confirmingId, decide, confirm, cancel, neverAgain, say, dismissTrouble } = useDeck();
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const cancelRef = useRef(cancel);
   cancelRef.current = cancel;
 
@@ -47,7 +50,9 @@ export default function InboxMessageScreen() {
   const title = card ? titleOf(card, proposal) : '';
   const body = card ? bodyOf(card, proposal) : '';
   const confirming = card !== undefined && confirmingId === card.id;
-  const canSend = draft.trim() !== '';
+  const answers = proposal?.answers ?? [];
+  const asks = answers.length > 0;
+  const canSend = draft.trim() !== '' && !sending;
 
   const onYes = () => {
     if (!card) {
@@ -110,15 +115,31 @@ export default function InboxMessageScreen() {
     go();
   };
 
-  const onReply = () => {
-    if (!card || !canSend) {
+  const reply = async (text: string) => {
+    if (!card || sending) {
       return;
     }
 
     feel(Feel.Light);
-    say(card.id, draft.trim());
+    setSent(false);
+    setSending(true);
+    const done = await say(card.id, text);
+    setSending(false);
+    if (!done) {
+      return;
+    }
+
     setDraft('');
-    go();
+    setSent(true);
+    if (asks) {
+      go();
+    }
+  };
+
+  const onReply = () => {
+    if (canSend) {
+      void reply(draft);
+    }
   };
 
   const header = card ? (
@@ -146,15 +167,22 @@ export default function InboxMessageScreen() {
         </View>
       ) : (
         <View style={styles.actions}>
-          <Pressable style={({ pressed }) => [styles.primary, pressed && styles.pressed]} onPress={onYes} accessibilityRole="button" accessibilityLabel={card.yesLabel}>
-            <Text style={styles.primaryText} numberOfLines={1}>{shortYes(card.kind)}</Text>
-          </Pressable>
+          {answers.map((answer, at) => (
+            <Pressable key={answer} disabled={sending} style={({ pressed }) => [at === 0 ? styles.primary : styles.secondary, (pressed || sending) && styles.pressed]} onPress={() => void reply(answer)} accessibilityRole="button" accessibilityLabel={answer}>
+              <Text style={at === 0 ? styles.primaryText : styles.secondaryText} numberOfLines={1}>{answer}</Text>
+            </Pressable>
+          ))}
+          {asks ? null : (
+            <Pressable style={({ pressed }) => [styles.primary, pressed && styles.pressed]} onPress={onYes} accessibilityRole="button" accessibilityLabel={card.yesLabel}>
+              <Text style={styles.primaryText} numberOfLines={1}>{shortYes(card.kind)}</Text>
+            </Pressable>
+          )}
           <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={onLater} accessibilityRole="button" accessibilityLabel="Later">
             <Clock size={ACTION_ICON} color={color.bright} />
             <Text style={styles.secondaryText} numberOfLines={1}>Later</Text>
           </Pressable>
-          <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={onReject} accessibilityRole="button" accessibilityLabel="Reject">
-            <Text style={styles.secondaryText} numberOfLines={1}>Reject</Text>
+          <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={onReject} accessibilityRole="button" accessibilityLabel={asks ? 'Dismiss' : 'Reject'}>
+            <Text style={styles.secondaryText} numberOfLines={1}>{asks ? 'Dismiss' : 'Reject'}</Text>
           </Pressable>
         </View>
       )}
@@ -180,11 +208,19 @@ export default function InboxMessageScreen() {
           <ArrowUp size={SEND_ICON} color={canSend ? color.black : color.bright} />
         </Pressable>
       </View>
+      <TroubleNote onPress={dismissTrouble} />
+      {sending || sent ? <Text style={styles.sentNote} accessibilityLiveRegion="polite">{sending ? 'Sending…' : `Sent to ${agentName}`}</Text> : null}
     </View>
   ) : undefined;
 
+  const openChat = chat ? [
+    <Pressable key="chat" style={styles.quietAction} onPress={() => router.push(`/thread/${chat}`)} accessibilityRole="button" accessibilityLabel="Open chat">
+      <Text style={styles.openChat}>Open chat</Text>
+    </Pressable>
+  ] : [];
+
   return (
-    <Screen lead={Lead.Back} center={header} body={Body.Scroll} column={Column.Form} footer={footer}>
+    <Screen lead={Lead.Back} center={header} actions={openChat} body={Body.Scroll} column={Column.Form} footer={footer}>
       <View style={[styles.col, styles.content]}>
         {!ready ? (
           <ActivityIndicator color={color.text3} style={styles.loading} />
@@ -207,21 +243,17 @@ export default function InboxMessageScreen() {
             ) : null}
             {proposal && hasPictures(proposal) ? <InboxPictures proposal={proposal} title={title} /> : null}
             <View style={styles.quietRow}>
-              {chat ? (
-                <Pressable style={styles.quietAction} onPress={() => router.push(`/thread/${chat}`)} accessibilityRole="button" accessibilityLabel="Open chat">
-                  <MessageSquare size={QUIET_ICON} color={color.text2} />
-                  <Text style={styles.openChat}>Open chat</Text>
-                </Pressable>
-              ) : null}
               {proposal?.kind === CardKind.Run ? (
                 <Pressable style={styles.quietAction} onPress={() => router.push({ pathname: '/run/[id]', params: { id: proposal.id } })} accessibilityRole="button" accessibilityLabel="See changed files">
                   <FileDiff size={QUIET_ICON} color={color.text2} />
                   <Text style={styles.openChat}>See changed files</Text>
                 </Pressable>
               ) : null}
-              <Pressable style={styles.quietAction} onPress={onNever} accessibilityRole="button" accessibilityLabel="Don't suggest this again">
-                <Text style={styles.never}>Don't suggest this again</Text>
-              </Pressable>
+              {asks ? null : (
+                <Pressable style={styles.quietAction} onPress={onNever} accessibilityRole="button" accessibilityLabel="Don't suggest again">
+                  <Text style={styles.never}>Don't suggest again</Text>
+                </Pressable>
+              )}
             </View>
           </>
         )}
@@ -244,13 +276,15 @@ const styles = StyleSheet.create({
   fieldAfter: { ...type.body, fontFamily: face.strong, color: color.bright },
   quietRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s4, paddingTop: space.s2 },
   quietAction: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP },
-  openChat: { ...type.label, color: color.text2 },
+  openChat: { ...type.label, color: color.bright },
+  sentNote: { ...type.small, color: color.text2 },
   never: { ...type.small, color: color.text3 },
   confirmBox: { gap: space.s2 },
   confirmText: { ...type.small, color: color.bright, textAlign: 'center' },
-  actions: { flexDirection: 'row', gap: space.s2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
   primary: {
-    flex: 1,
+    flexGrow: 1,
+    maxWidth: '100%',
     minHeight: TAP,
     flexDirection: 'row',
     alignItems: 'center',
@@ -261,7 +295,8 @@ const styles = StyleSheet.create({
   },
   primaryText: { ...type.label, color: color.black },
   secondary: {
-    flex: 1,
+    flexGrow: 1,
+    maxWidth: '100%',
     minHeight: TAP,
     flexDirection: 'row',
     alignItems: 'center',

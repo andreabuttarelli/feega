@@ -6,7 +6,7 @@ import { ageOf } from '../../src/age';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
 import { metaOf, previewOf, titleOf } from '../../src/swipes/inbox-text';
-import { TAP, color, face, radius, space, type } from '../../src/theme';
+import { TAP, color, face, space, type } from '../../src/theme';
 import type { Proposal } from '../../src/transport/types';
 import { AgentFace } from '../../src/ui/AgentFace';
 import { Centered, useLayout } from '../../src/ui/Centered';
@@ -19,7 +19,6 @@ import { EmptyState } from '../../src/ui/kit/States';
 import { speakerNameOf, useCardSpeaker } from '../../src/ui/use-chat-speaker';
 
 const FACE_SIZE = 36;
-const DOT_SIZE = 8;
 const PRESSED = 0.75;
 const LIST_BOTTOM = TAP + space.s8;
 
@@ -47,10 +46,7 @@ function InboxItem({ card, proposal, chat, onPress }: { card: DeckCard; proposal
           {when !== '' ? <Text style={styles.time}>{when}</Text> : null}
         </View>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        <View style={styles.bottom}>
-          <Text style={styles.preview} numberOfLines={1}>{preview}</Text>
-          <View style={styles.dot} />
-        </View>
+        <Text style={styles.preview} numberOfLines={1}>{preview}</Text>
       </View>
     </Pressable>
   );
@@ -118,8 +114,6 @@ const styles = StyleSheet.create({
   meta: { ...type.small, color: color.text2, flex: 1 },
   time: { ...type.small, color: color.text3 },
   title: { ...type.body, fontFamily: face.strong, color: color.bright },
-  bottom: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  preview: { ...type.small, color: color.text2, flex: 1 },
-  dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: radius.full, backgroundColor: color.accent },
+  preview: { ...type.small, color: color.text2 },
   notices: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, gap: space.s2 }
 });

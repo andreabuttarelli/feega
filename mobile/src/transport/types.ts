@@ -31,6 +31,7 @@ export enum ToolState {
 export class Unreachable extends Error {}
 
 export enum Verdict {
+  Reply = 'reply',
   Accept = 'accept',
   Discard = 'discard',
   Never = 'never',
@@ -40,7 +41,8 @@ export enum Verdict {
 
 export enum CardKind {
   Proposal = 'proposal',
-  Run = 'run'
+  Run = 'run',
+  Note = 'note'
 }
 
 export enum ProposalState {
@@ -118,6 +120,7 @@ export type Proposal = {
   at?: number;
   away?: string;
   brief?: Brief;
+  answers?: string[];
 };
 
 export type Direction = Proposal & { name: string };

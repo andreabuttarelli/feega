@@ -26,7 +26,9 @@ const SAYS: Record<string, string> = {
   feega_flow_save: 'save a flow',
   feega_memory: 'use its memory',
   feega_telegram: 'message you on Telegram',
-  feega_outbox: 'write a message for you to approve'
+  feega_outbox: 'write a message for you to approve',
+  feega_inbox: 'put a request in your inbox',
+  feega_inbox_post: 'put a request in your inbox'
 };
 
 const FEEGA_NAME = /(?<![a-z])feega(_[a-z]+)+/;

@@ -589,6 +589,7 @@ export class FixtureTransport implements Transport {
     const next: Record<Verdict, ProposalState> = {
       [Verdict.Accept]: ProposalState.Accepted,
       [Verdict.Discard]: ProposalState.Discarded,
+      [Verdict.Reply]: proposalId.startsWith('note:') ? ProposalState.Accepted : ProposalState.Ready,
       [Verdict.Tweak]: ProposalState.Redoing,
       [Verdict.Another]: ProposalState.Redoing,
       [Verdict.Never]: ProposalState.Discarded
