@@ -25,6 +25,7 @@ export type KeepLinked = {
   sleep: (ms: number) => Promise<void>;
   connect: (opening: Opening) => Connection;
   projects?: () => HostProject[];
+  beat?: () => void;
 };
 
 const LINE = {
@@ -38,11 +39,17 @@ const LINE = {
 } as const;
 
 const HTTP_GONE = 410;
+const NAP_MS = 5_000;
+const SLEPT_AFTER_MS = 30_000;
+const SOON_STEP_MS = 1_000;
+const SOON_LIMIT_MS = 2_000;
+const SOON_TRIES = 30;
 
 const turnedAway = (status: number) => `feega host: phones cannot reach this computer yet (the connection was refused with ${status}), retrying.`;
 
-export async function keepLinked({ id, privateKey, version, platform, heartbeatMs, signal, api, say, now, sleep, connect, projects }: KeepLinked): Promise<LinkEnd> {
+export async function keepLinked({ id, privateKey, version, platform, heartbeatMs, signal, api, say, now, sleep, connect, beat, projects }: KeepLinked): Promise<LinkEnd> {
   let connection: Connection | null = null;
+  let opened = 0;
   let latest = '';
   let told: string | null = null;
 
@@ -54,6 +61,7 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
   };
 
   const drop = () => {
+    opened += 1;
     connection?.close();
     connection = null;
   };
@@ -63,8 +71,20 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
   let wake: () => void = () => undefined;
   const closed = new Promise<void>((resolve) => (wake = resolve));
 
-  const ended = (status?: number) => {
+  let lost = false;
+  let nudge: () => void = () => undefined;
+  let tries = 0;
+
+  const soon = () => (++tries > SOON_TRIES ? heartbeatMs : Math.min(tries * SOON_STEP_MS, SOON_LIMIT_MS, heartbeatMs));
+
+  const ended = (nth: number, status?: number) => {
+    if (nth !== opened) {
+      return;
+    }
+
     connection = null;
+    lost = true;
+    nudge();
     if (status === HTTP_GONE) {
       gone = true;
       wake();
@@ -78,7 +98,32 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
     }
   };
 
-  signal.addEventListener('abort', drop);
+  const open = (token: string, origin: string) => {
+    const nth = ++opened;
+
+    return connect({ token, origin, ticket: async () => latest, onEnded: (status) => ended(nth, status) });
+  };
+
+  const rest = async (ms: number) => {
+    const napMs = Math.min(NAP_MS, ms);
+    const nudged = new Promise<void>((resolve) => (nudge = resolve));
+    for (let left = ms; left > 0 && !lost && !gone && !signal.aborted; left -= napMs) {
+      const before = now();
+      beat?.();
+      await Promise.race([sleep(Math.min(napMs, left)), closed, nudged]);
+      if (now() - before > SLEPT_AFTER_MS) {
+        tries = 0;
+        drop();
+
+        return;
+      }
+    }
+  };
+
+  signal.addEventListener('abort', () => {
+    drop();
+    wake();
+  });
 
   while (!signal.aborted) {
     if (gone) {
@@ -103,7 +148,7 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
 
     if (answer.reply === Reply.Token) {
       latest = answer.token;
-      connection ??= connect({ token: answer.token, origin: answer.origin, ticket: async () => latest, onEnded: ended });
+      connection ??= open(answer.token, answer.origin);
       tell('linked');
     }
     if (answer.reply === Reply.Waiting) {
@@ -117,7 +162,15 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
       tell('offline');
     }
 
-    await Promise.race([sleep(heartbeatMs), closed]);
+    const offline = answer.reply === Reply.Unreachable;
+    if (!offline && !lost && connection) {
+      tries = 0;
+    }
+    await rest(offline ? soon() : heartbeatMs);
+    if (lost && !gone) {
+      lost = false;
+      await rest(soon());
+    }
   }
 
   drop();

@@ -9,7 +9,7 @@ export type AutoLinkDeps = {
   now: () => number;
 };
 
-export const RETRY_AFTER_MS = 10 * 60_000;
+export const RETRY_AFTER_MS = 30_000;
 
 export function autoLink({ port, lease, account, enabled, now }: AutoLinkDeps): () => Promise<void> {
   let seen: string | null | undefined;
@@ -22,6 +22,7 @@ export function autoLink({ port, lease, account, enabled, now }: AutoLinkDeps): 
       failedAt = null;
     }
     seen = user;
+    lease.renew();
 
     if (!user) {
       port.close();

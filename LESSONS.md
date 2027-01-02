@@ -4,6 +4,9 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Agenti e adapter
 
+### The app is alive and the computer stays offline after sleep
+**Signal:** heartbeats stop at the moment the Mac slept, the process is up, one relay socket stays ESTABLISHED with no bytes. **Cause:** a request or a socket with no time limit waits forever, and everything queued behind it waits too. **Move:** every `hostApi` request has a limit, the relay socket is pinged (`socket-watch.ts`), a clock jump reconnects. In Bun, which runs the Mac app, `ws` ignores `handshakeTimeout` and `terminate()` on a connecting socket emits nothing, so time it yourself.
+
 ### A computer shows online and the phone still cannot reach it
 **Signal:** the heartbeat is seconds old, the computer prints "connected", and the phone fails every time. **Cause:** the heartbeat goes to the web app, the phone goes through the relay. A `Close` frame marks the host's relay session closed forever, and versions before #4832 sent it whenever the link ended (remote access off, `feega host` stopped). The relay then answers 410 and the computer dropped that answer. **Move:** read the refusal status (Bun's `ws` has no `unexpected-response`, so `refusal.ts` asks again), give the computer a new address on 410. Reproduce with `relay/e2e/same-account.e2e.test.ts`.
 
