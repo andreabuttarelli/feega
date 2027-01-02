@@ -36,6 +36,7 @@ const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuP
       status: STATUS[tab.status],
       working: summary.working,
       waiting: summary.waiting,
+      inbox: summary.inbox ?? [],
       current: tab.id === state.active,
       at: 0,
       icon: projectIcon(tab.dir),

@@ -15,7 +15,6 @@
   import type { ChatState } from './ai-state.svelte';
   import ChatFace from './ChatFace.svelte';
   import { Face as Kind, FACES, column, showFace, type FaceProps } from './chat-registry.svelte';
-  import SwipesOverlay from './swipes/SwipesOverlay.svelte';
   import { activityOf } from './chats-dot';
   import AllChats from './AllChats.svelte';
   import ChatPanels from './ChatPanels.svelte';
@@ -121,7 +120,6 @@
       <ChatHeader {project} {folders} {logo} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && inChat ? () => (allOpen = true) : undefined} />
     {/if}
   </div>
-  <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={!inChat}><ChatFace {def} {store} shared={forwarded} placeProject={atHome ? undefined : project} placeMain={!phone} placeAtHome={atHome} /></div>
   {#if !inChat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
   {#if panels && barred}

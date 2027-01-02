@@ -12,6 +12,6 @@ export const SHORTCUTS: { keys: string; does: string }[] = [
   { keys: '⌘\\', does: 'controls' },
   { keys: '⇧⌘\\', does: 'layers' },
   { keys: '⇧I', does: 'badges' },
-  { keys: '⌥S', does: 'swipes' },
+  { keys: '⌥S', does: 'inbox' },
   { keys: '⌥C', does: 'compare' }
 ];

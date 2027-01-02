@@ -1,4 +1,5 @@
-import { Deck, Decision, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
+import { untrack } from 'svelte';
+import { Decision, KIND_RULES, Risk, type DeckCard, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
 import { ToHost, ToView } from '../../messages';
 import { NeverWhere } from '../../never-again/never-again';
 import type { Proposal } from '../../host/proposals/proposal';
@@ -6,6 +7,8 @@ import type { ProposalShape } from '../../host/proposals/overview';
 import { PictureSide } from '../../host/proposals/pictures';
 import type { PartChoice, ProposalParts } from '../../host/proposals/parts';
 import { fromHost, toHost } from '../host';
+import { report } from '../desk-state.svelte';
+import { inOrder, InboxAct, itemOf, type InboxAsk, type InboxItem } from '../inbox-item';
 import { swipe } from '../swipe-state.svelte';
 import { cropChange, type Framed } from './crop-change';
 
@@ -29,32 +32,37 @@ export const wantParts = (id: string) => toHost({ kind: ToHost.ProposalParts, id
 
 export const acceptParts = (id: string, choice: PartChoice) => toHost({ kind: ToHost.ProposalAccept, id, choice });
 
-export const ui = $state({ open: false, dot: false });
-
 const PROPOSAL = 'proposal:';
 const DISMISSED_KEY = 'feega.swipes.dismissed';
+const SEEN_KEY = 'feega.inbox.seen';
+const LATER_KEY = 'feega.inbox.later';
+const KEPT_IDS = 200;
 const GONE_REASONS = new Set(['That question is no longer open', 'That question is gone', 'That card is gone']);
 
-const readDismissed = (): Set<string> => {
+const readIds = (key: string): string[] => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]') as string[]);
+    return JSON.parse(localStorage.getItem(key) ?? '[]') as string[];
   } catch {
-    return new Set();
+    return [];
   }
 };
 
-const dismissed = readDismissed();
+const marks = $state({ dismissed: readIds(DISMISSED_KEY), seen: readIds(SEEN_KEY), later: readIds(LATER_KEY) });
+
+const withIds = (key: string, held: string[], more: string[]): string[] => {
+  const next = [...held.filter((id) => !more.includes(id)), ...more].slice(-KEPT_IDS);
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    return next;
+  }
+
+  return next;
+};
 
 const forget = (card: DeckCard) => {
-  card.members.forEach((member) => dismissed.add(member));
-  try {
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...dismissed].slice(-200)));
-  } catch {
-    return;
-  }
+  marks.dismissed = withIds(DISMISSED_KEY, marks.dismissed, card.members);
 };
-
-const visible = (cards: DeckCard[]): DeckCard[] => cards.filter((card) => !card.members.every((member) => dismissed.has(member)));
 
 export const proposalsOf = (card: DeckCard): Proposal[] => card.members.flatMap((member) => facts.proposals.filter((one) => member === `${PROPOSAL}${one.id}`));
 
@@ -83,11 +91,40 @@ export function wantPictures(card: DeckCard) {
 
 let counter = 0;
 let started = false;
-let deck: Deck | null = null;
-let signature = '';
-const known = new Set<string>();
 const waiting = new Map<string, (out: Outcome) => void>();
-const view = $state({ version: 0 });
+const decided = new Map<string, { card: DeckCard; decision: Settled }>();
+const since = new Map<string, number>();
+
+const held = $state<{ busy: string[]; gone: string[]; failures: Record<string, string>; replies: Record<string, number>; tries: Record<string, number> }>({ busy: [], gone: [], failures: {}, replies: {}, tries: {} });
+
+const visible = $derived(swipe.cards.filter((card) => !held.gone.includes(card.id) && !card.members.every((member) => marks.dismissed.includes(member))));
+
+const sinceOf = (card: DeckCard): number => {
+  const at = Math.min(card.at, since.get(card.id) ?? card.at);
+  since.set(card.id, at);
+
+  return at;
+};
+
+const items = $derived(
+  inOrder(
+    visible.map((card) =>
+      itemOf(card, {
+        at: sinceOf(card),
+        seen: marks.seen.includes(card.id),
+        later: marks.later.includes(card.id),
+        busy: held.busy.includes(card.id),
+        failure: held.failures[card.id] ?? null,
+        replies: held.replies[card.id] ?? 0,
+        tries: held.tries[card.id] ?? 0
+      })
+    )
+  )
+);
+
+export const inboxItems = (): InboxItem[] => items;
+
+export const cardOf = (id: string): DeckCard | null => visible.find((card) => card.id === id) ?? null;
 
 const settled = (card: DeckCard, decision: Settled, out: Outcome): Outcome => {
   if (out.ok) {
@@ -111,17 +148,74 @@ const asked = (message: (rid: string) => Parameters<typeof toHost>[0]): Promise<
   });
 };
 
-const port: DeckPort = {
-  run: async (card, decision: Settled) => settled(card, decision, await asked((rid) => ({ kind: ToHost.SwipesRun, card, decision, rid }))),
-  revert: (card, decision: Settled) => asked((rid) => ({ kind: ToHost.SwipesRevert, card, decision, rid })),
-  change: () => undefined
+async function working(id: string, work: () => Promise<Outcome>): Promise<boolean> {
+  if (held.busy.includes(id)) {
+    return false;
+  }
+  held.busy = [...held.busy, id];
+  delete held.failures[id];
+  const out = await work();
+  held.busy = held.busy.filter((one) => one !== id);
+  held.tries[id] = (held.tries[id] ?? 0) + 1;
+  if (!out.ok) {
+    held.failures[id] = out.reason;
+  }
+
+  return out.ok;
+}
+
+async function decideCard(card: DeckCard, decision: Settled) {
+  const done = await working(card.id, async () => settled(card, decision, await asked((rid) => ({ kind: ToHost.SwipesRun, card, decision, rid }))));
+  if (done) {
+    decided.set(card.id, { card, decision });
+    held.gone = [...held.gone, card.id];
+  }
+}
+
+async function replyTo(card: DeckCard, text: string) {
+  const done = await working(card.id, () => asked((rid) => ({ kind: ToHost.SwipesReply, card, text, rid })));
+  if (done) {
+    held.replies[card.id] = (held.replies[card.id] ?? 0) + 1;
+  }
+}
+
+async function undoCard(id: string) {
+  const last = decided.get(id);
+  if (!last) {
+    return;
+  }
+  const done = await working(id, () => asked((rid) => ({ kind: ToHost.SwipesRevert, ...last, rid })));
+  if (!done) {
+    return;
+  }
+  decided.delete(id);
+  held.gone = held.gone.filter((one) => one !== id);
+  marks.dismissed = marks.dismissed.filter((one) => !last.card.members.includes(one));
+}
+
+function neverCard(card: DeckCard) {
+  toHost({ kind: ToHost.NeverAgainAdd, text: card.title, where: NeverWhere.Card });
+  void decideCard(card, Decision.No);
+}
+
+const ACTS: Record<Exclude<InboxAct, InboxAct.Undo>, (card: DeckCard, text: string) => void> = {
+  [InboxAct.Yes]: (card) => void decideCard(card, Decision.Yes),
+  [InboxAct.No]: (card) => void decideCard(card, Decision.No),
+  [InboxAct.Later]: (card) => void (marks.later = withIds(LATER_KEY, marks.later, [card.id])),
+  [InboxAct.Seen]: (card) => void (marks.seen = withIds(SEEN_KEY, marks.seen, [card.id])),
+  [InboxAct.Reply]: (card, text) => void (text.trim() && replyTo(card, text.trim())),
+  [InboxAct.Talk]: (card) => facts.talk(card),
+  [InboxAct.Never]: neverCard
 };
 
-const seen = <T>(read: () => T): T => {
-  void view.version;
-
-  return read();
-};
+export function inboxAct({ act, id, text = '' }: InboxAsk) {
+  if (act === InboxAct.Undo) {
+    void undoCard(id);
+    return;
+  }
+  const card = cardOf(id);
+  card && ACTS[act](card, text);
+}
 
 const framePictures = async (id: string) => {
   const both = pictures[id];
@@ -132,14 +226,6 @@ const framePictures = async (id: string) => {
   }
   const out = await cropChange(before.png!, after.png!).catch(() => null);
   out && (framed[id] = out);
-};
-
-const noticeNew = (cards: DeckCard[]) => {
-  const fresh = cards.filter((card) => !known.has(card.id));
-  cards.forEach((card) => known.add(card.id));
-  if (fresh.length && known.size > fresh.length && !ui.open) {
-    ui.dot = true;
-  }
 };
 
 export const start = () => {
@@ -162,62 +248,18 @@ export const start = () => {
     const done = waiting.get(message.rid);
     waiting.delete(message.rid);
     done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
-    setTimeout(() => (view.version += 1));
   });
   $effect.root(() => {
+    $effect(() => report({ inbox: $state.snapshot(items), waiting: items.filter((item) => !item.later).length }));
     $effect(() => {
-      const cards = visible(swipe.cards);
-      const next = cards.map((card) => `${card.id}:${card.members.join(',')}`).join('|');
-      if (next === signature) {
-        return;
-      }
-      signature = next;
-      noticeNew(cards);
-      deck ? deck.sync(cards) : (deck = new Deck(cards, port));
-      view.version += 1;
+      const listed = new Set(swipe.cards.map((card) => card.id));
+      untrack(() => (held.gone = held.gone.filter((id) => listed.has(id))));
     });
   });
 };
 
-export const toggle = () => {
-  ui.open = !ui.open;
-  ui.dot = false;
-};
+export const current = (): DeckCard | null => cardOf(items[0]?.id ?? '');
 
-export const close = () => {
-  ui.open = false;
-};
+export const failure = (): string | null => items[0]?.failure ?? null;
 
-export const current = () => seen(() => deck?.current() ?? null);
-export const upNext = () => seen(() => deck?.upNext() ?? []);
-export const progress = () => seen(() => deck?.progress() ?? { done: 0, total: 0 });
-export const canUndo = () => seen(() => deck?.canUndo() ?? false);
-export const failure = () => seen(() => (deck && deck.current() ? deck.failureOf(deck.current()!.id) : null));
-export const unsure = () => seen(() => deck?.confirming() ?? false);
-export const count = () => seen(() => (deck ? deck.upNext().length + (deck.current() ? 1 : 0) : 0));
-
-export const decide = (decision: Decision) => {
-  deck?.decide(decision);
-  view.version += 1;
-};
-
-export const neverAgain = () => {
-  const card = deck?.current();
-  if (!card) {
-    return;
-  }
-
-  toHost({ kind: ToHost.NeverAgainAdd, text: card.title, where: NeverWhere.Card });
-  deck?.decide(Decision.No);
-  view.version += 1;
-};
-
-export const confirm = () => {
-  deck?.confirm();
-  view.version += 1;
-};
-
-export const undo = async () => {
-  await deck?.undo();
-  view.version += 1;
-};
+export const needsSure = (card: DeckCard): boolean => KIND_RULES[card.kind].risk !== Risk.Safe;
