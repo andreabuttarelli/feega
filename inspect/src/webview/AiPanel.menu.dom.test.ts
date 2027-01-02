@@ -210,6 +210,16 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(rows.filter((row) => row !== 'photos' && row !== 'shot' && row !== 'selection')).toEqual(['files', 'apps', 'provider', 'model', 'reasoning', 'asks']);
   });
 
+  it('lists the same things to add in every chat, off where they cannot be used', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Idle, images: false });
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost: vi.fn(), capture: async () => null } });
+    flushSync();
+    tapMore();
+    const offOf = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="menu-row-${id}"]`)?.disabled;
+
+    expect(['photos', 'files', 'shot', 'selection'].map(offOf)).toEqual([true, false, true, true]);
+  });
+
   it('heads the models of each maker in the main menu', () => {
     const value = (id: string, group: string) => ({ id, name: id, description: '', group });
     Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, configsHeard: true, configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'opus', values: [value('opus', 'Anthropic'), value('glm', 'Z.ai')] }] });

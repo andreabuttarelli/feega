@@ -679,6 +679,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     private var deaf = false
     private var lastRoom: Facts?
     private var hasRoom = false
+    private var cut: [Facts] = []
     private var behind: NSColor?
     private var watcher: Watcher?
     private let guarding: EditorGuard
@@ -807,6 +808,7 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         if shown {
             applyBehind()
         }
+        cut = facts["cut"] as? [Facts] ?? []
         let room = facts["stage"] as? Facts
         hasRoom = room != nil
         lastRoom = room
@@ -846,6 +848,27 @@ private final class Pages: NSObject, WKScriptMessageHandler {
         stage.layer!.backgroundColor = color(room["ink"])?.cgColor
         stage.layer!.cornerRadius = number(room, "radius")
         dots.dot = color(room["dot"]) ?? .clear
+        stage.layer!.mask = cut.isEmpty ? nil : around(cut, in: box)
+    }
+
+    private func around(_ cut: [Facts], in box: NSRect) -> CALayer {
+        let path = CGMutablePath()
+        path.addRect(NSRect(origin: .zero, size: box.size))
+        for hole in cut {
+            let place = NSRect(x: number(hole, "x") - box.minX, y: number(hole, "y") - box.minY, width: number(hole, "w"), height: number(hole, "h"))
+            let corners = [NSPoint(x: place.minX, y: place.minY), NSPoint(x: place.maxX, y: place.minY), NSPoint(x: place.maxX, y: place.maxY), NSPoint(x: place.minX, y: place.maxY)]
+            let radii = (hole["corners"] as? [NSNumber] ?? []).map { CGFloat(truncating: $0) }
+            path.move(to: NSPoint(x: place.minX, y: place.midY))
+            for (at, radius) in radii.enumerated() {
+                path.addArc(tangent1End: corners[at], tangent2End: corners[(at + 1) % corners.count], radius: radius)
+            }
+            path.closeSubpath()
+        }
+        let mask = CAShapeLayer()
+        mask.frame = NSRect(origin: .zero, size: box.size)
+        mask.fillRule = .evenOdd
+        mask.path = path
+        return mask
     }
 
     private func sharpen() {

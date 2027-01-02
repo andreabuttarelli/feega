@@ -22,6 +22,19 @@ const BASE64_RATIO = 3 / 4;
 export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX.length) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
 const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key', Refusal.HostTooOld]);
 
+const NATIVE = 'ReactNative';
+
+const addsCookies = (): boolean => globalThis.navigator?.product === NATIVE;
+
+const headersOf = ({ headers }: SocketTarget): Record<string, string> | undefined => {
+  if (!headers || !addsCookies()) {
+    return headers;
+  }
+  const { cookie: _sentByThePhone, ...rest } = headers;
+
+  return rest;
+};
+
 export async function openSocket(target: SocketTarget): Promise<HostLink> {
   let failure: Error = new Error(UNREACHABLE);
   for (const url of [target.url, ...(target.alternates ?? [])]) {
@@ -42,7 +55,8 @@ export async function openSocket(target: SocketTarget): Promise<HostLink> {
 function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?: boolean }> {
   return new Promise((resolve, reject) => {
     const Socket = WebSocket as unknown as new (url: string, protocols?: string[] | null, options?: { headers?: Record<string, string> }) => WebSocket;
-    const socket = new Socket(url, null, target.headers ? { headers: target.headers } : undefined);
+    const headers = headersOf(target);
+    const socket = new Socket(url, null, headers ? { headers } : undefined);
     const handlers = new Set<(message: Wire) => void>();
     const closers = new Set<() => void>();
     let shut = false;

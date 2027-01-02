@@ -9,7 +9,7 @@ import { awakeBlocker, type PowerBlocker } from './awake-blocker';
 import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
-import { peersIn, reachedLine, reachIn, secretLine, type ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { peersIn, reachedLine, reachIn, secretLine, sidebarLine, type ReachAt, type Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
@@ -87,6 +87,7 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
   let exited = false;
   let buffer = '';
   let urlHeard = false;
+  let lastSidebar = '';
 
   const take = (chunk: Buffer) => {
     buffer += chunk.toString('utf8');
@@ -155,6 +156,17 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
     pid: child.pid,
     secret,
     reached: (at: ReachAt) => void (exited || child.stdin.write(reachedLine(at))),
+    sidebar: (sidebar: Sidebar) => {
+      if (exited) {
+        return;
+      }
+      const line = sidebarLine(sidebar);
+      if (line === lastSidebar) {
+        return;
+      }
+      lastSidebar = line;
+      child.stdin.write(line);
+    },
     give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),
     stop: () =>
       new Promise<void>((resolve) => {

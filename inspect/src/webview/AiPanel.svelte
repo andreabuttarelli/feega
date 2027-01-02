@@ -27,6 +27,7 @@
   import Check from '@lucide/svelte/icons/check';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
+  import ChatGlow from './ChatGlow.svelte';
   import BackgroundIndicator from './BackgroundIndicator.svelte';
   import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
@@ -49,7 +50,7 @@
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
-  import { nameOf } from './chat-face';
+  import { faceOfChat, nameOf } from './chat-face';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
@@ -649,10 +650,10 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'photos', label: 'photos', icon: ImageIcon, disabled: imageRow.disabled, run: closing(chooseImages) },
       { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
-      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
-      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
+      { kind: RowKind.Action, id: 'shot', label: 'screenshot', icon: Camera, disabled: !camera || shooting, run: closing(() => void shoot()) },
+      { kind: RowKind.Action, id: 'selection', label: 'an element', icon: MousePointerClick, disabled: !selectionOff, run: closing(() => (dropped = null)) }
     ];
 
     return [
@@ -1441,6 +1442,7 @@
 <svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && !side && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
+  {#if busy}<ChatGlow color={(store.chat ? faceOfChat(ai.chats, store.chat) : shownFace).color} />{/if}
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
   <header>
@@ -2090,6 +2092,7 @@
 
   .ai {
     position: relative;
+    isolation: isolate;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -2646,7 +2649,7 @@
     font-size: var(--ui-text-xs);
   }
 
-  .ai > :global(:not(.thread, header, aside)) {
+  .ai > :global(:not(.thread, .chat-glow, header, aside)) {
     margin-inline: var(--chat-pad);
   }
 

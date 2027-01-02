@@ -35,13 +35,6 @@ const storedChats = (root: string, env: NodeJS.ProcessEnv): ChatRecord[] | null 
 
 const chatsAt = (root: string, env: NodeJS.ProcessEnv): ChatRecord[] => storedChats(root, env) ?? [];
 
-export const keptChats = (root: string, env: NodeJS.ProcessEnv = process.env): Set<string> | null => {
-  const { XDG_CACHE_HOME: _desktop, ...terminal } = env;
-  const stored = [env, terminal].map((each) => storedChats(root, each)).filter((chats) => chats !== null);
-
-  return stored.length ? new Set(stored.flat().map((record) => record.id)) : null;
-};
-
 export const usedAgents = (root: string, env: NodeJS.ProcessEnv = process.env): string[] =>
   chatsAt(root, env)
     .toSorted((a, b) => b.updatedAt - a.updatedAt)

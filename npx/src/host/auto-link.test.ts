@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { autoLink } from './auto-link';
+import { autoLink, closeLink } from './auto-link';
 import { LinkedBy } from './phone-port';
 
 function rig() {
@@ -61,4 +61,12 @@ describe('connecting by itself on the computer', () => {
     expect(port.join).not.toHaveBeenCalled();
     expect(port.watch).toHaveBeenCalled();
   });
+});
+
+it('lets go of the link when it closes, so another process can take it at once', () => {
+  const log: string[] = [];
+
+  closeLink(() => void log.push('stopped'), { close: () => void log.push('closed') }, { release: () => void log.push('released') });
+
+  expect(log).toEqual(['stopped', 'closed', 'released']);
 });
