@@ -160,8 +160,8 @@ describe('the waiting and search hints', () => {
     const dot = document.querySelector<HTMLElement>('[data-testid=rail-filter-wait]')!;
     expect(dot.getAttribute('aria-label')).toBe('2 chats wait in other projects');
     expect(dot.classList.contains('waiting')).toBe(true);
-    expect(filterButton().getAttribute('title')).toContain('2 chats wait in other projects');
-    expect(filterButton().getAttribute('title')).toContain('Filter: shop');
+    expect(filterButton().getAttribute('aria-label')).toContain('2 chats wait in other projects');
+    expect(filterButton().getAttribute('aria-label')).toContain('Filter: shop');
   });
 
   it('searches inside the selection and offers the matches in other projects', async () => {
