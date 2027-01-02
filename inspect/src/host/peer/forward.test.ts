@@ -95,6 +95,7 @@ const kinds = (got: any[]) => got.map((message) => message.kind);
 
 describe('writing in a chat of another project', () => {
   it('marks the rows writable only when the desktop app is there', () => {
+    writeFileSync(join(here, '.feega/chats/index.json'), '{}');
     const list = JSON.stringify({ kind: 'ai-chats', chats: [] });
     const without = elsewhere({ projects: () => listed, current: here, images: () => tmp() });
 

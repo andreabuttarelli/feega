@@ -6,6 +6,8 @@ import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { BEHIND_LIMIT, IDLE_CLOSE_MS } from '../../../desktop/src/main/behind';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { Site } from '../../../inspect/src/host/peer/site';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
 import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
@@ -13,7 +15,7 @@ import { PublishMark } from '../../../inspect/src/webview/publish-button';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
-type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[]; told: ReachAt[] };
+type Host = { dir: string; port: number; events: CliEvents; site: Site; stopped: boolean; given: string[]; told: ReachAt[] };
 
 let data: string;
 let shop: string;
@@ -55,9 +57,10 @@ const service = (ports: Partial<Ports> = {}) =>
     store: settingsStore(data),
     platform: 'darwin',
     send: (order) => void orders.push(order),
+    userHome: realpathSync(data),
     log: (...entry) => void logged.push(entry),
-    start: async (dir, port, events) => {
-      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [], told: [] };
+    start: async (dir, port, events, site) => {
+      const host: Host = { dir: dir ?? '', port, events, site, stopped: false, given: [], told: [] };
       hosts.push(host);
 
       return {
@@ -855,6 +858,45 @@ describe('a project opened for the phone', () => {
     expect(at).toEqual({ key: projectKey(dirs[0]), url: 'http://127.0.0.1:5001/', secret: 'secret-2' });
     expect(orders.filter((order) => order.do === Order.Window || order.do === Order.Navigate || order.do === Order.Show)).toEqual([]);
     expect(desk.current()).toBe(current);
+    expect(desk.projects()).toHaveLength(1);
+  });
+
+  it('asks it to leave the site alone until its page is shown', async () => {
+    const { dirs } = await started(['other']);
+
+    await reach(dirs[0]);
+
+    expect(hosts.map((host) => host.site)).toEqual([Site.Now, Site.Later]);
+  });
+
+  it('leaves the site alone for an open tab that is not on screen, until it is shown', async () => {
+    const { desk, dirs } = await started(['other']);
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+    hostOf(dirs[0])[0].events.onExit('broke', {} as never);
+    desk.hear({ say: 'open', dir: hosts[0].dir });
+    await settled();
+    orders = [];
+
+    await reach(dirs[0]);
+
+    expect(hostOf(dirs[0]).at(-1)!.site).toBe(Site.Later);
+    expect(orders.filter((order) => order.do === Order.Navigate && 'url' in order && order.url.includes(':5002'))).toEqual([]);
+
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+
+    expect(last(Order.Navigate)).toMatchObject({ url: 'http://127.0.0.1:5002/' });
+  });
+
+  it('opens the folder of the chats with no project too', async () => {
+    const { desk } = await started([]);
+    const free = freeFolder(realpathSync(data));
+    mkdirSync(free, { recursive: true });
+
+    const at = await reach(free);
+
+    expect(at.url).not.toBeNull();
     expect(desk.projects()).toHaveLength(1);
   });
 

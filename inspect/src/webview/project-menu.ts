@@ -31,6 +31,7 @@ export enum ChatState {
 
 export type DeskChat = {
   project: string;
+  projectKey?: string;
   projectName: string;
   icon: string | null;
   chat: string;
@@ -39,9 +40,11 @@ export type DeskChat = {
   agent: string;
   slug: string | null;
   face: { shape: string; color: string; face: string } | null;
+  name?: string;
   author?: string;
   archived?: boolean;
   open?: boolean;
+  free?: true;
   updatedAt: number;
   state: ChatState;
 };
@@ -51,13 +54,17 @@ export enum SeatRole {
   Guest = 'guest'
 }
 
-export type DeskSeat = { role: SeatRole; page: string; covered: boolean };
-
 export type SeatSize = { w: number; h: number };
 
 export type SeatBox = SeatSize & { x: number; y: number };
 
-export type SeatRoom = { page: SeatBox; size: SeatSize; over: boolean };
+export type ChatBox = SeatBox & { r: number };
+
+export type SeatCut = { chats: ChatBox[]; windowW: number };
+
+export type DeskSeat = { role: SeatRole; page: string; covered: boolean; reached?: boolean; cut?: SeatCut };
+
+export type SeatRoom = { page: SeatBox; size: SeatSize; over: boolean; chats: ChatBox[] };
 
 export type DeskState = {
   projects: MenuProject[];
@@ -105,7 +112,8 @@ export enum DeskAct {
   FilterRestore = 'filter-restore',
   ChatRail = 'chat-rail',
   SetRoom = 'set-room',
-  TakeShell = 'take-shell'
+  TakeShell = 'take-shell',
+  ReachChat = 'reach-chat'
 }
 
 export enum MenuPart {

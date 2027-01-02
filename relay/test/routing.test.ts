@@ -52,6 +52,11 @@ describe('cookies', () => {
     expect(visitCookie('tok', 60, 'http:')).not.toMatch(/Secure/);
   });
 
+  it('reads the cookie when a phone sends it twice', () => {
+    expect(cookieOf('feega_visit=tok,feega_visit=tok', 'feega_visit')).toBe('tok');
+    expect(cookieOf('feega_visit=tok, feega_visit=tok', 'feega_visit')).toBe('tok');
+  });
+
   it('reads a cookie by name', () => {
     expect(cookieOf('a=1; feega_visit=tok; b=2', 'feega_visit')).toBe('tok');
     expect(cookieOf('a=1', 'feega_visit')).toBeNull();

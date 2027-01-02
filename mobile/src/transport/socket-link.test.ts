@@ -14,7 +14,7 @@ class FakeSocket {
   onmessage: (event: { data: string }) => void = () => undefined;
   sent: any[] = [];
   closes = 0;
-  constructor(readonly url: string) {
+  constructor(readonly url: string, _protocols?: unknown, readonly options?: { headers?: Record<string, string> }) {
     FakeSocket.all.push(this);
   }
   send(text: string) {
@@ -42,6 +42,26 @@ afterEach(() => {
 
 const PROVE: PhoneAuth = { kind: 'prove', deviceId: 'dev', hostId: 'host', sign: () => 'sig' };
 const READY = { kind: 'phone-ready', addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac', local: 'ada-mac.local' };
+
+describe('the visit cookie', () => {
+  const target = { url: 'ws://host/phone', headers: { cookie: 'feega_visit=abc', other: 'kept' } };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is left to the phone, which adds it by itself and would send it twice', () => {
+    vi.stubGlobal('navigator', { product: 'ReactNative' });
+    void openSocket(target).catch(() => undefined);
+
+    expect(FakeSocket.last.options?.headers).toEqual({ other: 'kept' });
+  });
+
+  it('is sent by hand where nothing adds it', () => {
+    vi.stubGlobal('navigator', { product: 'Gecko' });
+    void openSocket(target).catch(() => undefined);
+
+    expect(FakeSocket.last.options?.headers).toEqual(target.headers);
+  });
+});
 
 describe('openSocket', () => {
   it('tells the listeners when the socket closes after it opened', async () => {

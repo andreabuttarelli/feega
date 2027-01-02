@@ -19,7 +19,9 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 import { ToView } from '../../messages';
+import { railRows } from '../../webview/chat-groups';
 import { localChatsOf } from '../../webview/local-chats';
+import { SceneRowKind } from '../../webview/scene-rows';
 import { chatLedger } from '../share/chat-ledger';
 import { ChatState, allChats, chatExists, type AllChatsProject } from './all-chats';
 
@@ -187,6 +189,13 @@ describe('all chats', () => {
     expect(rows.find((row) => row.chat === 'one')?.open).toBe(true);
     expect(rows.find((row) => row.chat === 'two')?.open).toBeUndefined();
   });
+
+  it('marks a chat with no project as free and empties the project name', () => {
+    const shop = project('shop');
+    writeIndex(shop, [chat('free', 10, { free: true, cwd: '/home/me/Feega' })]);
+
+    expect(allChats([shop])[0]).toMatchObject({ chat: 'free', free: true, projectName: '' });
+  });
 });
 
 describe('a chat with nothing in it yet', () => {
@@ -197,8 +206,26 @@ describe('a chat with nothing in it yet', () => {
     expect(allChats([shop]).map((row) => row.chat)).toEqual(['empty', 'said']);
   });
 
-  it('is not listed when it is alone on screen', () => {
+  it('is listed when it is alone on screen', () => {
     const shop = project('shop', { scene: ['empty'] });
+    writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
+    const rows = allChats([shop]);
+
+    expect(rows.map((row) => row.chat)).toEqual(['empty', 'said']);
+    expect(rows[0]).toMatchObject({ chat: 'empty', title: '', open: true });
+  });
+
+  it('is listed inside a group', () => {
+    const shop = project('shop', { scene: ['said', 'empty'] });
+    writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
+    const [group] = railRows(allChats([shop]), { groups: [{ id: 'g1', name: null, chats: ['empty', 'said'] }], pins: [] }).rest;
+
+    expect(group?.kind === SceneRowKind.Scene && group.chats.map((row) => row.chat)).toEqual(['empty', 'said']);
+    expect(group?.kind === SceneRowKind.Scene && group.title).toBe('new chat, said');
+  });
+
+  it('stays hidden when it is closed without writing', () => {
+    const shop = project('shop', { scene: ['said'] });
     writeIndex(shop, [chat('said', 10), chat('empty', 20, { title: '' })]);
 
     expect(allChats([shop]).map((row) => row.chat)).toEqual(['said']);

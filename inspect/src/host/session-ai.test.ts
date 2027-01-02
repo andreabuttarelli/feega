@@ -401,7 +401,7 @@ describe('the AI panel in the session', () => {
     const home = mkdtempSync(join(tmpdir(), 'session-ai-free-'));
     const env: AgentEnv = { path: ['/bin'], home: '/home/none', exists: (path) => path === '/bin/opencode', appName: '', extensions: [] };
     const open: OpenAgent = async (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
-    const { send, sent, events, session } = setup(undefined, undefined, undefined, undefined, undefined, { ai: { env: () => env, open, home } } as unknown as Partial<Platform>);
+    const { send, sent, events, session, dir } = setup(undefined, undefined, undefined, undefined, undefined, { ai: { env: () => env, open, home } } as unknown as Partial<Platform>);
     const rows = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [...m.chats, ...(m.draft ? [m.draft] : [])] : []));
 
     await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, project: NO_PROJECT });
@@ -410,6 +410,9 @@ describe('the AI panel in the session', () => {
 
     expect(rows().at(-1)).toMatchObject({ free: true, cwd: join(home, 'Feega') });
     expect(existsSync(join(home, 'Feega'))).toBe(true);
+    const index = join(dir, '.feega/chats/index.json');
+    await eventually(() => existsSync(index) && JSON.stringify(JSON.parse(readFileSync(index, 'utf8'))).includes('"free":true'));
+    expect(Object.values(JSON.parse(readFileSync(index, 'utf8')) as Record<string, { free?: boolean; cwd?: string }>).find((row) => row.free === true)?.cwd).toBe(join(home, 'Feega'));
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('belongs to no project');
     await session.stop();
   });

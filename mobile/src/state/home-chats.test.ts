@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CardKind, ProposalState, type Proposal, type Thread } from '../transport/types';
-import { homeOf } from './home-chats';
+import { homeOf, whereOf } from './home-chats';
 
 const thread = (id: string, over: Partial<Thread> = {}): Thread => ({ id, agent: 'claude', title: id, last: 'last', updatedAt: 1, running: false, project: 'site', ...over });
 
@@ -44,5 +44,13 @@ describe('homeOf', () => {
     const rows = homeOf([thread('a'), thread('b', { project: 'other' })], [], 'site', '');
 
     expect(ids(rows)).toEqual(['a']);
+  });
+});
+
+describe('whereOf', () => {
+  it('says the project and the computer, as the sidebar of the computer does', () => {
+    expect(whereOf({ project: 'site', place: 'Ada Mac' })).toBe('site, Ada Mac');
+    expect(whereOf({ project: 'site' })).toBe('site');
+    expect(whereOf({ project: '', place: 'Ada Mac' })).toBe('no project');
   });
 });

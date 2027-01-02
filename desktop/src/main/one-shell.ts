@@ -1,4 +1,4 @@
-import { SeatRole, type DeskSeat, type SeatBox, type SeatRoom, type SeatSize } from '../../../inspect/src/webview/project-menu';
+import { SeatRole, type ChatBox, type DeskSeat, type SeatBox, type SeatRoom, type SeatSize } from '../../../inspect/src/webview/project-menu';
 
 export enum Front {
   Page = 'page',
@@ -15,6 +15,8 @@ const isSize = (size?: SeatSize): size is SeatSize => [size?.w, size?.h].every((
 
 const isBox = (box?: SeatBox): box is SeatBox => isSize(box) && [box.x, box.y].every(Number.isFinite);
 
+const isChat = (box?: ChatBox): box is ChatBox => isBox(box) && Number.isFinite(box.r);
+
 export const boxIn = (placed: Placed, room: SeatRoom | null, size: SeatSize): SeatBox => {
   const { box } = placed;
   if (!box || !room) {
@@ -26,9 +28,9 @@ export const boxIn = (placed: Placed, room: SeatRoom | null, size: SeatSize): Se
 
 export const roomFrom = (text: string): SeatRoom | null => {
   try {
-    const { page, over, size } = JSON.parse(text) as Partial<SeatRoom>;
+    const { page, over, size, chats } = JSON.parse(text) as Partial<SeatRoom>;
 
-    return isBox(page) && isSize(size) ? { page, over: over === true, size } : null;
+    return isBox(page) && isSize(size) ? { page, over: over === true, size, chats: Array.isArray(chats) ? chats.filter(isChat) : [] } : null;
   } catch {
     return null;
   }
@@ -39,6 +41,9 @@ export const oneShell = () => {
   let shown: Seats | null = null;
   let room: SeatRoom | null = null;
   let away = true;
+  let reached = false;
+
+  const raised = () => reached || room?.over === true;
 
   const layers = (seats: Seats, over: boolean): Placed[] => {
     const shell = { id: seats.shell, box: null };
@@ -54,11 +59,11 @@ export const oneShell = () => {
     if (away || !want) {
       return [];
     }
-    const next = layers(want, room?.over ?? false);
+    const next = layers(want, raised());
     if (!shown || same(want, shown)) {
       return next;
     }
-    const top = want.shell === shown.page ? [{ id: shown.shell, box: null }] : layers(shown, false);
+    const top = want.shell === shown.page ? [{ id: shown.shell, box: null }] : layers(shown, reached);
 
     return [...next.filter((one) => !top.some((other) => other.id === one.id)), ...top];
   };
@@ -66,9 +71,12 @@ export const oneShell = () => {
   return {
     stack,
     roomNow: () => room,
+    raised,
     show(id: string, front: Front) {
-      const shell = front === Front.Page && !away && room && want ? want.shell : id;
+      const stays = front === Front.Page && !away && room !== null && want !== null;
+      const shell = stays ? want!.shell : id;
       want = { shell, page: id };
+      reached = stays && room!.chats.length > 0;
       shown = away ? want : shown;
       away = false;
     },
@@ -92,8 +100,17 @@ export const oneShell = () => {
         return false;
       }
       room = next;
+      reached = false;
 
       return want.page !== want.shell;
+    },
+    reach(from: string | null): boolean {
+      if (!want || from !== want.page || from === want.shell || reached) {
+        return false;
+      }
+      reached = true;
+
+      return true;
     },
     seatOf(id: string): DeskSeat | undefined {
       if (!want) {
@@ -102,7 +119,12 @@ export const oneShell = () => {
       const shells = [want.shell, shown?.shell];
       const covered = id === want.shell && want.page !== id && shown?.page !== id;
 
-      return { role: shells.includes(id) ? SeatRole.Shell : SeatRole.Guest, page: want.page, covered };
+      if (shells.includes(id)) {
+        return { role: SeatRole.Shell, page: want.page, covered, reached };
+      }
+      const cut = room && { windowW: room.size.w, chats: room.chats.map((chat) => ({ ...chat, x: chat.x - room!.page.x, y: chat.y - room!.page.y })) };
+
+      return { role: SeatRole.Guest, page: want.page, covered, cut: cut ?? undefined };
     }
   };
 };

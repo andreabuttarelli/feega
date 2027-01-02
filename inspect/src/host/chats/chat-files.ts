@@ -18,7 +18,7 @@ export enum ArchiveReason {
   Person = 'person'
 }
 
-export type ChatRow = ChatMeta & { archived: boolean; archiveReason?: ArchiveReason };
+export type ChatRow = ChatMeta & { archived: boolean; archiveReason?: ArchiveReason; deleted?: true };
 
 export const isPersonArchived = (row: Partial<Pick<ChatRow, 'archived' | 'archiveReason'>>): boolean => row.archived === true && row.archiveReason !== ArchiveReason.Cap;
 
@@ -147,7 +147,9 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
   const index = async (): Promise<Record<string, ChatRow>> => {
     const home = older();
 
-    return { ...(home !== null && (await indexIn(home))), ...(await indexIn(root)) };
+    const rows = { ...(home !== null && (await indexIn(home))), ...(await indexIn(root)) };
+
+    return Object.fromEntries(Object.entries(rows).filter(([, row]) => !row.deleted));
   };
 
   async function read(id: string): Promise<Item[]> {
@@ -184,9 +186,19 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
     for (const row of Object.values(rows)) {
       row.face ??= lookForChat(row.id);
     }
+    await writeIndex(rows);
+  };
+
+  const writeIndex = async (rows: Record<string, ChatRow>): Promise<void> => {
     await keepOutOfGit();
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
+
+  const forget = (id: string): Promise<void> =>
+    serial(async () => {
+      const row = (await index())[id];
+      row && (await writeIndex({ ...(await indexIn(root)), [id]: { ...row, deleted: true } }));
+    });
 
   const save = (meta: ChatMeta, items: Item[]): Promise<void> => {
     rememberAuthors([meta]);
@@ -274,7 +286,7 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
     return hits;
   }
 
-  return { save, adopt, shelve, archive, read, index, search, pathOf };
+  return { save, adopt, shelve, archive, forget, read, index, search, pathOf };
 }
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
@@ -288,5 +300,5 @@ export function chatFilesOf(root: () => string, keeper?: string, older?: OlderHo
     return found;
   };
 
-  return { save: (meta, items) => here().save(meta, items), adopt: (metas, items) => here().adopt(metas, items), shelve: (metas, items) => here().shelve(metas, items), archive: (meta, archived, items) => here().archive(meta, archived, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
+  return { save: (meta, items) => here().save(meta, items), adopt: (metas, items) => here().adopt(metas, items), shelve: (metas, items) => here().shelve(metas, items), archive: (meta, archived, items) => here().archive(meta, archived, items), forget: (id) => here().forget(id), read: (id) => here().read(id), index: () => here().index(), search: (query, limit, from) => here().search(query, limit, from), pathOf: (id) => here().pathOf(id) };
 }
