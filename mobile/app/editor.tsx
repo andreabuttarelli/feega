@@ -4,13 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
-import { ASK_LEAVE_SCRIPT, AppDesk, Navigation, StatusBar, Haptic, appFlagScript, fromChatScript, navigationOf, openChatScript } from '../../packages/app-bridge/src/bridge';
+import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, fromChatScript, navigationOf, openChatScript } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { LimitScreen } from '../src/cloud/LimitScreen';
 import { takeTap } from '../src/cloud/tap';
 import { useOpenCloud } from '../src/cloud/use-open';
 import { handleWeb, type Ports } from '../src/editor/handle';
-import { useDeskRelay } from '../src/editor/use-desk-relay';
 import { Page, leaving } from '../src/editor/leave';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, STUCK_LIMIT_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
@@ -25,6 +24,7 @@ import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
 import { useLayout } from '../src/ui/Centered';
+import { LinePanel } from '../src/ui/tablet/LinePanel';
 import { WideOpening } from '../src/ui/tablet/WideOpening';
 import { chatIdOf } from '../src/editor/wide';
 import { Nav } from '../src/layout';
@@ -35,18 +35,25 @@ import { MessageSquare } from 'lucide-react-native';
 type Source = { url: string; origins: string[]; site: string };
 
 const LOCAL = localEditorOf(process.env.EXPO_PUBLIC_EDITOR_DEV_URL, __DEV__);
+const APP_FLAG_SCRIPT = appFlagScript();
 const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Haptic.Save]: Feel.Success };
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
 
 const BACK_DRIVE_MS = 4000;
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-export default function Editor() {
+export default function EditorRoute() {
+  const { host = '', sid = '', project = '', open = '' } = useLocalSearchParams<{ host?: string; sid?: string; project?: string; open?: string }>();
+  const wide = useLayout().nav === Nav.Sidebar;
+
+  return wide && host && !sid && !project ? <LinePanel host={host} chat={open} /> : <Editor />;
+}
+
+function Editor() {
   const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', open: openChat = '', from = '' } = useLocalSearchParams<{ from?: string; open?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
-  const { api, session, ownerLink } = useApp();
+  const { api, session } = useApp();
   const cloud = useOpenCloud();
   const wide = useLayout().nav === Nav.Sidebar;
-  const [desk] = useState(() => (wide && host && !firstSid ? AppDesk.Remote : AppDesk.Own));
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
@@ -66,7 +73,6 @@ export default function Editor() {
   const [failure, setFailure] = useState('');
   const [source, setSource] = useState<Source | null>(reuse.current ? { url: reuse.current.uri, origins: reuse.current.origins, site: reuse.current.site } : null);
   const [round, setRound] = useState(reuse.current?.epoch ?? 0);
-  const deskSay = useDeskRelay(desk === AppDesk.Remote ? ownerLink(host) : null, web);
 
   const openProject = useRef(cloud.open);
   openProject.current = cloud.open;
@@ -230,9 +236,6 @@ export default function Editor() {
 
   const reopenNow = useRef<() => void>(() => undefined);
 
-  const deskSayNow = useRef(deskSay);
-  deskSayNow.current = deskSay;
-
   const ports: Ports = useMemo(
     () => ({
       ready: () => {
@@ -251,8 +254,7 @@ export default function Editor() {
         comeBack.current = back;
         reopenNow.current();
       },
-      leaveAsked: asking.asked,
-      deskSay: (text) => deskSayNow.current(text)
+      leaveAsked: asking.asked
     }),
     [asking]
   );
@@ -317,7 +319,7 @@ export default function Editor() {
   const showing = phase !== Phase.Ready || reopening !== null;
 
   const webProps: WebViewProps = {
-    injectedJavaScriptBeforeContentLoaded: appFlagScript(desk),
+    injectedJavaScriptBeforeContentLoaded: APP_FLAG_SCRIPT,
     injectedJavaScript: driveScript(drive, __DEV__),
     originWhitelist: ['https://*', 'http://*', 'about:*'],
     onShouldStartLoadWithRequest: allow,

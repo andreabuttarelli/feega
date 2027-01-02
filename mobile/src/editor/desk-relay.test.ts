@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { deskRelay } from './desk-relay';
 
-const rig = () => {
+const rig = (saved = new Map<string, string>()) => {
   const said: object[] = [];
   const injected: string[] = [];
   let hear: (message: { kind: string }) => void = () => undefined;
   let tapped = true;
-  const relay = deskRelay({ say: (message) => void said.push(message), tap: (handle) => ((hear = handle), () => void (tapped = false)) }, (script) => void injected.push(script));
+  const relay = deskRelay({ say: (message) => void said.push(message), tap: (handle) => ((hear = handle), () => void (tapped = false)) }, (script) => void injected.push(script), { read: (chat) => saved.get(chat) ?? null, write: (chat, text) => void saved.set(chat, text) });
 
   return { relay, said, injected, hear: (message: { kind: string }) => hear(message), tapped: () => tapped };
 };
@@ -39,5 +39,19 @@ describe('the owner link lent to the panel', () => {
 
     expect(injected).toEqual([expect.stringContaining('desk-state')]);
     expect(tapped()).toBe(false);
+  });
+
+  it('shows a chat it saw before without waiting for the computer', () => {
+    const saved = new Map<string, string>();
+    rig(saved).hear({ kind: 'ai-chat', chat: 'c', state: 'busy', items: [{ kind: 'agent', text: 'done' }] } as never);
+
+    const later = rig(saved);
+    later.injected.length = 0;
+    later.relay.said(JSON.stringify({ kind: 'ai-open', chat: 'c', request: 'request-9' }));
+
+    expect(later.injected).toEqual([expect.stringContaining('done')]);
+    expect(later.injected[0]).not.toContain('busy');
+    expect(later.injected[0]).toContain('request-9');
+    expect(later.said).toEqual([{ kind: 'ai-open', chat: 'c', request: 'request-9' }]);
   });
 });

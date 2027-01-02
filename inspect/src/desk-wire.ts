@@ -19,7 +19,7 @@ export const takesRemote = (act: DeskAct): boolean => REMOTE_ACTS.has(act);
 
 const said = (value: unknown): value is string | undefined => value === undefined || (typeof value === 'string' && value.length <= SAID_MAX);
 
-export const remoteAct = ({ act, key, chat }: { act?: unknown; key?: unknown; chat?: unknown }): RemoteAct | null => {
+export const remoteAct = ({ act, key, chat }: Record<string, unknown>): RemoteAct | null => {
   if (!REMOTE_ACTS.has(act) || !said(key) || !said(chat)) {
     return null;
   }

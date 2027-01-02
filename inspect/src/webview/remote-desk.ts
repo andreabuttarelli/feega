@@ -1,6 +1,6 @@
 import { APP_FLAG, DESK_HEAR, WebKind } from '../../../packages/app-bridge/src/bridge';
 import { DeskWire, takesRemote, unpackDesk, type PackedDesk } from '../desk-wire';
-import { ToHost, type HostMessage, type ViewMessage } from '../messages';
+import { AiState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { ChatState, type DeskAct, type DeskState } from './project-menu';
 import type { Link } from './embedder';
 
@@ -14,6 +14,8 @@ const AWAY_PREFIX = /away:[0-9a-f]{16}:/g;
 const KEPT_KEY = 'feega.desk.last';
 const ALSO_CARRIED = new Set<string>([ToHost.FeegoFaceSet]);
 const ALSO_HEARD = new Set(['message-refused', 'subagents']);
+
+const writable = (message: Heard & { state?: unknown }) => (message.kind === ToView.AiChat && message.state === AiState.Idle ? { ...message, state: AiState.Ready } : message);
 
 const carried = (kind: string): boolean => kind.startsWith('ai-') || ALSO_CARRIED.has(kind);
 
@@ -84,18 +86,18 @@ export function remoteDeskOf(native: Native, kept: Kept) {
       return;
     }
     if (carried(kind) || ALSO_HEARD.has(kind)) {
-      heard.forEach((handle) => handle(message as ViewMessage));
+      const shown = writable(message);
+      heard.forEach((handle) => handle(shown as ViewMessage));
     }
   });
 
+  const link: Link = {
+    send: (message: HostMessage) => void (carried(message.kind) && say(message)),
+    listen: (handle) => void heard.push(handle)
+  };
+
   return {
-    link: (editor: Link): Link => ({
-      send: (message: HostMessage) => (carried(message.kind) ? say(message) : editor.send(message)),
-      listen: (handle) => {
-        heard.push(handle);
-        editor.listen((message) => !carried(message.kind) && handle(message));
-      }
-    }),
+    link,
     watch: (handle: (state: DeskState) => void) => {
       draw = handle;
       const last = drawnFrom(parsed(kept.read()));
@@ -139,5 +141,7 @@ const nativeOf = (inside: Inside): Native | null => {
 };
 
 const found = nativeOf(appWindow());
+
+found && (document.documentElement.dataset.line = '');
 
 export const remoteDesk = found ? remoteDeskOf(found, keptHere) : null;

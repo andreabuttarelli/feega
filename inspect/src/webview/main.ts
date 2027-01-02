@@ -6,6 +6,7 @@ import './shell-tokens.css';
 import './chat-layout.css';
 import './desk-frame.css';
 import './panels-chat.css';
+import './line-only.css';
 import { toHost } from './host';
 import { preloadScreens } from './lazy-screens';
 import { watchChatIntent } from './chat-intent';

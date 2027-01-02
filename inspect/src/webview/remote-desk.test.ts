@@ -26,44 +26,48 @@ const desk: DeskState = {
 
 const rig = (kept: string | null = null) => {
   const native: any[] = [];
-  const socket: HostMessage[] = [];
   let fromNative: (text: string) => void = () => undefined;
-  let fromSocket: (message: ViewMessage) => void = () => undefined;
   let stored = kept;
   const remote = remoteDeskOf({ say: (text) => void native.push(JSON.parse(text)), on: (handle) => (fromNative = handle) }, { read: () => stored, write: (text) => void (stored = text) });
-  const link = remote.link({ send: (message) => void socket.push(message), listen: (handle) => (fromSocket = handle) });
+  const link = remote.link;
   const heard: any[] = [];
   const states: DeskState[] = [];
   link.listen((message) => heard.push(message));
   remote.watch((state) => states.push(state));
   const arrive = (message: object) => fromNative(JSON.stringify(message));
 
-  return { remote, link, native, socket, heard, states, arrive, local: (message: object) => fromSocket(message as ViewMessage), stored: () => stored };
+  return { remote, link, native, heard, states, arrive, stored: () => stored };
 };
 
 const state = () => ({ kind: 'desk-state', here: HERE, ...packDesk(desk) });
 
 describe('the panel of an owner device', () => {
-  it('sends chat messages over the owner link and the rest to the editor', () => {
-    const { link, native, socket } = rig();
+  it('sends only chat messages, over the owner link', () => {
+    const { link, native } = rig();
     native.length = 0;
 
     link.send({ kind: 'ai-cancel', chat: 'x' } as HostMessage);
     link.send({ kind: 'ready' } as HostMessage);
 
     expect(native).toEqual([{ kind: 'ai-cancel', chat: 'x' }]);
-    expect(socket).toEqual([{ kind: 'ready' }]);
   });
 
-  it('hears chats only from the owner link', () => {
-    const { heard, local, arrive } = rig();
+  it('hears nothing but chats from the owner link', () => {
+    const { heard, arrive } = rig();
 
-    local({ kind: 'ai-chats', chats: [] });
-    local({ kind: 'status' });
     arrive({ kind: 'ai-chats', chats: [{ id: 'mine' }] });
     arrive({ kind: 'reload' });
 
-    expect(heard).toEqual([{ kind: 'status' }, { kind: 'ai-chats', chats: [{ id: 'mine' }] }]);
+    expect(heard).toEqual([{ kind: 'ai-chats', chats: [{ id: 'mine' }] }]);
+  });
+
+  it('can write in a chat at once, since the computer starts the agent on send', () => {
+    const { heard, arrive } = rig();
+
+    arrive({ kind: 'ai-chat', chat: 'x', state: 'idle' });
+    arrive({ kind: 'ai-chat', chat: 'y', state: 'busy' });
+
+    expect(heard.map((message) => message.state)).toEqual(['ready', 'busy']);
   });
 
   it('asks for the sidebar and draws it with the ids the editor opens', () => {

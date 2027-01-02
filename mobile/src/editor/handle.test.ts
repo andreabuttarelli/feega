@@ -16,7 +16,7 @@ function ports() {
     statusBar: (style) => seen.push(`bar:${style}`),
     purchase: () => seen.push('purchase'),
     sessionEnded: (back) => seen.push(`ended:${back}`),
-    leaveAsked: () => seen.push('asked'), deskSay: () => 0
+    leaveAsked: () => seen.push('asked')
   };
 
   return { seen, port };

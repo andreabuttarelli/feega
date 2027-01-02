@@ -10,7 +10,6 @@ export type Ports = {
   purchase: () => void;
   sessionEnded: (back: string) => void;
   leaveAsked: () => void;
-  deskSay: (text: string) => void;
 };
 
 type Heard = { raw: string; from: string; allowed: readonly string[] };
@@ -44,7 +43,5 @@ export function handleWeb({ raw, from, allowed }: Heard, ports: Ports): void {
       return ports.sessionEnded(message.back);
     case WebKind.LeaveAsked:
       return ports.leaveAsked();
-    case WebKind.DeskSay:
-      return ports.deskSay(message.text);
   }
 }

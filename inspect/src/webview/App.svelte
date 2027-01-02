@@ -2827,7 +2827,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(startDesk);
-  $effect(() => remoteDesk?.watch((state) => (deskNow.state = state)));
+  remoteDesk?.watch((state) => (deskNow.state = state));
   remoteDesk?.onLink(reopenHeld);
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
@@ -3437,7 +3437,7 @@ import { canvasSurface } from './canvas-surface';
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
   const chatAlone = $derived(atHome && home.talked && !product.flow);
-  const chatSolo = $derived(chatAlone || noTabs);
+  const chatSolo = $derived(chatAlone || noTabs || Boolean(remoteDesk));
   const projectDrawn = $derived(drawsProject(home.place));
 
   $effect(() => {
@@ -9419,14 +9419,14 @@ import { canvasSurface } from './canvas-surface';
   <div class="bar-lead">
     {#if railOn}<button type="button" class="rail-toggle" aria-label="Toggle sidebar" aria-expanded={railOpen} data-testid="rail-toggle" onclick={toggleRail}><PanelLeft size={16} /></button>{/if}
     {#if headerLogo}<span class="mark-slot" data-testid="header-logo">{@render headerLogo(LogoPlace.Header)}</span>{/if}
-    <TopBarPill shell={Boolean(deskBridge) || remoteDrawn} {atHome} project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} {publishMark} publish={topPublish} />
+    {#if !remoteDesk}<TopBarPill shell={Boolean(deskBridge)} {atHome} project={pillTitle()} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} {publishMark} publish={topPublish} />{/if}
     <TopChats shown={!railShown} label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} bind:anchor={chatListAnchor} />
   </div>
-  {@render workTabsRow()}
+  {#if !remoteDesk}{@render workTabsRow()}{/if}
 {/snippet}
 
 {#snippet viewStrip()}
-  {#if !barred}{@render workTabsRow()}{/if}
+  {#if !barred && !remoteDesk}{@render workTabsRow()}{/if}
 {/snippet}
 
 {#snippet workTabsRow()}

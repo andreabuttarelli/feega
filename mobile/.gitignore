@@ -1,6 +1,7 @@
 ios/
 android/
 .expo/
+assets/panel/
 node_modules/
 !modules/*/ios/
 !modules/*/android/

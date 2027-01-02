@@ -1,0 +1,5 @@
+[data-line] [data-testid='side-rail'] .rail-bottom,
+[data-line] [data-testid='rail-import'],
+[data-line] [data-testid='bring-in-row'] {
+  display: none;
+}

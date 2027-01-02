@@ -21,9 +21,9 @@ To connect with the code only, turn off **Connect my devices** in the settings. 
 
 ## On iPad
 
-With a paired computer online, the Feega app on iPad opens on the same screen as the desktop app when the window is wider than 600 px: the sidebar with the chats of every project, pins, groups, search and filters, next to the chat and the views. Click a chat of another project to read and continue it without opening that project. Press and hold a row for its menu.
+With a paired computer online, the Feega app on iPad opens on the chats when the window is wider than 600 px: the same sidebar as the desktop app, with the chats of every project, pins, groups, search and filters, and the chat filling the rest. Press and hold a row for its menu.
 
-Pins, groups and what each agent is doing stay in step with the desktop app on that computer. This needs the desktop app running there. Opening folders and updating Feega stay on the computer. A narrower window uses the phone layout.
+Only chats travel between the computer and the iPad. Your page, boards and files stay on the computer. Pins, groups and what each agent is doing stay in step with the desktop app, which has to be running there. A chat you opened before shows again without waiting for the computer. A narrower window uses the phone layout.
 
 ## Your other computers
 

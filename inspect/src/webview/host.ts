@@ -103,13 +103,15 @@ export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostK
 export const onLinkState = (handlers: Partial<Record<LinkState, () => void>>) => void stateHandlers.push(handlers);
 
 function linkOf(): Link {
+  if (remoteDesk) {
+    return remoteDesk.link;
+  }
   if (!inVscode) {
     const embedder = paneId === null ? embedderOf(window) : null;
     if (embedder) {
       return embeddedLink(socketLink(), window, embedder);
     }
-    const socket = socketLink();
-    return remoteDesk ? { ...socket, ...remoteDesk.link(socket) } : socket;
+    return socketLink();
   }
   const api = acquireVsCodeApi!();
   return postMessageLink((message) => api.postMessage(plain(message)));

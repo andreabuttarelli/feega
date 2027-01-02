@@ -371,7 +371,7 @@ describe('the desktop sidebar over the shared link', () => {
     const desk = { projects: [], cloud: [], chats: [], railOpen: false, railWidth: 272, signedIn: true, fullScreen: false, platform: 'darwin', updateReady: false };
     const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm', desk }) as unknown as Sidebar, changed: () => () => undefined, act: () => undefined };
     const home = mkdtempSync(join(tmpdir(), 'feega-desk-'));
-    const opened = await rig(GRANTS, realElsewhere({ projects: () => [], current: home, home, sidebar }));
+    const opened = await rig(GRANTS, realElsewhere({ projects: () => [], current: home, home, sidebar }) as unknown as typeof away);
     rigs.push(opened);
 
     return opened;
