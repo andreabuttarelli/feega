@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createPublicKey, randomBytes, verify } from 'node:crypto';
 import { fromB64url } from '../../../../packages/share-protocol/src/host-proof';
 
 export const CHALLENGE_TTL_MS = 30_000;
@@ -20,6 +20,16 @@ export async function proofValid(publicKey: string, signature: string, text: str
     const key = await crypto.subtle.importKey('raw', raw, ALGORITHM, false, ['verify']);
 
     return await crypto.subtle.verify(ALGORITHM, key, sig, encoder.encode(text));
+  } catch {
+    return false;
+  }
+}
+
+export function signedBy(publicKey: string, signature: string, text: string): boolean {
+  try {
+    const key = createPublicKey({ key: { kty: 'OKP', crv: ALGORITHM, x: publicKey }, format: 'jwk' });
+
+    return verify(null, Buffer.from(text), key, Buffer.from(signature, 'base64url'));
   } catch {
     return false;
   }

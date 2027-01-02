@@ -14,7 +14,7 @@ const HOME = '/';
 
 export type Attach = { url: string; hostKey: string | null; ownerGrant: string | null };
 
-export async function attachTo(db: SupabaseClient, host: HostRow, userId: string, role: VisitorRole): Promise<Attach | null> {
+export async function attachTo(db: SupabaseClient, host: HostRow, userId: string, role: VisitorRole, device?: string): Promise<Attach | null> {
   const key = relayKey();
   if (!key) {
     return null;
@@ -24,7 +24,7 @@ export async function attachTo(db: SupabaseClient, host: HostRow, userId: string
 
   const person = (await peopleOf(db, [userId])).get(userId);
   const now = Math.floor(Date.now() / MS_PER_SECOND);
-  const claims = { sid: host.id, role, sub: userId, org: host.org_id, exp: now + TICKET_TTL_S, sx: now + CLIENT_TOKEN_TTL_S, aud: Audience.Auth, name: person?.name, ...(person?.avatar && { avatar: person.avatar }) };
+  const claims = { sid: host.id, role, sub: userId, org: host.org_id, exp: now + TICKET_TTL_S, sx: now + CLIENT_TOKEN_TTL_S, aud: Audience.Auth, name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(device !== undefined && { device }) };
   const token = await signToken(claims, key);
   const fragment = host.public_key ? `#hk=${host.public_key}` : '';
 

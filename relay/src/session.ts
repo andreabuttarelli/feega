@@ -250,7 +250,8 @@ export class Session extends DurableObject<Env> {
     for (const socket of this.visitorSockets(leaving)) {
       const attachment = socket.deserializeAttachment() as Attachment;
       if (!attachment.host) {
-        byUser.set(attachment.visitor.userId, { ...attachment.visitor });
+        const { device: _proof, ...shown } = attachment.visitor;
+        byUser.set(shown.userId, shown);
       }
     }
     return [...byUser.values()];

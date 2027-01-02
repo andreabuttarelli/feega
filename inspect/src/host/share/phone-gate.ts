@@ -1,7 +1,8 @@
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import { Joined, type Device, type DeviceBook } from '../phone/device-book';
 import type { Pairing } from '../phone/pairing';
-import { proofText, proofValid, type Challenges } from '../phone/proof';
+import { isFreshVisit, visitProofOf, visitText } from '../../../../packages/share-protocol/src/visit-device';
+import { proofText, proofValid, signedBy, type Challenges } from '../phone/proof';
 
 export enum PhoneRefusal {
   DeviceRequired = 'device-required',
@@ -85,6 +86,16 @@ export class PhoneGate {
     this.parts.book.touch(device.id);
 
     return { device, kept: known !== null };
+  }
+
+  vouched(claim: string, nowMs: number = Date.now()): string | null {
+    const proof = visitProofOf(claim);
+    const device = proof && this.parts.book.find(proof.deviceId);
+    if (!proof || !device || !isFreshVisit(proof.stamp, nowMs)) {
+      return null;
+    }
+
+    return signedBy(device.publicKey, proof.signature, visitText(this.parts.hostId, device.id, proof.stamp)) ? device.id : null;
   }
 
   onRemoved(handle: (deviceId: string) => void): () => void {

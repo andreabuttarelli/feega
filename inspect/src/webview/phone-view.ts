@@ -10,7 +10,7 @@ export const PHONE_WORDS: Record<PhoneState, string> = {
 
 export const CONNECTED_WORDS = "It opens what's on this computer, from anywhere, while Feega is open here.";
 
-export const BROWSERS_WORDS = 'signs every browser out at once';
+export const BROWSERS_WORDS = 'turns off phone access for this computer, the app too';
 
 export const CODE_LIFE_MS = 120_000;
 

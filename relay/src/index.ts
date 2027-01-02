@@ -186,7 +186,7 @@ async function peer(request: Request, sid: string, env: Env): Promise<Response> 
   if (request.method === 'POST' && !fromOwnOrigin(request)) {
     return text(HTTP_FORBIDDEN, 'foreign origin');
   }
-  const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest };
+  const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest, device: claims.device };
   return stubOf(env, sid).fetch(internalRequest(request, { [INTENT_HEADER]: P2P_INTENTS[path], [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), [VISITOR_EXP_HEADER]: String(claims.exp * MS) }));
 }
 
@@ -324,7 +324,7 @@ async function visitor(request: Request, sid: string, env: Env): Promise<Respons
     return text(HTTP_FORBIDDEN, 'foreign origin');
   }
   const waitPanel = Boolean(claims.wait) && !isUpgrade(request) && request.method === 'GET' && isPanelPath(path);
-  const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest };
+  const info: VisitorInfo = { userId: claims.sub, name: claims.name ?? FALLBACK_NAME, role: claims.role as VisitorRole, avatar: claims.avatar, guest: claims.guest, device: claims.device };
   const headers: Record<string, string> = { [INTENT_HEADER]: Intent.Visitor, [SID_HEADER]: sid, [VISITOR_HEADER]: encodeVisitor(info), ...(waitPanel && { [WAIT_HEADER]: '1' }) };
   const served = await stubOf(env, sid).fetch(internalRequest(request, headers));
   if (waitPanel && (served.headers.get(WAIT_REPLY_HEADER) === '1' || lacksPiece(path, served.status))) {

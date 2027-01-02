@@ -97,6 +97,7 @@ const ADMISSION_ERROR: Record<Admission, string> = {
 const LINK_ERROR: Record<HostLinkFailure, string> = {
   [HostLinkFailure.EditorNotAllowed]: 'editor_not_allowed',
   [HostLinkFailure.Offline]: 'offline',
+  [HostLinkFailure.DeviceRefused]: 'not_allowed',
   [HostLinkFailure.Unavailable]: 'unavailable'
 };
 

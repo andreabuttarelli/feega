@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
+import { isDeviceClaim } from '../../../../../../packages/share-protocol/src/visit-device';
 import { openHostCall } from '$lib/server/cloud/host-call';
 import { isHostProjectKey } from '$lib/server/cloud/host-projects';
 import { HostLinkFailure, openHostLink } from '$lib/server/cloud/host-session';
@@ -14,6 +15,7 @@ import { shareLink } from '$lib/server/mobile/share-link';
 
 const ENTER_PATH = '/mobile/enter';
 const UNAVAILABLE = 'mobile_unavailable';
+const INVALID_DEVICE = 'invalid_device';
 
 type Handover = { call: OrgCall; target: string; fragment: string };
 
@@ -53,10 +55,16 @@ async function ofShare(request: Request, sid: string, origin: string): Promise<R
   return outcome.kind === VisitKind.NotFound ? reject('session_not_found', Http.NotFound) : reject('session_forbidden', Http.Forbidden);
 }
 
-async function ofHost(request: Request, hostId: string, origin: string, wanted: unknown): Promise<Response> {
+type Asked = { project?: unknown; device?: unknown };
+
+async function ofHost(request: Request, hostId: string, origin: string, { project: wanted, device }: Asked): Promise<Response> {
   const opened = await openHostCall(request, hostId);
   if (opened instanceof Response) {
     return opened;
+  }
+
+  if (device !== undefined && !isDeviceClaim(device)) {
+    return reject(INVALID_DEVICE, Http.BadRequest);
   }
 
   const { call, host, role } = opened;
@@ -68,8 +76,11 @@ async function ofHost(request: Request, hostId: string, origin: string, wanted: 
     return reject('invalid_project', Http.BadRequest);
   }
 
-  const link = await openHostLink(call.supabase, { host, userId: call.user.id, orgId: call.orgId, role, origin, ...(asked && { project: wanted as string }) });
+  const link = await openHostLink(call.supabase, { host, userId: call.user.id, orgId: call.orgId, role, origin, device, ...(asked && { project: wanted as string }) });
   if (!link.ok) {
+    if (link.failure === HostLinkFailure.DeviceRefused) {
+      return reject(link.failure, Http.Forbidden);
+    }
     if (link.failure === HostLinkFailure.EditorNotAllowed) {
       return reject('editor_not_allowed', Http.Forbidden);
     }
@@ -81,10 +92,10 @@ async function ofHost(request: Request, hostId: string, origin: string, wanted: 
 }
 
 export const POST: RequestHandler = async ({ request, url }) => {
-  const body = (await request.clone().json().catch(() => null)) as { host?: unknown; sid?: unknown; project?: unknown } | null;
+  const body = (await request.clone().json().catch(() => null)) as { host?: unknown; sid?: unknown; project?: unknown; device?: unknown } | null;
   if (typeof body?.sid === 'string') {
     return ofShare(request, body.sid, url.origin);
   }
 
-  return ofHost(request, typeof body?.host === 'string' ? body.host : '', url.origin, body?.project);
+  return ofHost(request, typeof body?.host === 'string' ? body.host : '', url.origin, body ?? {});
 };

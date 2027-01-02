@@ -31,7 +31,8 @@ import { connectOwnComputer } from '../../mobile/src/transport/auto-connect';
 import { ConnectionKind, connect, type ConnectPorts } from '../../mobile/src/transport/connect';
 import type { HostTransport } from '../../mobile/src/transport/host';
 import { Outbox } from '../../mobile/src/transport/outbox';
-import { phoneOwner } from '../../mobile/src/transport/phone-owner';
+import { openEditorSession } from '../../mobile/src/editor/session';
+import { phoneOwner, visitProof } from '../../mobile/src/transport/phone-owner';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mobile/src/transport/relay';
 import { openSocket } from '../../mobile/src/transport/socket-link';
 import { reachIn, reachedLine, secretLine } from '../../inspect/src/host/peer/desk-lines';
@@ -40,6 +41,7 @@ import { dirKey } from '../../inspect/src/host/chats/all-chats';
 import { Keeper } from '../../mobile/src/transport/reconnect';
 import { NO_PROJECT } from '../../mobile/src/transport/types';
 import { shareClient } from '../../inspect/src/host/share/client';
+import { EDITOR_SOCKET_PATH } from '../../packages/share-protocol/src/visitor';
 import { BOOT_MS, LOOPBACK, SECRET, bootRelay, hostTicket, sleep, type Relay } from './rig';
 
 const ORG = 'org-1';
@@ -175,7 +177,8 @@ describe('the same account on computer and phone connects with no code', () => {
       if (!host || !verdict || verdict.admission !== Admission.Admitted) {
         return Response.json({ error: verdict ? verdict.admission : 'host_not_found' }, { status: 403 });
       }
-      const attached = await attachTo(db, host, user, verdict.role);
+      const { device } = (await request.json().catch(() => ({}))) as { device?: string };
+      const attached = await attachTo(db, host, user, verdict.role, device);
 
       return Response.json({ url: attached!.url, role: verdict.role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: attached!.hostKey, ownerGrant: attached!.ownerGrant });
     }
@@ -386,6 +389,47 @@ describe('the same account on computer and phone connects with no code', () => {
     await sleep(8000);
     phone = await open(host.id);
     phone.close();
+  }, 60_000);
+
+  const editorOn = async (hostId: string, device?: string) => {
+    const session = await openEditorSession(apiFor(OWNER), hostId, device);
+    if (!session.ok) {
+      throw new Error(`no editor session: ${session.failure}`);
+    }
+    const entered = await fetch(session.url, { redirect: 'manual' });
+    const cookie = entered.headers.get('set-cookie')!.split(';')[0];
+    const socketUrl = new URL(EDITOR_SOCKET_PATH, session.url).toString().replace(/^http/, 'ws');
+
+    return {
+      page: async () => (await fetch(new URL('/', session.url), { headers: { cookie } })).status,
+      socket: () => {
+        const socket = new WebSocket(socketUrl, { headers: { cookie, origin: new URL(session.url).origin } });
+        const opened = new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
+        const closed = new Promise<string>((resolve) => socket.once('close', (_code, reason) => resolve(String(reason))));
+
+        return { socket, opened, closed };
+      }
+    };
+  };
+
+  it('closes the editor of a phone removed on the computer and keeps it out, but not a browser', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    phone = await open(host.id);
+    phone.close();
+    const device = (await visitProof(store, host.id, Date.now()))!;
+    const editor = await editorOn(host.id, device);
+    expect(await editor.page()).toBe(200);
+    const live = editor.socket();
+    await live.opened;
+
+    const book = await openBook(fileStorage(join(home, '.config/feega/phone-pairing.json')));
+    book.revoke(device.split('.')[0]);
+
+    expect(await live.closed).toBe('phone removed');
+    expect(await editor.page()).not.toBe(200);
+    expect(await (await editorOn(host.id, await visitProof(store, host.id, Date.now()))).page()).not.toBe(200);
+    expect(await (await editorOn(host.id, 'nonsense')).page()).not.toBe(200);
+    expect(await (await editorOn(host.id)).page()).toBe(200);
   }, 60_000);
 
   const endAsBefore = async (hostId: string) => {

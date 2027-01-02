@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SecretStore } from './device-key';
-import { phoneOwner } from './phone-owner';
+import { phoneOwner, visitProof } from './phone-owner';
 
 const memory = (): SecretStore & { data: Map<string, string> } => {
   const data = new Map<string, string>();
@@ -49,5 +49,20 @@ describe('the owner seat of a phone that scanned a QR', () => {
     await phoneOwner(store, 'host1', null, NAME).then((next) => next.forget());
 
     expect((await phoneOwner(store, 'host1', null, NAME)).device?.kind).toBe('join');
+  });
+});
+
+describe('saying which phone opens the editor', () => {
+  it('says nothing for a computer it never joined', async () => {
+    expect(await visitProof(memory(), 'abcdefghij', 5)).toBeUndefined();
+  });
+
+  it('still names itself after the person removed the computer in the app', async () => {
+    const store = memory();
+    const owner = await phoneOwner(store, 'abcdefghij', null, 'iPhone');
+    owner.claimed('d1');
+    await owner.forget();
+
+    expect(await visitProof(store, 'abcdefghij', 5)).toMatch(/^d1\.5\./);
   });
 });

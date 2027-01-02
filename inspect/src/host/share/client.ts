@@ -7,7 +7,7 @@ import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame,
 import { Asker, NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { SHARE_LANE } from '../feega-server';
-import { EDITOR_NOT_YET, VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
+import { DEVICE_REFUSED, EDITOR_NOT_YET, VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
@@ -107,7 +107,9 @@ export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; v
 
 type Signal = { selection?: string; cursor?: Point; view?: ViewState };
 
-type Stream = { abort: () => void; visitor?: VisitorInfo; body?: Writable; project?: string };
+type Stream = { abort: () => void; visitor?: VisitorInfo; body?: Writable; project?: string; device?: string; cut?: () => void };
+
+type Visit = { refused: string } | { refused: null; device?: string };
 
 type Lane = { id: string; send: (frame: Frame) => void; waiting: () => number };
 
@@ -117,7 +119,7 @@ type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enro
 
 type Proving = { grant: string; deviceId: string; challenge: string };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean };
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone; project?: string; deviceOnly?: boolean; visitDevice?: string };
 
 type OtherEditor = { url: URL; secret: string };
 
@@ -326,16 +328,34 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     return { ...headers, 'set-cookie': existing ? `${existing}\n${cookie}` : cookie };
   };
 
+  const visitOf = (visitor: VisitorInfo | null): Visit => {
+    if (door(visitor?.userId ?? '') !== Entry.Open) {
+      return { refused: EDITOR_NOT_YET };
+    }
+    if (visitor?.device === undefined || !phones) {
+      return { refused: null };
+    }
+
+    const device = phones.vouched(visitor.device);
+
+    return device ? { refused: null, device } : { refused: DEVICE_REFUSED };
+  };
+
   async function openRequest(lane: Lane, streamId: number, head: ReqHead) {
     const visitor = decodeVisitor(head.headers[VISITOR_HEADER]);
-    if (door(visitor?.userId ?? '') !== Entry.Open) {
-      sendError(lane, streamId, EDITOR_NOT_YET);
+    const visit = visitOf(visitor);
+    if (visit.refused !== null) {
+      sendError(lane, streamId, visit.refused);
       return;
     }
     const streamKey = keyOf(lane, streamId);
     const body = new PassThrough();
     let abort: () => void = () => undefined;
-    streams.set(streamKey, { abort: () => abort(), visitor: visitor ?? undefined, body });
+    const cut = () => {
+      sendError(lane, streamId, DEVICE_REFUSED);
+      release(streamKey);
+    };
+    streams.set(streamKey, { abort: () => abort(), visitor: visitor ?? undefined, body, device: visit.device, cut });
     const choice = await chooseProject(visitor, projectKeyOf(head.path, head.headers));
     if (!streams.has(streamKey)) {
       return;
@@ -442,7 +462,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     return (peers?.visitors() ?? []).filter((visitor) => !relayed.has(visitor.userId));
   };
 
-  const listed = (): Present[] => [...present, ...peerPeople()].map((visitor) => ({ ...visitor, ...signals.get(visitor.userId) }));
+  const listed = (): Present[] => [...present, ...peerPeople()].map(({ device: _proof, ...visitor }) => ({ ...visitor, ...signals.get(visitor.userId) }));
 
   const signalled = () => onPresence?.(listed());
 
@@ -596,14 +616,19 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   function endDevice(deviceId: string) {
+    [...streams.values()].filter((stream) => stream.device === deviceId).forEach((stream) => stream.cut!());
     sockets.forEach((seat, key) => {
-      if (seat.deviceId !== deviceId || !seat.leg.lane) {
+      if ((seat.deviceId !== deviceId && seat.visitDevice !== deviceId) || !seat.leg.lane) {
         return;
       }
 
       forget(seat);
       sendJson(seat.leg.lane, seat.leg.streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'phone removed' } satisfies WsClose);
       release(key);
+    });
+    [...legs].filter(([, leg]) => leg.seat.visitDevice === deviceId).forEach(([session, leg]) => {
+      discard(leg);
+      legs.delete(session);
     });
   }
 
@@ -696,9 +721,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: 'unavailable' } satisfies WsClose);
       return;
     }
-    const entry = door(visitor.userId);
-    if (entry === Entry.Closed) {
-      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: EDITOR_NOT_YET } satisfies WsClose);
+    const { refused } = visitOf(visitor);
+    if (refused !== null) {
+      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: refused } satisfies WsClose);
       return;
     }
     const asked = projectKeyOf(open.path, open.headers);
@@ -723,6 +748,11 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const target = targetOfSocket(open.path);
     if (choice.kind === 'unknown') {
       sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: PROJECT_UNKNOWN } satisfies WsClose);
+      return;
+    }
+    const visit = visitOf(visitor);
+    if (visit.refused !== null) {
+      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: visit.refused } satisfies WsClose);
       return;
     }
     const base = baseForProject(choice, target);
@@ -751,7 +781,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const wire = target === Target.Editor && seal ? sealedWire(seal) : openWire;
     const key = keyOf(lane, streamId);
     const leg: Leg = { local, forward, enrolled, lane, streamId, seat: null as unknown as Seat, held: null, retired: false };
-    leg.seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined, leg, project: choice.kind === 'project' ? choice.key : undefined, deviceOnly: peerSecret !== null };
+    leg.seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined, leg, project: choice.kind === 'project' ? choice.key : undefined, deviceOnly: peerSecret !== null, visitDevice: visit.device };
     local.on('message', (data, isBinary) => viewFromLocal(leg, data, isBinary));
     local.on('close', (code) => lost(leg, code));
     local.on('error', () => local.terminate());

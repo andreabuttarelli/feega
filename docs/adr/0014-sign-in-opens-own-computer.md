@@ -14,5 +14,9 @@ Teammates, guests, other accounts and a computer with phone access turned off st
 
 ## Consequences
 
-The account is as powerful as the computer: files, terminal and agents. Removing a phone stops it
-from reconnecting as a paired phone, not from using its sign-in.
+The account is as powerful as the computer: files, terminal and agents.
+
+The Feega app signs each editor session with the key it registered on that computer, so removing
+it there closes its editor and keeps it out. A request that names no device is a signed-in
+browser, which covers older apps, sites and relays. Removal therefore holds against the Feega app,
+not against someone who has the account.

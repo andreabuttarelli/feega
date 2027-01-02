@@ -17,6 +17,8 @@ import { QuietCover } from '../src/editor/QuietCover';
 import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
+import { persisted } from '../src/persisted';
+import { visitProof } from '../src/transport/phone-owner';
 import { backDriven, driveScript } from '../src/editor/drive';
 import { moveScript, placeBack } from '../src/editor/place';
 import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer';
@@ -114,7 +116,7 @@ export default function Editor() {
     }
 
     const current = api();
-    const session = current ? await (sid ? openCloudSession(current, sid) : openEditorSession(current, host)) : null;
+    const session = current ? await (sid ? openCloudSession(current, sid) : openEditorSession(current, host, await visitProof(persisted, host, Date.now()).catch(() => undefined))) : null;
     if (!current || !session) {
       router.replace('/login');
 

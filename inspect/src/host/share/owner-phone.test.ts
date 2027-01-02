@@ -6,6 +6,7 @@ import { FrameType, decodeFrame, encodeFrame, jsonFrame, jsonOf, textFrame, text
 import { hostKeyPair, signText, type HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
 import { clientFinish, clientStart, type Channel } from '../../../../packages/share-protocol/src/seal';
 import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
+import { visitClaim, visitText } from '../../../../packages/share-protocol/src/visit-device';
 import { openBook, type BookStorage } from '../phone/device-book';
 import { Pairing } from '../phone/pairing';
 import { Challenges, proofText } from '../phone/proof';
@@ -72,6 +73,7 @@ async function relayServer() {
 }
 
 type Rig = Awaited<ReturnType<typeof rig>>;
+type Claimer = (stamp?: number, deviceId?: string) => Promise<string>;
 
 const memory = (): BookStorage => {
   let text: string | null = null;
@@ -522,6 +524,54 @@ describe('a link that Feega opened by itself', () => {
     expect((await answered(opened)).type).toBe(FrameType.Error);
     expect(textsTo(opened, seat.id)).toHaveLength(0);
     expect(opened.editor.heard).toEqual([]);
+  });
+});
+
+describe('a signed-in app that says which device it is', () => {
+  const device = async () => {
+    const opened = await rig(GRANTS, away, () => true);
+    rigs.push(opened);
+    const keys = await hostKeyPair();
+    const { device: joined } = opened.phones.enroll({ token: opened.phones.open(), name: 'iPad', publicKey: keys.publicKey }) as { device: { id: string } };
+    const claim = async (stamp = Date.now(), deviceId = joined.id) => visitClaim({ deviceId, stamp, signature: await signText(keys.privateKey, visitText(HOST, deviceId, stamp)) });
+
+    return { opened, claim, id: joined.id };
+  };
+
+  const page = async (opened: Rig, claim: string | undefined) => {
+    await opened.relay.send(jsonFrame(91, FrameType.ReqHead, { method: 'GET', path: '/', headers: { 'x-feega-visitor': encodeVisitor({ ...ada, device: claim }) } }));
+
+    return (await opened.relay.next((frame) => frame.streamId === 91)).type;
+  };
+
+  it('is served while the computer knows it', async () => {
+    const { opened, claim } = await device();
+
+    expect(await page(opened, await claim())).toBe(FrameType.ResHead);
+  });
+
+  it.each([
+    ['is empty', async () => ''],
+    ['is unknown', (claim: Claimer) => claim(Date.now(), 'nobody')],
+    ['is old', (claim: Claimer) => claim(Date.now() - 60 * 60_000)],
+    ['is from the future', (claim: Claimer) => claim(Date.now() + 60 * 60_000)],
+    ['carries another stamp', async (claim: Claimer) => (await claim()).replace(/\.\d+\./, '.1.')]
+  ])('is refused when what it says %s', async (_, said) => {
+    const { opened, claim } = await device();
+
+    expect(await page(opened, await (said as (claim: Claimer) => Promise<string>)(claim))).toBe(FrameType.Error);
+  });
+
+  it('loses its open socket when removed, while a browser keeps its own', async () => {
+    const { opened, claim, id } = await device();
+    const app = await opened.connectRaw({ ...ada, device: await claim() } as typeof ada);
+    const browser = await opened.connectRaw(ada);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    opened.phones.remove(id);
+
+    expect((await app.closed()).code).toBeDefined();
+    expect(opened.relay.frames.filter((frame) => frame.streamId === browser.id && frame.type === FrameType.WsClose)).toEqual([]);
   });
 });
 

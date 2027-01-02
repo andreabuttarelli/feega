@@ -119,6 +119,22 @@ describe('when the one-time link is not available on the server', () => {
   });
 });
 
+describe('saying which phone asks', () => {
+  it('sends the device with the host', async () => {
+    const { api, calls } = apiWith(reply(200, { url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' }));
+
+    await openEditorSession(api, 'abcdefghij', 'd1.1.sig');
+
+    expect(JSON.parse(calls[0].init.body!)).toEqual({ host: 'abcdefghij', device: 'd1.1.sig' });
+  });
+
+  it('says the computer removed this phone', async () => {
+    const { api } = apiWith(reply(403, { error: 'device_refused' }));
+
+    expect(await openEditorSession(api, 'abcdefghij', 'd1.1.sig')).toEqual({ ok: false, failure: SessionFailure.Removed });
+  });
+});
+
 describe('opening a running Cloud project by its session', () => {
   it('asks for the session link and never lists hosts', async () => {
     const { api, calls } = apiWith(reply(200, { url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' }));

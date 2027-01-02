@@ -8,6 +8,7 @@ export const HOST_PATH = '/host';
 export const CLOSE_PATH = '/close';
 export const EDITOR_SOCKET_PATH = '/feega-host';
 export const EDITOR_NOT_YET = 'on your computer, click the phone icon to open it from here';
+export const DEVICE_REFUSED = 'that computer does not accept this device';
 export const GUEST_PREFIX = 'guest:';
 
 export const isGuest = (userId: string) => userId.startsWith(GUEST_PREFIX);
@@ -28,7 +29,7 @@ export function avatarUrlOf(value: unknown): string | undefined {
   return usable ? value : undefined;
 }
 
-export const encodeVisitor = (visitor: VisitorInfo) => asciiJson({ userId: visitor.userId, name: visitor.name, role: visitor.role, avatar: visitor.avatar, guest: visitor.guest });
+export const encodeVisitor = (visitor: VisitorInfo) => asciiJson({ userId: visitor.userId, name: visitor.name, role: visitor.role, avatar: visitor.avatar, guest: visitor.guest, device: visitor.device });
 
 export function decodeVisitor(header: string | null | undefined): VisitorInfo | null {
   if (!header) {
@@ -43,7 +44,7 @@ export function decodeVisitor(header: string | null | undefined): VisitorInfo | 
 
     const avatar = avatarUrlOf(value.avatar);
 
-    return { userId: value.userId!, name: value.name!, role: value.role!, ...(avatar && { avatar }), ...(value.guest === true && { guest: true as const }) };
+    return { userId: value.userId!, name: value.name!, role: value.role!, ...(avatar && { avatar }), ...(value.guest === true && { guest: true as const }), ...(typeof value.device === 'string' && { device: value.device }) };
   } catch {
     return null;
   }

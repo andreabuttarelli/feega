@@ -11,24 +11,28 @@ import type { VisitorRole } from './sessions';
 export enum HostLinkFailure {
   EditorNotAllowed = 'editor_not_allowed',
   Offline = 'host_offline',
+  DeviceRefused = 'device_refused',
   Unavailable = 'unavailable'
 }
 
 export type HostLink = { ok: true; url: string; editorOrigin: string } | { ok: false; failure: HostLinkFailure };
 
-type Input = { host: HostRow; userId: string; orgId: string; role: VisitorRole; origin: string; project?: string; now?: Date };
+type Input = { host: HostRow; userId: string; orgId: string; role: VisitorRole; origin: string; project?: string; device?: string; now?: Date };
 
 const ENTER_PATH = '/mobile/enter';
 const FRAGMENT_MARK = '#';
 const PROJECT_PARAM = 'project';
 
-export async function openHostLink(db: SupabaseClient, { host, userId, orgId, role, origin, project, now = new Date() }: Input): Promise<HostLink> {
+export async function openHostLink(db: SupabaseClient, { host, userId, orgId, role, origin, project, device, now = new Date() }: Input): Promise<HostLink> {
   const secret = relayKey();
   if (!secret) {
     return { ok: false, failure: HostLinkFailure.Unavailable };
   }
 
-  const gate = await editorGateOf({ sid: host.id, origin: visitorOrigin(host.id), secret, userId, orgId, now, fetch });
+  const gate = await editorGateOf({ sid: host.id, origin: visitorOrigin(host.id), secret, userId, orgId, now, fetch, device });
+  if (gate === EditorGate.Refused) {
+    return { ok: false, failure: HostLinkFailure.DeviceRefused };
+  }
   if (gate === EditorGate.NotYet) {
     return { ok: false, failure: HostLinkFailure.EditorNotAllowed };
   }
@@ -39,7 +43,7 @@ export async function openHostLink(db: SupabaseClient, { host, userId, orgId, ro
     return { ok: false, failure: HostLinkFailure.Unavailable };
   }
 
-  const attached = await attachTo(db, host, userId, role);
+  const attached = await attachTo(db, host, userId, role, device);
   if (!attached) {
     return { ok: false, failure: HostLinkFailure.Unavailable };
   }

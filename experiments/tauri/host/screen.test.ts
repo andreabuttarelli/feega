@@ -255,7 +255,7 @@ describe('the other computers of the account', () => {
     await expect.poll(async () => (await home.view()).computers).toEqual([{ ...ONE, online: false }]);
 
     await call(home, 'openComputer', ['other']);
-    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open Feega signed in with your account, and update it.' });
     expect(asked).toBe(0);
     expect(sent.some((order) => (order as { do: string }).do === 'remote')).toBe(false);
   });
@@ -298,7 +298,7 @@ describe('the other computers of the account', () => {
     await call(home, 'openComputer', ['other']);
     expect(lastReply()).toEqual({ ok: false, reason: 'That computer did not answer. Try again.' });
     await call(home, 'openComputer', ['other']);
-    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open Feega signed in with your account, and update it.' });
     await call(home, 'openComputer', ['other']);
     expect(lastReply()).toEqual({ ok: true });
     expect(sent).toContainEqual(expect.objectContaining({ do: 'remote', label: 'remote-other' }));
@@ -345,13 +345,13 @@ describe('a first message for another computer', () => {
 
     await call(home, 'placeSend', [ASK]);
 
-    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open Feega signed in with your account, and update it.' });
     expect(started).toBe(0);
   });
 
   it.each([
     [LinkFailure.Unreachable, 'That computer did not answer. Try again.'],
-    [LinkFailure.Refused, 'That computer did not accept this one. On it, click the phone icon, then try again.'],
+    [LinkFailure.Refused, 'That computer did not accept this one. Update Feega on it, then try again.'],
     [LinkFailure.NoAgent, 'Install Claude Code, Codex or OpenCode on that computer.'],
     [LinkFailure.TooBig, 'This message is too big to send there. Remove a picture or some text.']
   ])('says what stopped it: %s', async (failure, reason) => {

@@ -53,13 +53,13 @@ const EDITOR_WINDOW = /^(home|project)-/;
 const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
-const COMPUTER_HINT = 'On that computer, open the project and click the phone icon.';
+const COMPUTER_HINT = 'On that computer, open Feega signed in with your account, and update it.';
 const COMPUTER_RETRY = 'That computer did not answer. Try again.';
 const REMOTE_PREFIX = 'remote-';
 
 const NOT_STARTED: Record<LinkFailure, string> = {
   [LinkFailure.Unreachable]: COMPUTER_RETRY,
-  [LinkFailure.Refused]: 'That computer did not accept this one. On it, click the phone icon, then try again.',
+  [LinkFailure.Refused]: 'That computer did not accept this one. Update Feega on it, then try again.',
   [LinkFailure.NoAgent]: 'Install Claude Code, Codex or OpenCode on that computer.',
   [LinkFailure.TooBig]: 'This message is too big to send there. Remove a picture or some text.'
 };

@@ -9,6 +9,8 @@ vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
 
+import { DEVICE_REFUSED } from '../../../../../../packages/share-protocol/src/visitor';
+import { verifyToken } from '$lib/server/cloud/token';
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { dbStore } from '$lib/server/mobile/db-store';
 import { hashOf, issueCode } from '$lib/server/mobile/session-code';
@@ -116,6 +118,36 @@ describe('POST /api/v1/mobile/session', () => {
     expect(reply.status).toBe(403);
     expect(await reply.json()).toEqual({ error: 'editor_not_allowed' });
     expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('signs which device of the owner asks', async () => {
+    const db = seed();
+    as(ADA, db);
+
+    await post({ host: HID, device: 'd1.1.sig' });
+    const [row] = db.tables.mobile_session_codes as { target: string }[];
+    const token = new URL(row.target).searchParams.get('token')!;
+
+    expect(await verifyToken(token, SECRET, Date.now())).toMatchObject({ claims: { device: 'd1.1.sig' } });
+  });
+
+  it.each([1, 'x'.repeat(300)])('refuses a device that is not one: %s', async (device) => {
+    const db = seed();
+    as(ADA, db);
+
+    expect((await post({ host: HID, device })).status).toBe(400);
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('says so when the computer removed that device', async () => {
+    const db = seed();
+    as(ADA, db);
+    vi.stubGlobal('fetch', async () => new Response(DEVICE_REFUSED, { status: 502 }));
+
+    const reply = await post({ host: HID, device: 'd1.1.sig' });
+
+    expect(reply.status).toBe(403);
+    expect(await reply.json()).toEqual({ error: 'device_refused' });
   });
 
   it('says the computer is offline when nothing answers for it', async () => {
