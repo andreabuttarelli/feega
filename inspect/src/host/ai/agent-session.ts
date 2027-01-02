@@ -1,5 +1,6 @@
 import type { Reviewer } from '../governance/auto-reviewer';
 import type { Stance } from './permission-policy';
+import type { AgentQuota } from '../usage/quota';
 
 export enum ToolStatus {
   Pending = 'pending',
@@ -93,6 +94,7 @@ export type AgentSession = {
   steer?: (prompt: string, images?: Picture[]) => Promise<boolean>;
   flush?: () => void;
   answer: (id: string, optionId: string | null) => void;
+  quota?: () => Promise<AgentQuota | null>;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;
   close: () => void;
@@ -112,6 +114,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; onQuota?: (quota: AgentQuota) => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

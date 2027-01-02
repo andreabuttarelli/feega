@@ -20,6 +20,7 @@ import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 import { asOpened, realFolder } from './linked-folder';
+import { QUOTA_STATUS, QUOTA_UPDATE, quotaOf } from '../usage/quota';
 
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
@@ -373,6 +374,12 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const app = client({ name: CLIENT_NAME })
     .onNotification(methods.client.session.update, (cx) => updated(cx.params))
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
+    .onNotification(QUOTA_UPDATE, (params) => params, (cx) => {
+      const quota = quotaOf(cx.params);
+      if (quota) {
+        deps.onQuota?.(quota);
+      }
+    })
     .onRequest(methods.client.fs.readTextFile, async (cx) => {
       guarded(cx.params.path, Touch.Read);
       return { content: await deps.files.read(underOpened(cx.params.path), cx.params.line ?? undefined, cx.params.limit ?? undefined) };
@@ -402,6 +409,14 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const takesFork = (hello.agentCapabilities as { sessionCapabilities?: { fork?: object } } | undefined)?.sessionCapabilities?.fork !== undefined;
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
+
+  const takesQuota = (hello.agentCapabilities as { quota?: object } | undefined)?.quota !== undefined;
+
+  const readQuota = async () => {
+    const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<unknown>;
+
+    return quotaOf(await rawRequest.call(connection.agent, QUOTA_STATUS, {}));
+  };
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
 
@@ -551,6 +566,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     },
     ...(takesSteering && { steer }),
     answer,
+    ...(takesQuota && { quota: readQuota }),
     setMode: async (id) => {
       await connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: id });
       modeChanged(id);

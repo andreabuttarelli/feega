@@ -840,3 +840,33 @@ describe('a file an import just wrote', () => {
     expect(written).toHaveLength(1);
   });
 });
+
+describe('an agent that reports its limits', () => {
+  const openAsking = async (flags: string[]) => {
+    const heard: unknown[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE, ...flags] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, onQuota: (quota) => heard.push(quota), files: { read: async () => '', write: async () => undefined } }
+    );
+    sessions.push(session);
+
+    return { session, heard };
+  };
+
+  it('answers when asked and passes on what it sends by itself', async () => {
+    const { session, heard } = await openAsking(['quota']);
+
+    expect(await session.quota?.()).toEqual({ windows: [{ window: 'PT5H', percent: 41 }] });
+    await session.send('limits', []);
+    await eventually(() => heard.length > 0);
+
+    expect(heard).toEqual([{ windows: [{ window: 'PT5H', percent: 90 }] }]);
+  });
+
+  it('is not asked when it does not say it can', async () => {
+    const { session } = await openAsking([]);
+
+    expect(session.quota).toBeUndefined();
+  });
+});
