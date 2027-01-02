@@ -34,11 +34,12 @@
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
-  let dragging = $state<{ key: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
+  let dragging = $state<{ key: number; header: HTMLElement; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
   let resizing = $state<{ key: number; edge: Edge; x: number; y: number; rect: PanelRect } | null>(null);
   let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
+  let lifted: { section: HTMLElement; at: Point; frame: number } | null = null;
   let standalone = $state(false);
   let shellLeft = $state(RAIL_PX);
 
@@ -113,10 +114,10 @@
 
       return now && now !== panel.chat && chats.some((one) => one.id === now) ? [{ panel, now }] : [];
     });
-    untrack(() => moved.forEach(({ panel, now }) => follow(panel, now)));
+    untrack(() => moved.forEach(({ panel, now }) => renameChat(panel, now)));
   });
 
-  function follow(panel: Panel, chat: string) {
+  function renameChat(panel: Panel, chat: string) {
     const next = new Map(stores);
     next.set(chat, next.get(panel.chat)!);
     next.delete(panel.chat);
@@ -169,6 +170,7 @@
   });
 
   onDestroy(() => {
+    lifted && cancelAnimationFrame(lifted.frame);
     unlockSelect?.();
     unlockSelect = null;
     stores.forEach((store, chat) => release(chat, store));
@@ -200,7 +202,7 @@
     chatPanels.held.add(panel.key);
     unlockSelect?.();
     unlockSelect = lockSelect();
-    dragging = { key: panel.key, dx: event.clientX - rect.x, dy: event.clientY - rect.y, x: event.clientX, y: event.clientY, moved: false };
+    dragging = { key: panel.key, header: event.currentTarget as HTMLElement, dx: event.clientX - rect.x, dy: event.clientY - rect.y, x: event.clientX, y: event.clientY, moved: false };
   }
 
   const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
@@ -215,25 +217,66 @@
       if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < LIFT_PX) {
         return;
       }
+      const { header } = dragging;
       dragging = { ...dragging, moved: true };
-      (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+      header.setPointerCapture?.(event.pointerId);
+      chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
+      lifted = { section: header.closest('section')!, at: atPointer(event), frame: 0 };
     }
-    chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
+    follow(atPointer(event));
     const side = sideAt(event);
-    ghost = dockHint(chatPanels.layout, dragging.key, side && PANEL_SIDE[side], atPointer(event), view);
+    hint(side && dockHint(chatPanels.layout, dragging.key, PANEL_SIDE[side], atPointer(event), view));
   }
 
-  function drop(panel: Panel, event: PointerEvent) {
+  function follow(at: Point) {
+    if (!lifted) {
+      return;
+    }
+    lifted.at = at;
+    lifted.frame ||= requestAnimationFrame(paintLifted);
+  }
+
+  function paintLifted() {
+    if (!lifted || !dragging) {
+      return;
+    }
+    const { x, y } = rectsOf(move(chatPanels.layout, dragging.key, lifted.at), view).get(dragging.key)!;
+    lifted.frame = 0;
+    lifted.section.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  function hint(next: PanelRect | null) {
+    if (next?.x !== ghost?.x || next?.w !== ghost?.w) {
+      ghost = next;
+    }
+  }
+
+  function land() {
+    if (!lifted || !dragging) {
+      return;
+    }
+    cancelAnimationFrame(lifted.frame);
+    paintLifted();
+    chatPanels.set(move(chatPanels.layout, dragging.key, lifted.at));
+    lifted = null;
+  }
+
+  function drop(event: PointerEvent) {
+    if (!dragging) {
+      return;
+    }
+    const { key, header } = dragging;
     const side = sideAt(event);
-    if (dragging?.moved && side !== null) {
+    land();
+    if (dragging.moved && side !== null) {
       chatPanels.set(dropPanel(chatPanels.layout, dragging.key, PANEL_SIDE[side], atPointer(event)));
     }
     dragging = null;
     ghost = null;
     unlockSelect?.();
     unlockSelect = null;
-    if (!(event.currentTarget as HTMLElement).closest('section')!.contains(document.activeElement)) {
-      chatPanels.held.delete(panel.key);
+    if (!header.closest('section')?.contains(document.activeElement)) {
+      chatPanels.held.delete(key);
     }
   }
 
@@ -270,7 +313,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} onpointermove={drag} onpointerup={drop} onpointercancel={drop} />
 
 <div class="panels" data-testid="chat-panels">
   {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y + top}px" style:width="{ghost.w}px" style:height="{ghost.h}px" style:z-index={ChatZ.Over} data-testid="panel-landing"></div>{/if}
@@ -297,7 +340,7 @@
       onfocusin={() => touch(panel)}
       onfocusout={(event) => leave(panel, event)}
     >
-      <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
+      <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)}>
         <ChatPanelHead
           chat={panel.chat}
           tohost={shared.tohost}
@@ -375,6 +418,10 @@
   .panel.resizing {
     transition: none;
     user-select: none;
+  }
+
+  .panel.dragging {
+    will-change: transform;
   }
 
   .panel-divider {
