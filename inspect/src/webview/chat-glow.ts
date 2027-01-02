@@ -1,77 +1,51 @@
-type Rgb = readonly [number, number, number];
-type GlowPoint = { rgb: Rgb; x: number; y: number; reach: number; speed: number; phase: number };
+type Wave = { x: number; reach: number; lift: number; speed: number; phase: number };
 
-export const GLOW_CELL_PX = 6;
-export const GLOW_HEIGHT_PX = 180;
+export const GLOW_HEIGHT_PX = 96;
 export const GLOW_STEPS_PER_SECOND = 14;
 
-const BLUE: Rgb = [52, 110, 255];
-const DEEP_BLUE: Rgb = [24, 58, 190];
-const ICE: Rgb = [150, 185, 255];
-const ORANGE: Rgb = [255, 106, 0];
-const AMBER: Rgb = [255, 160, 64];
+const DOT_GAP_PX = 8;
+const DOT_MIN_PX = 0.5;
+const DOT_MAX_PX = 1.7;
+const MAX_ALPHA = 0.75;
+const FAINTEST = 0.06;
+const DRIFT = 0.16;
+const BREATH = 0.25;
+const SHIMMER = 0.14;
+const TURN = Math.PI * 2;
 
-const POINTS: readonly GlowPoint[] = [
-  { rgb: DEEP_BLUE, x: 0.08, y: 1, reach: 0.34, speed: 0.31, phase: 0 },
-  { rgb: BLUE, x: 0.34, y: 1.05, reach: 0.3, speed: 0.43, phase: 2.1 },
-  { rgb: ORANGE, x: 0.6, y: 1.1, reach: 0.24, speed: 0.37, phase: 4.4 },
-  { rgb: AMBER, x: 0.72, y: 1.2, reach: 0.16, speed: 0.59, phase: 1.2 },
-  { rgb: BLUE, x: 0.94, y: 1, reach: 0.28, speed: 0.29, phase: 3.3 },
-  { rgb: ICE, x: 0.46, y: 1.15, reach: 0.14, speed: 0.67, phase: 5.2 }
+const WAVES: readonly Wave[] = [
+  { x: 0.12, reach: 0.2, lift: 0.8, speed: 0.31, phase: 0 },
+  { x: 0.5, reach: 0.24, lift: 1, speed: 0.43, phase: 2.1 },
+  { x: 0.86, reach: 0.18, lift: 0.7, speed: 0.37, phase: 4.4 }
 ];
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const BAYER_SIDE = 4;
-const BAYER_CELLS = BAYER_SIDE * BAYER_SIDE;
-const DRIFT_X = 0.14;
-const DRIFT_Y = 0.22;
-const BREATH = 0.18;
-const LEVELS = 5;
-const MAX_ALPHA = 170;
-const EDGE_NOISE = 0.22;
-const CHANNELS = 4;
-
-const thresholdAt = (x: number, y: number) => (BAYER[(y % BAYER_SIDE) * BAYER_SIDE + (x % BAYER_SIDE)] + 0.5) / BAYER_CELLS;
-
-const placed = (seconds: number) =>
-  POINTS.map(({ rgb, x, y, reach, speed, phase }) => {
+const liftAt = (across: number, seconds: number): number =>
+  WAVES.reduce((most, { x, reach, lift, speed, phase }) => {
     const turn = seconds * speed + phase;
+    const off = (across - x - Math.sin(turn) * DRIFT) / reach;
 
-    return { rgb, x: x + Math.sin(turn) * DRIFT_X, y: y + Math.cos(turn * 1.3) * DRIFT_Y, reach: reach * (1 + Math.sin(turn * 1.7) * BREATH) };
-  });
+    return Math.max(most, lift * (1 + Math.cos(turn * 1.7) * BREATH) * Math.exp(-off * off));
+  }, 0);
 
-export function paintGlow(pixels: Uint8ClampedArray, columns: number, rows: number, seconds: number): void {
-  const points = placed(seconds);
+export function paintGlow(context: CanvasRenderingContext2D, width: number, shades: string[], seconds: number): void {
+  context.clearRect(0, 0, width, GLOW_HEIGHT_PX);
 
-  for (let row = 0; row < rows; row += 1) {
-    const v = (row + 0.5) / rows;
+  for (let x = DOT_GAP_PX / 2; x < width; x += DOT_GAP_PX) {
+    const lift = liftAt(x / width, seconds);
 
-    for (let column = 0; column < columns; column += 1) {
-      const u = (column + 0.5) / columns;
-      const threshold = thresholdAt(column, row);
-      let light = 0;
-      let best = 0;
-      let rgb = BLUE;
+    for (let y = GLOW_HEIGHT_PX - DOT_GAP_PX / 2; y > 0; y -= DOT_GAP_PX) {
+      const depth = y / GLOW_HEIGHT_PX;
+      const light = Math.min(1, lift * depth * depth * (1 + Math.sin(seconds * 2 + x * 0.05 + y * 0.11) * SHIMMER));
 
-      for (const [index, point] of points.entries()) {
-        const dx = (u - point.x) / point.reach;
-        const dy = (v - point.y) / 0.7;
-        const weight = Math.exp(-(dx * dx + dy * dy));
-        const ranked = weight * (1 + (index % 2 ? threshold : 1 - threshold) * EDGE_NOISE);
-        light += weight;
-
-        if (ranked > best) {
-          best = ranked;
-          rgb = point.rgb;
-        }
+      if (light < FAINTEST) {
+        continue;
       }
 
-      const level = Math.min(LEVELS, Math.floor(Math.min(1, light) * v * LEVELS + threshold));
-      const at = (row * columns + column) * CHANNELS;
-      pixels[at] = rgb[0];
-      pixels[at + 1] = rgb[1];
-      pixels[at + 2] = rgb[2];
-      pixels[at + 3] = (level / LEVELS) * MAX_ALPHA;
+      context.globalAlpha = light * MAX_ALPHA;
+      context.fillStyle = shades[Math.min(shades.length - 1, Math.floor(light * shades.length))];
+      context.beginPath();
+      context.arc(x, y, DOT_MIN_PX + light * (DOT_MAX_PX - DOT_MIN_PX), 0, TURN);
+      context.fill();
     }
   }
 }

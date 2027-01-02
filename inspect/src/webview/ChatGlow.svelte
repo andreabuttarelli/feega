@@ -1,18 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { GLOW_CELL_PX, GLOW_HEIGHT_PX, GLOW_STEPS_PER_SECOND, paintGlow } from './chat-glow';
+  import { colorOf } from '../../../packages/faces/src';
+  import { GLOW_HEIGHT_PX, GLOW_STEPS_PER_SECOND, paintGlow } from './chat-glow';
 
   const MS_PER_SECOND = 1000;
   const FADE_MS = 700;
-  const ROWS = GLOW_HEIGHT_PX / GLOW_CELL_PX;
+
+  let { color }: { color: string } = $props();
 
   let canvas = $state<HTMLCanvasElement>();
   let width = $state(0);
   let shown = $state(true);
   let still = $state(false);
 
-  const columns = $derived(Math.ceil(width / GLOW_CELL_PX));
+  const shades = $derived(colorOf(color).ramp);
 
   onMount(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,17 +33,15 @@
 
   $effect(() => {
     const context = canvas?.getContext('2d');
-    if (!context || !columns || !shown) {
+    if (!context || !width || !shown) {
       return;
     }
 
-    context.canvas.width = columns;
-    context.canvas.height = ROWS;
-    const image = context.createImageData(columns, ROWS);
-    const paint = () => {
-      paintGlow(image.data, columns, ROWS, performance.now() / MS_PER_SECOND);
-      context.putImageData(image, 0, 0);
-    };
+    const ratio = window.devicePixelRatio;
+    context.canvas.width = width * ratio;
+    context.canvas.height = GLOW_HEIGHT_PX * ratio;
+    context.scale(ratio, ratio);
+    const paint = () => paintGlow(context, width, shades, performance.now() / MS_PER_SECOND);
 
     paint();
     if (still) {
@@ -55,7 +55,7 @@
 </script>
 
 <div class="chat-glow" aria-hidden="true" data-testid="chat-glow" data-still={still} bind:clientWidth={width} style:height={`${GLOW_HEIGHT_PX}px`} transition:fade={{ duration: FADE_MS }}>
-  <canvas bind:this={canvas} style:width={`${columns * GLOW_CELL_PX}px`}></canvas>
+  <canvas bind:this={canvas}></canvas>
 </div>
 
 <style>
@@ -70,7 +70,7 @@
 
   canvas {
     display: block;
+    width: 100%;
     height: 100%;
-    image-rendering: pixelated;
   }
 </style>

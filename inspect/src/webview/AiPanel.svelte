@@ -50,7 +50,7 @@
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
-  import { nameOf } from './chat-face';
+  import { faceOfChat, nameOf } from './chat-face';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
@@ -1442,7 +1442,7 @@
 <svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && !side && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
-  {#if busy}<ChatGlow />{/if}
+  {#if busy}<ChatGlow color={(store.chat ? faceOfChat(ai.chats, store.chat) : shownFace).color} />{/if}
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
   <header>
