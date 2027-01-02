@@ -98,7 +98,12 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     toProject: (key: string, draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceProject, key, draft),
     toFolder: (draft: CarriedDraft): Promise<boolean> => ipcRenderer.invoke(Channel.PlaceFolder, draft),
     take: (): Promise<CarriedDraft | null> => ipcRenderer.invoke(Channel.PlaceTake),
-    on: (handle: (draft: CarriedDraft) => void) => void ipcRenderer.on(Channel.PlaceCarry, (_event, draft: CarriedDraft) => handle(draft)),
+    on: (handle: (draft: CarriedDraft) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, draft: CarriedDraft) => handle(draft);
+      ipcRenderer.on(Channel.PlaceCarry, listener);
+
+      return () => ipcRenderer.removeListener(Channel.PlaceCarry, listener);
+    },
     url: (url: string) => void ipcRenderer.invoke(Channel.OpenUrl, url)
   },
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),

@@ -560,6 +560,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.dir = dir;
     project.root = root;
     project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
+    readyLabels.delete(project.label);
     projects.push(project);
     watchOpen();
     refreshChats();
@@ -924,7 +925,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const takeChat = (label: string): string | null => {
     const project = byLabel(label);
-    if (!project) {
+    if (!project || !project.dir) {
       return null;
     }
     readyLabels.add(label);

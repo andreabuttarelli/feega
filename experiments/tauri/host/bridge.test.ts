@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { HomeBridge } from '../../../inspect/src/webview/home/home-bridge';
+import type { PlaceBridge } from '../../../inspect/src/webview/host';
 
 const SOURCE = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
 
-type Shell = { home: HomeBridge; immersive: (on: boolean) => void; pathOf: (file: { name: string; size: number; lastModified: number }) => string | undefined; opensFolder: (file: { name: string; size: number; lastModified: number }) => boolean };
+type Shell = { home: HomeBridge; place: PlaceBridge; immersive: (on: boolean) => void; pathOf: (file: { name: string; size: number; lastModified: number }) => string | undefined; opensFolder: (file: { name: string; size: number; lastModified: number }) => boolean };
 type Dropped = { name: string; size: number; modified: number; path: string; folder?: boolean };
 
 const page = (label = 'home-1', kept = new Map<string, string>()) => {
   const handlers: ((heard: { payload: unknown }) => void)[] = [];
   const events = new Map<string, (payload: unknown) => void>();
   const sent: [string, unknown][] = [];
+  let listening = 0;
   const window = {
     feegaDesktop: undefined as Shell | undefined,
     feegaDropped: undefined as ((files: Dropped[]) => void) | undefined,
@@ -19,9 +21,19 @@ const page = (label = 'home-1', kept = new Map<string, string>()) => {
     __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label } },
       transformCallback: (handle: (heard: { payload: unknown }) => void) => handlers.push(handle) - 1,
-      invoke: async (command: string, args: { event: string; handler: number; method: string }) => {
+      invoke: async (command: string, args: { event: string; handler: number; method: string; eventId?: number }) => {
         sent.push([command, args]);
-        command === 'plugin:event|listen' && events.set(args.event, (payload) => handlers[args.handler]({ payload }));
+        if (command === 'plugin:event|listen') {
+          events.set(args.event, (payload) => handlers[args.handler]({ payload }));
+          listening += 1;
+
+          return listening;
+        }
+        if (command === 'plugin:event|unlisten') {
+          events.delete(args.event);
+
+          return;
+        }
 
         return command === 'home_call' && args.method === 'state' ? { documents: '/docs' } : undefined;
       }
@@ -32,6 +44,27 @@ const page = (label = 'home-1', kept = new Map<string, string>()) => {
 
   return { home: window.feegaDesktop!.home, shell: window.feegaDesktop!, drop: (files: Dropped[]) => window.feegaDropped!(files), sent, emit: (event: string, payload: unknown = null) => events.get(event)?.(payload) };
 };
+
+describe('a place listener that is removed', () => {
+  it('stops hearing carried drafts and tells the app', async () => {
+    const { shell, emit, sent } = page();
+    const heard: unknown[] = [];
+    const stop = shell.place.on((draft) => heard.push(draft));
+    emit('desk:place', { text: 'one' });
+    stop();
+    emit('desk:place', { text: 'two' });
+    await new Promise((done) => setTimeout(done, 5));
+
+    expect(heard).toEqual([{ text: 'one' }]);
+    expect(sent).toContainEqual(['plugin:event|unlisten', expect.objectContaining({ event: 'desk:place', eventId: expect.any(Number) })]);
+  });
+
+  it('lets the editor remove its listeners', () => {
+    const capability = JSON.parse(readFileSync(new URL('../src/editor-capability.json', import.meta.url), 'utf8')) as { permissions: string[] };
+
+    expect(capability.permissions).toContain('core:event:allow-unlisten');
+  });
+});
 
 describe('a new product asked before the home screen is listening', () => {
   it('is handed over once it listens, after the state it reads, and only once', async () => {

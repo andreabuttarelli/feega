@@ -19,7 +19,7 @@ export enum ArchiveReason {
 
 export type ChatRow = ChatMeta & { archived: boolean; archiveReason?: ArchiveReason };
 
-export const isPersonArchived = (row: Pick<ChatRow, 'archived' | 'archiveReason'>): boolean => row.archived && row.archiveReason !== ArchiveReason.Cap;
+export const isPersonArchived = (row: Partial<Pick<ChatRow, 'archived' | 'archiveReason'>>): boolean => row.archived === true && row.archiveReason !== ArchiveReason.Cap;
 
 type ArchiveChange = { archived: boolean; archiveReason?: ArchiveReason };
 

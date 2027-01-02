@@ -13,6 +13,7 @@ import { NO_UPGRADE } from '../host/ai/model-upgrade';
 import AiPanel from './AiPanel.svelte';
 import { ai } from './ai-state.svelte';
 import { placeCarry } from './place-carry.svelte';
+import { liveProps } from './live-props.svelte';
 import { desk } from './desk-state.svelte';
 import { ProjectKind, ProjectStatus } from './project-menu';
 import { OWN_NOTE, PlaceRowKind } from './chat-place';
@@ -23,7 +24,7 @@ const shell = vi.hoisted(() => ({
     toProject: vi.fn(async () => true),
     toFolder: vi.fn(async () => true),
     take: vi.fn(async (): Promise<unknown> => null),
-    on: vi.fn(),
+    on: vi.fn(() => () => undefined),
     url: vi.fn()
   }
 }));
@@ -52,7 +53,7 @@ const home = { send: () => false, fresh: false, glows: false, face: null, rows: 
 let mounted: ReturnType<typeof mount> | null = null;
 let tohost = vi.fn<(message: HostMessage) => void>();
 
-const open = () => {
+const ready = () => {
   desk.state = state() as never;
   Object.assign(ai, {
     agents: [{ id: 'claude', label: 'Claude Code', installed: true, adapter: false, install: '' }],
@@ -75,6 +76,10 @@ const open = () => {
     queue: []
   });
   tohost = vi.fn();
+};
+
+const open = () => {
+  ready();
   mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, home: home as never, placeMain: true, placeProject: 'shop', placeAtHome: false, tohost, capture: async () => null } });
   flushSync();
 };
@@ -154,6 +159,38 @@ describe('where a new chat runs on the desktop', () => {
     flushSync();
 
     expect(field()?.value).toBe('from another project');
+  });
+
+  it('asks again for a draft when the home page receives its project', async () => {
+    ready();
+    const draft = { text: 'moved with me', pictures: [], files: [], pasted: [], stills: [] };
+    shell.place.take.mockResolvedValueOnce(null);
+    shell.place.take.mockResolvedValueOnce(draft);
+    const props = liveProps({ context: null, column: true, home: home as never, placeMain: true, placeProject: undefined as string | undefined, placeAtHome: true, tohost, capture: async () => null });
+    mounted = mount(AiPanel, { target: document.body, props });
+    flushSync();
+    await Promise.resolve();
+    flushSync();
+
+    props.placeAtHome = false;
+    props.placeProject = '/work/blog';
+    flushSync();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+
+    expect(shell.place.take).toHaveBeenCalledTimes(2);
+    expect(field()?.value).toBe('moved with me');
+  });
+
+  it('stops listening for carried drafts when unmounted', () => {
+    const stop = vi.fn();
+    shell.place.on.mockReturnValueOnce(stop);
+    open();
+    unmount(mounted!);
+    mounted = null;
+
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('goes away after the first message', () => {

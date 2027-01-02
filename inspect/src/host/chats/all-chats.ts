@@ -124,7 +124,8 @@ export const indexReader = (limit: number = Number.POSITIVE_INFINITY) => {
       const found = statSync(join(project.chats, INDEX_FILE));
       stamp = `${found.mtimeMs}:${found.size}`;
     } catch {
-      return read.get(project.key)?.rows ?? [];
+      read.delete(project.key);
+      return [];
     }
     const known = read.get(project.key);
     if (known?.stamp === stamp) {

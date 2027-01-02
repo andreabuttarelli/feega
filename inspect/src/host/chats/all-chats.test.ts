@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -131,6 +131,24 @@ describe('all chats', () => {
     expect(chatExists(shared.dir, 'theirs', 'ada')).toBe(false);
     expect(chatExists(shared.dir, 'local', 'ada')).toBe(true);
     expect(chatExists(shared.dir, 'theirs')).toBe(false);
+  });
+
+  it('stops listing chats when the index is deleted', () => {
+    const shared = project('gone');
+    writeIndex(shared, [chat('one', 10)]);
+    expect(allChats([shared]).map((row) => row.chat)).toEqual(['one']);
+    rmSync(join(shared.dir, '.feega', 'chats', 'index.json'));
+    expect(allChats([shared])).toEqual([]);
+    expect(chatExists(shared.dir, 'one')).toBe(false);
+  });
+
+  it('stops listing chats when the chats folder is deleted', () => {
+    const shared = project('folder-gone');
+    writeIndex(shared, [chat('one', 10)]);
+    expect(allChats([shared]).map((row) => row.chat)).toEqual(['one']);
+    rmSync(join(shared.dir, '.feega', 'chats'), { recursive: true });
+    expect(allChats([shared])).toEqual([]);
+    expect(chatExists(shared.dir, 'one')).toBe(false);
   });
 
   it('marks the chats a project has on the scene', () => {

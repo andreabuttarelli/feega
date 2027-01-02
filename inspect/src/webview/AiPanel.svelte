@@ -144,6 +144,7 @@
   import ChatFooter from './ChatFooter.svelte';
   import PlaceChip from './PlaceChip.svelte';
   import { placeCarry } from './place-carry.svelte';
+  import { takeOnce } from './take-once';
   import { computerOf, desktopSections, firstChoice, placesOf, PlaceRowKind, PlaceWhere, type PlaceChoice, type PlaceInput, type PlaceRow } from './chat-place';
   import type { CarriedDraft } from './carried-draft';
   import { desk } from './desk-state.svelte';
@@ -895,10 +896,16 @@
 
   async function moveDraft(work: (draft: CarriedDraft) => Promise<boolean>) {
     const draft = draftNow();
-    clearDraft();
-    if (!(await work(draft))) {
+    try {
+      if (!(await work(draft))) {
+        applyDraft(draft);
+        return;
+      }
+    } catch {
       applyDraft(draft);
+      return;
     }
+    clearDraft();
   }
 
   async function placePick(row: PlaceRow) {
@@ -937,6 +944,20 @@
     }
   }
 
+  const placeTaken = takeOnce();
+  const placeKeyNow = $derived(placeAtHome ? 'home' : `project:${placeProject ?? ''}`);
+
+  $effect(() => {
+    if (!placeMain || !desktopShell?.place || !placeTaken(placeKeyNow)) {
+      return;
+    }
+    void desktopShell.place.take().then((draft) => {
+      if (draft) {
+        placeCarry.draft = draft;
+      }
+    });
+  });
+
   $effect(() => {
     const draft = placeCarry.draft;
     if (!draft || !placeMain) {
@@ -959,12 +980,11 @@
     const hear = (draft: CarriedDraft) => {
       placeCarry.draft = draft;
     };
-    desktopShell.place.on(hear);
-    void desktopShell.place.take().then((draft) => {
-      if (draft) {
-        hear(draft);
-      }
-    });
+    const stop = desktopShell.place.on(hear);
+
+    return () => {
+      stop?.();
+    };
   });
 
   async function shoot() {

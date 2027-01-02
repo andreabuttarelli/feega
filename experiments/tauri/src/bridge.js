@@ -5,7 +5,15 @@
   }
   const invoke = (command, args) => internals.invoke(command, args);
   const label = internals.metadata.currentWindow.label;
-  const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
+  const listen = (event, handle) => {
+    let active = true;
+    const id = invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => active && handle(heard.payload)) });
+
+    return () => {
+      active = false;
+      void Promise.resolve(id).then((eventId) => invoke('plugin:event|unlisten', { event, eventId }));
+    };
+  };
   const call = (method, ...args) => invoke('home_call', { method, args });
   const placeCall = (method, ...args) => invoke('place_call', { method, args });
   const send = (method, ...args) => void call(method, ...args);
@@ -46,7 +54,7 @@
       toProject: (key, draft) => placeCall('placeProject', key, draft),
       toFolder: (draft) => placeCall('placeFolder', draft),
       take: () => placeCall('placeTake'),
-      on: (handle) => void listen('desk:place', handle),
+      on: (handle) => listen('desk:place', handle),
       url: (url) => void placeCall('placeUrl', url)
     }
   }));
