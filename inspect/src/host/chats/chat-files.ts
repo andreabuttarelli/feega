@@ -156,8 +156,10 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
     return text.split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
   }
 
+  const keepOutOfGit = (): Promise<void> => writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
+
   async function writeTranscript(id: string, items: Item[]): Promise<void> {
-    await writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
+    await keepOutOfGit();
     await writeAtomic(transcriptIn(root, id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
   }
 
@@ -182,6 +184,7 @@ export function chatFiles(root: string, keeper?: string, older: OlderHome = noOl
     for (const row of Object.values(rows)) {
       row.face ??= lookForChat(row.id);
     }
+    await keepOutOfGit();
     await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
   };
 

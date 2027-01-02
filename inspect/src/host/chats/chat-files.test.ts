@@ -139,3 +139,11 @@ it('stores a face for every chat of the index at the first save, and keeps the s
   expect(index.one.face).toEqual(lookForChat('one'));
   expect(index.chosen.face).toEqual(own);
 });
+
+it('keeps the chats out of git from the first write, a chat with no message too', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'chats-git-'));
+
+  await chatFilesOf(() => project).save(meta, []);
+
+  expect(readFileSync(join(project, '.feega/chats/.gitignore'), 'utf8')).toBe('*\n');
+});
