@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Archive from '@lucide/svelte/icons/archive';
   import Blocks from '@lucide/svelte/icons/blocks';
+  import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import Columns2 from '@lucide/svelte/icons/columns-2';
@@ -42,6 +43,7 @@
   import type { AllChat } from '../host/chats/all-chats';
   import { chatLook } from './chat-look';
   import { ChatState, DeskAct, ringArc, type MenuProject } from './project-menu';
+  import { FILTER_NAME_MAX, cleanName, emptyFilter, filterLabelOf, filterOn, inFilter, nameOk, waitTip, waitingOutside, type NamedSelection, type ProjectFilterState } from './project-filter';
 
   type Props = {
     open?: boolean;
@@ -53,6 +55,10 @@
     team: string | null;
     usage?: number | null;
     onact: (act: DeskAct, key?: string, chat?: string) => void;
+    filter?: ProjectFilterState;
+    selections?: NamedSelection[];
+    local?: boolean;
+    ontoast?: (text: string, action?: { label: string; run: () => void } | null) => void;
     onnewchat?: () => void;
     onusage?: () => void;
     waiting: boolean;
@@ -69,21 +75,21 @@
   const PAGE_ROWS = 60;
   const FACE_ROWS = 6;
   const FACE_PX = 28;
-  const ALL = 'all';
-  const ARCHIVED = 'archived';
   const MENU_W = 180;
   const MENU_H = 190;
   const CALM = '(prefers-reduced-motion: reduce)';
 
-  let { open = $bindable(false), projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
+  let { open = $bindable(false), projects = [], chats, currentChat = null, currentProject = '', account, team, usage = null, onact, filter, selections = [], local = false, ontoast, onnewchat = () => undefined, onusage, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let adding = $state(false);
   let face = $state(false);
   let filterOpen = $state(false);
   let phonePanel = $state<PhonePanel>();
-  let filter = $state(ALL);
+  let archivedOnly = $state(false);
+  let localProject = $state('');
   let query = $state('');
   let limit = $state(PAGE_ROWS);
+  let searchElsewhere = $state(false);
   let picked = $state<{ project: string; chat: string } | null>(null);
   let shownProject = currentProject;
   let shownChat = currentChat;
@@ -94,6 +100,11 @@
   let renaming = $state<string | null>(null);
   let renameField = $state<HTMLInputElement>();
   let draft = $state('');
+  let filterMenu = $state<HTMLElement | null>(null);
+  let savingSelection = $state(false);
+  let renamingSelection = $state<string | null>(null);
+  let selectionField = $state<HTMLInputElement>();
+  let selectionDraft = $state('');
   let importing = $state(false);
 
   const active = $derived(calm || globalThis.matchMedia?.(CALM).matches ? null : (hovered ?? focused));
@@ -125,37 +136,35 @@
   });
   const archivedOf = (chat: AllChat): boolean => chat.archived === true;
   const liveOf = (chat: AllChat): boolean => !archivedOf(chat) || chat.state === ChatState.Working;
-  const projectNames = $derived([...new Set(list.filter(liveOf).map((chat) => chat.projectName).filter((name) => name !== ''))]);
+  const shownFilter = $derived(filter ?? emptyFilter());
+  const localNames = $derived([...new Set(list.filter(liveOf).map((chat) => chat.projectName).filter((name) => name !== ''))]);
+  const inSelection = (chat: AllChat): boolean => (local ? localProject === '' || chat.projectName === localProject : inFilter(shownFilter, chat.project));
   const searchText = (chat: AllChat): string => `${chat.title} ${chat.last ?? ''} ${chat.projectName} ${chat.agent} ${metaOf(chat)}`.toLowerCase();
-  const filtered = $derived.by(() => {
-    const needle = query.trim().toLowerCase();
-
-    return list.filter((chat) => {
-      const archived = archivedOf(chat);
-      if (filter === ARCHIVED) {
-        return archived && (!needle || searchText(chat).includes(needle));
-      }
-      if (!liveOf(chat)) {
-        return false;
-      }
-      if (filter !== ALL && chat.projectName !== filter) {
-        return false;
-      }
-
-      return !needle || searchText(chat).includes(needle);
-    });
-  });
+  const baseOf = (chat: AllChat): boolean => (archivedOnly ? archivedOf(chat) : liveOf(chat));
+  const needleNow = $derived(query.trim().toLowerCase());
+  const matchesNow = (chat: AllChat): boolean => !needleNow || searchText(chat).includes(needleNow);
+  const inside = $derived(list.filter((chat) => baseOf(chat) && inSelection(chat) && matchesNow(chat)));
+  const outside = $derived(!local && needleNow ? list.filter((chat) => baseOf(chat) && !inFilter(shownFilter, chat.project) && matchesNow(chat)) : []);
+  const showOther = $derived(needleNow !== '' && inside.length === 0 && outside.length > 0);
+  const filtered = $derived(showOther && searchElsewhere ? list.filter((chat) => baseOf(chat) && matchesNow(chat)) : inside);
   const rows = $derived(filtered.slice(0, limit));
   const more = $derived(filtered.length - rows.length);
-  const recent = $derived(list.filter(liveOf).slice(0, FACE_ROWS));
-  const filterLabel = $derived(filter === ALL ? 'all projects' : filter);
+  const recent = $derived((local ? list.filter(liveOf) : list.filter((chat) => liveOf(chat) && inFilter(shownFilter, chat.project))).slice(0, FACE_ROWS));
+  const filterLabel = $derived(local ? (archivedOnly ? 'archived' : localProject || 'all projects') : filterLabelOf(shownFilter, projects));
+  const waitingCount = $derived(local ? 0 : waitingOutside(shownFilter, list));
+  const waitMessage = $derived(waitTip(waitingCount));
   const accountState = $derived(waiting ? AccountState.Waiting : account ? AccountState.SignedIn : AccountState.SignedOut);
   const importAgent = $derived(list.find((chat) => current(chat))?.agent ?? null);
 
   $effect(() => {
     query;
-    filter;
+    shownFilter.keys;
+    shownFilter.folders;
+    shownFilter.name;
+    archivedOnly;
+    localProject;
     limit = PAGE_ROWS;
+    searchElsewhere = false;
   });
 
   $effect(() => {
@@ -273,6 +282,115 @@
     toHost({ kind: ToHost.AiDelete, chat: chat.chat });
   }
 
+  const rowKeys = (): HTMLElement[] => [...(filterMenu?.querySelectorAll<HTMLElement>('[data-filter-row]') ?? [])];
+
+  function filterKeys(event: KeyboardEvent) {
+    if (event.target instanceof HTMLInputElement) {
+      return;
+    }
+    const rows = rowKeys();
+    if (rows.length === 0) {
+      return;
+    }
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (at < 0 ? (step > 0 ? 0 : rows.length - 1) : (at + step + rows.length) % rows.length);
+      rows[next]?.focus();
+    }
+  }
+
+  function rowPick(event: KeyboardEvent, run: () => void) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      run();
+    }
+  }
+
+  function pickAll() {
+    onact(DeskAct.FilterAll);
+    filterOpen = false;
+  }
+
+  function pickProject(key: string) {
+    onact(DeskAct.FilterOnly, key);
+    filterOpen = false;
+  }
+
+  function toggleProject(key: string) {
+    onact(DeskAct.FilterToggle, key);
+  }
+
+  function projectClick(event: MouseEvent, key: string) {
+    if (event.metaKey || event.ctrlKey) {
+      toggleProject(key);
+      return;
+    }
+    pickProject(key);
+  }
+
+  function projectChecked(key: string): boolean {
+    return !filterOn(shownFilter) || shownFilter.keys.includes(key);
+  }
+
+  function pickNamed(name: string) {
+    onact(DeskAct.FilterNamed, name);
+    filterOpen = false;
+  }
+
+  function beginSelectionSave() {
+    renamingSelection = null;
+    savingSelection = true;
+    selectionDraft = '';
+  }
+
+  function beginSelectionRename(name: string) {
+    savingSelection = false;
+    renamingSelection = name;
+    selectionDraft = name;
+  }
+
+  function selectionKey(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitSelection();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      savingSelection = false;
+      renamingSelection = null;
+    }
+  }
+
+  function commitSelection() {
+    if (savingSelection) {
+      const name = cleanName(selectionDraft);
+      savingSelection = false;
+      if (!name || !nameOk(selections, name)) {
+        return;
+      }
+      onact(DeskAct.FilterSave, name);
+      return;
+    }
+    if (!renamingSelection) {
+      return;
+    }
+    const old = renamingSelection;
+    const name = cleanName(selectionDraft);
+    renamingSelection = null;
+    if (!name || name === old || !nameOk(selections, name, old)) {
+      return;
+    }
+    onact(DeskAct.FilterRename, old, name);
+  }
+
+  function removeSelection(selection: NamedSelection) {
+    onact(DeskAct.FilterDelete, selection.name);
+    ontoast?.(`Deleted ${selection.name}`, { label: 'Undo', run: () => onact(DeskAct.FilterRestore, selection.name, JSON.stringify(selection.folders)) });
+  }
+
   function openAtSide(chat: AllChat) {
     menu = null;
     if (openChats.bring(chat.chat, currentChat)) {
@@ -336,9 +454,26 @@
     }
   });
 
+  $effect(() => {
+    if (savingSelection || renamingSelection) {
+      selectionField?.focus();
+    }
+  });
+
+  $effect(() => {
+    if (!filterOpen) {
+      savingSelection = false;
+      renamingSelection = null;
+      return;
+    }
+    queueMicrotask(() => rowKeys()[0]?.focus());
+  });
+
   function closePop() {
     face = false;
     filterOpen = false;
+    savingSelection = false;
+    renamingSelection = null;
     menu = null;
   }
 
@@ -366,6 +501,14 @@
   </RailTip>
 {/snippet}
 
+{#snippet filterButton()}
+  <button type="button" class="filter-btn" aria-label="Filter chats by project" aria-expanded={filterOpen} data-testid="rail-filter" title={waitingCount > 0 ? waitMessage : undefined} onclick={() => (filterOpen = !filterOpen)}>
+    <span>{filterLabel}</span>
+    {#if waitingCount > 0}<span class="ind waiting filter-wait" role="img" aria-label={waitMessage} data-testid="rail-filter-wait"></span>{/if}
+    <ChevronDown size={12} />
+  </button>
+{/snippet}
+
 <Tooltip.Provider delayDuration={400}>
   <nav class="rail" class:open aria-label="Chats" data-testid="side-rail">
     <div class="drag-top" aria-hidden="true"></div>
@@ -379,14 +522,51 @@
         </div>
         <label class="search-box"><Search size={14} /><input type="search" placeholder="search chats" aria-label="Search chats" bind:value={query} data-testid="rail-search" /></label>
         <div class="filter-wrap">
-          <button type="button" class="filter-btn" aria-label="Filter chats by project" aria-expanded={filterOpen} data-testid="rail-filter" onclick={() => (filterOpen = !filterOpen)}><span>{filterLabel}</span><ChevronDown size={12} /></button>
+          {#if waitingCount > 0}<RailTip label={waitMessage}>{@render filterButton()}</RailTip>{:else}{@render filterButton()}{/if}
           {#if filterOpen}
-            <div class="fmenu filter-menu" role="menu" data-testid="rail-filter-menu">
-              <button type="button" class="fm-row" role="menuitem" data-testid="rail-filter-option" aria-checked={filter === ALL} onclick={() => ((filter = ALL), (filterOpen = false))}><span class="fm-name">all projects</span></button>
-              {#each projectNames as name (name)}
-                <button type="button" class="fm-row" role="menuitem" data-testid="rail-filter-option" aria-checked={filter === name} onclick={() => ((filter = name), (filterOpen = false))}><span class="fm-name">{name}</span></button>
-              {/each}
-              <button type="button" class="fm-row" role="menuitem" data-testid="rail-filter-option" aria-checked={filter === ARCHIVED} onclick={() => ((filter = ARCHIVED), (filterOpen = false))}><span class="fm-name">archived</span></button>
+            <div class="fmenu filter-menu" role="menu" data-testid="rail-filter-menu" bind:this={filterMenu} onkeydown={filterKeys}>
+              {#if local}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="all" aria-checked={!archivedOnly && localProject === ''} onclick={() => ((localProject = ''), (archivedOnly = false), (filterOpen = false))}><span class="fm-name">all projects</span></button>
+                {#each localNames as name (name)}
+                  <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="project" data-name={name} aria-checked={!archivedOnly && localProject === name} onclick={() => ((localProject = name), (archivedOnly = false), (filterOpen = false))}><span class="fm-name">{name}</span></button>
+                {/each}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="archived" aria-checked={archivedOnly} onclick={() => ((localProject = ''), (archivedOnly = true), (filterOpen = false))}><span class="fm-name">archived</span></button>
+              {:else}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="all" aria-checked={!filterOn(shownFilter)} onclick={pickAll}>
+                  <span class="fm-check">{#if !filterOn(shownFilter)}<Check size={13} />{/if}</span><span class="fm-name">all projects</span>
+                </button>
+                {#each projects as project (project.key)}
+                  {@const checked = projectChecked(project.key)}
+                  <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-option" data-kind="project" data-project={project.key} aria-checked={checked} onclick={(event) => projectClick(event, project.key)} onkeydown={(event) => rowPick(event, () => (event.metaKey || event.ctrlKey ? toggleProject(project.key) : pickProject(project.key)))}>
+                    <button type="button" class="fm-check" role="checkbox" aria-checked={checked} aria-label={`Toggle ${project.name}`} data-testid="rail-filter-check" onclick={(event) => (event.stopPropagation(), toggleProject(project.key))} onkeydown={(event) => event.stopPropagation()}><span>{#if checked}<Check size={13} />{/if}</span></button>
+                    {#if project.icon}<img class="fm-fav" src={project.icon} alt="" />{:else}<span class="fm-fav fallback">{(project.name[0] ?? '?').toUpperCase()}</span>{/if}
+                    <span class="fm-name">{project.name}</span>
+                  </div>
+                {/each}
+                {#if filterOn(shownFilter) && shownFilter.keys.length > 1}
+                  {#if savingSelection}
+                    <div class="fm-row filter-row editing"><span class="fm-check"></span><input class="rename-input" bind:this={selectionField} bind:value={selectionDraft} maxlength={FILTER_NAME_MAX} aria-label="Selection name" data-testid="rail-filter-save-input" onblur={commitSelection} onkeydown={selectionKey} /></div>
+                  {:else}
+                    <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-save" onclick={beginSelectionSave} onkeydown={(event) => rowPick(event, beginSelectionSave)}><span class="fm-check"></span><span class="fm-name">save as…</span></div>
+                  {/if}
+                {/if}
+                {#if selections.length > 0}<div class="fm-sep" aria-hidden="true"></div>{/if}
+                {#each selections as selection (selection.name)}
+                  {#if renamingSelection === selection.name}
+                    <div class="fm-row filter-row editing"><span class="fm-check"></span><input class="rename-input" bind:this={selectionField} bind:value={selectionDraft} maxlength={FILTER_NAME_MAX} aria-label="Selection name" data-testid="rail-filter-rename-input" onblur={commitSelection} onkeydown={selectionKey} /></div>
+                  {:else}
+                    <div class="fm-row filter-row" role="menuitem" tabindex="0" data-filter-row data-testid="rail-filter-option" data-kind="named" data-name={selection.name} aria-checked={shownFilter.name === selection.name} onclick={() => pickNamed(selection.name)} onkeydown={(event) => rowPick(event, () => pickNamed(selection.name))}>
+                      <span class="fm-check">{#if shownFilter.name === selection.name}<Check size={13} />{/if}</span>
+                      <span class="fm-name">{selection.name}</span>
+                      <button type="button" class="filter-act" aria-label={`Rename ${selection.name}`} data-testid="rail-filter-rename" onclick={(event) => (event.stopPropagation(), beginSelectionRename(selection.name))} onkeydown={(event) => event.stopPropagation()}><Pencil size={12} /></button>
+                      <button type="button" class="filter-act" aria-label={`Delete ${selection.name}`} data-testid="rail-filter-delete" onclick={(event) => (event.stopPropagation(), removeSelection(selection))} onkeydown={(event) => event.stopPropagation()}><Trash2 size={12} /></button>
+                    </div>
+                  {/if}
+                {/each}
+                <button type="button" class="fm-row filter-row" role="menuitem" data-filter-row data-testid="rail-filter-option" data-kind="archived" aria-checked={archivedOnly} onclick={() => ((archivedOnly = !archivedOnly), (filterOpen = false))}>
+                  <span class="fm-check">{#if archivedOnly}<Check size={13} />{/if}</span><span class="fm-name">archived</span>
+                </button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -424,7 +604,7 @@
           {#if more > 0}
             <button type="button" class="show-more" data-testid="rail-more" onclick={() => (limit += PAGE_ROWS)}>show more</button>
           {/if}
-          {#if filtered.length === 0}<p class="list-empty">no chats match</p>{/if}
+          {#if showOther && !searchElsewhere}<button type="button" class="show-more elsewhere" data-testid="rail-search-elsewhere" onclick={() => (searchElsewhere = true)}>{outside.length} in other projects</button>{:else if filtered.length === 0}<p class="list-empty">no chats match</p>{/if}
         </div>
         <div class="rail-bottom">
           {#if bridge}<button type="button" class="open-project" aria-label="Open project" aria-expanded={adding} data-testid="rail-open-project" onclick={add}><Folder size={15} /><span>open project</span></button>{/if}
@@ -793,12 +973,105 @@
     z-index: 90;
     top: calc(100% + 4px);
     left: 0;
-    width: 200px;
+    width: 220px;
     margin: 0;
+  }
+
+  .filter-menu .filter-row {
+    position: relative;
+    gap: 6px;
+    min-height: 34px;
+    cursor: pointer;
+  }
+
+  .filter-menu .filter-row:hover,
+  .filter-menu .filter-row:focus-visible {
+    background: var(--sh-hover, #242424);
   }
 
   .filter-menu .fm-row[aria-checked='true'] .fm-name {
     color: var(--ui-text, #f1efe9);
+  }
+
+  .filter-menu .fm-check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-2, #a09b92);
+    cursor: pointer;
+  }
+
+  .filter-menu .fm-check svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .filter-menu .fm-fav {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .filter-menu .fm-fav.fallback {
+    display: grid;
+    place-items: center;
+    background: var(--sh-raised, #303030);
+    color: var(--ui-text-2, #a09b92);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .filter-menu .filter-row.editing .rename-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ui-input, #1a1a1a);
+    color: var(--ui-text, #f1efe9);
+    font: inherit;
+    font-size: 13px;
+    outline: 1px solid var(--ui-accent, #1f5eff);
+  }
+
+  .filter-menu .filter-act {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-3, #8b877f);
+    cursor: pointer;
+  }
+
+  .filter-menu .filter-act:hover {
+    background: var(--sh-raised, #303030);
+    color: var(--ui-text, #f1efe9);
+  }
+
+  .filter-menu .fm-sep {
+    height: 1px;
+    margin: 4px 8px;
+    background: var(--ui-divider, rgb(255 255 255 / 0.08));
+  }
+
+  .filter-btn .filter-wait {
+    width: 12px;
+    height: 12px;
+    flex: none;
   }
 
   .chat-menu {

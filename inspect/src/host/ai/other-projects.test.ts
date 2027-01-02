@@ -87,6 +87,19 @@ describe('otherProjects', () => {
     expect(api.list('own')).toEqual({ projects: [{ name: 'alpha' }] });
   });
 
+  it('narrows the projects offered to the active selection and keeps the permission question', async () => {
+    const permit = vi.fn(async () => true);
+    const selected = () => [otherDir];
+    const api = otherProjects({ recents: () => [currentDir, alphaDir, otherDir], current: () => [currentDir], permit, shared: () => false, selected });
+
+    expect(api.list()).toEqual({ projects: [{ name: 'other' }] });
+    expect(await api.enter('chat-1', 'alpha')).toEqual({ error: 'There are no other projects here.' });
+    const entered = await api.enter('chat-1', 'other');
+    expect(entered).toMatchObject({ name: 'other' });
+    expect('root' in entered).toBe(true);
+    expect(permit).toHaveBeenCalledWith('chat-1', 'Look in other?');
+  });
+
   it('hides secret files in list, read, and search', async () => {
     const api = otherProjects({
       recents: () => [alphaDir],

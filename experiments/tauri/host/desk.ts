@@ -24,6 +24,8 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary, type DeskTab, type DeskTabAsk } from '../../../inspect/src/webview/project-menu';
+import { emptyFilter, filterOn, foldersFor, joinFilter, leaveFilter, type FilterProject, type ProjectFilterState } from '../../../inspect/src/webview/project-filter';
+import { applyFilterAct, frontOf } from '../../../desktop/src/main/desk-filter';
 import { closeTabIn, stateChanged, stateText, tabRequests, viewsChanged } from '../../../desktop/src/main/desk-tabs';
 import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
@@ -187,6 +189,107 @@ export function deskService({ store, platform, send, closed, start, home, access
     return { tabs, active, recents, summaries, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } };
   };
 
+  function currentFilter(): ProjectFilterState {
+    return store.get().projectFilter;
+  }
+  function filterProjectsNow(): FilterProject[] {
+    const open = projects.filter((project) => project.dir);
+    const dirs = new Set(open.map((project) => project.dir));
+
+    return [
+      ...open.map((project) => ({ key: project.label, name: basename(project.dir), folder: project.dir, at: 0, kind: 'open' })),
+      ...store.get().recents.filter((recent) => !dirs.has(recent.dir)).map((recent) => ({ key: recent.dir, name: basename(recent.dir), folder: recent.dir, at: recent.at, kind: 'recent' }))
+    ];
+  }
+  function saveFilter(next: ProjectFilterState): void {
+    if (stateText(next) === stateText(store.get().projectFilter)) {
+      return;
+    }
+    store.setProjectFilter(next);
+  }
+  function recoverFilter(): void {
+    const filter = currentFilter();
+    if (!filterOn(filter)) {
+      return;
+    }
+    const all = filterProjectsNow();
+    const alive = (folder: string | null | undefined) => !folder || existsSync(folder);
+    const keys = filter.keys.filter((key) => {
+      const found = all.find((project) => project.key === key);
+
+      return Boolean(found && alive(found.folder));
+    });
+    for (const folder of filter.folders.filter((one) => existsSync(one))) {
+      if (keys.some((key) => all.find((project) => project.key === key)?.folder === folder)) {
+        continue;
+      }
+      const found = all.find((project) => project.folder === folder && existsSync(folder));
+      if (found) {
+        keys.push(found.key);
+      }
+    }
+    const uniqueKeys = [...new Set(keys)];
+    const named = filter.name && store.get().projectSelections.some((selection) => selection.name === filter.name) ? filter.name : null;
+    saveFilter(uniqueKeys.length > 0 ? { keys: uniqueKeys, folders: foldersFor(uniqueKeys, all), name: named } : emptyFilter());
+  }
+  function followFilter(project: Project | undefined): void {
+    if (!project || !project.dir) {
+      return;
+    }
+    const filter = currentFilter();
+    if (!filterOn(filter) || filter.keys.includes(project.label)) {
+      return;
+    }
+    saveFilter(joinFilter(filter, { key: project.label, name: basename(project.dir), folder: project.dir, kind: 'open' }, filterProjectsNow()));
+  }
+  function leaveProjectFilter(label: string): void {
+    const filter = currentFilter();
+    if (!filterOn(filter) || !filter.keys.includes(label)) {
+      return;
+    }
+    saveFilter(leaveFilter(filter, label, filterProjectsNow()));
+  }
+  function ensureFilterFront(): void {
+    const filter = currentFilter();
+    if (!filterOn(filter)) {
+      tell();
+      return;
+    }
+    const front = current ?? wanted;
+    if (front && filter.keys.includes(front) && projects.some((project) => project.label === front)) {
+      tell();
+      return;
+    }
+    const openKeys = new Set(projects.filter((project) => project.dir).map((project) => project.label));
+    const target = frontOf(filter, filterProjectsNow(), (key) => openKeys.has(key), existsSync);
+    if (!target) {
+      tell();
+      return;
+    }
+    if (target.kind === 'activate') {
+      const project = projects.find((one) => one.label === target.key);
+      if (project) {
+        switchTo(project);
+      }
+      tell();
+      return;
+    }
+    void Promise.resolve(open(target.folder)).then(() => tell());
+  }
+  function changeFilter(act: DeskAct, key = '', chat = ''): void {
+    const change = applyFilterAct({ filter: currentFilter(), selections: store.get().projectSelections }, act, key, chat, filterProjectsNow(), existsSync);
+    if (!change) {
+      return;
+    }
+    if (change.selectionsChanged) {
+      store.setProjectSelections(change.selections);
+    }
+    if (change.filterChanged) {
+      store.setProjectFilter(change.filter);
+    }
+    ensureFilterFront();
+  }
+
   const updateChats = (): boolean => {
     const built = shape(current);
     const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null);
@@ -212,7 +315,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     const built = shape(current);
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
-      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen);
+      const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().projectFilter, store.get().projectSelections);
       const full = { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn };
       const sig = stateText(full);
       if (!stateChanged(lastStates.get(project.label) ?? '', full)) {
@@ -260,6 +363,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   };
 
   const show = (label: string) => {
+    followFilter(byLabel(label));
     if (current !== label) {
       send({ do: Order.Show, label, from: current });
       current = label;
@@ -561,6 +665,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.root = root;
     project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
     projects.push(project);
+    followFilter(project);
+    recoverFilter();
     watchOpen();
     refreshChats();
     await arrive(home, project, root);
@@ -684,13 +790,27 @@ export function deskService({ store, platform, send, closed, start, home, access
       return;
     }
     projects = projects.filter((one) => one !== project);
+    leaveProjectFilter(label);
     tabAsks.forget(label);
     watchOpen();
     refreshChats();
     if (current === label) {
-      leave(label, '');
-      const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
-      next && switchTo(next);
+      if (filterOn(currentFilter())) {
+        const openKeys = new Set(projects.filter((one) => one.dir).map((one) => one.label));
+        const target = frontOf(currentFilter(), filterProjectsNow(), (key) => openKeys.has(key), existsSync);
+        if (target?.kind === 'activate') {
+          const next = projects.find((one) => one.label === target.key);
+          next && switchTo(next);
+        } else if (target?.kind === 'open') {
+          void Promise.resolve(open(target.folder)).then(() => tell());
+        } else {
+          leave(label, '');
+        }
+      } else {
+        leave(label, '');
+        const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
+        next && switchTo(next);
+      }
     }
     closed?.(label);
     void saveWork(project).then(() => {
@@ -703,7 +823,16 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const begin = (dir: string | null) => {
     if (dir) {
-      open(dir);
+      const answer = open(dir);
+      if (answer instanceof Promise) {
+        void answer.then(() => {
+          recoverFilter();
+          ensureFilterFront();
+        });
+      } else {
+        recoverFilter();
+        ensureFilterFront();
+      }
       return;
     }
     const settings = store.get();
@@ -711,7 +840,14 @@ export function deskService({ store, platform, send, closed, start, home, access
     plan.dirs.forEach(add);
     watchOpen();
     refreshChats();
-    const last = projects.find((project) => project.dir === (plan.active ?? plan.dirs[0]));
+    recoverFilter();
+    const filter = currentFilter();
+    const front = filterOn(filter) ? frontOf(filter, filterProjectsNow(), (key) => projects.some((project) => project.label === key), existsSync) : null;
+    if (front?.kind === 'open') {
+      void Promise.resolve(open(front.folder)).then(() => tell());
+      return;
+    }
+    const last = front?.kind === 'activate' ? projects.find((project) => project.label === front.key) : projects.find((project) => project.dir === (plan.active ?? plan.dirs[0]));
     if (!last) {
       idle('');
       return;
@@ -838,7 +974,15 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.NewProduct]: newProduct,
     [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
     [DeskAct.SignOut]: () => home?.signOut(),
-    [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })
+    [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE }),
+    [DeskAct.FilterAll]: () => changeFilter(DeskAct.FilterAll),
+    [DeskAct.FilterOnly]: (key) => changeFilter(DeskAct.FilterOnly, key),
+    [DeskAct.FilterToggle]: (key) => changeFilter(DeskAct.FilterToggle, key),
+    [DeskAct.FilterNamed]: (key) => changeFilter(DeskAct.FilterNamed, key),
+    [DeskAct.FilterSave]: (key) => changeFilter(DeskAct.FilterSave, key),
+    [DeskAct.FilterRename]: (key, chat) => changeFilter(DeskAct.FilterRename, key, chat),
+    [DeskAct.FilterDelete]: (key) => changeFilter(DeskAct.FilterDelete, key),
+    [DeskAct.FilterRestore]: (key, chat) => changeFilter(DeskAct.FilterRestore, key, chat)
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
@@ -955,6 +1099,10 @@ export function deskService({ store, platform, send, closed, start, home, access
       return project ? place.take(project.dir) : null;
     },
     switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
+    forget: (dir: string) => {
+      leaveProjectFilter(dir);
+      ensureFilterFront();
+    },
     projects: () => projects.map(({ label, dir }) => ({ label, dir })),
     current: () => current,
     takeChat,

@@ -2,6 +2,7 @@ import { machineNameOf } from '../host/awake/machine-name';
 
 export const NO_PROJECT = 'No project';
 export const CLOUD_SECTION = 'Feega Cloud';
+export const OTHER_PROJECTS = 'other projects';
 export const OWN_NOTE = 'Your own agent, on this computer';
 export const CLOUD_NOTE = "Feega's AI, answers at once";
 export const FIRST_PROJECTS = 5;
@@ -36,6 +37,7 @@ export type PlaceInput = {
   projects: PlaceProject[];
   cloud: PlaceCloud[];
   signedIn: boolean;
+  selected?: string[];
 };
 
 export type PlaceChoice = { where: PlaceWhere; key?: string; name?: string };
@@ -60,14 +62,23 @@ const cloudRows = (input: PlaceInput): PlaceRow[] => {
 };
 
 export function placesOf(input: PlaceInput): PlaceSection[] {
-  return [
+  const selected = new Set(input.selected ?? []);
+  const active = selected.size > 0;
+  const first = active ? input.projects.filter((project) => selected.has(project.key)) : input.projects;
+  const others = active ? input.projects.filter((project) => !selected.has(project.key)) : [];
+  const sections: PlaceSection[] = [
     {
       label: input.computer,
       where: PlaceWhere.Computer,
-      rows: [freeRow(PlaceWhere.Computer, OWN_NOTE), ...input.projects.map((project) => projectRow(project, PlaceWhere.Computer)), { kind: PlaceRowKind.Folder }]
-    },
-    { label: CLOUD_SECTION, where: PlaceWhere.Cloud, rows: cloudRows(input) }
+      rows: [freeRow(PlaceWhere.Computer, OWN_NOTE), ...first.map((project) => projectRow(project, PlaceWhere.Computer)), { kind: PlaceRowKind.Folder }]
+    }
   ];
+  if (others.length > 0) {
+    sections.push({ label: OTHER_PROJECTS, where: PlaceWhere.Computer, rows: others.map((project) => projectRow(project, PlaceWhere.Computer)) });
+  }
+  sections.push({ label: CLOUD_SECTION, where: PlaceWhere.Cloud, rows: cloudRows(input) });
+
+  return sections;
 }
 
 const desktopRow = (row: PlaceRow): boolean => {

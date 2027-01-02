@@ -27,6 +27,16 @@ In the chat layout, open the plus at the end of a project's tab group and pick a
 
 - Each project remembers the page you had open. Changes lists the edits of the project you are on, and its branch.
 
+## Filter chats and tabs by project
+
+The filter above the chat list narrows the whole window: chats and faces in the sidebar, and the project tab groups in the bar. Projects outside the selection keep running, only out of sight. The button says **all projects**, the project's name, **3 projects**, or the name of a saved selection.
+
+Pick a project to see only it, or click its check (or `⌘`/`Ctrl`-click the row) to add and remove projects without closing the menu. **archived** combines with the selection. With more than one project picked, **save as…** keeps the selection by project folder; saved selections can be renamed or deleted, and a folder that is gone is skipped. The choice is remembered across restarts.
+
+The project in front is always visible. If the selection leaves it out, Feega brings forward the first open selected project, or opens the most recent one. A project brought forward by a link, a notification, **open project** or a chat on the phone joins the selection. Closing a project removes it from the selection, and an empty selection returns to all projects.
+
+Search looks inside the selection and says **N in other projects** when matches wait elsewhere; one click shows them. A dot on the filter button says how many chats wait in other projects. A new chat still starts in the project in front, and the place chip lists the selected projects first, with the others under **other projects**. An agent asking to look into other projects sees only the selection while one is active.
+
 ## Undo and redo across projects
 
 Undo and redo share one history across pages and projects, newest first. When the edit to undo is on another page or in another project, Feega goes there first: it switches project, opens the page and scrolls to the element. Then it undoes the edit, outlines the element and says what it did, for example `Undid: padding on Hero · /pricing (landing)`. If the page or project cannot load, the edit is still undone and the note still shows. Redo goes back the same way.

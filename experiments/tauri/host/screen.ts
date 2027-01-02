@@ -28,7 +28,7 @@ export type Channels = Record<string, (...args: never[]) => unknown>;
 
 export type HomeDeps = {
   store: ReturnType<typeof settingsStore>;
-  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'placeHome' | 'placeProject' | 'placeFolder' | 'placeTake' | 'takeChat' | 'takeTab'>;
+  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'placeHome' | 'placeProject' | 'placeFolder' | 'placeTake' | 'takeChat' | 'takeTab'> & { forget?: (dir: string) => void };
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
   editors: () => EditorRecent[];
@@ -156,6 +156,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
     },
     forget: (_label, dir: string) => {
       store.forget(dir);
+      desk.forget?.(dir);
       publish();
     },
     takeAsks: (label) => {

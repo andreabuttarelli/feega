@@ -37,6 +37,7 @@
   import { ordered, Pick, type BarTab, type Entry, type TabList, type Tab } from './tab-bar';
   import { bridge, desk } from './desk-state.svelte';
   import { DeskAct, type DeskTab } from './project-menu';
+  import { inFilter } from './project-filter';
   import { branchShown, openGroups, sharedGroups, shortBranch, shortcutTarget, tabShortcutOf, TabMove, visibleGroups, type FlatTab, type TabGroup, type TabShortcut } from './project-tabs';
   import WorktreeSwitcher from './WorktreeSwitcher.svelte';
   import { PublishMark } from './publish-button';
@@ -152,7 +153,7 @@
       return [];
     }
     const local = ordered(tabs).map((tab) => ({ id: tab.id, title: tab.title, closable: !tab.pinned, kind: tab.kind, split: Boolean(tab.views), pinned: tab.pinned }));
-    const base = openGroups(state.projects);
+    const base = openGroups(state.projects).filter((group) => group.current || inFilter(state.filter, group.key));
     const current = base.find((group) => group.current);
 
     return base.map((group) => (group === current ? { ...group, name: appNow?.name ?? group.name, icon: appNow ? appNow.icon : group.icon, tabs: local, active } : group));

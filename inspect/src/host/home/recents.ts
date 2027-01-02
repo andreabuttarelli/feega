@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export type Recent = { dir: string; at: number };
@@ -62,3 +63,17 @@ export function recentsOf(settingsText: string | null): Recent[] {
     return [];
   }
 }
+
+export function selectedOf(settingsText: string | null): string[] {
+  try {
+    const stored = JSON.parse(settingsText ?? '');
+    const folders = stored?.projectFilter?.folders;
+
+    return Array.isArray(folders) ? folders.filter((one: unknown): one is string => typeof one === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export const desktopSelected = (platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string[] =>
+  env[DESKTOP_SETTINGS_ENV] ? selectedOf(desktopSettingsText(platform, env, home)) : [];

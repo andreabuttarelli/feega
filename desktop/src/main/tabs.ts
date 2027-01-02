@@ -60,7 +60,7 @@ const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, 
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; leaving?: (id: string) => void; shown?: (id: string | null) => void; pickNext?: (ids: string[]) => string | null; reloaded?: (id: string) => void; evicted?: (id: string) => void; moved?: (from: string, to: string) => void; saved?: (dir: string, state: DeskTabs) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -79,6 +79,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let filled = false;
   let quitting = false;
   const playing = new Set<string>();
+  const waking = new Set<string>();
 
   const homeOn = () => config.home?.on() === true;
   const shownId = () => active ?? (homeOn() && homeRoute ? spare : null);
@@ -156,13 +157,15 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (!tab) {
       return;
     }
+    config.leaving?.(id);
     config.evicted?.(id);
     playing.delete(id);
     order.includes(id) && order.splice(order.indexOf(id), 1);
     spare = spare === id ? null : spare;
     if (active === id && !quitting) {
       active = null;
-      activate(order.filter((each) => !tabs.get(each)?.behind).at(-1) ?? null);
+      const remaining = order.filter((each) => !tabs.get(each)?.behind);
+      activate(config.pickNext?.(remaining) ?? remaining.at(-1) ?? null);
     }
     remember();
     layout();
@@ -247,6 +250,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       setTimeout(() => uncover(id), ARRIVED_TIMEOUT_MS);
     }
     active = id;
+    config.shown?.(id);
     void config.home?.arrival(dir, root).then((arrival) => {
       tab.arrival = arrival;
       tab.root = root;
@@ -280,27 +284,36 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   const wake = async (id: string) => {
-    const old = tabs.get(id)!.info;
-    const { dir } = old;
-    const root = await projectRootAt(dir);
-    if (!tabs.has(id)) {
+    if (waking.has(id)) {
       return;
     }
-    if (!existsSync(dir)) {
-      active = id;
-      patch(id, { status: TabStatus.Failed, message: GONE });
-      return;
+    waking.add(id);
+    try {
+      const old = tabs.get(id)!.info;
+      const { dir } = old;
+      const root = await projectRootAt(dir);
+      if (!tabs.has(id)) {
+        return;
+      }
+      if (!existsSync(dir)) {
+        active = id;
+        config.shown?.(id);
+        patch(id, { status: TabStatus.Failed, message: GONE });
+        return;
+      }
+      seat(
+        dir,
+        root,
+        (seated) => {
+          order.splice(order.indexOf(id), 1, seated);
+          tabs.delete(id);
+          config.moved?.(id, seated);
+        },
+        { views: old.views, view: old.view, branch: old.branch, mainBranch: old.mainBranch }
+      );
+    } finally {
+      waking.delete(id);
     }
-    seat(
-      dir,
-      root,
-      (seated) => {
-        order.splice(order.indexOf(id), 1, seated);
-        tabs.delete(id);
-        config.moved?.(id, seated);
-      },
-      { views: old.views, view: old.view, branch: old.branch, mainBranch: old.mainBranch }
-    );
   };
 
   const doze = (dir: string, saved: DeskTabs | null = null) => {
@@ -550,6 +563,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
     const { id, view } = add(dir);
     active = id;
+    config.shown?.(id);
     remember();
     layout();
     changed();
@@ -581,6 +595,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     wanted && (wanted.behind = false);
     cover = null;
     active === null && ensureSpare();
+    config.shown?.(active);
     remember();
     layout();
     changed();
