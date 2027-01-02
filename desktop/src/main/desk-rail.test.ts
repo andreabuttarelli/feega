@@ -68,24 +68,21 @@ describe('the desk chat rail', () => {
     expect(groupsNow()).toEqual([['c', 'd', 'a']]);
   });
 
-  it('keeps the row and its group the same when one chat replaces another in it', () => {
+  it('adds a chat that takes the place of another without dropping it', () => {
     const { rail, groupsNow } = savedAs(['a', 'b']);
 
     rail.meet(['a', 'b'], ['a', 'c']);
 
-    expect(groupsNow()).toEqual([['a', 'c']]);
+    expect(groupsNow()).toEqual([['a', 'b', 'c']]);
   });
 
-  it('takes a chat closed from the row out of the group', () => {
+  it('keeps the group whole when a chat is closed from the screen', () => {
     const { rail, groupsNow } = savedAs(['a', 'b', 'c']);
 
     rail.meet(['a', 'b', 'c'], ['a', 'c']);
-
-    expect(groupsNow()).toEqual([['a', 'c']]);
-
     rail.meet(['a', 'c'], ['a']);
 
-    expect(groupsNow()).toEqual([]);
+    expect(groupsNow()).toEqual([['a', 'b', 'c']]);
   });
 
   it('keeps a group when the whole screen changes at once', () => {

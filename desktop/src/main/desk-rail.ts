@@ -8,9 +8,6 @@ export type RailStore = {
 
 export const newGroupId = (): string => randomUUID();
 
-const togetherIn = (rail: ChatRail, chat: string, others: readonly string[]): boolean =>
-  rail.groups.some((group) => group.chats.includes(chat) && others.some((other) => group.chats.includes(other)));
-
 const followRow = (rail: ChatRail, before: readonly string[], after: readonly string[], newId: () => string): ChatRail => {
   const stayed = after.filter((chat) => before.includes(chat));
   const arrived = after.filter((chat) => !before.includes(chat));
@@ -21,11 +18,6 @@ const followRow = (rail: ChatRail, before: readonly string[], after: readonly st
   for (const chat of stayed.length ? arrived : after) {
     if (anchor && chat !== anchor) {
       next = applyChatRail(next, { op: ChatRailOp.Join, chat, target: anchor }, newId) ?? next;
-    }
-  }
-  for (const chat of before) {
-    if (!after.includes(chat) && togetherIn(next, chat, stayed)) {
-      next = applyChatRail(next, { op: ChatRailOp.TakeOut, chat }, newId) ?? next;
     }
   }
 
