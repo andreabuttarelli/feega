@@ -1,19 +1,22 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useApp } from '../app-state';
+import { missingLine } from '../state/no-chats';
 import { color, space, TAP, type } from '../theme';
 import { statusOf } from './status-banner';
 
 export function QuietLine() {
-  const { connected, linked, reconnect } = useApp();
+  const { connected, linked, computer, reconnect } = useApp();
   const status = statusOf({ connected, linked });
+  const offline = connected && !status.online && status.label ? `${status.label} is offline` : '';
+  const line = missingLine(computer, linked.some((link) => link.online)) || offline;
 
-  if (!connected || status.online || !status.label) {
+  if (!line) {
     return null;
   }
 
   return (
-    <Pressable style={styles.line} onPress={reconnect} accessibilityRole="button" accessibilityLabel={`${status.label} is offline. Try again`}>
-      <Text style={styles.text} numberOfLines={1}>{status.label} is offline. Try again</Text>
+    <Pressable style={styles.line} onPress={reconnect} accessibilityRole="button" accessibilityLabel={`${line}. Try again`}>
+      <Text style={styles.text} numberOfLines={1}>{line}. Try again</Text>
     </Pressable>
   );
 }

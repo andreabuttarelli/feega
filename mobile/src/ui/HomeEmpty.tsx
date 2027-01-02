@@ -15,11 +15,11 @@ import { WhereSheet } from './WhereSheet';
 const FACE = 72;
 
 export function HomeEmpty() {
-  const { connected, linked, reconnect } = useApp();
+  const { linked, computer, reconnect } = useApp();
   const paid = usePlanState() === PlanState.On;
   const inCloud = useProjects().some((project) => project.where === Home.Cloud);
   const cloud = !paid ? CloudHome.Off : inCloud ? CloudHome.Ready : CloudHome.Empty;
-  const { note, action } = noChats({ connected, online: linked.some((link) => link.online), cloud });
+  const { note, action } = noChats({ connected: linked.length > 0, online: linked.some((link) => link.online), cloud, computer });
   const [choosing, setChoosing] = useState(false);
 
   const ACTIONS: Record<NoChatsAction, { label: string; run: () => void }> = {

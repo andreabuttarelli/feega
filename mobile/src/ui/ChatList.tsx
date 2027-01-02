@@ -20,6 +20,7 @@ import { useTransport } from '../transport/context';
 import type { Proposal, Rail, Thread } from '../transport/types';
 import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { HomeEmpty } from './HomeEmpty';
+import { QuietLine } from './QuietLine';
 import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
 import { PhoneChatRow } from './PhoneChatRow';
@@ -62,7 +63,7 @@ const labelOf = (row: HomeRow, unread: boolean): string => `${[row.thread.title,
 export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
   const spacing = gap === RowGap.Tight ? styles.tight : null;
   const transport = useTransport();
-  const { project, api } = useApp();
+  const { project, api, connected } = useApp();
   const { projects: listed } = useProjectList();
   const { groups, refresh: refreshKept } = useKeptGroups(listed);
   const [machine, setMachine] = useState<Thread[]>([]);
@@ -257,7 +258,12 @@ export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.list, { paddingBottom: inset }]}
-        ListHeaderComponent={panel ? tools : undefined}
+        ListHeaderComponent={
+          <>
+            {panel ? tools : null}
+            {rows.length > 0 && !(panel && connected) ? <QuietLine /> : null}
+          </>
+        }
         ListFooterComponent={
           olderChats > 0 ? (
             <Pressable style={styles.older} onPress={() => setOlderShown(true)} accessibilityRole="button">

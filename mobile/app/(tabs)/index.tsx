@@ -22,7 +22,6 @@ import { useDeck } from '../../src/ui/DeckProvider';
 import { FloatingBar } from '../../src/ui/FloatingBar';
 import { InboxRow } from '../../src/ui/InboxRow';
 import { JoinedPill } from '../../src/ui/JoinedPill';
-import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import { StartChip } from '../../src/ui/StartChip';
 import { ThreadView } from '../../src/ui/ThreadView';
@@ -106,7 +105,6 @@ function ChatsScreen() {
               <X size={14} color={color.text2} />
             </Pressable>
           ) : null}
-          <QuietLine />
           {searching ? null : <InboxRow onPress={openInbox} />}
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>

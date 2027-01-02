@@ -1,3 +1,5 @@
+import { Computer, type Sought } from '../transport/auto-connect';
+
 export enum NoChatsAction {
   StartChat = 'start-chat',
   OpenProject = 'open-project',
@@ -13,7 +15,20 @@ export enum CloudHome {
   Ready = 'ready'
 }
 
-type Reach = { connected: boolean; online: boolean; cloud: CloudHome };
+type Reach = { connected: boolean; online: boolean; cloud: CloudHome; computer: Sought };
+
+type Missing = { note: (name: string) => string; line: (name: string) => string };
+
+const MISSING: Record<Computer, Missing | null> = {
+  [Computer.Looking]: { note: () => 'Looking for your computer.', line: () => 'Looking for your computer' },
+  [Computer.Off]: { note: (name) => `${name} is off. Turn it on and keep Feega open.`, line: (name) => `${name} is off` },
+  [Computer.Silent]: { note: (name) => `${name} is on but did not answer. Update Feega on it, then try again.`, line: (name) => `${name} did not answer. Update Feega on it` },
+  [Computer.Unlisted]: { note: () => 'Could not check for your computer. Check your connection.', line: () => 'Could not check for your computer' },
+  [Computer.Found]: null,
+  [Computer.None]: null
+};
+
+export const missingLine = ({ state, name }: Sought, online: boolean): string => (online ? '' : (MISSING[state]?.line(name) ?? ''));
 
 const NO_COMPUTER: NoChats = { title: 'No chats yet', note: 'Choose where Feega runs and your chats show up here.', action: NoChatsAction.ConnectComputer };
 const UNREACHABLE: NoChats = { title: "Can't reach your computer", note: 'Turn it on and keep Feega open. Your chats show here when it is back.', action: NoChatsAction.TryAgain };
@@ -23,10 +38,19 @@ const NO_PROJECT: NoChats = { title: 'No chats yet', note: 'Pick a project and y
 
 const WITH_CLOUD: Record<CloudHome, NoChats | null> = { [CloudHome.Off]: null, [CloudHome.Empty]: NO_PROJECT, [CloudHome.Ready]: NO_CHATS };
 
-export const noChats = ({ connected, online, cloud }: Reach): NoChats => {
+export const noChats = ({ connected, online, cloud, computer }: Reach): NoChats => {
   if (online) {
     return NO_CHATS;
   }
 
-  return WITH_CLOUD[cloud] ?? (connected ? UNREACHABLE : NO_COMPUTER);
+  const missing = MISSING[computer.state];
+  if (missing) {
+    return { title: UNREACHABLE.title, note: [missing.note(computer.name), computer.why].filter(Boolean).join(' '), action: NoChatsAction.TryAgain };
+  }
+
+  if (connected) {
+    return UNREACHABLE;
+  }
+
+  return WITH_CLOUD[cloud] ?? NO_COMPUTER;
 };
