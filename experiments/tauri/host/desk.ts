@@ -423,9 +423,9 @@ export function deskService({ store, platform, send, closed, start, home, access
     if (!label || !room || seats.stack().length < 2) {
       return null;
     }
-    const { page, size, over } = room;
+    const { page, size } = room;
 
-    return { label, left: page.x, top: page.y, right: Math.max(0, size.w - page.x - page.w), bottom: Math.max(0, size.h - page.y - page.h), over };
+    return { label, left: page.x, top: page.y, right: Math.max(0, size.w - page.x - page.w), bottom: Math.max(0, size.h - page.y - page.h), over: seats.raised() };
   };
 
   const showSeats = (from: string | null) => {
@@ -1084,7 +1084,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       sendTabAsk(project, ask);
     }
   };
-  const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell>, (key: string, chat?: string, tab?: string) => void> = {
+  const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => void> = {
     [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
@@ -1205,7 +1205,17 @@ export function deskService({ store, platform, send, closed, start, home, access
     act: ({ label, act, key, chat, tab }) => {
       if (act === DeskAct.SetRoom) {
         const room = platform === SEE_THROUGH ? roomFrom(key) : null;
-        room && seats.room(label, room) && showSeats(current);
+        if (room && seats.room(label, room)) {
+          showSeats(current);
+          tell();
+        }
+        return;
+      }
+      if (act === DeskAct.ReachChat) {
+        if (seats.reach(label)) {
+          showSeats(current);
+          tell();
+        }
         return;
       }
       if (act === DeskAct.TakeShell) {

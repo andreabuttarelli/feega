@@ -916,7 +916,7 @@ app.whenReady().then(() => {
       sendTabAsk(id, ask);
     }
   };
-  const DESK_ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell>, (key: string, chat?: string, tab?: string) => unknown> = {
+  const DESK_ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => unknown> = {
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
     [DeskAct.ProjectMenu]: (key, _chat, part) => routeMenu(key, part),
@@ -1006,6 +1006,10 @@ app.whenReady().then(() => {
     if (act === DeskAct.SetRoom) {
       const room = roomFrom(key);
       room && tabs.room(event.sender, room);
+      return undefined;
+    }
+    if (act === DeskAct.ReachChat) {
+      tabs.reachChat(event.sender);
       return undefined;
     }
     if (act === DeskAct.TakeShell) {

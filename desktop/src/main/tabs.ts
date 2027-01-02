@@ -659,7 +659,17 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   };
 
   const room = (contents: WebContents, next: SeatRoom) => {
-    seats.room(tabOf(contents), next) && layout();
+    if (seats.room(tabOf(contents), next)) {
+      layout();
+      changed();
+    }
+  };
+
+  const reachChat = (contents: WebContents) => {
+    if (seats.reach(tabOf(contents))) {
+      layout();
+      changed();
+    }
   };
 
   const windows = (): PlaceWindow[] => {
@@ -689,6 +699,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     },
     arrived: (contents: WebContents) => settle(tabOf(contents) ?? ''),
     room,
+    reachChat,
     seats: () => listed().map((tab) => seats.seatOf(tab.info.id)),
     seatOf: (id: string) => (homeOn() && order.includes(id) ? seats.seatOf(id) : undefined),
     flushed: (contents: WebContents) => flushes.get(tabOf(contents) ?? '')?.(),
