@@ -1,8 +1,5 @@
 export enum LogoPage {
   Root = 'root',
-  Settings = 'settings',
-  Group = 'group',
-  Choice = 'choice',
   Account = 'account',
   SignIn = 'app sign-in',
   Plugins = 'plugins',

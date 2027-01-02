@@ -1045,13 +1045,13 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));
-  const menu = () => installMenu({ showSettings: () => window.webContents.send(Channel.ShowSettings), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), toggleTrace: () => void toggleTrace(), cloud: settings.get().preferences.cloud, setCloud });
+  const menu = () => installMenu({ showSettings: () => (tabs.active() === null ? tabs.sendHome(Channel.ShowSettings) : tabs.sendActive(Channel.ShowSettings)), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), toggleTrace: () => void toggleTrace(), cloud: settings.get().preferences.cloud, setCloud });
   const setCloud = (on: boolean) => {
     settings.prefer({ cloud: on });
     menu();
     publish();
   };
-  ipcMain.on(Channel.OpenSettings, () => window.webContents.send(Channel.ShowSettings));
+  ipcMain.on(Channel.OpenSettings, (event) => event.sender.send(Channel.ShowSettings));
   const applyFrame = () => {
     const chat = chatNow();
     if (process.platform === 'darwin') {
@@ -1067,6 +1067,7 @@ app.whenReady().then(() => {
     key === SettingKey.Layout && tabs.reloadAll();
     publish();
   });
+  ipcMain.handle(Channel.Preferences, () => settings.get().preferences);
   ipcMain.handle(Channel.SetPreferences, (_event, change: Partial<Preferences>) => {
     settings.prefer(change);
     menu();

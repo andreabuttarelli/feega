@@ -77,10 +77,8 @@ const first = await openPanel(root, DARK, undefined, undefined, { session: true,
 
   await page.locator('[data-testid=feega-menu]').click();
   await page.waitForTimeout(600);
-  await page.getByRole('menuitem', { name: 'Settings' }).hover();
-  await page.waitForTimeout(500);
-  await page.getByRole('menuitem', { name: 'General' }).hover();
-  await page.waitForTimeout(500);
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await page.locator('[data-testid=settings-topic-editing]').click();
   const row = page.getByText('Where my edits go');
   check('settings menu lists Where my edits go', (await row.count()) > 0);
   await row.first().scrollIntoViewIfNeeded().catch(() => undefined);

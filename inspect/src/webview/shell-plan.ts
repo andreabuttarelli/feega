@@ -14,7 +14,6 @@ export enum Piece {
   Views = 'views',
   Share = 'share',
   Publish = 'publish',
-  Widen = 'widen',
   Page = 'page',
   Work = 'work',
   Layers = 'layers',
@@ -39,7 +38,6 @@ export const PIECES: Record<Piece, PieceRule> = {
   [Piece.Views]: { zone: Zone.Tabs, canHide: true },
   [Piece.Share]: { zone: Zone.Tabs, canHide: true },
   [Piece.Publish]: { zone: Zone.Tabs, canHide: true },
-  [Piece.Widen]: { zone: Zone.Tabs, canHide: true },
   [Piece.Page]: { zone: Zone.Stage, canHide: false },
   [Piece.Work]: { zone: Zone.Stage, canHide: false },
   [Piece.Layers]: { zone: Zone.Stage, canHide: true },
@@ -62,7 +60,7 @@ export const SHELL: ShellPlan = {
   zones: {
     [Zone.Rail]: [Piece.Projects],
     [Zone.Column]: [Piece.Chat],
-    [Zone.Tabs]: [Piece.Views, Piece.Share, Piece.Publish, Piece.Widen],
+    [Zone.Tabs]: [Piece.Views, Piece.Share, Piece.Publish],
     [Zone.Stage]: [Piece.Page, Piece.Work, Piece.Layers],
     [Zone.Pill]: [Piece.Hand, Piece.Edit, Piece.Interact, Piece.Outline, Piece.Insert, Piece.Undo, Piece.Redo, Piece.Play, Piece.Comments, Piece.Language, Piece.More]
   },
