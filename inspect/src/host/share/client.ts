@@ -330,7 +330,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     const streamKey = keyOf(lane, streamId);
     const body = new PassThrough();
-    let abort = () => undefined;
+    let abort: () => void = () => undefined;
     streams.set(streamKey, { abort: () => abort(), visitor: visitor ?? undefined, body });
     const choice = await chooseProject(visitor, projectKeyOf(head.path, head.headers));
     if (!streams.has(streamKey)) {

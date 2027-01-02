@@ -9,6 +9,7 @@ import { homeRows, type AccountProject } from '../../../desktop/src/main/home-pr
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
 import { TabStatus } from '../../../desktop/src/main/types';
+import { LinkFailure, type StartAsk, type Started } from '../../../inspect/src/host/peer/computer-link';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { Arrival, HomeComputer, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject, type DeskTab } from '../../../inspect/src/webview/project-menu';
@@ -34,6 +35,7 @@ export type HomeDeps = {
   cloudProjects: () => Promise<AccountProject[] | null>;
   computers: () => Promise<HomeComputer[] | null>;
   openComputer: (id: string, project?: string) => Promise<ComputerLink>;
+  startChat: (ask: StartAsk) => Promise<Started>;
   editors: () => EditorRecent[];
   documents: string;
   web: string;
@@ -53,7 +55,14 @@ const COMPUTER_HINT = 'On that computer, open the project and click the phone ic
 const COMPUTER_RETRY = 'That computer did not answer. Try again.';
 const REMOTE_PREFIX = 'remote-';
 
-export function homeService({ store, desk, account, cloudProjects, computers: listComputers, openComputer: linkComputer, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
+const NOT_STARTED: Record<LinkFailure, string> = {
+  [LinkFailure.Unreachable]: COMPUTER_RETRY,
+  [LinkFailure.Refused]: 'That computer did not accept this one. On it, click the phone icon, then try again.',
+  [LinkFailure.NoAgent]: 'Install Claude Code, Codex or OpenCode on that computer.',
+  [LinkFailure.TooBig]: 'This message is too big to send there. Remove a picture or some text.'
+};
+
+export function homeService({ store, desk, account, cloudProjects, computers: listComputers, openComputer: linkComputer, startChat, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -162,6 +171,24 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
     return run;
   };
 
+  const sendAway = async (ask: StartAsk): Promise<OpenAnswer> => {
+    await loadComputers();
+    if (!computers.find((one) => one.id === ask.computer)?.online) {
+      return { ok: false, reason: COMPUTER_RETRY };
+    }
+    const viewable = await linkComputer(ask.computer, ask.project ?? undefined);
+    if (!viewable.ok) {
+      return { ok: false, reason: viewable.reason === ComputerOpen.Refused ? COMPUTER_HINT : COMPUTER_RETRY };
+    }
+    const started = await startChat(ask);
+    if (!started.ok) {
+      return { ok: false, reason: NOT_STARTED[started.failure] };
+    }
+    await openRemote(ask.computer, ask.project ?? undefined);
+
+    return { ok: true };
+  };
+
   const openWith = async (dir: string, lines: Line[] = []): Promise<OpenAnswer> => {
     if (lines.length > 0) {
       linesByDir.set(dir, lines);
@@ -250,6 +277,12 @@ export function homeService({ store, desk, account, cloudProjects, computers: li
         send({ do: Order.External, target: url });
       }
     },
+    placeComputers: async () => {
+      await loadComputers();
+
+      return computers;
+    },
+    placeSend: (_label, ask: StartAsk) => sendAway(ask),
     flushed: (label) => flushes.get(label)?.()
   };
 

@@ -56,7 +56,9 @@
       toFolder: (draft) => placeCall('placeFolder', draft),
       take: () => placeCall('placeTake'),
       on: (handle) => listen('desk:place', handle),
-      url: (url) => void placeCall('placeUrl', url)
+      url: (url) => void placeCall('placeUrl', url),
+      computers: () => placeCall('placeComputers'),
+      send: (ask) => placeCall('placeSend', ask)
     }
   }));
   const ARRIVED = 'feega-arrived';

@@ -1,3 +1,5 @@
+import { LinkFailure } from '../../../inspect/src/host/peer/computer-link';
+import { ChatPlace } from '../../../packages/share-protocol/src/chat-address';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -37,6 +39,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     cloudProjects: async () => null,
     computers: async () => null,
     openComputer: async () => ({ ok: false, reason: ComputerOpen.Unavailable }),
+    startChat: async () => ({ ok: false, failure: LinkFailure.Unreachable }),
     documents: join(root, 'docs'),
     web: webUrl,
     agent: () => null,
@@ -298,6 +301,75 @@ describe('the other computers of the account', () => {
     await call(home, 'openComputer', ['other']);
     expect(lastReply()).toEqual({ ok: true });
     expect(sent).toContainEqual(expect.objectContaining({ do: 'remote', label: 'remote-other' }));
+  });
+});
+
+describe('a first message for another computer', () => {
+  const ONE = { id: 'other', name: 'Studio Mac', online: true };
+  const ASK = { computer: 'other', project: '0123456789abcdef', text: 'fix it', images: [], agent: 'claude' };
+  const LINK = { ok: true as const, url: 'https://abcdefghij.sessions.test/enter', editorOrigin: 'https://abcdefghij.sessions.test' };
+  const STARTED = { ok: true as const, address: { at: ChatPlace.Computer, host: 'other', project: ASK.project, chat: 'c9' } };
+
+  const signedIn = async (over: Partial<HomeDeps>) => {
+    const home = service({ computers: async () => [ONE], openComputer: async () => LINK, ...over });
+    await call(home, 'signIn');
+
+    return home;
+  };
+  const lastReply = () => (sent.filter((order) => (order as { do: string }).do === 'reply').at(-1) as { value?: unknown } | undefined)?.value;
+  const windows = () => sent.filter((order) => (order as { do: string }).do === 'remote');
+
+  it('answers the picker with the computers of the account', async () => {
+    const home = await signedIn({});
+
+    await call(home, 'placeComputers');
+
+    expect(lastReply()).toEqual([ONE]);
+  });
+
+  it('starts the chat there and then opens that computer', async () => {
+    const asked: unknown[] = [];
+    const home = await signedIn({ startChat: async (ask) => (asked.push(ask), expect(windows()).toEqual([]), STARTED) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: true });
+    expect(asked).toEqual([ASK]);
+    expect(windows()).toHaveLength(1);
+  });
+
+  it('starts nothing when that computer cannot be opened from here', async () => {
+    let started = 0;
+    const home = await signedIn({ openComputer: async () => ({ ok: false, reason: ComputerOpen.Refused }), startChat: async () => ((started += 1), STARTED) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(started).toBe(0);
+  });
+
+  it.each([
+    [LinkFailure.Unreachable, 'That computer did not answer. Try again.'],
+    [LinkFailure.Refused, 'That computer did not accept this one. On it, click the phone icon, then try again.'],
+    [LinkFailure.NoAgent, 'Install Claude Code, Codex or OpenCode on that computer.'],
+    [LinkFailure.TooBig, 'This message is too big to send there. Remove a picture or some text.']
+  ])('says what stopped it: %s', async (failure, reason) => {
+    const home = await signedIn({ startChat: async () => ({ ok: false, failure }) });
+
+    await call(home, 'placeSend', [ASK]);
+
+    expect(lastReply()).toEqual({ ok: false, reason });
+    expect(windows()).toEqual([]);
+  });
+
+  it('never starts on a computer that is not one of the account', async () => {
+    let started = 0;
+    const home = await signedIn({ startChat: async () => ((started += 1), STARTED) });
+
+    await call(home, 'placeSend', [{ ...ASK, computer: 'someone-else' }]);
+
+    expect(lastReply()).toMatchObject({ ok: false });
+    expect(started).toBe(0);
   });
 });
 

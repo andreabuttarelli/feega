@@ -24,7 +24,7 @@ export type HomeAgent = { id: string; label: string };
 
 export type HomeComputerProject = { key: string; name: string; open: boolean };
 
-export type HomeComputer = { id: string; name: string; online: boolean; projects?: HomeComputerProject[] };
+export type HomeComputer = { id: string; name: string; online: boolean; lastSeenAt?: string; projects?: HomeComputerProject[] };
 
 export type HomeView = {
   recents: HomeRecent[];

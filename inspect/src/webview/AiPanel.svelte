@@ -144,6 +144,7 @@
   import { lineDiff } from './ai-diff';
   import ChatFooter from './ChatFooter.svelte';
   import PlaceChip from './PlaceChip.svelte';
+  import { AwayChat } from './away-chat.svelte';
   import { placeCarry } from './place-carry.svelte';
   import { takeOnce } from './take-once';
   import { computerOf, desktopSections, firstChoice, placesOf, PlaceRowKind, PlaceWhere, type PlaceChoice, type PlaceInput, type PlaceRow } from './chat-place';
@@ -825,9 +826,25 @@
     attempted = false;
   }
 
+  async function sendAway(question: string) {
+    if (files.length > 0 || previews.attached.length > 0) {
+      away.note = `Files from this computer cannot go to ${awayName}. Remove them to send.`;
+      return;
+    }
+    const written = text;
+    const taken = await away.send({ text: question, images: $state.snapshot(pictures) as Picture[], agent: store.agent ?? ai.agent ?? '' });
+    if (taken && text === written) {
+      clearDraft();
+    }
+  }
+
   function send() {
     const question = composed(text.trim(), pasted.items);
     if ((!question && pictures.length === 0) || uploadingPictures !== null) {
+      return;
+    }
+    if (awayTo) {
+      void sendAway(question);
       return;
     }
     if (home?.send(question, { images: pictures, files })) {
@@ -877,6 +894,7 @@
   const placeComputer = $derived(computerOf(placeState?.platform));
   const placeCurrent = $derived(placeState?.projects.find((one) => one.current) ?? null);
   const placeKey = $derived(placeCurrent?.key ?? placeProject);
+  const away = new AwayChat(() => desktopShell?.place);
   const placeInput = $derived<PlaceInput>({
     computer: placeComputer,
     projects: placeState?.projects?.length
@@ -886,15 +904,29 @@
         : [],
     cloud: placeState?.cloud ?? [],
     signedIn: placeState?.signedIn ?? false,
-    selected: placeState?.filter?.keys ?? []
+    selected: placeState?.filter?.keys ?? [],
+    computers: away.computers
   });
   const placeSections = $derived(desktopSections(placesOf(placeInput)));
   const placeChoice = $derived<PlaceChoice>(
-    placeAtHome ? { where: PlaceWhere.Computer } : firstChoice(placeProject ? { key: placeKey ?? placeProject, name: placeProject, icon: placeCurrent?.icon ?? null } : undefined)
+    away.choice ??
+    (placeAtHome ? { where: PlaceWhere.Computer } : firstChoice(placeProject ? { key: placeKey ?? placeProject, name: placeProject, icon: placeCurrent?.icon ?? null } : undefined))
   );
   const placeIcon = $derived(placeCurrent?.icon ?? null);
   const placeReady = $derived(!home || (!home.fresh && (placeAtHome || home.quiet === false)));
   const placeShown = $derived(Boolean(placeMain && !inVscode && desktopShell?.place && store.items.length === 0 && placeReady));
+
+  const awayTo = $derived(placeShown ? away.choice : null);
+  const awayName = $derived(placeSections.find((section) => section.computer !== undefined && section.computer === awayTo?.computer)?.label);
+  const placeShows = $derived(
+    awayTo ? { project: awayTo.name, computer: awayName ?? placeComputer, icon: null } : { project: placeAtHome ? undefined : placeProject, computer: placeComputer, icon: placeIcon }
+  );
+
+  $effect(() => {
+    if (placeShown) {
+      void away.load();
+    }
+  });
 
   function draftNow(): CarriedDraft {
     return {
@@ -956,7 +988,7 @@
 
   async function placePick(row: PlaceRow) {
     const place = desktopShell?.place;
-    if (!place) {
+    if (!place || away.takes(row)) {
       return;
     }
     if (row.kind === PlaceRowKind.Folder) {
@@ -1623,7 +1655,7 @@
   <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if placeShown}
       <div class="place-anchor">
-        <PlaceChip project={placeAtHome ? undefined : placeProject} computer={placeComputer} icon={placeIcon} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} />
+        <PlaceChip {...placeShows} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} onopen={() => void away.load()} />
       </div>
     {/if}
     {#if dragging}
@@ -1679,6 +1711,9 @@
         {#if pasted.refusal}<p class="refusal" data-testid="ai-pasted-limit">{pasted.refusal}</p>{/if}
         {#if pasted.canUndo}<button type="button" class="undo-paste" data-testid="ai-pasted-undo" onclick={() => (text = pasted.undone(text))}>Undo</button>{/if}
       </div>
+    {/if}
+    {#if awayTo && (away.sending || away.note)}
+      <div class="refusals" role="status" data-testid="place-note"><p class="refusal">{away.sending ? `Sending to ${awayName}...` : away.note}</p></div>
     {/if}
     {#if feegaCredits?.notice}
       <div class="block low" role="status" data-testid="ai-credits-machines">

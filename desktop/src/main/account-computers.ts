@@ -12,7 +12,7 @@ export type AccountComputers = () => Promise<HomeComputer[] | null>;
 type ListDeps = { base: string; token: () => Promise<string | null>; ownId?: () => Promise<string | null>; fetch?: typeof fetch; timeoutMs?: number };
 type OpenDeps = { base: string; token: () => Promise<string | null>; hostId: string; project?: string; fetch?: typeof fetch; timeoutMs?: number };
 
-type Machine = { id?: unknown; name?: unknown; kind?: unknown; online?: unknown; isOwner?: unknown; paired?: unknown; projects?: unknown };
+type Machine = { id?: unknown; name?: unknown; kind?: unknown; online?: unknown; isOwner?: unknown; paired?: unknown; lastSeenAt?: unknown; projects?: unknown };
 
 const HOSTS_PATH = '/api/v1/hosts';
 const SESSION_PATH = '/api/v1/mobile/session';
@@ -84,7 +84,7 @@ export function httpAccountComputers({ base, token, ownId = async () => null, fe
         }
         const projects = projectsOf(one.projects);
 
-        return [{ id: one.id, name: shownName(one.name), online: one.online === true, ...(projects !== undefined && { projects }) }];
+        return [{ id: one.id, name: shownName(one.name), online: one.online === true, ...(typeof one.lastSeenAt === 'string' && { lastSeenAt: one.lastSeenAt }), ...(projects !== undefined && { projects }) }];
       });
     } catch {
       return null;
