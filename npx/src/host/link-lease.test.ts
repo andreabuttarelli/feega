@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -7,6 +7,11 @@ import { linkLease } from './link-lease';
 const home = mkdtempSync(join(tmpdir(), 'feega-lease-'));
 const alive = new Set([1, 2]);
 const leaseOf = (pid: number) => linkLease(home, pid, (other) => alive.has(other));
+
+const aMinuteAgo = () => {
+  const then = new Date(Date.now() - 60_000);
+  utimesSync(join(home, '.feega', 'phone-link.lock'), then, then);
+};
 
 afterEach(() => rmSync(join(home, '.feega'), { recursive: true, force: true }));
 
@@ -27,5 +32,21 @@ describe('one link per computer', () => {
     leaseOf(2).claim();
 
     expect(leaseOf(1).holds()).toBe(false);
+  });
+
+  it('is not held by a pid that now belongs to another program', () => {
+    leaseOf(1).tryClaim();
+    aMinuteAgo();
+
+    expect(leaseOf(2).tryClaim()).toBe(true);
+  });
+
+  it('stays with a holder that keeps renewing it', () => {
+    leaseOf(1).tryClaim();
+    aMinuteAgo();
+
+    leaseOf(1).renew();
+
+    expect(leaseOf(2).tryClaim()).toBe(false);
   });
 });

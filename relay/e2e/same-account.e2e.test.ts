@@ -2,6 +2,7 @@ process.env.FEEGA_TELEMETRY = '0';
 process.env.DO_NOT_TRACK = '1';
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { connect as dial, createServer as createWire, type Server as NetServer, type Socket } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -41,6 +42,9 @@ const OWNER_SECRET = 'owner-only-e2e-secret';
 const OWNER = 'ada';
 const OTHER = 'bob';
 const WAIT_MS = 60_000;
+const ASLEEP_MS = 40_000;
+const BACK_WITHIN_MS = 8_000;
+const NETWORK_BACK_MS = 4_000;
 const CLI = join(__dirname, '../../npx/dist/cli.cjs');
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNAUTHORIZED = 401;
@@ -66,6 +70,9 @@ const until = async <T>(read: () => T | undefined | false | Promise<T | undefine
 
 describe('the same account on computer and phone connects with no code', () => {
   let relay: Relay;
+  let wire: NetServer;
+  const wired = new Set<[Socket, Socket]>();
+  let networkDownUntil = 0;
   let web: Server;
   let webUrl = '';
   let db: FakeDb;
@@ -147,7 +154,19 @@ describe('the same account on computer and phone connects with no code', () => {
     return new Response('{}', { status: HTTP_NOT_FOUND });
   }
 
+  const goDeaf = (pair: [Socket, Socket]) => {
+    const [near, far] = pair;
+    wired.delete(pair);
+    near.unpipe(far);
+    far.unpipe(near);
+    near.resume();
+    far.resume();
+  };
+
   async function serve(incoming: IncomingMessage, outgoing: ServerResponse) {
+    if (Date.now() < networkDownUntil && incoming.url?.endsWith('/token')) {
+      return void incoming.socket.destroy();
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of incoming) {
       chunks.push(chunk as Buffer);
@@ -205,6 +224,20 @@ describe('the same account on computer and phone connects with no code', () => {
     }
     (globalThis as unknown as { WebSocket: unknown }).WebSocket = NativeLikeSocket;
     relay = await bootRelay();
+    wire = createWire((near) => {
+      const far = dial(relay.port, LOOPBACK);
+      const pair: [Socket, Socket] = [near, far];
+      wired.add(pair);
+      for (const socket of pair) {
+        socket.on('error', () => undefined);
+        socket.on('close', () => wired.delete(pair) && pair.forEach((each) => each.destroy()));
+      }
+      if (Date.now() < networkDownUntil) {
+        return void near.destroy();
+      }
+      near.pipe(far).pipe(near);
+    });
+    await new Promise<void>((resolve) => wire.listen(0, LOOPBACK, resolve));
     web = createServer((incoming, outgoing) => void serve(incoming, outgoing));
     await new Promise<void>((resolve) => web.listen(0, LOOPBACK, resolve));
     webUrl = `http://${LOOPBACK}:${(web.address() as AddressInfo).port}`;
@@ -243,7 +276,7 @@ describe('the same account on computer and phone connects with no code', () => {
     if (!existsSync(CLI)) {
       throw new Error('npx/dist is not built: run npm run build in npx/');
     }
-    const env = { PATH: process.env.PATH, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+    const env = { PATH: process.env.PATH, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${(wire.address() as AddressInfo).port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
     startComputer = () => {
       cli = spawn(process.execPath, [CLI, project, '--no-open', '--port', '0'], { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
       cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
@@ -258,6 +291,8 @@ describe('the same account on computer and phone connects with no code', () => {
     phone?.close();
     cli?.kill('SIGTERM');
     relay?.stop();
+    wire?.close();
+    wired.forEach((pair) => pair.forEach((socket) => socket.destroy()));
     web?.close();
     web?.closeAllConnections();
     scratch && rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
@@ -336,6 +371,46 @@ describe('the same account on computer and phone connects with no code', () => {
     expect((await phone.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
     expect((await listHosts(apiFor(OWNER))).map((host) => host.id)).toEqual([replaced.id]);
   }, 90_000);
+
+  const msUntilChats = async (hostId: string) => {
+    const from = Date.now();
+    await until(async () => {
+      phone?.close();
+      phone = await open(hostId).catch(() => null);
+      const threads = await phone?.listThreads().catch(() => []);
+
+      return threads?.some((thread) => thread.title === 'Make the hero headline bigger');
+    }, WAIT_MS, 'the chats again').catch(async (error) => {
+      throw new Error(`${error.message}\nlog: ${cliLog.join('')}`);
+    });
+
+    return Date.now() - from;
+  };
+
+  it('is back within seconds after the computer slept and lost the relay', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    cli!.kill('SIGSTOP');
+    [...wired].forEach(goDeaf);
+    await sleep(ASLEEP_MS);
+
+    networkDownUntil = Date.now() + NETWORK_BACK_MS;
+    cli!.kill('SIGCONT');
+    const ms = await msUntilChats(host.id);
+
+    expect(ms - NETWORK_BACK_MS).toBeLessThan(BACK_WITHIN_MS);
+  }, 180_000);
+
+  it('is back within seconds after the computer was killed and started again', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    const stopped = new Promise((resolve) => cli!.once('exit', resolve));
+    cli!.kill('SIGKILL');
+    await stopped;
+
+    startComputer();
+    const ms = await msUntilChats(host.id);
+
+    expect(ms).toBeLessThan(BACK_WITHIN_MS);
+  }, 180_000);
 
   it('closes the link when the computer signs out', async () => {
     const [host] = await listHosts(apiFor(OWNER));

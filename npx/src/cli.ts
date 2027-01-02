@@ -345,11 +345,13 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
     kept: () => files.read(),
     retire: (hostId) => retiredHost(deps, hostId),
     lease,
+    now: Date.now,
     keys: () => files.key(),
     gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges(), byAccount: editor.connects }),
     access: async (id, remote) => (await callerTokenOf(editor.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
-    link: ({ config, privateKey, publicKey, phones, signal, door }) =>
+    link: ({ config, privateKey, publicKey, phones, signal, door, beat }) =>
       keepLinked({
+        beat,
         id: config.id,
         privateKey,
         version: FEEGA_VERSION,
@@ -405,7 +407,8 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     sleep: pause,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
     link: async ({ config, privateKey, publicKey, phones }) => {
-      linkLease(feegaHome()).claim();
+      const lease = linkLease(feegaHome());
+      lease.claim();
       const root = await rootOf(config.roots[0] ?? process.cwd());
       if (!root) {
         say(`feega host: no web app found in ${config.roots[0] ?? process.cwd()}. Pass --root <dir>.`);
@@ -432,6 +435,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
+        beat: lease.renew,
         connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();

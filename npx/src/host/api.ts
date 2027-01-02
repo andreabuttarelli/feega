@@ -39,6 +39,7 @@ enum Http {
   ServerError = 500
 }
 
+const API_LIMIT_MS = 10_000;
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const STATUS_REPLY: Record<number, Exclude<Reply, Reply.Token | Reply.Unreachable>> = {
   [Http.Accepted]: Reply.Waiting,
@@ -53,7 +54,9 @@ const jsonOf = async (response: Response): Promise<Record<string, unknown>> => {
   return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
 };
 
-export function hostApi(web: string, send: typeof fetch): HostApi {
+export function hostApi(web: string, request: typeof fetch, limitMs = API_LIMIT_MS): HostApi {
+  const send = (url: string, init: RequestInit) => request(url, { ...init, signal: AbortSignal.timeout(limitMs) });
+
   const base = web.replace(/\/+$/, '');
 
   return {

@@ -35,14 +35,17 @@ import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
 import { attachBook, type Session } from './attach-book';
+import { watchSocket } from './socket-watch';
 import { Scope, scopeOfView } from './state-scope';
 
 const BACKOFF_FIRST_MS = 500;
 const BACKOFF_MAX_MS = 15_000;
 const BACKOFF_FACTOR = 2;
+const KEEP_ALIVE_MS = 15_000;
 const BODY_CHUNK = 64 * 1024;
 const NORMAL_CLOSE = 1000;
 const GOING_AWAY = 1001;
+const ABNORMAL_CLOSE = 1006;
 
 export enum Ended {
   Idle = 'idle',
@@ -80,6 +83,7 @@ export type ShareClientOptions = {
   peers?: PeerRuntime;
   onTransport?: (transport: Transport) => void;
   sleep?: (ms: number) => Promise<void>;
+  keepAliveMs?: number;
   seal?: SealOptions;
   owner?: OwnerCheck;
   phones?: PhoneGate;
@@ -156,7 +160,7 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, machineOwner, attach: attachOptions, leaving = Leaving.EndSession, door = openDoor, keepAliveMs = KEEP_ALIVE_MS } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -813,11 +817,16 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         stopped = true;
         resolve(null);
       });
-      socket.on('error', (error) => {
+      const broke = (error: Error) => {
         wasOpen || failed(error);
         wasOpen || (stopped = true);
-      });
+      };
+      socket.on('error', broke);
       socket.on('close', (code) => resolve(code));
+      watchSocket(socket, keepAliveMs, () => {
+        broke(new Error('the relay did not answer'));
+        resolve(ABNORMAL_CLOSE);
+      });
     });
   }
 

@@ -19,10 +19,11 @@ export type PhonePortDeps = {
   retire: (hostId: string) => Promise<void>;
   keys: () => Promise<{ publicKey: string; privateKey: string }>;
   gate: (hostId: string) => Promise<PhoneGate>;
-  link: (opening: { config: HostConfig; privateKey: string; publicKey: string; phones: PhoneGate; signal: AbortSignal; door: Door }) => Promise<LinkEnd>;
+  link: (opening: { config: HostConfig; privateKey: string; publicKey: string; phones: PhoneGate; signal: AbortSignal; door: Door; beat: () => void }) => Promise<LinkEnd>;
   account: () => Promise<string | null>;
   access: (hostId: string, remote: boolean) => Promise<boolean>;
   lease: Pick<LinkLease, 'claim'>;
+  now: () => number;
 };
 
 export type AutoPhonePort = PhonePort & {
@@ -35,7 +36,9 @@ export type AutoPhonePort = PhonePort & {
 
 type Prepared = { config: HostConfig; gate: PhoneGate; publicKey: string; privateKey: string };
 
-type Linked = { by: LinkedBy; abort: AbortController };
+const STUCK_AFTER_MS = 45_000;
+
+type Linked = { by: LinkedBy; abort: AbortController; beatAt: number };
 
 export function phonePort(deps: PhonePortDeps): AutoPhonePort {
   let prepared: Prepared | null = null;
@@ -53,6 +56,8 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
 
     return next;
   };
+
+  const stuck = (held: Linked) => deps.now() - held.beatAt > STUCK_AFTER_MS;
 
   const phonesOf = (gate: PhoneGate) => gate.devices().map(({ id, name, lastUsedAt }) => ({ id, name, lastUsedAt }));
 
@@ -78,18 +83,21 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
   };
 
   const linkUp = async ({ config, gate, publicKey, privateKey }: Prepared, by: LinkedBy, since: number): Promise<boolean> => {
-    if (link) {
-      link.by = by === LinkedBy.Person ? by : link.by;
+    const held = link && !stuck(link) ? link : null;
+    if (held) {
+      held.by = by === LinkedBy.Person ? by : held.by;
 
       return true;
     }
+    link?.abort.abort();
+    link = null;
 
     const owner = (await deps.account()) ?? '';
     if (since !== generation) {
       return false;
     }
 
-    const opened = { by, abort: new AbortController() };
+    const opened = { by, abort: new AbortController(), beatAt: deps.now() };
     link = opened;
     const over = (end?: LinkEnd) => {
       const retired = end === LinkEnd.Closed;
@@ -97,7 +105,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
       link = link === opened ? null : link;
       retired && void inTurn(() => deps.retire(config.id)).catch(() => undefined);
     };
-    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person) }).then(over, () => over());
+    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person), beat: () => void (opened.beatAt = deps.now()) }).then(over, () => over());
 
     return true;
   };
@@ -122,7 +130,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
 
   const join = () =>
     inTurn(async () => {
-      if (link) {
+      if (link && !stuck(link)) {
         return true;
       }
 

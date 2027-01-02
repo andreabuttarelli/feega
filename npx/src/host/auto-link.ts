@@ -22,6 +22,7 @@ export function autoLink({ port, lease, account, enabled, now }: AutoLinkDeps): 
       failedAt = null;
     }
     seen = user;
+    lease.renew();
 
     if (!user) {
       port.close();
