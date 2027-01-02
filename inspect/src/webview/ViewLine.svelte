@@ -16,7 +16,7 @@
 {/snippet}
 
 {#if view.offer}
-  <AskCard {who} text={view.offer.text} action="Show me" testid="view" onaction={acceptOffer} ondismiss={dismissOffer} />
+  <AskCard {who} text={view.offer.text} action="show me" testid="view" onaction={acceptOffer} ondismiss={dismissOffer} />
 {:else if view.back}
   <div class="line" role="status" data-testid="view-line">
     <button type="button" class="go" data-testid="view-back" onclick={goBack}>{view.back}</button>

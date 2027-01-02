@@ -59,6 +59,11 @@
   const others = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline !== Inline.Thumb));
   const solo = $derived(thumbs.length === 1);
   let loaded = $state<Record<string, Size>>({});
+  const measure = (key: string, { naturalWidth: w, naturalHeight: h }: HTMLImageElement) => {
+    if (w && h) {
+      loaded[key] = { w, h };
+    }
+  };
   const sizeOf = (card: ArtifactCard): Size | null => loaded[card.key] ?? (card.bytes ? sizeOfPicture(card.bytes) : null);
 
   let opened = $state<string | null>(null);
@@ -206,7 +211,7 @@
       {@const size = solo ? sizeOf(card) : null}
       <div class="thumb has-download" class:sized={size} style:--wide={size ? `${soloWidth(size)}px` : null} style:--ratio={size ? `${size.w} / ${size.h}` : null}>
         {#if card.bytes}
-          <button type="button" class="open" aria-label="Enlarge {card.name}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={card.name} onload={({ currentTarget }) => currentTarget.naturalWidth && (loaded[card.key] = { w: currentTarget.naturalWidth, h: currentTarget.naturalHeight })} /></button>
+          <button type="button" class="open" aria-label="Enlarge {card.name}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={card.name} onload={(event) => measure(card.key, event.currentTarget as HTMLImageElement)} /></button>
         {:else}
           <span class="open pending" aria-hidden="true"></span>
         {/if}

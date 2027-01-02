@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import CloseButton from './CloseButton.svelte';
+  import CtaButton from './CtaButton.svelte';
+  import { CtaLook } from './cta-look';
 
   type Props = { who?: Snippet; text: string; action: string; testid: string; onaction: () => void; ondismiss: () => void };
 
@@ -13,7 +15,7 @@
     <CloseButton onclose={ondismiss} />
   </div>
   <p class="text clamp" title={text} data-testid="{testid}-offer">{text}</p>
-  <button type="button" class="go" data-testid="{testid}-accept" onclick={onaction}>{action}</button>
+  <div class="go"><CtaButton look={CtaLook.Main} data-testid="{testid}-accept" onclick={onaction}>{action}</CtaButton></div>
 </div>
 
 <style>
@@ -67,19 +69,8 @@
   }
 
   .go {
+    --sh-h40: var(--sh-h32);
     align-self: flex-end;
-    height: var(--sh-h32);
     margin-top: 2px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-orange);
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .go:hover {
-    background: var(--sh-warm-hover);
   }
 </style>
