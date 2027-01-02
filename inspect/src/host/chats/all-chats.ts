@@ -90,7 +90,7 @@ export const dirKey = (dir: string): string | null => {
 const newestOf = (text: string, limit: number): ChatRow[] => {
   try {
     return Object.values(JSON.parse(text) as Record<string, IndexRow>)
-      .filter((row) => SAFE_ID.test(row.id))
+      .filter((row) => SAFE_ID.test(row.id) && !row.deleted)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, limit)
       .map((row) => row as ChatRow & { face?: FeegoLook | null });

@@ -6,7 +6,6 @@ import { isPersonArchived, type ChatRow } from '../chats/chat-files';
 import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import type { Sidebar, SidebarState } from '../peer/desk-lines';
-import { keptChats } from '../peer/kept';
 import { desktopSettingsText, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
@@ -194,12 +193,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     sidebarOff = sidebar?.changed(sidebarChanged);
   };
 
-  const chatsOf = (project: Project): ChatRow[] => {
-    const rows = rowsOf(project).filter((row) => !isPersonArchived(row));
-    const kept = keptChats(project.dir);
-
-    return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
-  };
+  const chatsOf = (project: Project): ChatRow[] => rowsOf(project).filter((row) => !isPersonArchived(row));
 
   const awayOf = (project: Project, row: ChatRow, state: SidebarState | undefined, shown: Pick<Sidebar['empty'][number], 'agent' | 'face'> & { title?: string; last?: string } = { agent: row.agent, face: null }) => {
     const free = row.free === true;

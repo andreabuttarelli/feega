@@ -1,5 +1,5 @@
 import type { AwayPhone } from '../peer/away-lines';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,13 +58,21 @@ describe('chats of the other opened projects', () => {
 
   it('neither lists nor opens a chat deleted in its project', () => {
     const [, row] = listOf();
+    const path = join(there, '.feega/chats/index.json');
+    const index = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ c1: { ...index.c1, deleted: true } }));
+
+    expect(listOf()).toHaveLength(1);
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+  });
+
+  it('lists a chat the session of its project does not keep, as the desktop does', () => {
     const env = { XDG_CACHE_HOME: tmp() };
     mkdirSync(stateDirFor(there, env), { recursive: true });
     writeFileSync(join(stateDirFor(there, env), 'state.json'), JSON.stringify({ 'feegaInspect.aiChats': [] }));
     vi.stubEnv('XDG_CACHE_HOME', env.XDG_CACHE_HOME);
 
-    expect(listOf()).toHaveLength(1);
-    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header' }]);
     vi.unstubAllEnvs();
   });
 
