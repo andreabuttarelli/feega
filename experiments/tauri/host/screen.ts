@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { ComputerOpen, type ComputerLink } from '../../../desktop/src/main/account-computers';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
 import { CLONE_RUNS_CODE, type RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
@@ -8,8 +9,9 @@ import { homeRows, type AccountProject } from '../../../desktop/src/main/home-pr
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
 import { TabStatus } from '../../../desktop/src/main/types';
+import { LinkFailure, type StartAsk, type Started } from '../../../inspect/src/host/peer/computer-link';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
-import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import type { Arrival, HomeComputer, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject, type DeskTab } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
 import { folderRepos } from './folder-repos';
@@ -20,7 +22,7 @@ export type Call = { label: string; id: number; method: string; args: unknown[] 
 export type HomeOrder =
   | { do: 'reply'; id: number; value?: unknown; error?: string }
   | { do: 'choose'; id: number; at: string | null; ask: string | null }
-  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say }>
+  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say | Order.Remote }>
   | { do: Order.Check }
   | Extract<SystemOrder, { do: 'open-pane' }>;
 
@@ -31,6 +33,9 @@ export type HomeDeps = {
   desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'placeHome' | 'placeProject' | 'placeFolder' | 'placeTake' | 'takeChat' | 'takeTab'> & { forget?: (dir: string) => void };
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
+  computers: () => Promise<HomeComputer[] | null>;
+  openComputer: (id: string, project?: string) => Promise<ComputerLink>;
+  startChat: (ask: StartAsk) => Promise<Started>;
   editors: () => EditorRecent[];
   documents: string;
   web: string;
@@ -46,17 +51,30 @@ const EDITOR_WINDOW = /^(home|project)-/;
 const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
+const COMPUTER_HINT = 'On that computer, open the project and click the phone icon.';
+const COMPUTER_RETRY = 'That computer did not answer. Try again.';
+const REMOTE_PREFIX = 'remote-';
 
-export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
+const NOT_STARTED: Record<LinkFailure, string> = {
+  [LinkFailure.Unreachable]: COMPUTER_RETRY,
+  [LinkFailure.Refused]: 'That computer did not accept this one. On it, click the phone icon, then try again.',
+  [LinkFailure.NoAgent]: 'Install Claude Code, Codex or OpenCode on that computer.',
+  [LinkFailure.TooBig]: 'This message is too big to send there. Remove a picture or some text.'
+};
+
+export function homeService({ store, desk, account, cloudProjects, computers: listComputers, openComputer: linkComputer, startChat, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
   const linesByDir = new Map<string, Line[]>();
   const asking = new Set<string>();
   const flushes = new Map<string, () => void>();
+  const opening = new Map<string, Promise<OpenAnswer>>();
   const heldForNew: string[] = [];
   let threadOfNew: Line[] = [];
   let listed: AccountProject[] | null = null;
+  let computers: HomeComputer[] = [];
+  let computersTurn = 0;
   let picked = 0;
 
   const recents = (): Recent[] => store.get().recents;
@@ -76,6 +94,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       tabs: desk.projects().map(({ label, dir }) => ({ id: label, dir, name: basename(dir), status: TabStatus.Ready, message: '', log: [], url: '', views: [], view: '' })),
       recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: '', exists: existsSync(dir) })),
       home: rows(),
+      computers: computers.map((one) => ({ ...one })),
       email: account.email(),
       signingIn: account.waiting(),
       documents,
@@ -100,12 +119,75 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       });
   };
 
+  const loadComputers = async () => {
+    const turn = ++computersTurn;
+    const found = account.email() ? await listComputers().catch(() => null) : null;
+    if (turn !== computersTurn) {
+      return;
+    }
+    computers = account.email() ? (found ?? computers) : [];
+    publish();
+  };
+
   const refresh = async () => {
-    listed = account.email() ? await cloudProjects() : null;
+    const signedIn = account.email() !== null;
+    if (signedIn) {
+      void loadComputers();
+    } else {
+      computersTurn += 1;
+      computers = [];
+    }
+    listed = signedIn ? await cloudProjects() : null;
     publish();
   };
 
   account.follow(() => void refresh());
+
+  const openRemote = async (id: string, project?: string): Promise<OpenAnswer> => {
+    const computer = computers.find((one) => one.id === id);
+    if (!computer || !computer.online) {
+      return { ok: false, reason: COMPUTER_HINT };
+    }
+    const slot = project ? `${id}:${project}` : id;
+    const waiting = opening.get(slot);
+    if (waiting) {
+      return waiting;
+    }
+
+    const label = project ? `${REMOTE_PREFIX}${id}-${project}` : `${REMOTE_PREFIX}${id}`;
+    const run = linkComputer(id, project)
+      .then((link): OpenAnswer => {
+        if (!link.ok) {
+          return { ok: false, reason: link.reason === ComputerOpen.Refused ? COMPUTER_HINT : COMPUTER_RETRY };
+        }
+        send({ do: Order.Remote, label, url: link.url, editor: link.editorOrigin, web: new URL(web).origin });
+
+        return { ok: true };
+      })
+      .catch((): OpenAnswer => ({ ok: false, reason: COMPUTER_RETRY }))
+      .finally(() => opening.delete(slot));
+    opening.set(slot, run);
+
+    return run;
+  };
+
+  const sendAway = async (ask: StartAsk): Promise<OpenAnswer> => {
+    await loadComputers();
+    if (!computers.find((one) => one.id === ask.computer)?.online) {
+      return { ok: false, reason: COMPUTER_RETRY };
+    }
+    const viewable = await linkComputer(ask.computer, ask.project ?? undefined);
+    if (!viewable.ok) {
+      return { ok: false, reason: viewable.reason === ComputerOpen.Refused ? COMPUTER_HINT : COMPUTER_RETRY };
+    }
+    const started = await startChat(ask);
+    if (!started.ok) {
+      return { ok: false, reason: NOT_STARTED[started.failure] };
+    }
+    await openRemote(ask.computer, ask.project ?? undefined);
+
+    return { ok: true };
+  };
 
   const openWith = async (dir: string, lines: Line[] = []): Promise<OpenAnswer> => {
     if (lines.length > 0) {
@@ -149,6 +231,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
 
       return dir ? openWith(dir, lines) : null;
     },
+    openComputer: (_label, id: string, project?: string) => openRemote(id, project || undefined),
     pickParent: () => choose(documents),
     switchTo: (label, key: string, follow: string) => {
       queueAsk(key, follow);
@@ -194,6 +277,12 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
         send({ do: Order.External, target: url });
       }
     },
+    placeComputers: async () => {
+      await loadComputers();
+
+      return computers;
+    },
+    placeSend: (_label, ask: StartAsk) => sendAway(ask),
     flushed: (label) => flushes.get(label)?.()
   };
 
@@ -236,6 +325,8 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
     signOut: () => {
       account.clear();
       listed = null;
+      computersTurn += 1;
+      computers = [];
       publish();
     },
     cloneRepo: async (repo: string) => {

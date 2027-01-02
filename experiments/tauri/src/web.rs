@@ -53,6 +53,23 @@ pub fn guarded<'a>(builder: Builder<'a>, app: &AppHandle, label: &str) -> Builde
         })
 }
 
+pub fn guarded_remote<'a>(builder: Builder<'a>, editor: &str, site: &str) -> Builder<'a> {
+    let (editor, site) = (editor.to_string(), site.to_string());
+    #[cfg(target_os = "windows")]
+    let builder = builder.additional_browser_args(BROWSER_ARGS);
+
+    builder
+        .on_navigation(move |url| {
+            let go = guard::remote_top(url.as_str(), &editor, &site, How::Link);
+            leave(go, url);
+            go == Go::Allow
+        })
+        .on_new_window(|url, _| {
+            leave(guard::popup(Place::Editor, url.as_str(), "", How::Other), &url);
+            NewWindowResponse::Deny
+        })
+}
+
 fn died(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         lifecycle::gone(window.as_ref());

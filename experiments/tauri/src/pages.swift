@@ -74,6 +74,7 @@ private enum How: UInt8 { case other, link }
 @_silgen_name("feega_guard_may") private func guardMay(_ place: UInt8, _ effect: UInt8) -> Bool
 @_silgen_name("feega_guard_follow") private func guardFollow(_ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_editor_top") private func guardEditorTop(_ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ source: UInt8, _ how: UInt8) -> UInt8
+@_silgen_name("feega_guard_remote") private func guardRemote(_ url: UnsafePointer<CChar>, _ editor: UnsafePointer<CChar>, _ site: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_popup") private func guardPopup(_ place: UInt8, _ url: UnsafePointer<CChar>, _ current: UnsafePointer<CChar>, _ how: UInt8) -> UInt8
 @_silgen_name("feega_guard_retry") private func guardRetry(_ home: UnsafePointer<CChar>, _ failed: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
 @_silgen_name("feega_guard_free") private func guardFree(_ given: UnsafeMutablePointer<CChar>)
@@ -110,6 +111,10 @@ private class Guard: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         Go(rawValue: guardFollow(url, web.url?.absoluteString ?? "", how.rawValue)) ?? .stay
     }
 
+    func frame(_ url: String, _ current: String, _ how: How) -> Go {
+        Go(rawValue: guardFollow(url, current, how.rawValue)) ?? .stay
+    }
+
     private func may(_ effect: Effect, _ frame: WKFrameInfo) -> Bool {
         guardMay(place(of: frame).rawValue, effect.rawValue)
     }
@@ -126,7 +131,7 @@ private class Guard: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         guard let target = action.targetFrame else { return decisionHandler(.allow) }
         let how = how(action)
         let current = action.sourceFrame.request.url?.absoluteString ?? web.url?.absoluteString ?? ""
-        let go = target.isMainFrame ? top(url.absoluteString, web, action, how) : Go(rawValue: guardFollow(url.absoluteString, current, how.rawValue)) ?? .stay
+        let go = target.isMainFrame ? top(url.absoluteString, web, action, how) : frame(url.absoluteString, current, how)
         if go == .outside {
             openOutside(url)
         }
@@ -263,6 +268,47 @@ private final class Popup: Guard, NSWindowDelegate {
         titled = nil
         popups.removeAll { $0 === self }
     }
+}
+
+private var remoteGuards: [RemoteGuard] = []
+
+private final class RemoteGuard: Guard {
+    private let editorOrigin: String
+    private let siteOrigin: String
+    private weak var view: WKWebView?
+
+    init(_ web: WKWebView, editorOrigin: String, siteOrigin: String) {
+        self.editorOrigin = editorOrigin
+        self.siteOrigin = siteOrigin
+        super.init()
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        view = web
+    }
+
+    var ended: Bool { view == nil }
+
+    override func place(of frame: WKFrameInfo) -> Place { .editor }
+
+    override func downloadPlace(_ mainFrame: Bool) -> Place { .editor }
+
+    override func printPlace() -> Place { .editor }
+
+    override func top(_ url: String, _ web: WKWebView, _ action: WKNavigationAction, _ how: How) -> Go {
+        Go(rawValue: guardRemote(url, editorOrigin, siteOrigin, how.rawValue)) ?? .stay
+    }
+
+    override func frame(_ url: String, _ current: String, _ how: How) -> Go {
+        Go(rawValue: guardRemote(url, editorOrigin, siteOrigin, how.rawValue)) ?? .stay
+    }
+}
+
+@_cdecl("feega_remote_attach")
+public func remoteAttach(_ raw: UnsafeRawPointer, _ editor: UnsafePointer<CChar>, _ site: UnsafePointer<CChar>) {
+    let web = Unmanaged<WKWebView>.fromOpaque(raw).takeUnretainedValue()
+    let keeper = RemoteGuard(web, editorOrigin: String(cString: editor), siteOrigin: String(cString: site))
+    remoteGuards.removeAll { $0.ended }
+    remoteGuards.append(keeper)
 }
 
 private final class EditorGuard: Guard {
