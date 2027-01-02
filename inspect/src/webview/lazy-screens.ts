@@ -27,6 +27,7 @@ export const ProductStage = lazyScreen(Frame.Panel, () => import('./home/product
 export const LibraryDialog = lazyScreen(Frame.Dialog, () => import('./LibraryDialog.svelte'));
 export const PluginBrowser = lazyScreen(Frame.Dialog, () => import('./PluginBrowser.svelte'));
 export const ConnectorsDialog = lazyScreen(Frame.Dialog, () => import('./ConnectorsDialog.svelte'));
+export const SettingsDialog = lazyScreen(Frame.Dialog, () => import('./SettingsDialog.svelte'));
 export const TranslationsPanel = lazyScreen(Frame.Dialog, () => import('./TranslationsPanel.svelte'));
 export const BeforeAfterView = lazyScreen(Frame.Dialog, () => import('./before-after/BeforeAfterView.svelte'));
 export const CompareView = lazyScreen(Frame.Dialog, () => import('./CompareView.svelte'));

@@ -97,6 +97,12 @@
     overflow: hidden;
   }
 
+  .box.wide {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
   .box.small {
     width: min(440px, 100%);
   }

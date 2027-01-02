@@ -39,7 +39,7 @@ async function check(name: string, run: () => Promise<void>) {
 await page.waitForTimeout(START_MS);
 
 await check('docking the chat keeps an untouched page in view', async () => {
-  await at('side-wide').click();
+  await at('chat-float-out').click();
   await settle();
   await at('float-back').click();
   await settle();

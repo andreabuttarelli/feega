@@ -180,7 +180,9 @@
   import LogoMenu from './LogoMenu.svelte';
   import PhonePanel from './PhonePanel.svelte';
   import { teamMenuOf } from './team-view';
-  import { LogoPage, LogoPlace, PLAN_URL } from './logo-menu';
+  import { HostShell, LogoPage, LogoPlace, PLAN_URL, shortcutRows } from './logo-menu';
+  import { actionsOf, Topic } from './settings-topics';
+  import { SHORTCUTS as CLASSIC_SHORTCUTS } from './shortcuts-list';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type DeskTabAsk, type MenuProject } from './project-menu';
   import { localChatsOf } from './local-chats';
@@ -324,7 +326,7 @@
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
   import { routinesPort } from './routines-port';
   import { authoredClasses } from './authored-classes';
-  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
+  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, SettingsDialog, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
@@ -391,7 +393,7 @@
   import LayersTree from './LayersTree.svelte';
   import ScrollTabs from './ScrollTabs.svelte';
   import TabBar from './TabBar.svelte';
-  import { Chrome, Embedding, HostKind, Presentation, VIEWS, ViewKind, chromeOf, besideOf, presentationOf, SettingsRoute, settingsRouteOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
+  import { Chrome, Embedding, HostKind, Presentation, VIEWS, ViewKind, chromeOf, besideOf, presentationOf, rowTabsOf, rowShownOf, shellTabsOf, isFlowsKey, tabsOf } from './views';
   import ComponentProps from './ComponentProps.svelte';
   import { propTally } from './focus-usage';
   import { applyAskOf } from './apply-plan';
@@ -574,7 +576,7 @@ import { canvasSurface } from './canvas-surface';
   import { ClassFamily } from '@feega/live-edit/live-fields';
   import Breadcrumb from './Breadcrumb.svelte';
   import { pillPlace } from './pill-place';
-  import { SettingKey, type ReportFacts, type Settings } from '../settings';
+  import { SettingKey, type ReportFacts, type Settings, type SettingValue } from '../settings';
   import { AppShell, Opens, Writes, nativeNotice, opensOf, styleNotice, writesOf } from '../app-shell';
   import { Group, ROWS, type Hint, type Row } from './controls';
   import { hintBoxes } from './hint-boxes';
@@ -703,6 +705,7 @@ import { canvasSurface } from './canvas-surface';
   import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
   import PluginPopover from './PluginPopover.svelte';
 
+  const SETTINGS_LETTER = ',';
   const UNSAFE_IN_NAME = /["{}\r\n]/g;
   const ASK_SHOT_NAME = 'element.png';
   const HTML_TYPE = 'text/html';
@@ -7175,6 +7178,49 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const hiddenSettings = $derived(pairing ? [] : [SettingKey.ConnectDevices]);
+  const shellNow = hostKind === HostKind.Desktop ? HostShell.Desktop : HostShell.Browser;
+  let settingsAt = $state<Topic | null>(null);
+
+  function openSettings(topic = Topic.Window) {
+    settingsAt = topic;
+  }
+
+  desktopShell?.onSettings?.(() => openSettings());
+
+  function changeSetting(key: SettingKey, value: SettingValue) {
+    if (key === SettingKey.Layout && desktopShell?.preferences) {
+      return desktopShell.preferences.relayout(String(value));
+    }
+
+    return request({ kind: ToHost.Setting, key, value }, [ToView.Settings]);
+  }
+
+  const updateRow = () => (deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge?.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined);
+
+  const settingActions = () =>
+    actionsOf({
+      account,
+      onaccount: accountAction,
+      teams,
+      onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }),
+      onmanage: manageTeam,
+      github,
+      ongithub: openGithub,
+      cloud: cloudNow(),
+      oncloud: runCloud,
+      signIn: sign?.installed.length ? { status: statusOf(sign), ask: () => (signInAsked = true) } : undefined,
+      onconnectors: openConnectors,
+      onplugins: () => (pluginsOpen = true),
+      onconnect: () => (reopened = true),
+      ongoals: () => openMenuPage(LogoPage.Goals),
+      onroutines: () => openMenuPage(LogoPage.Routines),
+      pairing: account.visitor ? null : pairing,
+      onphone: () => ((yourPhoneOpen = true), toHost({ kind: ToHost.PairShow })),
+      onphoneremove: (id) => toHost({ kind: ToHost.PairRemove, id }),
+      facts,
+      updates: updateRow(),
+      onlink: (link) => external.link(link)
+    });
 
   let phoneSeen = $state<string | null>(null);
 
@@ -8612,6 +8658,11 @@ import { canvasSurface } from './canvas-surface';
         return;
       }
     }
+    if (cmdEarly && e.key === SETTINGS_LETTER && !inVscode) {
+      e.preventDefault();
+      openSettings();
+      return;
+    }
     if (isFlowsKey(e) && !typing(e) && !editing) {
       e.preventDefault();
       if (chatLayout) {
@@ -8928,13 +8979,12 @@ import { canvasSurface } from './canvas-surface';
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} disabled={waitingForHost} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
-    {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {@render handoffBlock()}
   {/if}
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu hidden={hiddenSettings} onmemory={() => openMenuPage(LogoPage.Goals)} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={cloudNow()} oncloud={runCloud} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu onmemory={() => openMenuPage(LogoPage.Goals)} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={cloudNow()} oncloud={runCloud} onsettings={() => openSettings()} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onlink={(link) => external.link(link)} />
 {/snippet}
 
 {#snippet signInRows()}
@@ -8959,7 +9009,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet logoBlock(place: LogoPlace)}
-  <LogoMenu bind:this={logoMenu} hidden={hiddenSettings} pages={{ [LogoPage.Goals]: goalsPage, [LogoPage.Routines]: routinesPage }} rows={logoRows({ memory: () => openMenuPage(LogoPage.Goals), connectors: openConnectors, routines: () => openMenuPage(LogoPage.Routines), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge?.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
+  <LogoMenu bind:this={logoMenu} shell={shellNow} pages={{ [LogoPage.Goals]: goalsPage, [LogoPage.Routines]: routinesPage }} rows={logoRows({ memory: () => openMenuPage(LogoPage.Goals), connectors: openConnectors, routines: () => openMenuPage(LogoPage.Routines), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} {account} onaccount={accountAction} {facts} onsettings={() => openSettings()} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={updateRow()} />
 {/snippet}
 
 {#snippet updatePill()}
@@ -9323,6 +9373,8 @@ import { canvasSurface } from './canvas-surface';
   {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
   {#if bringing.url !== null}<BringDialog url={bringing.url} />{/if}
+  {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
+  {#if settingsAt}<SettingsDialog start={settingsAt} values={settings} hidden={hiddenSettings} actions={settingActions()} shortcuts={chatLayout ? shortcutRows(shellNow) : CLASSIC_SHORTCUTS.map(({ keys, does }) => ({ keys, name: does }))} preferences={desktopShell?.preferences} onsetting={changeSetting} tohost={toHost} onclose={() => (settingsAt = null)} />{/if}
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
 
 {/snippet}
@@ -9371,7 +9423,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet workTabsRow()}
   {#if paneId === null}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs].filter(pieceShown)} pageActions={slugActions} share={shareBlock} publish={inVscode ? publishBlock : undefined} update={deskNow.state?.updateReady && (wide || barred) ? updatePill : undefined} tabs={barTabs} active={groupNow?.id ?? fullLayout.shown} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={(entry) => selectWork(entry.views ? tabOf(entry.views.focus)! : entry)} onclose={closeWork} onpin={pinWork} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={barMove} onopen={openWork} onlist={listWork} cansplit={(id, drop) => canPlace(id, fullLayout.shown, drop)} onsplit={(id, drop) => placeWork(id, fullLayout.shown, drop)} ondetach={detachWork} onscatter={(id) => arrange(scattered(fullLayout, id))} onbar={runBar} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={reloadPage} canback={canBack} canforward={canForward} apps={workspaceView && workspaceView.projects.length > 1 ? workspaceView.projects : []} currentApp={workspaceView?.current ?? null} onpickapp={pickApp} appNow={workspaceView && workspaceView.projects.length > 1 ? (workspaceView.projects.find((app) => app.path === workspaceView?.current) ?? null) : null} mainBranch={treesState.view?.base ?? null} publishMark={publishMark} canPublish={!account.visitor && !atHome} publishDisabled={waitingForHost} onpublish={openPublishRow} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} oncompare={compareWith} hasGit={projectDrawn && treesState.view?.state !== GitState.Off} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs].filter(pieceShown)} pageActions={slugActions} share={shareBlock} publish={inVscode ? publishBlock : undefined} update={deskNow.state?.updateReady && (wide || barred) ? updatePill : undefined} tabs={barTabs} active={groupNow?.id ?? fullLayout.shown} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={(entry) => selectWork(entry.views ? tabOf(entry.views.focus)! : entry)} onclose={closeWork} onpin={pinWork} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={barMove} onopen={openWork} onlist={listWork} cansplit={(id, drop) => canPlace(id, fullLayout.shown, drop)} onsplit={(id, drop) => placeWork(id, fullLayout.shown, drop)} ondetach={detachWork} onscatter={(id) => arrange(scattered(fullLayout, id))} onbar={runBar} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={reloadPage} canback={canBack} canforward={canForward} apps={workspaceView && workspaceView.projects.length > 1 ? workspaceView.projects : []} currentApp={workspaceView?.current ?? null} onpickapp={pickApp} appNow={workspaceView && workspaceView.projects.length > 1 ? (workspaceView.projects.find((app) => app.path === workspaceView?.current) ?? null) : null} mainBranch={treesState.view?.base ?? null} publishMark={publishMark} canPublish={!account.visitor && !atHome} publishDisabled={waitingForHost} onpublish={openPublishRow} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} oncompare={compareWith} hasGit={projectDrawn && treesState.view?.state !== GitState.Off} />{/if}
   {/if}
 {/snippet}
 
@@ -9390,7 +9442,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail open={railOpen} bind:width={railWidth} onsave={saveRailWidth} ondrag={railDragState} projects={railProjects} chats={railChats} rail={railData} currentChat={leadStore.chat ?? null} currentProject={currentKey ?? projectName} filter={deskNow.state?.filter} selections={deskNow.state?.selections ?? []} local={!deskBridge} ontoast={showToast} onnewchat={newRailChat} onusage={openUsage} {usageOpen} ring={account.visitor === undefined ? usageRing : null} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={railAct} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} onsettings={() => openSettings()} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {#if railOn && usageOpen && account.visitor === undefined}<AreaBoundary><UsagePanel report={usageReport} credits={ai.credits} agents={ai.agents} signedIn={account.state === AccountState.SignedIn} by={usageBy} onclose={() => (usageOpen = false)} onbuy={buyCredits} onsignin={() => accountAction(ToHost.SignIn)} onperiod={usagePeriod} /></AreaBoundary>{/if}
   {/if}
 {/snippet}

@@ -7,13 +7,14 @@ import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
-import { TabStatus } from '../../../desktop/src/main/types';
+import { TabStatus, type Preferences } from '../../../desktop/src/main/types';
+import { SettingKey } from '../../../inspect/src/settings';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject, type DeskTab } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
 import { folderRepos } from './folder-repos';
-import { Pane, type SystemOrder } from './system';
+import { Pane, type SystemHeard, type SystemOrder } from './system';
 
 export type Call = { label: string; id: number; method: string; args: unknown[] };
 
@@ -28,6 +29,7 @@ export type Channels = Record<string, (...args: never[]) => unknown>;
 
 export type HomeDeps = {
   store: ReturnType<typeof settingsStore>;
+  hear: (heard: SystemHeard) => unknown;
   desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare' | 'placeHome' | 'placeProject' | 'placeFolder' | 'placeTake' | 'takeChat' | 'takeTab'> & { forget?: (dir: string) => void };
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
@@ -47,7 +49,7 @@ const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
 
-export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, hear, desk, account, cloudProjects, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -181,7 +183,17 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       await refresh();
     },
     cloud: () => send({ do: Order.External, target: `${web}${STUDIOS_PATH}` }),
-    settings: () => send({ do: 'open-pane', pane: Pane.Settings }),
+    settings: (label) => push(label, 'settings', null),
+    settingsWindow: () => send({ do: 'open-pane', pane: Pane.Settings }),
+    preferences: () => store.get().preferences,
+    prefer: async (_label, change: Partial<Preferences>) => {
+      await hear({ say: 'prefer', change });
+
+      return store.get().preferences;
+    },
+    relayout: async (_label, layout: string) => {
+      await hear({ say: 'editor-setting', key: SettingKey.Layout, value: layout });
+    },
     checkUpdates: () => send({ do: Order.Check }),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
     holdNewAsk: (_label, text: string) => void heldForNew.push(text),

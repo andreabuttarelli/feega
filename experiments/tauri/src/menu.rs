@@ -94,7 +94,7 @@ fn choose(app: &AppHandle, id: &str) {
         return;
     }
     match id {
-        SETTINGS => open_later(app, SETTINGS_PANE),
+        SETTINGS => app.state::<Desk>().tell(json!({ "say": "settings" })),
         WAKE => open_later(app, WAKE_PANE),
         CLOUD => {
             let on = CLOUD_ITEM.get().is_some_and(|item| item.is_checked().unwrap_or(false));

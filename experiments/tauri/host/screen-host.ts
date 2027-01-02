@@ -38,9 +38,9 @@ const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
 
 const REPORTING = new Set(['make', 'change', 'build']);
 
-export type ScreenDeps = { data: string; host: string; store: ReturnType<typeof settingsStore>; desk: () => ReturnType<typeof deskService>; send: (order: HomeOrder) => void };
+export type ScreenDeps = { data: string; host: string; store: ReturnType<typeof settingsStore>; desk: () => ReturnType<typeof deskService>; hear: HomeDeps['hear']; send: (order: HomeOrder) => void };
 
-export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
+export function screenHost({ data, host, store, desk, hear, send }: ScreenDeps) {
   const webUrl = process.env[WEB_URL_ENV] ?? CLOUD_BASE;
   const documents = process.env[DOCUMENTS_ENV] ?? join(homedir(), 'Documents');
   const open = (url: string) => send({ do: Order.External, target: url });
@@ -53,6 +53,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
   const screen = homeService({
     store,
+    hear,
     desk: {
       open: (dir) => desk().open(dir),
       hear: (heard) => desk().hear(heard),
