@@ -2,7 +2,7 @@ import { applyChange, applyChanges, PHONE_REQUEST_PREFIX, type Mirror } from '..
 import type { Usage } from '../state/usage';
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { sendMessage } from './send-message';
-import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns } from './deck';
+import { cardOfNote, cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
@@ -719,13 +719,16 @@ export class HostTransport implements Transport {
   }
 
   private cards = new Map<string, Proposal>();
+  private noteAsks = 0;
 
   async proposals(): Promise<Proposal[]> {
     const listed = this.ask({ kind: 'proposals-list' }, (message) => (message.kind === 'proposals' ? message : undefined));
     const runs = this.ask({ kind: 'ai-list' }, (message) => (message.kind === 'agent-runs' ? (message.runs as Wire[]) : undefined));
-    const [rows, running] = await Promise.all([listed, Promise.race([runs, new Promise<Wire[]>((resolve) => setTimeout(() => resolve([]), RUNS_WAIT_MS))])]);
+    const notes = this.ask({ kind: 'swipes-list' }, (message) => (message.kind === 'swipes' ? (message.cards as Wire[]) : undefined)).catch(() => []);
+    const soon = (asked: Promise<Wire[]>) => Promise.race([asked, new Promise<Wire[]>((resolve) => setTimeout(() => resolve([]), RUNS_WAIT_MS))]);
+    const [rows, running, asking] = await Promise.all([listed, soon(runs), soon(notes)]);
     const shape: Wire = rows.overview?.shape ?? {};
-    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun)];
+    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun), ...asking.map(cardOfNote)];
     this.cards = new Map(cards.map((card) => [card.id, card]));
 
     return cards;
@@ -737,11 +740,15 @@ export class HostTransport implements Transport {
     }
 
     const known = this.cards.get(proposalId);
-    if (!known && (verdict === Verdict.Tweak || verdict === Verdict.Another)) {
+    if (!known && (verdict === Verdict.Tweak || verdict === Verdict.Reply || verdict === Verdict.Another)) {
       throw new Error(NOT_IN_DECK);
     }
 
     const card = known ?? cardOfProposal({ id: proposalId, agent: '', project: '', route: '', line: '', state: 'ready' }, undefined);
+    if (card.kind === CardKind.Note) {
+      return this.answerNote(card.id, verdict, say);
+    }
+
     if (card.kind === CardKind.Run && verdict === Verdict.Accept) {
       return this.applyRun(card.id);
     }
@@ -765,6 +772,16 @@ export class HostTransport implements Transport {
     messages.forEach((message) => this.link.send(message));
 
     await settled;
+  }
+
+  private async answerNote(id: string, verdict: Verdict, say?: string): Promise<void> {
+    const rid = `${PHONE_REQUEST_PREFIX}${Date.now()}-${(this.noteAsks += 1)}`;
+    const about = { card: { id }, rid };
+    const request = verdict === Verdict.Reply ? { kind: 'swipes-reply', ...about, text: say?.trim() } : { kind: 'swipes-run', ...about, decision: 'no' };
+    const out = await this.answered(request, (message) => (message.kind === 'swipes-outcome' && message.rid === rid ? message : undefined), ACCEPT_WAIT_MS);
+    if (!out.ok) {
+      throw new Error(out.reason ?? REFUSED_FALLBACK);
+    }
   }
 
   reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe {

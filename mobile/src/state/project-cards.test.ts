@@ -23,9 +23,9 @@ describe('what a project says about itself', () => {
     expect(statusLine({ working: 0, waiting: 0 })).toBe('Quiet');
   });
 
-  it('counts agents working and swipes waiting, in the singular too', () => {
-    expect(statusLine({ working: 1, waiting: 3 })).toBe('1 agent working · 3 swipes waiting');
-    expect(statusLine({ working: 2, waiting: 1 })).toBe('2 agents working · 1 swipe waiting');
+  it('counts agents working and requests waiting, in the singular too', () => {
+    expect(statusLine({ working: 1, waiting: 3 })).toBe('1 agent working · 3 requests waiting');
+    expect(statusLine({ working: 2, waiting: 1 })).toBe('2 agents working · 1 request waiting');
   });
 });
 

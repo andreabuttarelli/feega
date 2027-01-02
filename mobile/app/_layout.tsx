@@ -8,6 +8,7 @@ import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { UpdateProvider } from '../src/update/use-update';
+import { DeckProvider } from '../src/ui/DeckProvider';
 import { PushGate, usePushSession } from '../src/ui/use-push';
 import { color } from '../src/theme';
 
@@ -42,6 +43,8 @@ function Routes() {
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.App} redirectTo={landingOf(gate)}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="inbox/[id]" />
+        <Stack.Screen name="swipes" />
         <Stack.Screen name="thread/[id]" options={{ animation: 'none' }} />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="page" options={{ presentation: 'fullScreenModal' }} />
@@ -67,13 +70,15 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.panel }}>
       <AppStateProvider>
-        <UpdateProvider>
-          <BillingProvider>
-            <StatusBar style="light" />
-            <Routes />
-            <EditorLayer />
-          </BillingProvider>
-        </UpdateProvider>
+        <DeckProvider>
+          <UpdateProvider>
+            <BillingProvider>
+              <StatusBar style="light" />
+              <Routes />
+              <EditorLayer />
+            </BillingProvider>
+          </UpdateProvider>
+        </DeckProvider>
       </AppStateProvider>
     </GestureHandlerRootView>
   );

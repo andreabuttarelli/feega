@@ -1,52 +1,42 @@
 import { router } from 'expo-router';
-import { Clock, Cpu, Search, X } from 'lucide-react-native';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Cpu, Search, X } from 'lucide-react-native';
+import { useState, useSyncExternalStore } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
 import { SpaceState, useSpace } from '../../src/cloud/use-space';
+import { CLOUD_AGENT } from '../../src/cloud/wake';
 import { Column, Nav } from '../../src/layout';
 import { barLift, listInset } from '../../src/state/float-bar';
 import { lastModels, watchModels } from '../../src/state/last-models';
 import { modelLine } from '../../src/state/new-chat';
 import { TABLET_HOME } from '../../src/state/tablet-home';
-import { CLOUD_AGENT } from '../../src/cloud/wake';
 import type { Thread } from '../../src/transport/types';
-import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { AskBar } from '../../src/ui/AskBar';
+import { Centered, useLayout } from '../../src/ui/Centered';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { ConnectButton } from '../../src/ui/ConnectButton';
-import { Centered, useLayout } from '../../src/ui/Centered';
-import { DeckView } from '../../src/ui/DeckView';
 import { TroubleNote, UndoPill } from '../../src/ui/DeckNotices';
 import { useDeck } from '../../src/ui/DeckProvider';
 import { FloatingBar } from '../../src/ui/FloatingBar';
-import { HIDDEN_FROM_READERS } from '../../src/ui/hidden';
-import { EdgeFade } from '../../src/ui/kit/EdgeFade';
-import { HeaderAction, Lead } from '../../src/ui/kit/Header';
-import { Body, Screen } from '../../src/ui/kit/Screen';
+import { InboxRow } from '../../src/ui/InboxRow';
 import { JoinedPill } from '../../src/ui/JoinedPill';
-import { NoticeButton } from '../../src/ui/NoticeButton';
-import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import { StartChip } from '../../src/ui/StartChip';
-import type { CardHandle } from '../../src/ui/SwipeCard';
-import { SwipesButton } from '../../src/ui/SwipesButton';
-import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { ThreadView } from '../../src/ui/ThreadView';
+import { EdgeFade } from '../../src/ui/kit/EdgeFade';
+import { HeaderAction, Lead } from '../../src/ui/kit/Header';
+import { Body, Screen } from '../../src/ui/kit/Screen';
+import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { useRoster } from '../../src/ui/use-crew';
-import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
 import { useTeam } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
-const MAX_SCALE = 1.2;
 
 function Round({ children }: { children: React.ReactNode }) {
   return <View style={styles.round}>{children}</View>;
@@ -64,8 +54,6 @@ function ChatsScreen() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const { waiting, dismissTrouble } = useDeck();
-  const { over, open, putAside } = useHomeDeck(openChat);
-  const { bottom } = useSafeAreaInsets();
   const room = useRoom();
   const [above, setAbove] = useState(0);
   const { speak } = useTeam();
@@ -73,34 +61,15 @@ function ChatsScreen() {
   const { roster } = useRoster();
   const models = useSyncExternalStore(watchModels, lastModels, lastModels);
   const [joined, setJoined] = useState<Thread | null>(null);
-  const card = useRef<CardHandle>(null);
-  useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
+  useOpenChat(nav === Nav.Sidebar ? openChat : null);
   const cloudLine = modelLine(CLOUD_AGENT, roster.providers, models);
   const showCloudChip = away && own.state === SpaceState.Ready && own.space !== null && cloudLine !== '';
-
-  const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
-  const deckActions = [
-    <NoticeButton key="notify" />,
-    <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
-      <Clock size={ICON} color={color.text} />
-    </HeaderAction>,
-    <Pressable key="chats" style={styles.aside} onPress={putAside} accessibilityRole="button">
-      <Text style={type.label} maxFontSizeMultiplier={MAX_SCALE}>Show chats</Text>
-    </Pressable>
-  ];
-
-  if (nav === Nav.Sidebar && over) {
-    return (
-      <Screen lead={Lead.None} center={deckTitle} actions={deckActions} body={Body.Fixed} column={Column.Form}>
-        <DeckView card={card} />
-      </Screen>
-    );
-  }
 
   if (nav === Nav.Sidebar) {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
+  const openInbox = () => router.push('/inbox');
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
@@ -125,11 +94,11 @@ function ChatsScreen() {
     </View>
   );
 
-  const top = joined ? <JoinedPill key={joined.id} speaker={speak(joined)} onPress={() => (setJoined(null), router.push(`/thread/${joined.id}`))} onGone={() => setJoined(null)} /> : <SwipesButton onPress={open} />;
+  const top = joined && !searching ? <JoinedPill key={joined.id} speaker={speak(joined)} onPress={() => (setJoined(null), router.push(`/thread/${joined.id}`))} onGone={() => setJoined(null)} /> : null;
 
   return (
-    <Screen lead={Lead.None} center={over ? deckTitle : searching ? searchTitle : homeLead} overlay={over || searching ? null : top} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
-      <View style={styles.chats} {...(over ? HIDDEN_FROM_READERS : {})}>
+    <Screen lead={Lead.None} center={searching ? searchTitle : homeLead} overlay={top} actions={actions} body={Body.Fixed} column={Column.List}>
+      <View style={styles.chats}>
         <Centered width={Column.List}>
           {project && !searching ? (
             <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
@@ -137,20 +106,27 @@ function ChatsScreen() {
               <X size={14} color={color.text2} />
             </Pressable>
           ) : null}
-          {over ? null : <QuietLine />}
+          <QuietLine />
+          {searching ? null : <InboxRow onPress={openInbox} />}
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>
-            <ShownWhile shown={!over}>
-              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })} onJoined={setJoined} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
-            </ShownWhile>
+            <ChatList
+              selected={null}
+              onPick={(id) => router.push(`/thread/${id}`)}
+              onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })}
+              onJoined={setJoined}
+              look={ListLook.Home}
+              query={searching ? query : undefined}
+              inset={listInset(room, above)}
+            />
             <EdgeFade />
           </View>
         </Centered>
-        {over ? null : searching ? (
+        {searching ? (
           <FloatingBar
             above={
               <>
-                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
                 <UndoPill />
               </>
             }
@@ -167,7 +143,7 @@ function ChatsScreen() {
             lead={<ConnectButton />}
             above={
               <>
-                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <TroubleNote onPress={waiting > 0 ? openInbox : dismissTrouble} />
                 <UndoPill />
                 {showCloudChip ? (
                   <View style={styles.start}>
@@ -182,24 +158,17 @@ function ChatsScreen() {
           />
         )}
       </View>
-      {over ? (
-        <View style={[styles.over, { paddingBottom: bottom }]} accessibilityViewIsModal>
-          <DeckView card={card} />
-        </View>
-      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   chats: { flex: 1 },
-  aside: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s2 },
-  over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
   heading: { flexDirection: 'row' },
-  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
+  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, marginBottom: space.s2, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 },
   start: { alignSelf: 'flex-start' }
 });
