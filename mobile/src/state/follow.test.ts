@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follows, jumpShown, nextFollowing } from './follow';
+import { anchorOf, follows, jumpShown, nextFollowing } from './follow';
 
 describe('nextFollowing', () => {
   const atEnd = { offset: 900, content: 1500, viewport: 600 };
@@ -52,5 +52,15 @@ describe('follows', () => {
 
   it('follows a short thread', () => {
     expect(follows({ offset: 0, content: 200, viewport: 600 })).toBe(true);
+  });
+});
+
+describe('what keeps its place when older messages arrive', () => {
+  it('leaves a followed chat free, so it opens at the end', () => {
+    expect(anchorOf({ away: false })).toBeUndefined();
+  });
+
+  it('holds the reader in place once they scrolled up', () => {
+    expect(anchorOf({ away: true })).toEqual({ minIndexForVisible: 0 });
   });
 });
