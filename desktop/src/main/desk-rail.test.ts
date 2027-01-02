@@ -42,6 +42,68 @@ describe('the desk chat rail', () => {
     expect(store.get().chatRail?.groups).toHaveLength(1);
   });
 
+  it('adds a chat newly put beside others to their saved group', () => {
+    const store = settingsStore(fresh());
+    const rail = railDesk(store, () => undefined);
+
+    rail.meet(['one'], ['one', 'two']);
+    rail.meet(['one', 'two'], ['one', 'two', 'three']);
+
+    expect(store.get().chatRail?.groups.map((group) => group.chats)).toEqual([['one', 'two', 'three']]);
+  });
+
+  const savedAs = (...groups: string[][]) => {
+    const store = settingsStore(fresh());
+    store.setChatRail({ groups: groups.map((chats, at) => ({ id: `g${at + 1}`, name: null, chats })), pins: [] });
+    const groupsNow = () => store.get().chatRail?.groups.map((group) => group.chats);
+
+    return { rail: railDesk(store, () => undefined), groupsNow };
+  };
+
+  it('moves a chat to the group of the chat it is put beside', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b'], ['c', 'd']);
+
+    rail.meet(['c'], ['a', 'c']);
+
+    expect(groupsNow()).toEqual([['c', 'd', 'a']]);
+  });
+
+  it('keeps the row and its group the same when one chat replaces another in it', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b']);
+
+    rail.meet(['a', 'b'], ['a', 'c']);
+
+    expect(groupsNow()).toEqual([['a', 'c']]);
+  });
+
+  it('takes a chat closed from the row out of the group', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b', 'c']);
+
+    rail.meet(['a', 'b', 'c'], ['a', 'c']);
+
+    expect(groupsNow()).toEqual([['a', 'c']]);
+
+    rail.meet(['a', 'c'], ['a']);
+
+    expect(groupsNow()).toEqual([]);
+  });
+
+  it('keeps a group when the whole screen changes at once', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b']);
+
+    rail.meet(['a', 'b'], ['x']);
+
+    expect(groupsNow()).toEqual([['a', 'b']]);
+  });
+
+  it('leaves out a chat taken out of the group while it stays on screen', () => {
+    const { rail, groupsNow } = savedAs(['a', 'b', 'c']);
+    rail.act(JSON.stringify({ op: 'take-out', chat: 'b' }));
+
+    expect(rail.meet(['a', 'b', 'c'], ['a', 'b', 'c'])).toBe(false);
+    expect(groupsNow()).toEqual([['a', 'c']]);
+  });
+
   it('forgets only chats deleted explicitly', () => {
     const store = settingsStore(fresh());
     const rail = railDesk(store, () => undefined);
