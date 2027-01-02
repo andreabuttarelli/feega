@@ -8,10 +8,10 @@ import { computerChats, hostChats } from './phone-chats';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-phone-chats-')));
 
-const project = (title: string) => {
+const project = (title: string, id = 'c1') => {
   const dir = tmp();
   mkdirSync(join(dir, '.feega/chats'), { recursive: true });
-  writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title, createdAt: 1, updatedAt: 1 } }));
+  writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify({ [id]: { id, agent: 'claude', slug: null, title, createdAt: 1, updatedAt: 1 } }));
 
   return dir;
 };
@@ -45,10 +45,10 @@ describe('which chats of other projects a computer gives its phone', () => {
   });
 
   it('gives a host every root it was started with, and no other', async () => {
-    const [first, second] = [project('First root'), project('Second root')];
+    const [first, second] = [project('First root', 'f1'), project('Second root')];
     const away = await hostChats([first, second, tmp()], first, async (dir) => dir);
 
-    expect(titles(away)).toEqual(['Second root']);
+    expect(titles(away)).toEqual(['First root', 'Second root']);
   });
 
   it('gives the phone the rail of the desktop sidebar', () => {
@@ -66,18 +66,18 @@ describe('which chats of other projects a computer gives its phone', () => {
 
   it('finds a root that could not be read at the start', async () => {
     vi.useFakeTimers();
-    const [first, second] = [project('First root'), project('Second root')];
+    const [first, second] = [project('First root', 'f1'), project('Second root')];
     let plugged = false;
     const away = await hostChats([first, second], first, async (dir) => (dir === first || plugged ? dir : null));
     const relist = vi.fn();
     away.says({ kind: 'ai-list' }, { id: 'phone', paired: () => true, hear: () => undefined, tell: () => undefined, relist });
-    expect(titles(away)).toEqual([]);
+    expect(titles(away)).toEqual(['First root']);
 
     plugged = true;
     await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
 
     expect(relist).toHaveBeenCalledTimes(1);
-    expect(titles(away)).toEqual(['Second root']);
+    expect(titles(away)).toEqual(['First root', 'Second root']);
     vi.useRealTimers();
   });
 });

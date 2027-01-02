@@ -84,6 +84,15 @@ describe('chats of the other opened projects', () => {
     expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'ai-chat', chat: row.id, items: [] }]);
   });
 
+  it('lists the chats of the open project its session does not keep', () => {
+    const chats = listOf().filter((chat) => chat.id === 'own' || chat.title === 'Mine');
+
+    expect(chats).toEqual([{ id: 'own' }]);
+    const said = JSON.parse(lane().hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!).chats as { id: string; away?: boolean }[];
+    expect(said.find((chat) => chat.id === 'own')).toMatchObject({ title: 'Mine' });
+    expect(said.find((chat) => chat.id === 'own')!.away).toBeUndefined();
+  });
+
   it('lists them after the current ones, marked away', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });

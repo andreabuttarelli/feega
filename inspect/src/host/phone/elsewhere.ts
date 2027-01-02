@@ -215,6 +215,20 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     return { id: [AWAY, project.key, item.chat].join(SEPARATOR), agent: item.agent, slug: null, parent: null, title: '', last: '', createdAt: 0, updatedAt: 0, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: project.dir, ...(project.dir === freeDir() && { free: true as const }), ...(item.face !== null && { face: item.face }), away: true, ...(reach?.present() && { reachable: true }) };
   };
 
+  const unkept = (told: Set<unknown>) => {
+    const own = projectAt(current);
+
+    return own
+      ? chatsOf(own)
+          .filter((row) => row.title.trim() !== '' && !told.has(row.id))
+          .map((row) => {
+            const { away: _away, reachable: _reachable, ...here } = awayOf(own, row, sidebar?.now()?.states[row.id]);
+
+            return { ...here, id: row.id };
+          })
+      : [];
+  };
+
   const listed = () => {
     const side = sidebar?.now();
     const states = side?.states ?? {};
@@ -340,8 +354,10 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
         const here = message.chats ?? [];
         const ids = new Set(here.map((chat) => chat.id));
         const side = sidebar?.now() ?? null;
+        const mine = unkept(ids);
+        mine.forEach((row) => ids.add(row.id));
 
-        return JSON.stringify({ ...message, ...(side && { rail: side.rail }), chats: [...here, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
+        return JSON.stringify({ ...message, ...(side && { rail: side.rail }), chats: [...here, ...mine, ...listed().filter((row) => !ids.has(chatIn(row.id)))] });
       }, text);
     },
     says: (message, phone) => {
