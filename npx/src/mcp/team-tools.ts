@@ -30,10 +30,10 @@ export function teamTools(ask: Ask, chat: string | undefined): Record<string, To
 
   return {
     feega_team: {
-      description: 'The agents of this project: slug, name, role and provider of each. Message one with feega_message_agent.',
+      description: 'The agents of this project: slug, name, role and provider of each, and the chats in your group with their address. Message one with feega_message_agent.',
       input: { project: PROJECT },
       run: async ({ project }: { project?: string }) => {
-        const reply = await ask('/team', project);
+        const reply = await ask(chat ? `/team?chat=${encodeURIComponent(chat)}` : '/team', project);
         if (typeof reply.error === 'string') {
           throw failure(reply);
         }
@@ -42,9 +42,9 @@ export function teamTools(ask: Ask, chat: string | undefined): Record<string, To
       }
     },
     feega_message_agent: {
-      description: 'Message another agent of this project, by slug from feega_team. It continues that agent\'s latest chat, or starts one, with your name on the message. With wait true this returns its reply; otherwise the reply arrives later as "Reply from <name>: ...". Limits: not yourself, not back along the chain, 4 deep, 8 messages.',
+      description: 'Message another agent of this project, by slug from feega_team, or a chat in your group, by its address. A slug continues that agent\'s latest chat, or starts one, with your name on the message. A chat in your group always answers later, in your thread. With wait true this returns its reply; otherwise the reply arrives later as "Reply from <name>: ...". Limits: not yourself, not back along the chain, 4 deep, 8 messages.',
       input: {
-        to: z.string().describe('Slug of the agent, from feega_team'),
+        to: z.string().describe('Slug of the agent, or address of a chat in your group, from feega_team'),
         message: z.string().describe('What you need from it, with the context it lacks'),
         wait: z.boolean().optional().describe('Wait for the reply and return it'),
         project: PROJECT
@@ -59,7 +59,7 @@ export function teamTools(ask: Ask, chat: string | undefined): Record<string, To
         }
         const handle = String(sent.handle);
 
-        return wait ? awaited(handle, project) : { handle, note: LATER };
+        return wait && sent.later !== true ? awaited(handle, project) : { handle, note: LATER };
       }
     }
   };
