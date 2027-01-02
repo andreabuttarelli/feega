@@ -117,7 +117,7 @@ const wireLine = (port: GroupCalls, line = new FakeLine()) => {
     if (message.kind !== 'group-call') {
       return;
     }
-    void port.answer(message.call as GroupCall, message.body).then((body) => {
+    void port.answer(message.call as GroupCall, message.body, message.cid as string).then((body) => {
       if (!line.closed) {
         line.push({ kind: 'group-answer', cid: message.cid, body });
       }
@@ -133,12 +133,14 @@ const makeAway = (clock: FakeClock, open: (computer: string) => Promise<Computer
 const localB = (over: { reply?: () => Promise<GroupReply> | GroupReply; spent?: Spent | null; away?: GroupAway } = {}) => {
   const stops: string[] = [];
   let delivered: GroupNote | null = null;
+  let deliverCount = 0;
   const send = fakeSend((url, body) => {
     if (url.pathname === '/group/chat') {
       return { card: body.chat === CARD.chat ? CARD : null };
     }
     if (url.pathname === '/group/deliver') {
       delivered = body as unknown as GroupNote;
+      deliverCount += 1;
 
       return { ok: true, handle: 'h1' };
     }
@@ -158,7 +160,7 @@ const localB = (over: { reply?: () => Promise<GroupReply> | GroupReply; spent?: 
   });
   const link = groupLink({ settings: () => JSON.stringify({ chatRail: { groups: [{ id: 'g', name: null, chats: [GENESIS.chat, CARD.chat] }], pins: [] } }), editors: () => [EDITOR], keeper: 'me', send, away: over.away });
 
-  return { link, port: groupCalls(link), stops, delivered: () => delivered };
+  return { link, port: groupCalls(link), stops, delivered: () => delivered, deliverCount: () => deliverCount };
 };
 
 describe('a group link across computers', () => {
@@ -211,6 +213,8 @@ describe('a group link across computers', () => {
     await asked;
     await eventually(() => opened.length === 1);
     opened[0].lost();
+    await new Promise((resolve) => setTimeout(resolve));
+    clock.advance(1000);
     await eventually(() => opened.length === 2 && opened[1].sent.some((message) => message.call === GroupCall.Reply));
     resolveReply();
 
@@ -306,5 +310,185 @@ describe('a group link across computers', () => {
 
     await expect(here.deliver({ ...NOTE, to: 'chat-c' })).resolves.toMatchObject({ ok: false });
     expect(third).toEqual([]);
+  });
+
+  it('reuses the cid when the line drops after deliver ran, and delivers once', async () => {
+    const clock = new FakeClock();
+    const there = localB();
+    const opened: FakeLine[] = [];
+    let answered = false;
+    const open = async () => {
+      const line = new FakeLine();
+      line.onSay = (message) => {
+        if (message.kind !== 'group-call') {
+          return;
+        }
+        const answerHere = message.call !== GroupCall.Deliver || answered;
+        void there.port.answer(message.call as GroupCall, message.body, message.cid as string).then((body) => {
+          if (answerHere && !line.closed) {
+            line.push({ kind: 'group-answer', cid: message.cid, body });
+          }
+        });
+      };
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    const here = groupLink({ settings: () => null, editors: () => [], away });
+    const pending = here.deliver(NOTE);
+    await eventually(() => opened.length === 1 && there.deliverCount() === 1);
+    opened[0].lost();
+    await new Promise((resolve) => setTimeout(resolve));
+    clock.advance(1000);
+    answered = true;
+    await eventually(() => opened.length === 2 && opened[1].sent.some((message) => message.call === GroupCall.Deliver));
+
+    await expect(pending).resolves.toEqual({ ok: true, handle: 'h1' });
+    expect(there.deliverCount()).toBe(1);
+    const cids = opened.flatMap((line) => line.sent.filter((message) => message.call === GroupCall.Deliver).map((message) => message.cid));
+    expect(cids).toHaveLength(2);
+    expect(cids[0]).toBe(cids[1]);
+  });
+
+  it('waits between retries and keeps the off time when lines open and drop', async () => {
+    const clock = new FakeClock();
+    const there = localB();
+    const opened: FakeLine[] = [];
+    let drops = 0;
+    const open = async () => {
+      if (opened.length === 0) {
+        const line = wireLine(there.port);
+        opened.push(line);
+
+        return line as unknown as ComputerLine;
+      }
+      if (drops >= 5) {
+        throw new Error('off');
+      }
+      drops += 1;
+      const line = new FakeLine();
+      line.onSay = () => line.lost();
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    opened[0].lost();
+    await flush();
+    const pending = away.ask(CARD.chat, GroupCall.Spend, { chat: CARD.chat, run: 'run-1' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await flush();
+    expect(opened).toHaveLength(2);
+    for (let step = 0; step < 62; step += 1) {
+      clock.advance(1000);
+      await flush();
+    }
+
+    await expect(pending).resolves.toEqual({ error: GROUP_OFFLINE });
+  });
+
+  it('stops opening lines and answering after close', async () => {
+    const clock = new FakeClock();
+    const there = localB();
+    const opened: FakeLine[] = [];
+    const open = async () => {
+      const line = wireLine(there.port);
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    away.close();
+
+    await expect(away.find(CARD.chat)).resolves.toBeNull();
+    await expect(away.ask(CARD.chat, GroupCall.Spend, { chat: CARD.chat, run: 'run-1' })).resolves.toBeNull();
+    expect(opened).toHaveLength(1);
+  });
+
+  it('ends a pending ask with null when closed', async () => {
+    const clock = new FakeClock();
+    let started = () => undefined as void;
+    const asked = new Promise<void>((resolve) => (started = resolve));
+    const there = localB({
+      reply: () => {
+        started();
+
+        return new Promise<GroupReply>(() => undefined);
+      }
+    });
+    const opened: FakeLine[] = [];
+    const open = async () => {
+      const line = wireLine(there.port);
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    const pending = away.ask(CARD.chat, GroupCall.Reply, { chat: CARD.chat, handle: 'h1' });
+    await asked;
+    away.close();
+
+    await expect(pending).resolves.toBeNull();
+  });
+
+  it('ends an ask waiting to retry with null when closed', async () => {
+    const clock = new FakeClock();
+    const there = localB();
+    const opened: FakeLine[] = [];
+    let drops = 0;
+    const open = async () => {
+      if (opened.length === 0) {
+        const line = wireLine(there.port);
+        opened.push(line);
+
+        return line as unknown as ComputerLine;
+      }
+      if (drops >= 5) {
+        throw new Error('off');
+      }
+      drops += 1;
+      const line = new FakeLine();
+      line.onSay = () => line.lost();
+      opened.push(line);
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    opened[0].lost();
+    await flush();
+    const pending = away.ask(CARD.chat, GroupCall.Spend, { chat: CARD.chat, run: 'run-1' });
+    await eventually(() => opened.length === 2 && opened[1].sent.length > 0);
+    away.close();
+
+    await expect(pending).resolves.toBeNull();
+  });
+
+  it('forgets a remembered computer that no longer has the chat and asks the others', async () => {
+    const clock = new FakeClock();
+    const thereB = localB();
+    const thereC = localB();
+    let portB: GroupCalls = thereB.port;
+    const lines: { computer: string; line: FakeLine }[] = [];
+    const open = async (computer: string) => {
+      const line = wireLine(computer === 'b' ? portB : thereC.port);
+      lines.push({ computer, line });
+
+      return line as unknown as ComputerLine;
+    };
+    const away = makeAway(clock, open, [
+      { id: 'b', name: 'B', kind: 'own', isOwner: true, paired: true, online: true },
+      { id: 'c', name: 'C', kind: 'own', isOwner: true, paired: true, online: true }
+    ]);
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'b' });
+    lines.forEach(({ line }) => line.lost());
+    await flush();
+    portB = { answer: async () => null };
+
+    await expect(away.find(CARD.chat)).resolves.toMatchObject({ computer: 'c' });
   });
 });

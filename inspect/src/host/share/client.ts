@@ -654,7 +654,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       refuseGroupCall(lane, streamId, seat, message.cid);
       return;
     }
-    const body = await groupCallPort.answer(call.call, call.body).catch(() => null);
+    const body = await groupCallPort.answer(call.call, call.body, call.cid).catch(() => null);
     if (!stillThere(lane, streamId, seat)) {
       return;
     }
