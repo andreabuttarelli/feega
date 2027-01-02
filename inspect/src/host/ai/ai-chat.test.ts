@@ -995,6 +995,22 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('takes a deleted chat out of the files every list reads', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const t = setup({ archive: files });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('one', null, []);
+    await done(t, 1);
+    for (let tries = 0; tries < 500 && !(await files.index())['chat-1']; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+
+    await t.chat.remove('chat-1');
+
+    expect(await files.index()).toEqual({});
+    t.chat.close();
+  });
+
   it('serves nothing for an image no chat references', async () => {
     const t = setup({ flags: ['images'] });
     await t.chat.start(AcpId.OpenCode);

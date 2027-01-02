@@ -1,10 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { identityOf } from '../../../../packages/faces/src';
+import type { AwayPhone } from '../peer/away-lines';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stateDirFor } from '../state-dir';
-import { desktopProjects, elsewhere, LOOK_AGAIN_MS } from './elsewhere';
+import type { Sidebar } from '../peer/desk-lines';
+import { desktopProjects, elsewhere, LOOK_AGAIN_MS, projectKey, SIDEBAR_RELIST_MS } from './elsewhere';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-elsewhere-')));
 
@@ -26,7 +29,7 @@ let there: string;
 let listed: string[];
 let state: string;
 
-const lane = () => elsewhere({ projects: () => listed, current: here, images: () => state });
+const lane = () => elsewhere({ projects: () => listed, current: here, images: () => state, home: state });
 
 const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean; reachable?: boolean }[];
 
@@ -56,14 +59,38 @@ describe('chats of the other opened projects', () => {
 
   it('neither lists nor opens a chat deleted in its project', () => {
     const [, row] = listOf();
+    const path = join(there, '.feega/chats/index.json');
+    const index = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ c1: { ...index.c1, deleted: true } }));
+
+    expect(listOf()).toHaveLength(1);
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+  });
+
+  it('lists a chat the session of its project does not keep, as the desktop does', () => {
     const env = { XDG_CACHE_HOME: tmp() };
     mkdirSync(stateDirFor(there, env), { recursive: true });
     writeFileSync(join(stateDirFor(there, env), 'state.json'), JSON.stringify({ 'feegaInspect.aiChats': [] }));
     vi.stubEnv('XDG_CACHE_HOME', env.XDG_CACHE_HOME);
 
-    expect(listOf()).toHaveLength(1);
-    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header' }]);
     vi.unstubAllEnvs();
+  });
+
+  it('opens a named chat that has no messages yet', () => {
+    rmSync(join(there, '.feega/chats/c1.jsonl'));
+    const [, row] = listOf();
+
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'ai-chat', chat: row.id, items: [] }]);
+  });
+
+  it('lists the chats of the open project its session does not keep', () => {
+    const chats = listOf().filter((chat) => chat.id === 'own' || chat.title === 'Mine');
+
+    expect(chats).toEqual([{ id: 'own' }]);
+    const said = JSON.parse(lane().hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!).chats as { id: string; away?: boolean }[];
+    expect(said.find((chat) => chat.id === 'own')).toMatchObject({ title: 'Mine' });
+    expect(said.find((chat) => chat.id === 'own')!.away).toBeUndefined();
   });
 
   it('lists them after the current ones, marked away', () => {
@@ -186,7 +213,7 @@ describe('chats of the other opened projects', () => {
   it('reads a picture of an away chat', () => {
     mkdirSync(join(state, there.split('/').pop()!), { recursive: true });
     writeFileSync(join(state, there.split('/').pop()!, `${HASH}.png`), PNG);
-    const away = elsewhere({ projects: () => listed, current: here, images: (dir) => join(state, dir.split('/').pop()!) });
+    const away = elsewhere({ projects: () => listed, current: here, images: (dir) => join(state, dir.split('/').pop()!), home: state });
     const said: any[] = [];
     const [, row] = listOf();
     away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, phone((text) => said.push(JSON.parse(text))));
@@ -207,7 +234,8 @@ describe('chats of the other opened projects', () => {
       projects: () => {
         throw new Error('gone');
       },
-      current: here
+      current: here,
+      home: state
     });
     const said: string[] = [];
     const list = JSON.stringify({ kind: 'ai-chats', chats: [] });
@@ -228,6 +256,152 @@ describe('chats of the other opened projects', () => {
     expect(listOf(away)[1].title).toBe('Renamed');
   });
 
+  it('marks the rows of another project running and waiting from the desktop sidebar', () => {
+    let states: Sidebar['states'] = { c1: 'working' };
+    const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states, empty: [], mark: 'm' }), changed: () => () => undefined };
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state });
+
+    expect(listOf(away)[1]).toMatchObject({ title: 'Fix the header', running: true, waiting: false });
+
+    states = { c1: 'waiting' };
+    expect(listOf(away)[1]).toMatchObject({ running: false, waiting: true });
+  });
+
+  it('adds the rail only when the desktop sidebar is known', () => {
+    const rail = { groups: [{ id: 'g1', name: 'work', chats: ['c1', 'c2'] }], pins: ['g1'] };
+    const sidebar = { now: () => ({ rail, states: {}, empty: [], mark: 'm' }), changed: () => () => undefined };
+    const withRail = JSON.parse(elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state }).hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!);
+    const plain = JSON.parse(lane().hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!);
+
+    expect(withRail.rail).toEqual(rail);
+    expect('rail' in plain).toBe(false);
+  });
+
+  it('asks every paired phone when the sidebar changes, and listens only while watched', () => {
+    vi.useFakeTimers();
+    let notify: () => void = () => undefined;
+    const sidebar = {
+      now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm' }),
+      changed: (listener: () => void) => {
+        notify = listener;
+
+        return () => {
+          notify = () => undefined;
+        };
+      }
+    };
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state });
+    const relist = vi.fn();
+    const connected = { ...phone(() => undefined), relist };
+    away.says({ kind: 'ai-list' }, connected);
+
+    notify();
+    expect(relist).toHaveBeenCalledTimes(1);
+
+    away.gone(connected);
+    notify();
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS * 2);
+    expect(relist).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('asks at most once every 300 ms and never loses the last change', () => {
+    vi.useFakeTimers();
+    let notify: () => void = () => undefined;
+    const sidebar = {
+      now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [], mark: 'm' }),
+      changed: (listener: () => void) => {
+        notify = listener;
+
+        return () => {
+          notify = () => undefined;
+        };
+      }
+    };
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state });
+    const relist = vi.fn();
+    away.says({ kind: 'ai-list' }, { ...phone(() => undefined), relist });
+
+    notify();
+    expect(relist).toHaveBeenCalledTimes(1);
+    notify();
+    notify();
+    expect(relist).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS - 1);
+    expect(relist).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(relist).toHaveBeenCalledTimes(2);
+    notify();
+    vi.advanceTimersByTime(SIDEBAR_RELIST_MS);
+    expect(relist).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it('marks a chat with no project as free with its real folder', () => {
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({ free1: { id: 'free1', agent: 'claude', slug: null, title: 'No project', createdAt: 1, updatedAt: 2, free: true, cwd: '/home/me/Feega' } }));
+
+    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'No project', away: true, free: true, cwd: '/home/me/Feega' }]);
+  });
+
+  it('lists a chat started by the home process in the free folder', () => {
+    const homeDir = tmp();
+    const free = join(homeDir, 'Feega');
+    mkdirSync(join(free, '.feega/chats'), { recursive: true });
+    writeFileSync(join(free, '.feega/chats/index.json'), JSON.stringify({ h1: { id: 'h1', agent: 'claude', slug: null, title: 'Home chat', createdAt: 1, updatedAt: 2, free: true, cwd: free } }));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, home: homeDir });
+
+    expect(listOf(away).find((row) => row.title === 'Home chat')).toMatchObject({ away: true, free: true, cwd: free });
+  });
+
+  it('makes rows for the open empty chats told by the desktop sidebar and hides the closed ones', () => {
+    const key = projectKey(there);
+    const face = { shape: 'circle', color: '#fff', face: 'classic' };
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({ e1: { id: 'e1', agent: 'claude', slug: null, title: '', createdAt: 1, updatedAt: 2 }, e2: { id: 'e2', agent: 'claude', slug: null, title: '', createdAt: 1, updatedAt: 3 } }));
+    const sidebar = { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty: [{ chat: 'e1', project: key, agent: 'claude', face }], mark: 'm' }), changed: () => () => undefined };
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar, home: state });
+    const rows = listOf(away);
+
+    expect(rows.find((row) => row.id === `away:${key}:e1`)).toMatchObject({ title: '', last: '', away: true, face });
+    expect(rows.some((row) => row.id === `away:${key}:e2`)).toBe(false);
+  });
+
+  it('lists an empty chat once after its first message, and opens one not saved yet', () => {
+    const key = projectKey(there);
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify({ e1: { id: 'e1', agent: 'claude', slug: null, title: 'Said hi', createdAt: 1, updatedAt: 2 } }));
+    const empty = ['e1', 'e9'].map((chat) => ({ chat, project: key, agent: 'claude', face: null }));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, sidebar: { now: () => ({ rail: { groups: [], pins: [] }, states: {}, empty, mark: 'm' }), changed: () => () => undefined }, home: state });
+    const heard: string[] = [];
+
+    expect(listOf(away).filter((row) => row.id === `away:${key}:e1`)).toMatchObject([{ title: 'Said hi' }]);
+    away.says({ kind: 'ai-open', chat: `away:${key}:e9`, request: 'r1' }, { paired: () => true, hear: (text: string) => void heard.push(text), tell: () => undefined, relist: () => undefined } as unknown as AwayPhone);
+    expect(JSON.parse(heard[0])).toMatchObject({ kind: 'ai-chat', request: 'r1', items: [] });
+  });
+
+  it('lists every chat of a project, as the computer does', () => {
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify(Object.fromEntries(Array.from({ length: 45 }, (_, at) => [`m${at}`, { id: `m${at}`, agent: 'claude', slug: null, title: `Chat ${at}`, createdAt: at + 1, updatedAt: at + 1 }]))));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, home: state });
+
+    expect(listOf(away).filter((row) => row.id.includes(':m'))).toHaveLength(45);
+  });
+
+  it('gives each chat of another project the name the computer shows', () => {
+    writeFileSync(join(there, '.feega/chats/index.json'), JSON.stringify({ n1: { id: 'n1', agent: 'claude', slug: null, title: 'One', createdAt: 1, updatedAt: 2 }, n2: { id: 'n2', agent: 'claude', slug: null, title: 'Two', createdAt: 2, updatedAt: 3, name: 'Kept' } }));
+    const away = elsewhere({ projects: () => listed, current: here, images: () => state, home: state });
+    const names = Object.fromEntries(listOf(away).map((row) => [row.title, (row as { name?: string }).name]));
+
+    expect(names).toMatchObject({ One: identityOf([{ id: 'n1', title: 'One', createdAt: 1 }], 'n1')?.name, Two: 'Kept' });
+  });
+
+  it('opens an away empty chat with no items', () => {
+    const key = projectKey(there);
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({ e1: { id: 'e1', agent: 'claude', slug: null, title: '', createdAt: 1, updatedAt: 2 } }));
+
+    expect(ask({ kind: 'ai-open', chat: `away:${key}:e1`, request: 'r' }).said).toMatchObject([{ kind: 'ai-chat', chat: `away:${key}:e1`, request: 'r', items: [] }]);
+  });
+
   it('hides the chats the person archived and keeps the ones past the live cap', () => {
     const index = join(there, '.feega/chats/index.json');
     writeFileSync(index, JSON.stringify({
@@ -236,7 +410,7 @@ describe('chats of the other opened projects', () => {
     }));
     utimesSync(index, new Date(), new Date(Date.now() + 5000));
     const reach = { present: () => true, reach: async () => null };
-    const rows = listOf(elsewhere({ projects: () => listed, current: here, images: () => state, reach }));
+    const rows = listOf(elsewhere({ projects: () => listed, current: here, images: () => state, reach, home: state }));
 
     expect(rows.slice(1).map((row) => row.title)).toEqual(['Kept']);
     expect(rows[1]).toMatchObject({ title: 'Kept', reachable: true });

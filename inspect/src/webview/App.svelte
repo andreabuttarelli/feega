@@ -183,6 +183,7 @@
   import { HostShell, LogoPage, LogoPlace, PLAN_URL, shortcutRows } from './logo-menu';
   import { actionsOf, Topic } from './settings-topics';
   import { SHORTCUTS as CLASSIC_SHORTCUTS } from './shortcuts-list';
+  import PageCut from './PageCut.svelte';
   import ShellHole from './ShellHole.svelte';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, MenuPart, PART_AT, ProjectKind, ProjectStatus, SeatRole, type DeskTabAsk, type MenuProject } from './project-menu';
@@ -3458,7 +3459,7 @@ import { canvasSurface } from './canvas-surface';
   const chatAlone = $derived(atHome && home.talked && !product.flow);
   const chatSolo = $derived(chatAlone || noTabs);
   const chatOnly = $derived(chatSolo && ownPage && !guest);
-  const chatFloats = $derived(wide && !chatSolo && ownPage && !guest);
+  const chatFloats = $derived(wide && !chatSolo && !guest);
 
   $effect(() => {
     chatSolo && guest && seat?.page === seatedKey && callChat();
@@ -9599,7 +9600,8 @@ import { canvasSurface } from './canvas-surface';
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} class:rail-open={railOpen} class:rail-resizing={railDragging} class:guest class:covered style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px; --rail-width: ${railWidthNow}px`}>
 {#if skin === Skin.Chat}
-{#if seat && !guest}<ShellHole {covered} />{/if}
+{#if guest && seat?.cut?.chats.length}<PageCut cut={seat.cut} />{/if}
+{#if seat && !guest}<ShellHole {covered} reached={seat.reached === true} />{/if}
 <ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={chatFloats} alone={chatOnly} bare={guest} floatKey={projectName || 'project'} resumedFloat={workFloat} onfloatchange={(one) => (savedWorkFloat = one)} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}

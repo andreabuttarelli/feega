@@ -650,10 +650,10 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'photos', label: 'photos', icon: ImageIcon, disabled: imageRow.disabled, run: closing(chooseImages) },
       { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
-      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
-      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
+      { kind: RowKind.Action, id: 'shot', label: 'screenshot', icon: Camera, disabled: !camera || shooting, run: closing(() => void shoot()) },
+      { kind: RowKind.Action, id: 'selection', label: 'an element', icon: MousePointerClick, disabled: !selectionOff, run: closing(() => (dropped = null)) }
     ];
 
     return [
@@ -1687,12 +1687,12 @@
       {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
     </span>
   {/if}
+  {#if placeShown}
+    <div class="place-anchor">
+      <PlaceChip {...placeShows} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} onopen={() => void away.load()} />
+    </div>
+  {/if}
   <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
-    {#if placeShown}
-      <div class="place-anchor">
-        <PlaceChip {...placeShows} sections={placeSections} chosen={placeChoice} onpick={(row) => void placePick(row)} onopen={() => void away.load()} />
-      </div>
-    {/if}
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
@@ -3425,10 +3425,7 @@
   }
 
   .place-anchor {
-    position: absolute;
-    bottom: calc(100% + 8px);
-    left: 0;
-    z-index: 2;
+    margin: 0 0 1px 1px;
   }
 
   .composer {
@@ -3503,6 +3500,8 @@
 
   textarea::placeholder {
     color: var(--ui-text-3);
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .send {

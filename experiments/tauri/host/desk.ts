@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
@@ -7,10 +8,13 @@ import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home
 import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { idleWatch, roomFor } from '../../../desktop/src/main/behind';
 import { working } from '../../../inspect/src/host/peer/kept';
-import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { freeFolder } from '../../../inspect/src/host/ai/free-folder';
+import { Site } from '../../../inspect/src/host/peer/site';
+import type { ReachAt, Sidebar } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskChats, deskState } from '../../../desktop/src/main/desk';
+import { sidebarNews } from '../../../desktop/src/main/sidebar-news';
 import { Front, oneShell, roomFrom } from '../../../desktop/src/main/one-shell';
 import { placeService } from '../../../desktop/src/main/place';
 import type { CarriedDraft } from '../../../inspect/src/webview/carried-draft';
@@ -141,7 +145,8 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
-  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> } & Partial<Line>>;
+  userHome?: string;
+  start: (dir: string | null, port: number, events: CliEvents, site: Site) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> } & Partial<Line>>;
   busy?: (root: string) => boolean;
   usedBy?: (pid: number) => number | null;
   closed?: (label: string) => void;
@@ -164,7 +169,7 @@ export type HomePorts = {
   flush: (label: string, limitMs?: number) => Promise<void>;
 };
 
-type Line = { secret: string; reached: (at: ReachAt) => void };
+type Line = { secret: string; reached: (at: ReachAt) => void; sidebar?: (sidebar: Sidebar) => void };
 
 type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry; tabs: DeskTab[]; activeTab: string; branch: string | null; mainBranch: string | null };
 
@@ -193,7 +198,7 @@ const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 const SEE_THROUGH = 'darwin';
 
-export function deskService({ store, platform, send, closed, start, home, access, pick, usedBy = () => null, log = () => undefined, busy: working = () => false }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, access, pick, usedBy = () => null, userHome = homedir(), log = () => undefined, busy: working = () => false }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
   let behinds: Project[] = [];
@@ -222,6 +227,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   let chatSig = '';
   let chatAt = 0;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastSidebar: Sidebar | null = null;
 
   const seated = () => [...projects, ...behinds, ...(spare ? [spare] : [])];
   const byLabel = (label: string) => seated().find((project) => project.label === label);
@@ -334,7 +340,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const updateChats = (): boolean => {
     const built = shape(current);
-    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null);
+    const nextChats = deskChats(built, built.summaries, home?.userId?.() ?? null, spare?.summary);
     const sig = JSON.stringify(nextChats);
     if (sig === chatSig) {
       return false;
@@ -355,6 +361,9 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const tell = () => {
     const built = shape(current);
+    const news = sidebarNews(chatRows, store.get().chatRail ?? emptyRail());
+    lastSidebar = news;
+    seated().forEach((project) => project.line?.sidebar?.(news));
     const shown = seated().filter((one) => one.windowed);
     for (const project of shown) {
       const state = deskState({ ...shape(project.label), fullScreen: filled.has(project.label) || (project.label === seats.shell() && filled.has(current ?? '')) }, built.summaries, platform, chatRows, store.get().railOpen, store.get().railWidth, store.get().projectFilter, store.get().projectSelections, store.get().chatRail ?? emptyRail());
@@ -398,7 +407,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const watcher = chatWatch(refreshChats);
 
   function watchOpen(): void {
-    watcher.sync(projects.map((project) => project.dir).filter(Boolean));
+    watcher.sync([...projects.map((project) => project.dir).filter(Boolean), freeFolder(userHome)]);
   }
 
   const remember = () => {
@@ -414,9 +423,9 @@ export function deskService({ store, platform, send, closed, start, home, access
     if (!label || !room || seats.stack().length < 2) {
       return null;
     }
-    const { page, size, over } = room;
+    const { page, size } = room;
 
-    return { label, left: page.x, top: page.y, right: Math.max(0, size.w - page.x - page.w), bottom: Math.max(0, size.h - page.y - page.h), over };
+    return { label, left: page.x, top: page.y, right: Math.max(0, size.w - page.x - page.w), bottom: Math.max(0, size.h - page.y - page.h), over: seats.raised() };
   };
 
   const showSeats = (from: string | null) => {
@@ -539,6 +548,8 @@ export function deskService({ store, platform, send, closed, start, home, access
     tell();
   };
 
+  const onScreen = (project: Project) => !project.dir || project.label === wanted || project.label === current;
+
   const run = (project: Project, port: number) => {
     const turn = ++project.turn;
     const events: CliEvents = {
@@ -583,7 +594,8 @@ export function deskService({ store, platform, send, closed, start, home, access
       },
       onHealth: ({ event, data }) => log(event, data)
     };
-    const begun: Promise<void> = start(project.root || project.dir || null, port, events)
+    const site = onScreen(project) ? Site.Now : Site.Later;
+    const begun: Promise<void> = start(project.root || project.dir || null, port, events, site)
       .then(async (host) => {
         if (gone(project, turn)) {
           await host.stop();
@@ -592,7 +604,10 @@ export function deskService({ store, platform, send, closed, start, home, access
         project.pid = host.pid;
         project.stop = host.stop;
         project.give = host.give;
-        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached } : undefined;
+        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached, ...(host.sidebar && { sidebar: host.sidebar }) } : undefined;
+        if (lastSidebar) {
+          project.line?.sidebar?.(lastSidebar);
+        }
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
@@ -710,12 +725,14 @@ export function deskService({ store, platform, send, closed, start, home, access
     return pending.then((project) => project && readied(project));
   };
 
-  const recent = (dir: string) => store.get().recents.some((each) => each.dir === dir);
+  const reachable = () => [...store.get().recents.map((each) => each.dir), freeFolder(userHome)];
+
+  const recent = (dir: string) => reachable().includes(dir);
 
   const keyOf = (dir: string) => (existsSync(dir) ? dirKey(dir) : null);
 
   const reach = async (asker: Project, key: string) => {
-    const dir = store.get().recents.find((each) => keyOf(each.dir) === key)?.dir;
+    const dir = reachable().find((each) => keyOf(each) === key);
     const found = dir ? await openBehind(dir).catch(() => null) : null;
     const open = found && recent(found.dir) ? found : null;
     asker.line?.reached({ key, url: open?.url ?? null, secret: open?.line?.secret ?? '' });
@@ -1067,7 +1084,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       sendTabAsk(project, ask);
     }
   };
-  const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell>, (key: string, chat?: string, tab?: string) => void> = {
+  const ACTS: Record<Exclude<DeskAct, DeskAct.SetRoom | DeskAct.TakeShell | DeskAct.ReachChat>, (key: string, chat?: string, tab?: string) => void> = {
     [DeskAct.AddChat]: (key, chat) => void routeAddChat(key, chat),
     [DeskAct.ShowTab]: (key, _chat, tab) => routeTab(DeskAct.ShowTab, key, tab),
     [DeskAct.CloseTab]: (key, _chat, tab) => routeTab(DeskAct.CloseTab, key, tab),
@@ -1188,7 +1205,17 @@ export function deskService({ store, platform, send, closed, start, home, access
     act: ({ label, act, key, chat, tab }) => {
       if (act === DeskAct.SetRoom) {
         const room = platform === SEE_THROUGH ? roomFrom(key) : null;
-        room && seats.room(label, room) && showSeats(current);
+        if (room && seats.room(label, room)) {
+          showSeats(current);
+          tell();
+        }
+        return;
+      }
+      if (act === DeskAct.ReachChat) {
+        if (seats.reach(label)) {
+          showSeats(current);
+          tell();
+        }
         return;
       }
       if (act === DeskAct.TakeShell) {
@@ -1392,7 +1419,7 @@ export async function serve(data: string) {
     closed: (label) => system.closed(label),
     access: folderAccess,
     pick: () => screen.pickFolder(),
-    start: (dir, port, events) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell))
+    start: (dir, port, events, site) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud, site }, events, shell))
   });
   void screen.refresh();
 

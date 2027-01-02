@@ -29,8 +29,11 @@ places native views.
 A native view covers what is under it. While the shell has a menu or dialog over the box, it goes
 above the page with a see-through hole, and goes back under it when the menu closes.
 
-A chat that floats over the box would keep the shell above and the page out of reach. So the page
-takes the free space beside that chat, and the chat does not move.
+A chat that floats over the box stays where it is. The shell reports the shape of each floating
+chat, and the page cuts that shape out of itself, so the chat shows whichever view is on top. The
+pointer decides which one that is: the page while it is on the page, the shell everywhere else.
+After a switch the shell stays on top until the pointer goes onto the page, so the chat never
+disappears while the page that arrives makes its cut.
 
 ## Rejected
 
@@ -39,8 +42,8 @@ takes the free space beside that chat, and the chat does not move.
 - **The chat in its own native view.** Menus and dialogs could not cross the edge of the view.
 - **Copying the chat state between editors.** Scroll, drafts and focus would still jump.
 
+- **The page beside the floating chats.** The page shrank, and the main chat had to dock.
+
 ## Limits
 
 - Tauri on Windows and Linux keeps the full switch: its web views are not see-through there.
-- If floating chats leave less than 300 px, the page covers them.
-- The main chat docks when it floats and another project is in the box.
