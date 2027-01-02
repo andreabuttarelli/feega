@@ -82,11 +82,12 @@ import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
 import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
 import { HostAuth, phoneHost, rejoinedHost, runHostCommand, retiredHost } from './host/command';
-import { autoLink, keepStepping } from './host/auto-link';
+import { autoLink, keepStepping, closeLink } from './host/auto-link';
 import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
 import { pageAsked, siteWanted } from './site-later';
-import { homeEngine, type Engine } from './home-engine';
+import { homeEngine, shownAfter, type Engine } from './home-engine';
+import { freeOwner } from './host/free-owner';
 import { SITE_ENV, Site } from '../../inspect/src/host/peer/site';
 import { freeFolder, makeFreeFolder } from '../../inspect/src/host/ai/free-folder';
 import type { PhonePort } from '../../inspect/src/host/phone-port';
@@ -382,10 +383,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
       stopAutoLink();
       stopAutoLink = keepStepping(step, (changed) => store.subscribe?.(changed) ?? (() => undefined), AUTO_LINK_EVERY_MS);
     },
-    close: () => {
-      stopAutoLink();
-      port.close();
-    }
+    close: () => closeLink(stopAutoLink, port, lease)
   };
 }
 
@@ -620,12 +618,24 @@ async function main(): Promise<number> {
 
   function chatsFromHome(root: string): () => Promise<void> {
     const lease = linkLease(feegaHome());
-    const mayServe = async () => phoneQrOn(process.env[PHONE_QR_SWITCH]) && Boolean(await fileAccountStore().read()) && lease.tryClaim();
+    const free = freeOwner(feegaHome());
+    const mayServe = async () => {
+      if (!phoneQrOn(process.env[PHONE_QR_SWITCH]) || !(await fileAccountStore().read()) || free.wanted() || !free.tryClaim()) {
+        return false;
+      }
+      const linking = lease.tryClaim();
+      linking || free.release();
 
-    return homeEngine({ mayServe, start: () => freeChats(root), busy: () => working(root, hostEnv), sleep: pause }).retire;
+      return linking;
+    };
+
+    return homeEngine({ mayServe, start: () => freeChats(root), busy: () => working(root, hostEnv), wanted: free.wanted, keep: free.renew, release: free.release, sleep: pause }).retire;
   }
 
   async function edit(root: string): Promise<boolean> {
+    if (dirKey(root) === dirKey(freeFolder(homedir()))) {
+      await freeOwner(feegaHome()).take(pause);
+    }
     const later = wanted === Site.Later ? pageAsked(activeTransport) : null;
     const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: later?.transport ?? activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] }, keeper: machineOwner }));
     let appUrlNow: string | undefined;
@@ -633,7 +643,7 @@ async function main(): Promise<number> {
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
     const phone = sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv, onPresence: peerCount.phone });
     const store = sandboxed ? async (key: Stored, value: unknown) => (key === Stored.App && rememberApp(process.env, typeof value === 'string' ? value : ''), host.store(key, value)) : host.store;
-    const platform = { ...host, store, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: phone?.port };
+    const platform = { ...host, store, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: phone && shownAfter(phone.port, homeGone) };
     const orphans = killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? arrivedApp(process.env, root) : null);
     session = editing;

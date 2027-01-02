@@ -6,41 +6,54 @@ export type HomeEnginePorts = {
   mayServe: () => Promise<boolean>;
   start: () => Promise<Engine>;
   busy: () => boolean;
+  wanted: () => boolean;
+  keep: () => void;
+  release: () => void;
   sleep: (ms: number) => Promise<void>;
 };
 
-export function homeEngine({ mayServe, start, busy, sleep }: HomeEnginePorts): { retire: () => Promise<void> } {
+export const shownAfter = <Port extends { show: () => Promise<unknown> }>(port: Port, left: Promise<unknown>): Port => ({ ...port, show: async () => (await left, port.show()) });
+
+export function homeEngine({ mayServe, start, busy, wanted, keep, release, sleep }: HomeEnginePorts): { retire: () => Promise<void> } {
   let leaving = false;
 
-  const begin = async (): Promise<Engine | null> => {
-    while (!leaving) {
-      if (await mayServe()) {
-        return start();
-      }
-
-      await sleep(LOOK_MS);
-    }
-
-    return null;
+  const look = async () => {
+    keep();
+    await sleep(LOOK_MS);
   };
-  const begun = begin().catch(() => null);
 
-  const retire = async () => {
-    leaving = true;
-    const engine = await begun;
-    if (!engine) {
-      return;
-    }
-
+  const drain = async () => {
     let answered = false;
     while (busy()) {
       answered = true;
-      await sleep(LOOK_MS);
+      await look();
     }
     if (answered) {
-      await sleep(LOOK_MS);
+      await look();
     }
-    await engine.close();
+  };
+
+  const serve = async () => {
+    while (!leaving) {
+      if (!(await mayServe())) {
+        await sleep(LOOK_MS);
+        continue;
+      }
+
+      const engine = await start();
+      while (!leaving && !wanted()) {
+        await look();
+      }
+      await drain();
+      await engine.close();
+      release();
+    }
+  };
+  const served = serve().catch(() => undefined);
+
+  const retire = async () => {
+    leaving = true;
+    await served;
   };
 
   return { retire };

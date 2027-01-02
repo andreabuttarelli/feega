@@ -538,7 +538,7 @@ describe('the same account on computer and phone connects with no code', () => {
     expect(await until(async () => (await phone!.listThreads()).length, WAIT_MS, 'the chats')).toBeGreaterThan(0);
   }, 120_000);
 
-  const answeringWithNoProject = async (folder: string) => {
+  const answeringWithNoProject = async (folder: string | null) => {
     await restarted(['--wait-folder'], '');
     rmSync(join(scratch, 'finish'), { force: true });
     let heard = '';
@@ -549,7 +549,7 @@ describe('the same account on computer and phone connects with no code', () => {
     let dropped = false;
     phone!.closed(() => (dropped = true));
 
-    cli!.stdin!.write(folderLine({ dir: folder, path: join(scratch, 'bin') + ':/usr/bin:/bin' }));
+    folder && cli!.stdin!.write(folderLine({ dir: folder, path: join(scratch, 'bin') + ':/usr/bin:/bin' }));
     await sleep(8000);
 
     return { id, heard: () => heard, dropped: () => dropped };
@@ -608,6 +608,22 @@ describe('the same account on computer and phone connects with no code', () => {
     writeFileSync(join(scratch, 'finish'), '');
     await says(chat.id, 'and the rest of it');
     await until(() => chat.heard().includes('feega: editing'), WAIT_MS, 'the folder to open');
+  }, 120_000);
+
+  it('runs one engine at a time for the chats with no project', async () => {
+    const chat = await answeringWithNoProject(null);
+    const free = join(home, 'Feega');
+    const window = launch(free, [free]);
+    others.push(window);
+    let up = '';
+    window.stdout!.on('data', (chunk) => (up += String(chunk)));
+    await sleep(6000);
+
+    expect(up).not.toContain('editor ready');
+    writeFileSync(join(scratch, 'finish'), '');
+    await says(chat.id, 'and the rest of it');
+    await until(() => up.includes('editor ready'), WAIT_MS, 'the window on the folder');
+    window.kill('SIGKILL');
   }, 120_000);
 
   const socketTo = (url: string, headers: Record<string, string>) =>
