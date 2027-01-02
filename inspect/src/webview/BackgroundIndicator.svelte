@@ -145,6 +145,9 @@
   :global(.bg-menu) {
     min-width: 280px;
     max-width: 340px;
+    max-height: calc(var(--bits-popover-content-available-height) - 2 * 4px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .bg-head {

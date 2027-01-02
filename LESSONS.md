@@ -4,6 +4,9 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Agenti e adapter
 
+### A computer shows online and the phone still cannot reach it
+**Signal:** the heartbeat is seconds old, the computer prints "connected", and the phone fails every time. **Cause:** the heartbeat goes to the web app, the phone goes through the relay. A `Close` frame marks the host's relay session closed forever, and versions before #4832 sent it whenever the link ended (remote access off, `feega host` stopped). The relay then answers 410 and the computer dropped that answer. **Move:** read the refusal status (Bun's `ws` has no `unexpected-response`, so `refusal.ts` asks again), give the computer a new address on 410. Reproduce with `relay/e2e/same-account.e2e.test.ts`.
+
 ### A new model is in the CLI, not in the adapter
 **Signal:** a model exists (Opus 5.6) and the picker still says the old one. **Cause:** the model list and the `opus` alias come from the Claude Code that the adapter runs, which is the SDK's bundled copy unless `CLAUDE_CODE_EXECUTABLE` names another. The adapter pin and the bundled CLI move apart, and the exact id (`claude-opus-5-6`) works on old CLIs while the alias does not. **Move:** check with a raw ACP `session/new` which `configOptions` model values a given CLI reports (`own-claude-live.mts` shows the real path), prefer the user's own CLI through the env var in `acp-agents.ts`, and treat the bundled one as a fallback. Replacing the CLI file mid-turn (unlink, in-place write, remove) did not break a running turn on macOS.
 

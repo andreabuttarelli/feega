@@ -43,7 +43,7 @@ export type HostCommandDeps = {
 
 const OK = 0;
 const FAILED = 1;
-const LINK_EXIT: Record<LinkEnd, number> = { [LinkEnd.Stopped]: OK, [LinkEnd.Revoked]: FAILED, [LinkEnd.Refused]: FAILED };
+const LINK_EXIT: Record<LinkEnd, number> = { [LinkEnd.Stopped]: OK, [LinkEnd.Revoked]: FAILED, [LinkEnd.Refused]: FAILED, [LinkEnd.Closed]: FAILED };
 const DEFAULT_CAPS = { agents: true, terminal: false };
 const HOSTS_PATH = '/app/hosts';
 
@@ -182,6 +182,12 @@ export async function rejoinedHost(deps: PhoneHostDeps): Promise<HostConfig | nu
   return !kept.selfHosted && (await deps.api.owns(bearer, kept.id)) ? servingOf(deps, kept) : null;
 }
 
+export async function retiredHost({ bearer, api, files }: Pick<PhoneHostDeps, 'bearer' | 'api' | 'files'>, hostId: string): Promise<void> {
+  const token = await bearer();
+  token && (await api.revoke(token, hostId));
+  await files.forget();
+}
+
 function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, publicKey: string): () => void {
   const abort = new AbortController();
   const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(publicKey), token: gate.open() }));
@@ -198,6 +204,15 @@ function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, 
   })();
 
   return () => abort.abort();
+}
+
+async function exitOf(deps: HostCommandDeps, config: HostConfig, end: LinkEnd): Promise<number> {
+  if (end === LinkEnd.Closed) {
+    await retiredHost(deps, config.id);
+    deps.say('feega host: run the same command again to set this computer up anew.');
+  }
+
+  return LINK_EXIT[end];
 }
 
 async function pair(deps: HostCommandDeps): Promise<number> {
@@ -218,7 +233,7 @@ async function pair(deps: HostCommandDeps): Promise<number> {
   const end = await deps.link({ config, privateKey: keys.privateKey, publicKey: keys.publicKey, phones: gate });
   stop();
 
-  return LINK_EXIT[end];
+  return exitOf(deps, config, end);
 }
 
 async function run(deps: HostCommandDeps): Promise<number> {
@@ -229,7 +244,7 @@ async function run(deps: HostCommandDeps): Promise<number> {
 
   const keys = await deps.files.key();
 
-  return LINK_EXIT[await deps.link({ config, privateKey: keys.privateKey, publicKey: keys.publicKey })];
+  return exitOf(deps, config, await deps.link({ config, privateKey: keys.privateKey, publicKey: keys.publicKey }));
 }
 
 async function install(deps: HostCommandDeps): Promise<number> {

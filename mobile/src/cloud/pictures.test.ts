@@ -63,4 +63,11 @@ describe('cloud pictures on the phone', () => {
     expect(await pictureSupport(api(200, { pictures: true, ids: [] }), PROJECT)).toBe(PictureSupport.Yes);
     expect(await pictureSupport(api(404, { error: 'not_offered' }), PROJECT)).toBe(PictureSupport.TextOnly);
   });
+
+  it('takes text only on a site that does not know pictures yet', async () => {
+    const page = async () => new Response('<!doctype html>', { status: 404 });
+
+    expect(await pictureSupport({ base: 'https://oh.feega.app', token: 'tok', send: page } as unknown as Api, PROJECT)).toBe(PictureSupport.TextOnly);
+    expect(await uploadPicture(API, PROJECT, PICTURE, page as unknown as CloudFetch)).toEqual({ status: PictureStatus.NotOffered });
+  });
 });

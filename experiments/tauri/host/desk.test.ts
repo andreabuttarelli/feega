@@ -930,15 +930,17 @@ describe('the chats in the sidebar', () => {
   it('remembers the sidebar open in the desktop settings', async () => {
     const desk = service();
     await opened(desk, shop);
-    expect(last(Order.State)).toMatchObject({ state: { railOpen: false } });
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: false, railWidth: 288 } });
 
     desk.hear({ say: 'act', label: 'project-1', act: DeskAct.ToggleRail, key: '' });
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.SetRailWidth, key: '360' });
 
-    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true } });
+    expect(last(Order.State)).toMatchObject({ label: 'project-1', state: { railOpen: true, railWidth: 360 } });
     expect(saved().railOpen).toBe(true);
+    expect(saved().railWidth).toBe(360);
     const again = service();
     await opened(again, shop);
-    expect(last(Order.State)).toMatchObject({ state: { railOpen: true } });
+    expect(last(Order.State)).toMatchObject({ state: { railOpen: true, railWidth: 360 } });
   });
 
   it('keeps the project selection in the state and brings forward a selected project', async () => {
@@ -1031,9 +1033,39 @@ describe('the chats in the sidebar', () => {
     const { label } = last(Order.Navigate) as { label: string };
     desk.hear({ say: 'loaded', label });
     desk.hear({ say: 'start', dir: shop });
-    await settled();
+    await vi.waitFor(() => expect(desk.projects()).toHaveLength(1));
 
     expect(saved().projectFilter).toMatchObject({ keys: [desk.projects()[0]!.label], folders: [shop], name: 'work' });
+  });
+
+  it('saves a chat rail change and broadcasts it to every open project', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    orders = [];
+
+    desk.hear({ say: 'act', label: desk.current()!, act: DeskAct.ChatRail, key: JSON.stringify({ op: 'pin', id: 'one' }) });
+    await settled();
+
+    expect(saved().chatRail.pins).toEqual(['one']);
+    const states = orders.filter((order) => order.do === Order.State) as { label: string; state: { chatRail: { pins: string[] } } }[];
+    expect(new Set(states.map((order) => order.label))).toEqual(new Set(['project-1', 'project-2']));
+    expect(states.every((order) => order.state.chatRail.pins[0] === 'one')).toBe(true);
+  });
+
+  it('seeds one chat group once and never forgets chats missing from a scene', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['one', 'two'] });
+    await settled();
+    const seeded = saved().chatRail;
+    expect(seeded.groups).toHaveLength(1);
+    expect(seeded.groups[0].chats).toEqual(['one', 'two']);
+
+    desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: false, chats: ['three', 'four'] });
+    await settled();
+
+    expect(saved().chatRail).toEqual(seeded);
   });
 
   it('pushes no state when nothing changed', async () => {

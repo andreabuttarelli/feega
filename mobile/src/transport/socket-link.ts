@@ -13,7 +13,10 @@ export const HEARTBEAT_MS = 5000;
 const MISSED_BEATS = 3;
 export const SILENT_DROP_MS = HEARTBEAT_MS * MISSED_BEATS;
 export const CHECK_MS = 3000;
-const UNREACHABLE = 'Could not reach the computer.';
+const UNREACHABLE = 'Could not reach the computer. Open Feega on it, check that both are online, then try again.';
+const SLOW = 'Could not reach the computer in time. Check your internet, then try again.';
+const HUNG_UP = 'The computer closed the connection. Restart Feega on it, then try again.';
+const SILENT = 'The computer did not answer. Restart Feega on it, then try again.';
 const RELAY_MESSAGE_BYTES = 1024 * 1024;
 const BASE64_RATIO = 3 / 4;
 export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX.length) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
@@ -44,6 +47,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
     const closers = new Set<() => void>();
     let shut = false;
     let opened = false;
+    let reached = false;
     let lastHeard = Date.now();
     let beat: ReturnType<typeof setInterval> | null = null;
 
@@ -87,7 +91,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       shut = true;
       stop();
       const refusal = sealed?.refusal?.();
-      opened ? closers.forEach((handle) => handle()) : reject(refusal ? new PairingLost(refusal) : new Error(UNREACHABLE));
+      opened ? closers.forEach((handle) => handle()) : reject(refusal ? new PairingLost(refusal) : new Error(reached ? HUNG_UP : UNREACHABLE));
     };
 
     const drop = () => {
@@ -129,10 +133,11 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
     const timeout = setTimeout(() => {
       shut = true;
       socket.close();
-      reject(new Error(UNREACHABLE));
+      reject(new Error(reached ? SILENT : SLOW));
     }, CONNECT_TIMEOUT_MS);
 
     const onOpen = async () => {
+      reached = true;
       clearTimeout(timeout);
       if (target.owner) {
         try {
@@ -181,10 +186,11 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
       shut = true;
       stop();
-      reject(new Error(UNREACHABLE));
+      reject(new Error(reached ? HUNG_UP : UNREACHABLE));
     };
 
     if (sealed) {
+      socket.addEventListener('open', () => (reached = true));
       sealed.addEventListener('message', onMessage);
       sealed.addEventListener('close', onClose);
       sealed.addEventListener('open', () => void onOpen());
