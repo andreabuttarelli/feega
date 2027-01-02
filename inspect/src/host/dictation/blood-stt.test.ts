@@ -15,10 +15,11 @@ import {
   bloodModelsFor,
   cpuFlagsOf,
   encodeFrame,
-  parseBloodEvent
+  parseBloodEvent,
+  type BloodModel
 } from './blood-stt';
 import { Engine, EngineFailure, FailureKind, transcribeIn, type Runners } from './engine-order';
-import { appleLocaleOf, packFor, packTitle, type SpeechPack } from './speech-packs';
+import { appleLocaleOf } from './speech-packs';
 import { unpackBlood } from './voice-fetch';
 
 const AVX512_FLAGS = [
@@ -44,6 +45,7 @@ const FAKE_SCRIPT = `
 const path = require('node:path');
 const mode = process.env.FAKE_BLOOD_MODE || 'ok';
 const modelFile = path.basename(process.argv[2] || '');
+const isWhisper = modelFile.startsWith('ggml-');
 let buf = Buffer.alloc(0);
 let voices = [];
 
@@ -88,6 +90,17 @@ process.stdin.on('data', (chunk) => {
       }
       if (mode === 'crash-voice') {
         process.exit(2);
+      }
+      if (mode === 'silent-detector') {
+        const heard = { it: 'muove il botone alla veraccia', es: 'Mueve el botón a la derecha.', ko: '' };
+        send({ voice, words: isWhisper ? 'mueve el boton a la derecha' : heard[lang] || '' });
+        send({ voice, end: true });
+        continue;
+      }
+      if (isWhisper) {
+        send({ voice, words: 'heard by whisper' });
+        send({ voice, end: true });
+        continue;
       }
       if (mode === 'retry-it') {
         if (lang === 'en') {
@@ -148,7 +161,7 @@ process.stdin.on('data', (chunk) => {
 
 const createdDirs: string[] = [];
 
-function makeFakeDir(options: { omitLicense?: string; packs?: string[] } = {}) {
+function makeFakeDir(options: { omitLicense?: string; packs?: string[]; whisper?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'blood-test-'));
   createdDirs.push(dir);
   const script = join(dir, 'fake-blood.cjs');
@@ -162,15 +175,19 @@ function makeFakeDir(options: { omitLicense?: string; packs?: string[] } = {}) {
     licenses: BLOOD_LICENSES.map((name) => join(dir, name)),
     vad: join(dir, BLOOD_SUPPORT_MODELS[0].file),
     lid: join(dir, BLOOD_SUPPORT_MODELS[1].file),
+    whisper: join(dir, 'ggml-base-q5_1.bin'),
     lastLanguage: join(dir, 'last-language')
   };
+  if (options.whisper) {
+    writeFileSync(files.whisper, 'w');
+  }
   for (const name of BLOOD_LICENSES) {
     if (name !== options.omitLicense) {
       writeFileSync(join(dir, name), name);
     }
   }
-  for (const model of BLOOD_SUPPORT_MODELS) {
-    writeFileSync(join(dir, model.file), 'm');
+  for (const file of [files.vad, files.lid]) {
+    writeFileSync(file, 'm');
   }
   for (const pack of packs) {
     writeFileSync(join(dir, pack), 'p');
@@ -447,14 +464,69 @@ describe('live binding with a fake process', () => {
     }
   });
 
+  it('keeps the language that agrees with Whisper when the detector is silent', async () => {
+    const { files } = makeFakeDir({ whisper: true });
+    const binding = bloodBindingOf({ files, locale: 'it-IT', spoken: ['it-IT', 'es-ES'], spawn: spawnFake('silent-detector') });
+
+    try {
+      const heard = await binding.transcribe(new Int16Array(1600));
+      expect(heard?.text).toBe('Mueve el botón a la derecha.');
+      expect(readFileSync(files.lastLanguage, 'utf8').trim()).toBe('es');
+    } finally {
+      binding.close();
+    }
+  });
+
+  it('writes what Whisper heard when the detector is silent and no language agrees', async () => {
+    const { files } = makeFakeDir({ whisper: true });
+    const binding = bloodBindingOf({ files, locale: 'it-IT', spawn: spawnFake('silent-detector') });
+
+    try {
+      const heard = await binding.transcribe(new Int16Array(1600));
+      expect(heard?.text).toBe('mueve el boton a la derecha');
+      expect(existsSync(files.lastLanguage)).toBe(false);
+    } finally {
+      binding.close();
+    }
+  });
+
+  it('offers Whisper only when a take long enough to recognize stays without a language', async () => {
+    const { files } = makeFakeDir();
+    const offered: string[] = [];
+    const binding = bloodBindingOf({ files, locale: 'it-IT', spawn: spawnFake('silent-detector'), onMissing: (model) => void offered.push(model.file) });
+
+    try {
+      await binding.transcribe(new Int16Array(16_000));
+      expect(offered).toEqual([]);
+      await binding.transcribe(new Int16Array(5 * 16_000));
+      expect(offered).toEqual(['ggml-base-q5_1.bin']);
+    } finally {
+      binding.close();
+    }
+  });
+
+  it('does not lose the take when the detected language has no pack yet', async () => {
+    const { files } = makeFakeDir({ whisper: true });
+    const offered: string[] = [];
+    const binding = bloodBindingOf({ files, locale: 'en-US', spawn: spawnFake('retry-fr'), onMissing: (model) => void offered.push(model.file) });
+
+    try {
+      const heard = await binding.transcribe(new Int16Array(1600));
+      expect(heard?.text).toBe('heard by whisper');
+      expect(offered).toEqual(['fr-de.tzf.gz']);
+    } finally {
+      binding.close();
+    }
+  });
+
   it('offers a missing pack and passes the detected language to the next engine', async () => {
     const { files } = makeFakeDir({ packs: ['en-es-it-pt.tzf.gz'] });
-    const offered: SpeechPack[] = [];
+    const offered: BloodModel[] = [];
     const binding = bloodBindingOf({
       files,
       locale: 'en-US',
       spawn: spawnFake('retry-fr'),
-      onMissingPack: (pack) => void offered.push(pack)
+      onMissing: (model) => void offered.push(model)
     });
     const fallback = { text: 'bonjour le monde', segments: [] };
     const tried: Engine[] = [];
@@ -481,8 +553,8 @@ describe('live binding with a fake process', () => {
       expect(heard).toEqual(fallback);
       expect(tried).toEqual([Engine.Blood, Engine.Apple]);
       expect(appleLocales).toEqual(['fr-FR']);
-      expect(offered.map((pack) => pack.file)).toEqual(['fr-de.tzf.gz']);
-      expect(packTitle(offered[0])).toBe('French and German speech');
+      expect(offered.map((model) => model.file)).toEqual(['fr-de.tzf.gz']);
+      expect(offered[0].what).toBe('French and German speech');
 
       writeFileSync(join(files.modelsDir, 'fr-de.tzf.gz'), 'p');
       const next = await binding.transcribe(new Int16Array(2000));

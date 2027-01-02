@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { ArchiveKind, BLOOD_LICENSES, type BloodBuild } from './blood-stt';
+import { WHISPER_MODEL_BASE } from './voice-models';
 import type { Fetched, VoiceModel } from './voice-setup';
 
 const run = promisify(execFile);
@@ -16,10 +17,8 @@ const ARCHIVE_ENV = 'FEEGA_BLOOD_ARCHIVE';
 const DEST_ENV = 'FEEGA_BLOOD_DEST';
 const EXPAND_ZIP_SCRIPT = `Expand-Archive -LiteralPath $env:${ARCHIVE_ENV} -DestinationPath $env:${DEST_ENV} -Force`;
 
-const WHISPER_CPP_REVISION = '5359861c739e955e79d9a303bcbc70fb988958b1';
-
 export const VOICE_MODEL: VoiceModel = {
-  url: `https://huggingface.co/ggerganov/whisper.cpp/resolve/${WHISPER_CPP_REVISION}/ggml-small.bin`,
+  url: `${WHISPER_MODEL_BASE}/ggml-small.bin`,
   file: 'ggml-small.bin',
   bytes: 487601967,
   sha256: '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b'
