@@ -10,7 +10,7 @@ const setup = (over: Partial<UsagePorts> = {}) => {
   const ports: UsagePorts = {
     post: (message) => void sent.push(message),
     scope: () => UsageScope.Own,
-    costs: () => ({ opencode: { since: '2027-01-02', amounts: { USD: 1 } } }),
+    costs: () => ({ opencode: { since: '2027-01-02', amounts: { USD: 1 }, days: {} } }),
     tokens: () => ({ claude: DAY, feega: DAY }),
     quotas: vi.fn(async () => ({ claude: { quota: { windows: [{ percent: 40 }] }, at: 1 } })),
     use: vi.fn(async (by: UseGroup) => ({ by, periods: [{ start: '2027-01-02', credits: 5 }] })),
@@ -29,7 +29,7 @@ describe('what the usage panel is told when it opens', () => {
 
     expect(report()).toEqual({
       scope: UsageScope.Own,
-      costs: { opencode: { since: '2027-01-02', amounts: { USD: 1 } } },
+      costs: { opencode: { since: '2027-01-02', amounts: { USD: 1 }, days: {} } },
       agents: { claude: { quota: { windows: [{ percent: 40 }] }, at: 1 } },
       tokens: { claude: DAY, feega: DAY },
       use: { by: UseGroup.Week, periods: [{ start: '2027-01-02', credits: 5 }] }

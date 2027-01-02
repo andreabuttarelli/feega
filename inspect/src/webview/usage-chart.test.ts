@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UseGroup } from '../host/usage/credit-use';
-import { Billing, type AcpAgent } from '../host/ai/acp-agents';
+import type { AcpAgent } from '../host/ai/acp-agents';
+import { Billing } from '../host/ai/billing';
 import { EMPTY_REPORT, dayText, moneyText } from './usage-view';
 import { CHART_ALL, CHART_CREDITS, usageChart } from './usage-chart';
 

@@ -62,11 +62,11 @@
   .chevron { color: var(--ui-text-3); }
   .chevron.down { transform: rotate(90deg); }
   .periods { --seg-text: 13px; --seg-h: 30px; }
-  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .choices { display: grid; gap: 2px; }
   .choice { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--sh-r-row); font-size: 12px; text-align: left; }
   .choice[aria-pressed='true'] { background: var(--sh-raised); }
   i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
-  .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label { flex: 1; white-space: nowrap; }
   .value { color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
   .graph :global(.legend) { display: none; }
   .graph :global(.plot) { height: 120px; min-height: 120px; aspect-ratio: auto; }

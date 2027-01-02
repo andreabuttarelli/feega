@@ -19,6 +19,8 @@
   const NOTES: Record<RowNote, (label: string) => string> = {
     [RowNote.AfterChat]: (label) => `limits show once a chat with ${label} is open`,
     [RowNote.AfterAnswer]: (label) => `cost shows after ${label} answers`,
+    [RowNote.TokensOnly]: () => 'limits are not shared, its tokens are in usage over time',
+    [RowNote.TokensAfterAnswer]: (label) => `tokens are counted once ${label} answers`,
     [RowNote.NotShared]: () => 'this provider does not share its usage',
     [RowNote.NoLimits]: () => 'no limits to show for this account',
     [RowNote.SignedOut]: () => 'signed out, sign in to see its limits'

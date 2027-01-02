@@ -1,4 +1,5 @@
-import { Billing, type AcpAgent } from '../host/ai/acp-agents';
+import type { AcpAgent } from '../host/ai/acp-agents';
+import { Billing } from '../host/ai/billing';
 import { UseGroup } from '../host/usage/credit-use';
 import type { DailyTokens, Money } from '../host/usage/cost-ledger';
 import type { Tokens } from '../host/usage/tokens';
