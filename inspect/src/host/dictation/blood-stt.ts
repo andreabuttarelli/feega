@@ -89,6 +89,7 @@ export type BloodBinding = Omit<Binding, 'transcribe'> & {
 export type BloodPort = {
   files: BloodFiles;
   locale: string;
+  spoken?: readonly string[];
   exists?: (path: string) => Promise<boolean>;
   spawn?: (binary: string, args: string[]) => ChildProcessWithoutNullStreams;
   startTimeoutMs?: number;
@@ -450,6 +451,7 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
   const exists = port.exists ?? defaultExists;
   const voiceTimeoutMs = port.voiceTimeoutMs ?? DEFAULT_VOICE_TIMEOUT_MS;
   const systemLanguage = normalizeLanguage(port.locale);
+  const spokenLanguages = (port.spoken ?? []).map(normalizeLanguage);
   let live: ActiveProcess | null = null;
   let isReady = false;
   let nextVoice = 1;
@@ -503,7 +505,7 @@ export function bloodBindingOf(port: BloodPort): BloodBinding {
 
   async function candidatesOf(hint: string | null): Promise<string[]> {
     const last = await readLastLang();
-    const raw = [hint ?? '', last, systemLanguage, DEFAULT_LANGUAGE];
+    const raw = [hint ?? '', last, systemLanguage, ...spokenLanguages, DEFAULT_LANGUAGE];
     const list: string[] = [];
     for (const code of raw) {
       if (!code || list.includes(code)) {

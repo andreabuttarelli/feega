@@ -13,6 +13,7 @@ import { recognizerOf } from './recognizer';
 import { rememberedCheck } from './remembered';
 import type { SpeechPack } from './speech-packs';
 import { streamerOf } from './streamer';
+import { machineLocales } from './system-locales';
 import { machineBinding, machineBlood, machineSetup, machineSpawn, machineWarm, pcmOfRecording, recordingExtOf } from './voice-machine';
 import { partialOf, transcriberOf, type WhisperPort } from './whisper';
 
@@ -25,13 +26,14 @@ type VoiceEngineDeps = { dir: string; app?: string; post: (message: ViewMessage)
 
 export function voiceEngine({ dir, app, post }: VoiceEngineDeps) {
   const dictationPort = machinePort(dir, app);
-  const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+  const locales = machineLocales();
+  const [speechLocale] = locales;
   const appleWorks = rememberedCheck(() => macWorks(dictationPort, speechLocale), () => Date.now(), APPLE_RETRY_MS);
   const whisperPort: WhisperPort = { home: feegaHome(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
   const liveTakes: LiveTakes = new Map();
   const readPcm = (audio: string) => pcmOfRecording(dictationPort, liveTakes, audio);
   let onMissingPack: (pack: SpeechPack) => void = () => undefined;
-  const blood = machineBlood(whisperPort, speechLocale, (pack) => onMissingPack(pack));
+  const blood = machineBlood(whisperPort, locales, (pack) => onMissingPack(pack));
   const bloodReady = async () => (blood ? blood.binding.ready() : false);
   const binding = machineBinding(whisperPort);
   const recognizer = recognizerOf({ binding, readPcm, cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });

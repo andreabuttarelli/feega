@@ -132,14 +132,15 @@ export function machineBinding(whisper: WhisperPort) {
 
 export type MachineBlood = { build: BloodBuild; binding: BloodBinding; setup: BloodSetup };
 
-export function machineBlood(whisper: WhisperPort, locale: string, onMissingPack?: (pack: SpeechPack, language: string) => void): MachineBlood | null {
+export function machineBlood(whisper: WhisperPort, locales: readonly string[], onMissingPack?: (pack: SpeechPack, language: string) => void): MachineBlood | null {
   const build = bloodBuildOf({ platform: process.platform, arch: process.arch, release: release(), cpuFlags: hostCpuFlags(process.platform) });
   if (!build) {
     return null;
   }
+  const [locale] = locales;
   const dir = bloodDirOf(whisper);
   const files = bloodFilesOf(dir, build);
-  const binding = bloodBindingOf({ files, locale, exists: whisper.exists, onMissingPack });
+  const binding = bloodBindingOf({ files, locale, spoken: locales, exists: whisper.exists, onMissingPack });
   const prefix = prefixOf(modelDirOf(whisper));
   const micArgs = micInstallArgsOf(prefix, process.platform);
   const micSource = micSourceOf(process.platform);
