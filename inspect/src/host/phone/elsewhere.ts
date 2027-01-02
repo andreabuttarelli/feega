@@ -6,6 +6,7 @@ import { isPersonArchived, type ChatRow } from '../chats/chat-files';
 import { chatsProject, indexReader, projectKey } from '../chats/all-chats';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import type { Sidebar, SidebarState } from '../peer/desk-lines';
+import { identitiesOf } from '../../../../packages/faces/src';
 import { keptChats } from '../peer/kept';
 import { desktopSettingsText, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
@@ -15,7 +16,7 @@ export { projectKey };
 
 const AWAY = 'away';
 const SEPARATOR = ':';
-const CHATS_PER_PROJECT = 30;
+const CHATS_SENT = 1000;
 const IMAGES_DIR = 'chat-images';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const LIST_MARK = '"ai-chats"';
@@ -107,7 +108,7 @@ const blank = (request: unknown, chat: string, agent: string) => ({ kind: 'ai-ch
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
 export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, settle, sidebar, home = homedir() }: ElsewhereDeps): Elsewhere {
-  const rowsOf = indexReader(CHATS_PER_PROJECT);
+  const rowsOf = indexReader();
   const lines = reach && awayLines(reach, retry);
 
   const known = new Map<string, Project>();
@@ -201,10 +202,14 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
   };
 
+  const namesOf = (project: Project) => identitiesOf(rowsOf(project));
+
   const awayOf = (project: Project, row: ChatRow, state: SidebarState | undefined, shown: Pick<Sidebar['empty'][number], 'agent' | 'face'> & { title?: string; last?: string } = { agent: row.agent, face: null }) => {
     const free = row.free === true;
+    const name = namesOf(project).get(row.id)?.name;
+    const look = shown.face ?? row.face ?? null;
 
-    return { id: [AWAY, project.key, row.id].join(SEPARATOR), agent: shown.agent, slug: row.slug, parent: null, title: shown.title ?? row.title, last: shown.last ?? row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: free ? (row.cwd ?? project.dir) : project.dir, ...(free && { free: true as const }), ...(shown.face !== null && { face: shown.face }), away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) };
+    return { id: [AWAY, project.key, row.id].join(SEPARATOR), agent: shown.agent, slug: row.slug, parent: null, title: shown.title ?? row.title, last: shown.last ?? row.title, createdAt: row.createdAt, updatedAt: row.updatedAt, running: state === 'working', waiting: state === 'waiting', queued: 0, cwd: free ? (row.cwd ?? project.dir) : project.dir, ...(free && { free: true as const }), ...(look !== null && { face: look }), ...(name && { name }), ...(row.named && { named: true as const }), away: true, ...(reach?.present() && !isPersonArchived(row) && { reachable: true }) };
   };
 
   const emptyAway = (project: Project, item: Sidebar['empty'][number], state: SidebarState | undefined) => {
@@ -226,7 +231,9 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
           .filter((row) => row.title.trim() !== '')
           .map((row) => awayOf(project, row, states[row.id]))
       )
-    );
+    )
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, CHATS_SENT);
     const byKey = new Map(projectsNow.map((project) => [project.key, project]));
     const told = new Set(regular.map((row) => chatIn(row.id)));
     const empties = (side?.empty ?? []).flatMap((item) => {
