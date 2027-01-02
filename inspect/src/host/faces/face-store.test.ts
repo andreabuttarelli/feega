@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
@@ -16,11 +17,11 @@ describe('the face file of a project', () => {
 
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  it('gives a new project a face of its own and keeps it', async () => {
+  it('gives a new project a face of its own without writing in the project', async () => {
     const born = await faceStore(() => root).load();
 
     expect(await faceStore(() => root).load()).toEqual(born);
-    expect(JSON.parse(await readFile(join(root, FACE_FILE), 'utf8'))).toEqual(born);
+    expect(existsSync(join(root, '.feega'))).toBe(false);
   });
 
   it('answers the default when the file is broken, and saves what is chosen', async () => {

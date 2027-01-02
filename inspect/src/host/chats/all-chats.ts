@@ -24,6 +24,8 @@ export type AllChatsProject = {
   scene?: readonly string[];
   working?: boolean;
   waiting?: number;
+  workingChats?: readonly string[];
+  waitingChats?: readonly string[];
   indexed?: IndexedProject | null;
 };
 
@@ -172,6 +174,26 @@ const projectState = (project: AllChatsProject): ChatState => {
   return (project.waiting ?? 0) > 0 ? ChatState.Waiting : ChatState.Idle;
 };
 
+const chatState = (project: AllChatsProject, chat: string): ChatState => {
+  if (project.waitingChats?.includes(chat)) {
+    return ChatState.Waiting;
+  }
+  if (project.workingChats?.includes(chat)) {
+    return ChatState.Working;
+  }
+  if (project.waitingChats !== undefined || project.workingChats !== undefined) {
+    return ChatState.Idle;
+  }
+
+  return projectState(project);
+};
+
+const onePerChat = (rows: readonly AllChat[]): AllChat[] => {
+  const seen = new Set<string>();
+
+  return rows.filter((row) => !seen.has(row.chat) && seen.add(row.chat));
+};
+
 const normalize = (input: AllChatsInput, options: AllChatsOptions) => {
   if (Array.isArray(input)) {
     return { projects: input, options };
@@ -193,7 +215,7 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
   const limit = options.limit ?? CHAT_ROWS_LIMIT;
   const seen = new Set<string>();
 
-  return listed
+  const rows = listed
     .flatMap((project) => {
       const key = project.key ?? project.dir;
       const found = project.indexed === undefined ? chatsProject(project.dir) : project.indexed;
@@ -201,7 +223,6 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
         return [];
       }
       seen.add(found.key);
-      const state = projectState(project);
 
       return reader(found)
         .filter((row) => row.title.trim() !== '')
@@ -219,9 +240,10 @@ export function allChats(input: AllChatsInput, extra: AllChatsOptions | string |
           archived: isPersonArchived(row),
           ...(project.scene?.includes(row.id) && { open: true }),
           updatedAt: row.updatedAt,
-          state
+          state: chatState(project, row.id)
         }));
     })
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, limit);
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  return onePerChat(rows).slice(0, limit);
 }
